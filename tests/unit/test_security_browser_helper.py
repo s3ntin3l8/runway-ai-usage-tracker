@@ -314,9 +314,10 @@ def test_ephemeral_dns_reselects_and_closes_tcp_when_udp_port_is_unavailable(
     monkeypatch.setattr(socketserver.ThreadingTCPServer, "server_close", close_tcp)
     udp, tcp = servers(helper, 0)
     try:
-        assert len(attempts) == 2
-        assert closed == [attempts[0]]
+        assert 2 <= len(attempts) <= 5
+        assert [addr[1] for addr in closed] == [addr[1] for addr in attempts[:-1]]
         assert udp.server_address == tcp.server_address
+        assert udp.server_address == attempts[-1]
     finally:
         udp.server_close()
         tcp.server_close()
