@@ -396,7 +396,7 @@ def test_a_write_waits_for_a_commit_in_progress_instead_of_failing_at_once(tmp_p
 
     thread = threading.Thread(target=blocker)
     thread.start()
-    locked.wait(5)
+    assert locked.wait(5), "the blocker never took the lock"
     threading.Timer(LOCK_WAIT_SECONDS / 3, release.set).start()
     store.archive(handle, 0)
     thread.join()
@@ -426,7 +426,7 @@ def test_a_write_still_fails_closed_when_a_commit_outlasts_the_bound(tmp_path):
 
     thread = threading.Thread(target=blocker)
     thread.start()
-    locked.wait(5)
+    assert locked.wait(5), "the blocker never took the lock"
     started = time.monotonic()
     try:
         with pytest.raises(CheckpointError, match="^checkpoint_unavailable$"):
@@ -452,14 +452,16 @@ def test_unhurried_lock_also_covers_reads(tmp_path, unhurried_lock):
     held, release = threading.Event(), threading.Event()
 
     def blocker():
-        with sqlite3.connect(path) as db:
-            db.execute("BEGIN EXCLUSIVE")
-            held.set()
-            release.wait(5)
+        db = sqlite3.connect(path, isolation_level=None)
+        db.execute("BEGIN EXCLUSIVE")
+        held.set()
+        release.wait(5)
+        db.execute("ROLLBACK")
+        db.close()
 
     thread = threading.Thread(target=blocker)
     thread.start()
-    held.wait(5)
+    assert held.wait(5), "the blocker never took the lock"
     threading.Timer(0.6, release.set).start()  # well past the 250 ms production budget
     try:
         owner = store.claim(handle)
