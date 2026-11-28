@@ -222,6 +222,8 @@ def cycle(tmp_path, monkeypatch):
         sidecar, "_discover_anthropic_log_paths", lambda: sorted(projects.glob("*.jsonl"))
     )
     monkeypatch.setattr(sidecar, "_extract_events_for_provider", lambda **kw: 0)
+    # Same result on every host: no Cowork batch, as on a Linux CI runner (#1409).
+    monkeypatch.setattr(sidecar.platform, "system", lambda: "Linux")
     monkeypatch.setattr(sidecar, "queue_flush", lambda *a, **k: 0)
     monkeypatch.setattr(sidecar, "queue_push", lambda payload, *a: True)
 
@@ -273,6 +275,17 @@ def test_names_are_sent_once_and_a_rename_sends_only_the_new_name(cycle):
     assert [(n["kind"], n["name"], n["session_id"]) for n in third] == [
         ("agent", "placeholder-b", "sess-1")
     ]
+    assert cycle.run() == []
+
+
+def test_names_are_sent_once_on_a_mac_too(cycle, monkeypatch):
+    """The fixture pins Linux; on a Mac the Cowork and remote-hint scans also run."""
+    monkeypatch.setattr(sidecar.platform, "system", lambda: "Darwin")
+    _write(
+        cycle.dir / "sess-mac.jsonl",
+        [{"type": "ai-title", "aiTitle": "Placeholder title", "sessionId": "sess-mac"}],
+    )
+    assert [(n["kind"], n["session_id"]) for n in cycle.run()] == [("generated", "sess-mac")]
     assert cycle.run() == []
 
 
