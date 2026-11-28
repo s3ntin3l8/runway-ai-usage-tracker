@@ -795,5 +795,10 @@ def test_mark_owned_ignores_pushed_events_without_an_account(tmp_path):
     batch = collect(base, state)
     other = {"provider_id": "anthropic", "event_id": "synthetic", "tokens_output": 1}
     foreign = {"provider_id": "openai", "event_id": "x", "account_id": "a", "tokens_output": 1}
-    batch.mark_owned([other, foreign, *batch.events])
+    partial = [
+        {"provider_id": "anthropic", "event_id": "n", "account_id": None, "tokens_output": 1},
+        {"provider_id": "anthropic", "event_id": "i", "account_id": 7, "tokens_output": 1},
+        {"provider_id": "anthropic", "account_id": "a", "tokens_output": 1},
+    ]
+    batch.mark_owned([other, foreign, *partial, *batch.events])
     assert collect(base, state).events == []  # the Cowork checkpoint still committed

@@ -278,6 +278,17 @@ def test_names_are_sent_once_and_a_rename_sends_only_the_new_name(cycle):
     assert cycle.run() == []
 
 
+def test_names_are_sent_once_on_a_mac_too(cycle, monkeypatch):
+    """The fixture pins Linux; on a Mac the Cowork and remote-hint scans also run."""
+    monkeypatch.setattr(sidecar.platform, "system", lambda: "Darwin")
+    _write(
+        cycle.dir / "sess-mac.jsonl",
+        [{"type": "ai-title", "aiTitle": "Placeholder title", "sessionId": "sess-mac"}],
+    )
+    assert [(n["kind"], n["session_id"]) for n in cycle.run()] == [("generated", "sess-mac")]
+    assert cycle.run() == []
+
+
 def test_a_failed_push_does_not_mark_names_sent(cycle):
     _write(
         cycle.dir / "sess-2.jsonl",
