@@ -65,8 +65,14 @@ Before pushing, run the full lint/typecheck/test/format gate.
   the same checks into git hooks — pre-commit runs ruff, mypy, detect-secrets
   and the unit tests, pre-push the full suite. Coverage floors: 85% Python,
   85% frontend.
-- A fresh clone or worktree inherits nothing: run `make install` first (native
-  Windows: `python scripts/dev_checks.py install`).
+- A fresh clone needs `make install` first (native Windows:
+  `python scripts/dev_checks.py install`). A worktree without its own `.venv`
+  runs the Python checks with the main checkout's, so it needs only
+  `npm --prefix webapp ci` for the frontend half; one that changes
+  `requirements*.txt` needs its own `make install`. **Never link (`ln -s`,
+  junction) the main `.venv` into a worktree:** a `pip install` through the link
+  rewrites the main venv's scripts to the worktree's path, and they break when
+  the worktree is removed. `install-python` refuses to run through a link.
   The frontend half of the gate needs Node 22.22.2+ and npm 11.11+
   (`webapp/package.json` pins both with `devEngines`).
 - The branch requires every conversation resolved, and an `APPROVED` review can

@@ -1,8 +1,10 @@
 """Remove a git worktree without deleting what it links to.
 
-A worktree in this repository usually links the main checkout's ``.venv`` (and
+A worktree in this repository may link the main checkout's ``.venv`` (and
 ``webapp/node_modules``) into itself, so it can share the installed
-dependencies instead of paying for a second install. On Windows those links are
+dependencies instead of paying for a second install. The ``.venv`` link is no
+longer needed (``scripts/dev_checks.py`` falls back to the main checkout's) and
+should not be made, but old worktrees may still carry one. On Windows those links are
 directory junctions, and ``git worktree remove`` follows them: it deletes the
 *target's* contents, which is the main checkout's virtualenv. The removal
 succeeds, and the main checkout is left without a working environment -- and

@@ -1,5 +1,10 @@
 .DEFAULT_GOAL := help
-VENV := .venv
+# This checkout's .venv, or in a worktree without one the main checkout's (as
+# scripts/dev_checks.py and the git hook do). Never link .venv into a worktree:
+# a pip install through the link breaks the main venv's scripts once the
+# worktree is removed.
+MAIN_VENV := $(dir $(shell git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)).venv
+VENV := $(if $(wildcard .venv),.venv,$(if $(wildcard $(MAIN_VENV)/bin/python),$(MAIN_VENV),.venv))
 PYTHON := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
 PYTEST := $(VENV)/bin/pytest
@@ -180,4 +185,4 @@ secrets-baseline: ## Regenerate/update .secrets.baseline (run after vetting new 
 	$(VENV)/bin/detect-secrets scan --baseline .secrets.baseline
 
 clean: ## Remove venv, caches, and build artifacts
-	rm -rf $(VENV) .pytest_cache .mypy_cache .ruff_cache htmlcov .coverage coverage.xml node_modules webapp/node_modules webapp/dist
+	rm -rf .venv .pytest_cache .mypy_cache .ruff_cache htmlcov .coverage coverage.xml node_modules webapp/node_modules webapp/dist

@@ -16,7 +16,12 @@ Then `make dev-all` (server + Vite + sidecar) or `make dev` (server only).
 `make dev-all` to collect from them. See the [Quick start](README.md#quick-start)
 and run `make help` for every target.
 
-A fresh clone or worktree inherits nothing, so run `make install` in each one.
+A fresh clone needs `make install`. A worktree without its own `.venv` runs the
+Python checks with the main checkout's (`make` and `scripts/dev_checks.py` fall
+back to it, as the git hook does); run `make install` there only when the branch
+changes `requirements*.txt`. Never link the main `.venv` into a worktree: a
+`pip install` through the link writes the worktree's path into the main venv's
+scripts, which break once the worktree is removed.
 
 ### Frontend toolchain
 
