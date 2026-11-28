@@ -1,6 +1,7 @@
 """Update-invalidated Keychain re-authorization detection, notice, and one-click recovery."""
 
 import json
+import os
 from unittest.mock import Mock
 
 import pytest
@@ -205,17 +206,64 @@ def test_current_helper_identity_returns_none_when_helper_missing(monkeypatch, t
     assert source_consent.current_helper_identity() is None
 
 
-def test_main_binary_change_alone_gives_no_notice(env, monkeypatch):
-    """An app update that keeps the helper's cdhash keeps the grant: no notice."""
-    config, state_path, _identity = env
-    _authorize(["anthropic.claude-code", "anthropic.chrome"])
+def test_identity_is_read_from_the_helper_file_never_the_running_binary(monkeypatch, tmp_path):
+    """The pre-#1416 code used SecCodeCopySelf (the app binary, new every release)."""
+    helper = tmp_path / "kc_helper"
+    helper.write_bytes(b"")
+    calls: list[tuple[str, tuple]] = []
 
-    # Only the main binary changed; the helper identity (what the env fixture fakes) did not.
+    class Function:
+        def __init__(self, name, result):
+            self.name, self.result = name, result
+
+        def __call__(self, *args):
+            calls.append((self.name, args))
+            return self.result
+
+    class Library:
+        def __init__(self, results):
+            self.results = results
+
+        def __getattr__(self, name):
+            function = Function(name, self.results.get(name, 0))
+            setattr(self, name, function)
+            return function
+
+    libraries = {
+        "Security": Library({"SecStaticCodeCreateWithPath": -1}),  # stop after the lookup
+        "CoreFoundation": Library({"CFURLCreateFromFileSystemRepresentation": 1}),
+    }
+    monkeypatch.setattr(source_consent.sys, "platform", "darwin")
+    monkeypatch.setattr(keychain_client, "native_helper_path", lambda: helper)
+    monkeypatch.setattr(
+        source_consent.ctypes, "CDLL", lambda path: libraries[path.rsplit("/", 1)[-1]]
+    )
+
+    assert source_consent.current_helper_identity() is None
+    names = [name for name, _ in calls]
+    assert "SecCodeCopySelf" not in names
+    assert "SecStaticCodeCreateWithPath" in names
+    url = next(args for name, args in calls if name == "CFURLCreateFromFileSystemRepresentation")
+    assert url[1] == os.fsencode(helper)
+    assert ("CFRelease", (1,)) in [
+        (n, tuple(getattr(a, "value", a) for a in args)) for n, args in calls
+    ]
+
+
+def test_state_written_by_a_newer_build_survives_a_rollback(env, monkeypatch):
+    """Unknown keys are dropped, not a reason to discard the whole state file."""
+    config, state_path, _identity = env
+    _authorize(["anthropic.claude-code"])
+    saved = json.loads(state_path.read_text(encoding="utf-8"))
+    saved["anthropic.claude-code"]["field_from_a_newer_build"] = "x"
+    state_path.write_text(json.dumps(saved), encoding="utf-8")
+
     restarted = SourcePolicy(config)
     restarted.configure_state(state_path)
-    monkeypatch.setattr(source_consent, "POLICY", restarted)
-    assert restarted.reauthorization_count() == 0
-    assert restarted.reauthorization_notice() is None
+    assert restarted.read_state("anthropic.claude-code").startswith("Authorized (checked ")
+    restarted.record_read(restarted.ticket("anthropic.claude-code"))
+    record = json.loads(state_path.read_text(encoding="utf-8"))["anthropic.claude-code"]
+    assert "field_from_a_newer_build" not in record
 
 
 def test_legacy_main_binary_identity_is_ignored_and_replaced_on_read(env, monkeypatch):

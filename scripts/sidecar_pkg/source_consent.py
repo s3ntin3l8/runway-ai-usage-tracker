@@ -36,6 +36,7 @@ _IDENTITY_KEYS = ("helper_identity", "notified_helper_identity")
 # every release. They are still accepted on load (old state files stay valid) but dropped.
 _LEGACY_IDENTITY_KEYS = ("code_identity", "notified_code_identity")
 _OPTIONAL_RECORD_KEYS = set(_IDENTITY_KEYS) | set(_LEGACY_IDENTITY_KEYS)
+_KNOWN_RECORD_KEYS = _REQUIRED_RECORD_KEYS | set(_IDENTITY_KEYS)
 _BLOCK_REASONS = {"denied", "timed_out", "unavailable", "missing", "identity changed", "ambiguous"}
 logger = logging.getLogger(__name__)
 
@@ -223,12 +224,9 @@ class SourcePolicy:
                     descriptor = catalog().get(source_id)
                     if descriptor is None or not isinstance(record, dict):
                         return
-                    keys = set(record)
-                    if not (
-                        _REQUIRED_RECORD_KEYS
-                        <= keys
-                        <= (_REQUIRED_RECORD_KEYS | _OPTIONAL_RECORD_KEYS)
-                    ):
+                    # Unknown keys are dropped below rather than rejecting the file, so
+                    # a rollback to this build keeps a newer build's display evidence.
+                    if not _REQUIRED_RECORD_KEYS <= set(record):
                         return
                     if record["revision"] != descriptor.revision:
                         continue
@@ -255,7 +253,7 @@ class SourcePolicy:
                             ):
                                 return
                 self._read_state = {
-                    key: {k: v for k, v in value.items() if k not in _LEGACY_IDENTITY_KEYS}
+                    key: {k: v for k, v in value.items() if k in _KNOWN_RECORD_KEYS}
                     for key, value in saved.items()
                     if value["revision"] == catalog()[key].revision
                 }
