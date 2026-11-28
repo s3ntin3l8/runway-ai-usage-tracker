@@ -2,7 +2,8 @@
 # This checkout's .venv, or in a worktree without one the main checkout's (as
 # scripts/dev_checks.py and the git hook do). Never link .venv into a worktree:
 # a pip install through the link breaks the main venv's scripts once the
-# worktree is removed.
+# worktree is removed. POSIX-only, like the rest of this Makefile (bin/python);
+# native Windows runs scripts/dev_checks.py, which handles Scripts/python.exe.
 MAIN_VENV := $(dir $(shell git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)).venv
 VENV := $(if $(wildcard .venv),.venv,$(if $(wildcard $(MAIN_VENV)/bin/python),$(MAIN_VENV),.venv))
 PYTHON := $(VENV)/bin/python

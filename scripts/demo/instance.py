@@ -38,7 +38,6 @@ from scripts.demo.env import assert_demo_env, assert_ports_free, demo_env
 from scripts.demo.freeze_time import parse_demo_now
 
 ROOT = Path(__file__).resolve().parents[2]
-PYTHON = ROOT / ".venv" / "bin" / "python"
 DEMO_PORT = int(os.environ.get("DEMO_PORT", "3965"))
 
 # The marker a demo leaves in its scratch dir when it was told to keep it.
@@ -299,10 +298,14 @@ def clean_stale_scratch_dirs() -> None:
 def _python(args: list[str], *, frozen: bool) -> list[str]:
     """`python <args>` (a `-m module ...` or a script), run through scripts.demo.freeze_time when
     the clock is fixed, so the seed and the server agree on what "now" is."""
+    # This checkout's .venv, or in a worktree without one the main checkout's.
+    from scripts.dev_checks import venv_python
+
+    python = str(venv_python())
     if not frozen:
-        return [str(PYTHON), *args]
+        return [python, *args]
     target = args[1:] if args[0] == "-m" else args
-    return [str(PYTHON), "-m", "scripts.demo.freeze_time", *target]
+    return [python, "-m", "scripts.demo.freeze_time", *target]
 
 
 def start_demo(*, keep: bool = False) -> Demo:

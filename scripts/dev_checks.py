@@ -74,8 +74,10 @@ def venv_python() -> Path:
     checkout's, as the git hook already does (``scripts/hooks/git-hook.sh``), so
     nobody needs to link the main ``.venv`` into a worktree. Such a link lets a
     ``pip install`` in the worktree write the worktree's interpreter path into the
-    main venv's scripts, which then break when the worktree is removed. A link
-    that exists anyway is resolved, so pip at least records the real path.
+    main venv's scripts, which then break when the worktree is removed
+    (``install-python`` refuses a link for that reason). A link that exists
+    anyway, from an older worktree, is resolved so the checks run with the
+    interpreter's real path rather than one that disappears with the worktree.
     """
     own = ROOT / ".venv"
     if is_link(own):
