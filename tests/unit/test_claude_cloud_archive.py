@@ -12,6 +12,21 @@ from tests.unit.test_claude_cloud_checkpoints import setup_store
 source_environment = source_fixtures.source_environment
 
 
+@pytest.fixture
+def unhurried_lock(monkeypatch):
+    """Give racing writers a lock budget a loaded test runner cannot exhaust.
+
+    A write or read waits at most LOCK_WAIT_SECONDS (250 ms) for SQLite's lock, and the
+    archive holds it across two decryptions and a read-back. On a busy CI runner that
+    takes longer, so the losing writer was refused with checkpoint_unavailable
+    instead of seeing the winner's result (#1415). The race tests check which
+    outcomes are possible, not the bound; the bound has its own tests below.
+    """
+    from app.services import claude_cloud_checkpoints as checkpoints
+
+    monkeypatch.setattr(checkpoints, "LOCK_WAIT_SECONDS", 10.0)
+
+
 def terminal(tmp_path):
     store, state, path, crypto, clock = setup_store(tmp_path)
     state.phase = "stopped"
@@ -100,7 +115,7 @@ def test_failed_archive_transaction_leaves_original_intact(tmp_path, operation):
         )
 
 
-def test_concurrent_archive_is_idempotent_and_rejects_wrong_revision(tmp_path):
+def test_concurrent_archive_is_idempotent_and_rejects_wrong_revision(tmp_path, unhurried_lock):
     store, state, path, _, _, handle = terminal(tmp_path)
     with pytest.raises(CheckpointError, match="^checkpoint_changed$"):
         store.archive(handle, 1)
@@ -260,7 +275,9 @@ def test_archived_handle_collision_cannot_create_a_conflicting_job(tmp_path, mon
 
 
 @pytest.mark.parametrize("operation", ["cancel", "start", "step"])
-def test_archive_races_never_acknowledge_a_missing_copy_or_touch_a_new_job(tmp_path, operation):
+def test_archive_races_never_acknowledge_a_missing_copy_or_touch_a_new_job(
+    tmp_path, operation, unhurried_lock
+):
     from threading import Barrier
 
     store, state, path, _, _, handle = terminal(tmp_path)
@@ -379,7 +396,7 @@ def test_a_write_waits_for_a_commit_in_progress_instead_of_failing_at_once(tmp_p
 
     thread = threading.Thread(target=blocker)
     thread.start()
-    locked.wait(5)
+    assert locked.wait(5), "the blocker never took the lock"
     threading.Timer(LOCK_WAIT_SECONDS / 3, release.set).start()
     store.archive(handle, 0)
     thread.join()
@@ -409,7 +426,7 @@ def test_a_write_still_fails_closed_when_a_commit_outlasts_the_bound(tmp_path):
 
     thread = threading.Thread(target=blocker)
     thread.start()
-    locked.wait(5)
+    assert locked.wait(5), "the blocker never took the lock"
     started = time.monotonic()
     try:
         with pytest.raises(CheckpointError, match="^checkpoint_unavailable$"):
@@ -424,3 +441,31 @@ def test_a_write_still_fails_closed_when_a_commit_outlasts_the_bound(tmp_path):
         assert (
             db.execute("SELECT count(*) FROM claude_cloud_verification_archives").fetchone()[0] == 0
         )
+
+
+def test_unhurried_lock_also_covers_reads(tmp_path, unhurried_lock):
+    """claim() and cancel() read through `_row()` first; that wait must widen too."""
+    import threading
+
+    store, state, path, _, _ = setup_store(tmp_path)
+    handle = store.create(state)
+    held, release = threading.Event(), threading.Event()
+
+    def blocker():
+        db = sqlite3.connect(path, isolation_level=None)
+        db.execute("BEGIN EXCLUSIVE")
+        held.set()
+        release.wait(5)
+        db.execute("ROLLBACK")
+        db.close()
+
+    thread = threading.Thread(target=blocker)
+    thread.start()
+    assert held.wait(5), "the blocker never took the lock"
+    threading.Timer(0.6, release.set).start()  # well past the 250 ms production budget
+    try:
+        owner = store.claim(handle)
+    finally:
+        release.set()
+        thread.join(5)
+    assert owner.handle == handle

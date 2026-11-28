@@ -58,7 +58,7 @@ class CheckpointStore:
 
     @contextmanager
     def _connection(
-        self, *, busy_timeout: float = LOCK_WAIT_SECONDS, deadline: float | None = None
+        self, *, busy_timeout: float | None = None, deadline: float | None = None
     ) -> Iterator[sqlite3.Connection]:
         """A FULL-synchronous connection; reads use it directly, writes via `_write`.
 
@@ -66,6 +66,9 @@ class CheckpointStore:
         the database is in WAL mode, which `app/core/db.py` sets and SQLite persists
         in the file header; this store never sets the journal mode itself.
         """
+        if busy_timeout is None:
+            # Read at call time, not bound as a default, like `_write`'s deadline.
+            busy_timeout = LOCK_WAIT_SECONDS
         connection = None
         try:
             connection = sqlite3.connect(
