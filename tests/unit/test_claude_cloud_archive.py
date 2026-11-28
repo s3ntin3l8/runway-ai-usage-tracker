@@ -12,6 +12,21 @@ from tests.unit.test_claude_cloud_checkpoints import setup_store
 source_environment = source_fixtures.source_environment
 
 
+@pytest.fixture
+def unhurried_lock(monkeypatch):
+    """Give racing writers a lock budget a loaded test runner cannot exhaust.
+
+    A write waits at most LOCK_WAIT_SECONDS (250 ms) for SQLite's lock, and the
+    archive holds it across two decryptions and a read-back. On a busy CI runner that
+    takes longer, so the losing writer was refused with checkpoint_unavailable
+    instead of seeing the winner's result (#1415). The race tests check which
+    outcomes are possible, not the bound; the bound has its own tests below.
+    """
+    from app.services import claude_cloud_checkpoints as checkpoints
+
+    monkeypatch.setattr(checkpoints, "LOCK_WAIT_SECONDS", 10.0)
+
+
 def terminal(tmp_path):
     store, state, path, crypto, clock = setup_store(tmp_path)
     state.phase = "stopped"
@@ -100,7 +115,7 @@ def test_failed_archive_transaction_leaves_original_intact(tmp_path, operation):
         )
 
 
-def test_concurrent_archive_is_idempotent_and_rejects_wrong_revision(tmp_path):
+def test_concurrent_archive_is_idempotent_and_rejects_wrong_revision(tmp_path, unhurried_lock):
     store, state, path, _, _, handle = terminal(tmp_path)
     with pytest.raises(CheckpointError, match="^checkpoint_changed$"):
         store.archive(handle, 1)
@@ -260,7 +275,9 @@ def test_archived_handle_collision_cannot_create_a_conflicting_job(tmp_path, mon
 
 
 @pytest.mark.parametrize("operation", ["cancel", "start", "step"])
-def test_archive_races_never_acknowledge_a_missing_copy_or_touch_a_new_job(tmp_path, operation):
+def test_archive_races_never_acknowledge_a_missing_copy_or_touch_a_new_job(
+    tmp_path, operation, unhurried_lock
+):
     from threading import Barrier
 
     store, state, path, _, _, handle = terminal(tmp_path)
