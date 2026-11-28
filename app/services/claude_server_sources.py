@@ -22,6 +22,7 @@ import logging
 import os
 import time
 from dataclasses import dataclass
+from enum import Enum
 from typing import Any
 
 from app.services.token_cache import token_cache
@@ -106,7 +107,7 @@ async def sync_env_source(manager: Any) -> None:
         # process's memory: a merge moves the source row to the surviving account, and
         # the retired id must never get the bundle back.
         filed = await asyncio.to_thread(_filed_account)
-        if filed == _MERGED_AWAY:
+        if filed is _Filed.MERGED_AWAY:
             return
         if filed is None:
             # The row is gone (the credential was forgotten): prove the session again.
@@ -154,7 +155,8 @@ async def _prove_and_attach(manager: Any, cookie: str, fingerprint: str) -> None
         return
     if _state.fingerprint != fingerprint:
         return  # the session changed while it was being proven
-    if not await asyncio.to_thread(_bind_and_register, proof):
+    account = await asyncio.to_thread(_bind_and_register, proof)
+    if account is None:
         # The account is disabled, archived, or follows another organization: the
         # operator decided that, and a proof does not overrule them. Say so on the
         # source row, and ask again later.
@@ -171,24 +173,25 @@ async def _prove_and_attach(manager: Any, cookie: str, fingerprint: str) -> None
             ENV_VARIABLE,
         )
         return
-    _state.identity = proof.identity
+    _state.identity = account
     _state.failures = 0
     await token_cache.store(
         PROVIDER_ID,
         _tokens(cookie),
-        account_id=proof.identity,
+        account_id=account,
         source_id=env_source_id(),
         source_metadata=_source_metadata(),
     )
     await manager.sync_collectors(force=True)
 
 
-_MERGED_AWAY = ""
+class _Filed(Enum):
+    MERGED_AWAY = "merged_away"
 
 
-def _filed_account() -> str | None:
+def _filed_account() -> str | _Filed | None:
     """The account the session's source row is filed under, ``None`` when there is none,
-    or ``_MERGED_AWAY`` when that account no longer exists."""
+    or ``_Filed.MERGED_AWAY`` when that account no longer exists."""
     from sqlmodel import Session
 
     from app.core.db import engine
@@ -200,38 +203,45 @@ def _filed_account() -> str | None:
         if account is None or account == "default":
             return None
         if is_merged_away(session, PROVIDER_ID, account):
-            return _MERGED_AWAY
+            return _Filed.MERGED_AWAY
         return account
 
 
-def _bind_and_register(proof: Any) -> bool:
-    """Create or bind the proven account and file the session under it. One transaction."""
+def _bind_and_register(proof: Any) -> str | None:
+    """Create or bind the proven account and file the session under it. One transaction.
+
+    Returns the account the session is filed under, or ``None`` when that account refuses
+    it. A proven identity that was merged away is never re-created: the session follows
+    the merge to the account it went into, as every other write path does.
+    """
     from sqlmodel import Session
 
     from app.core.db import engine
+    from app.services.account_merges import is_merged_away
     from app.services.collector_claude_identity import bind_claude_account
     from app.services.credential_sources import register_server_source
 
     with Session(engine) as session:
+        account = is_merged_away(session, PROVIDER_ID, proof.identity) or proof.identity
         if not bind_claude_account(
             session,
             PROVIDER_ID,
-            proof.identity,
+            account,
             proof.organization_id,
             account_label=proof.account_label,
             billing_type=proof.billing_type,
         ):
-            return False
+            return None
         register_server_source(
             session,
             provider_id=PROVIDER_ID,
-            account_id=proof.identity,
+            account_id=account,
             source_type="env",
             label=ENV_VARIABLE,
             token_types=["session_cookie"],
         )
         session.commit()
-    return True
+    return account
 
 
 def _record_failure(health: str, detail: str | None) -> None:

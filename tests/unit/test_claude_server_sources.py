@@ -199,6 +199,40 @@ async def test_a_merged_away_account_never_gets_the_session_back(
     assert len(proves_person.calls) == 1
 
 
+@pytest.mark.parametrize("trigger", ["restart", "forgotten_row"])
+async def test_a_reproven_merged_away_identity_follows_the_merge(
+    engine, env, proves_person, trigger
+):
+    """A restart (or a lost source row) proves the session again: the identity Claude
+    names was merged away, so it must not get a new account back."""
+    from app.services.account_merges import record_account_merge
+
+    manager = _Manager()
+    await _sync(manager)
+    with Session(engine) as session:
+        record_account_merge(session, "anthropic", "person@example.com", "other@example.com")
+        for model in (ProviderConfig, CredentialSource):
+            for row in session.exec(select(model)).all():
+                if trigger == "forgotten_row" and model is CredentialSource:
+                    session.delete(row)
+                else:
+                    row.account_id = "other@example.com"
+                    session.add(row)
+        session.commit()
+    await token_cache.remove("anthropic", "person@example.com")
+    if trigger == "restart":
+        claude_server_sources.reset_state()
+
+    await _sync(manager)
+
+    assert len(proves_person.calls) == 2
+    assert [c.account_id for c in _rows(engine, ProviderConfig)] == ["other@example.com"]
+    assert [s.account_id for s in _rows(engine, CredentialSource)] == ["other@example.com"]
+    assert await token_cache.get("anthropic", "person@example.com") is None
+    cached = await token_cache.get("anthropic", "other@example.com")
+    assert cached is not None and cached["cookie_sessionKey"] == COOKIE
+
+
 async def test_a_forgotten_session_is_proven_again(engine, env, proves_person):
     manager = _Manager()
     await _sync(manager)
