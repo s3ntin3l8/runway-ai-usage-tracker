@@ -142,7 +142,9 @@ async def test_no_environment_session_asks_nothing(engine, claude_proof, monkeyp
     assert _rows(engine, CredentialSource) == []
 
 
-async def test_a_disabled_account_does_not_take_the_session(engine, env, proves_person):
+async def test_a_disabled_account_does_not_take_the_session_and_says_why(
+    engine, env, proves_person
+):
     with Session(engine) as session:
         session.add(
             ProviderConfig(provider_id="anthropic", account_id="person@example.com", enabled=False)
@@ -152,9 +154,64 @@ async def test_a_disabled_account_does_not_take_the_session(engine, env, proves_
 
     await _sync(manager)
 
-    assert _rows(engine, CredentialSource) == []
     assert await token_cache.get("anthropic", "person@example.com") is None
     assert manager.forced == []
+    [source] = _rows(engine, CredentialSource)
+    assert (source.account_id, source.health) == ("default", "unavailable")
+    assert "does not accept this session" in source.last_error
+
+
+async def test_a_merge_of_the_proven_account_is_followed_not_undone(engine, env, proves_person):
+    """The merge moves the rows and evicts the retired id; the next sync must not put the
+    bundle back under it."""
+    manager = _Manager()
+    await _sync(manager)
+    with Session(engine) as session:
+        for model in (ProviderConfig, CredentialSource):
+            for row in session.exec(select(model)).all():
+                row.account_id = "other@example.com"
+                session.add(row)
+        session.commit()
+    await token_cache.remove("anthropic", "person@example.com")
+
+    await _sync(manager)
+
+    assert await token_cache.get("anthropic", "person@example.com") is None
+    cached = await token_cache.get("anthropic", "other@example.com")
+    assert cached is not None and cached["cookie_sessionKey"] == COOKIE
+    assert len(proves_person.calls) == 1
+
+
+async def test_a_merged_away_account_never_gets_the_session_back(
+    engine, env, proves_person, monkeypatch
+):
+    manager = _Manager()
+    await _sync(manager)
+    await token_cache.remove("anthropic", "person@example.com")
+    monkeypatch.setattr(
+        "app.services.account_merges.is_merged_away",
+        lambda session, provider_id, account_id: "other@example.com",
+    )
+
+    await _sync(manager)
+
+    assert await token_cache.get("anthropic", "person@example.com") is None
+    assert len(proves_person.calls) == 1
+
+
+async def test_a_forgotten_session_is_proven_again(engine, env, proves_person):
+    manager = _Manager()
+    await _sync(manager)
+    with Session(engine) as session:
+        for row in session.exec(select(CredentialSource)).all():
+            session.delete(row)
+        session.commit()
+
+    await _sync(manager)
+
+    assert len(proves_person.calls) == 2
+    [source] = _rows(engine, CredentialSource)
+    assert source.account_id == "person@example.com"
 
 
 async def test_the_session_joins_an_account_a_sidecar_already_feeds(engine, env, proves_person):

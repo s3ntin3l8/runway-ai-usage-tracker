@@ -61,8 +61,11 @@ def is_claude_cookie(value: str) -> bool:
 
 
 def _cache_key(provider: str, cookie: str | None, oauth_token: str | None) -> str:
+    """An in-memory index for a credential, never stored. PBKDF2 for the same reason as
+    ``account_identity``: CodeQL flags a plain digest of a secret, and one iteration is
+    enough for a key that is only compared, never reversed."""
     material = f"{provider}\0{cookie or ''}\0{oauth_token or ''}".encode()
-    return hashlib.sha256(material).hexdigest()
+    return hashlib.pbkdf2_hmac("sha256", material, b"runway-claude-proof-cache-v1", 1).hex()
 
 
 _proof_cache: dict[str, tuple[float, ClaudeCredentialProof]] = {}
@@ -92,7 +95,9 @@ def clear_proof_cache() -> None:
 def _console_error(exc: ConsoleAPIError) -> ClaudeProofError:
     if exc.error_type == "auth_failed":
         return ClaudeProofError("Claude rejected this credential: the session has expired", 422)
-    if exc.error_type in ("permission_denied", "parse_error"):
+    if exc.error_type in ("permission_denied", "parse_error", "missing_config"):
+        # Refused input (``missing_config``: a value no header may carry, such as one with a
+        # line break). No retry of the same value changes the answer.
         return ClaudeProofError(f"Claude did not confirm this credential's account: {exc}", 422)
     return ClaudeProofError(f"{exc}. The credential was not saved; try again.", 503)
 

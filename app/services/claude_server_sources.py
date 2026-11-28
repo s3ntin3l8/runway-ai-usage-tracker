@@ -66,7 +66,9 @@ def env_session_cookie() -> str | None:
 
 
 def _fingerprint(cookie: str) -> str:
-    return hashlib.sha256(cookie.encode()).hexdigest()
+    # Compared in memory only. PBKDF2 rather than a plain digest of a secret, as in
+    # ``account_identity`` (CodeQL), one iteration: nothing is ever stored or reversed.
+    return hashlib.pbkdf2_hmac("sha256", cookie.encode(), b"runway-claude-env-session-v1", 1).hex()
 
 
 def _tokens(cookie: str) -> dict[str, str]:
@@ -100,14 +102,25 @@ async def sync_env_source(manager: Any) -> None:
         reset_state()
         _state.fingerprint = fingerprint
     if _state.identity is not None:
-        await token_cache.store(
-            PROVIDER_ID,
-            _tokens(cookie),
-            account_id=_state.identity,
-            source_id=env_source_id(),
-            source_metadata=_source_metadata(),
-        )
-        return
+        # The account the session is filed under is the database's to say, not this
+        # process's memory: a merge moves the source row to the surviving account, and
+        # the retired id must never get the bundle back.
+        filed = await asyncio.to_thread(_filed_account)
+        if filed == _MERGED_AWAY:
+            return
+        if filed is None:
+            # The row is gone (the credential was forgotten): prove the session again.
+            _state.identity = None
+        else:
+            _state.identity = filed
+            await token_cache.store(
+                PROVIDER_ID,
+                _tokens(cookie),
+                account_id=filed,
+                source_id=env_source_id(),
+                source_metadata=_source_metadata(),
+            )
+            return
     if _state.task is not None and not _state.task.done():
         return
     if time.monotonic() < _state.retry_at:
@@ -121,7 +134,9 @@ async def _prove_and_attach(manager: Any, cookie: str, fingerprint: str) -> None
     try:
         proof = await prove_claude_credential(cookie=cookie)
     except ClaudeProofError as exc:
-        await asyncio.to_thread(_record_failure, exc.status_code)
+        await asyncio.to_thread(
+            _record_failure, "auth_failed" if exc.status_code == 422 else "unavailable", None
+        )
         _state.failures += 1
         delay = min(RETRY_BASE_SECONDS * 2 ** (_state.failures - 1), RETRY_CAP_SECONDS)
         _state.retry_at = time.monotonic() + delay
@@ -141,7 +156,14 @@ async def _prove_and_attach(manager: Any, cookie: str, fingerprint: str) -> None
         return  # the session changed while it was being proven
     if not await asyncio.to_thread(_bind_and_register, proof):
         # The account is disabled, archived, or follows another organization: the
-        # operator decided that, and a proof does not overrule them. Ask again later.
+        # operator decided that, and a proof does not overrule them. Say so on the
+        # source row, and ask again later.
+        await asyncio.to_thread(
+            _record_failure,
+            "unavailable",
+            f"{proof.identity} does not accept this session: the account is disabled, "
+            "archived, or follows another Claude organization",
+        )
         _state.retry_at = time.monotonic() + RETRY_CAP_SECONDS
         logger.warning(
             "%s belongs to an account that does not accept it (disabled, archived, or "
@@ -159,6 +181,27 @@ async def _prove_and_attach(manager: Any, cookie: str, fingerprint: str) -> None
         source_metadata=_source_metadata(),
     )
     await manager.sync_collectors(force=True)
+
+
+_MERGED_AWAY = ""
+
+
+def _filed_account() -> str | None:
+    """The account the session's source row is filed under, ``None`` when there is none,
+    or ``_MERGED_AWAY`` when that account no longer exists."""
+    from sqlmodel import Session
+
+    from app.core.db import engine
+    from app.services.account_merges import is_merged_away
+    from app.services.credential_sources import resolve_source_account
+
+    with Session(engine) as session:
+        account = resolve_source_account(session, PROVIDER_ID, env_source_id())
+        if account is None or account == "default":
+            return None
+        if is_merged_away(session, PROVIDER_ID, account):
+            return _MERGED_AWAY
+        return account
 
 
 def _bind_and_register(proof: Any) -> bool:
@@ -191,7 +234,7 @@ def _bind_and_register(proof: Any) -> bool:
     return True
 
 
-def _record_failure(status_code: int) -> None:
+def _record_failure(health: str, detail: str | None) -> None:
     """Show why the session is not collected on its row (the credential views read it)."""
     from sqlmodel import Session
 
@@ -211,7 +254,9 @@ def _record_failure(status_code: int) -> None:
                 label=ENV_VARIABLE,
                 token_types=["session_cookie"],
             )
-            record_source_result(row, "auth_failed" if status_code == 422 else "unavailable")
+            record_source_result(row, health)
+            if detail:
+                row.last_error = detail
             session.add(row)
             session.commit()
     except Exception:

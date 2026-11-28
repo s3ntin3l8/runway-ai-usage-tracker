@@ -86,6 +86,17 @@ async def test_a_cookie_that_proves_nothing_says_whether_to_retry(prove, respons
     assert raised.value.status_code == status
 
 
+async def test_a_cookie_no_header_may_carry_is_refused_not_retried(prove):
+    """A stray line break: no retry of the same value changes the answer."""
+    calls: list[str] = []
+    async with _client(_claude_ai, calls) as client:
+        with pytest.raises(ClaudeProofError) as raised:
+            await prove(cookie="sk-ant-sid01-a\nb", client=client)
+
+    assert raised.value.status_code == 422
+    assert calls == []
+
+
 async def test_an_unreachable_claude_is_a_retry(prove):
     def offline(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("offline", request=request)
