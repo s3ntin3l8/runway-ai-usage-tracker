@@ -138,6 +138,31 @@ jobs:
           codesign --verify --strict --verbose=2 "$app"
           python scripts/check_helper_cdhash.py "$helper"
 
+      - name: Check the sidecar reads the helper's identity (macOS)
+        # The "Needs re-authorization (app updated)" notice compares this value across
+        # updates; it must be the helper's golden CDHash, not the app binary's.
+        if: runner.os == 'macOS'
+        run: |
+          python - <<'EOF'
+          import sys
+          from pathlib import Path
+          from scripts.check_helper_cdhash import GOLDEN, parse_golden
+          from scripts.sidecar_pkg import keychain_client, source_consent
+          # Resolve the helper the way the frozen app does: PyInstaller's .app sets
+          # sys._MEIPASS to Contents/Frameworks. No patching of native_helper_path,
+          # so a regression in that path fails here instead of silently disabling
+          # the notice on real installs.
+          frameworks = Path("dist/Runway Sidecar.app/Contents/Frameworks").resolve()
+          sys.frozen, sys._MEIPASS = True, str(frameworks)
+          helper = keychain_client.native_helper_path()
+          assert helper == frameworks / "keychain_helper" / "kc_helper", helper
+          assert helper.is_file(), f"no helper at {helper}"
+          got = source_consent.current_helper_identity()
+          want = parse_golden(GOLDEN.read_text())["arm64"]
+          assert got == want, f"helper identity {got!r} != golden {want!r}"
+          print("Sidecar resolves the bundled helper and reads its golden CDHash")
+          EOF
+
       - name: Package self-update payload (macOS)
         # Same `zip -r` shape the updater has always consumed (symlinks are
         # followed; Python's zipfile cannot restore them).
