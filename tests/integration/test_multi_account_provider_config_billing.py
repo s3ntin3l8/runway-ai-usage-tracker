@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from tests.integration._multi_account_provider_config_helpers import (
     CONSOLE_ORG_ID,
     _admin_headers,
@@ -11,6 +13,12 @@ from tests.integration._multi_account_provider_config_helpers import (
 )
 
 CLAUDE_ORG_ID = "22222222-2222-4222-8222-222222222222"
+
+
+@pytest.fixture(autouse=True)
+def _real_claude_proof(claude_proof):
+    """These tests serve Claude's endpoints themselves: run the real proof against them."""
+    claude_proof.passthrough = True
 
 
 def _mock_claude_api(
@@ -47,6 +55,11 @@ def _mock_oauth_usage(monkeypatch, calls: list[str], payload: dict) -> None:
 
     def upstream(request):
         calls.append(str(request.url))
+        if request.url.path == "/api/oauth/profile":
+            # The holder the token proves before anything is priced.
+            return httpx.Response(
+                200, json={"account": {"email": "person@example.com", "uuid": "u-1"}}
+            )
         return httpx.Response(200, json=payload)
 
     monkeypatch.setattr(
@@ -89,8 +102,14 @@ def test_the_subscription_preview_detects_the_billing_model_when_asked(client, m
     assert calls, "the detection must actually ask Claude"
 
 
-def test_the_subscription_preview_does_not_call_claude_unless_asked(client, monkeypatch):
-    """The wizard debounces keystrokes into the preview; a proof costs a round trip."""
+def test_the_subscription_preview_proves_the_account_but_prices_it_only_when_asked(
+    client, monkeypatch
+):
+    """The account a credential belongs to is Claude's to say; its price is the operator's.
+
+    The preview names the account Claude proves, never a hash of the secret. A model it
+    happens to read on the way is not offered unless the operator asked for one.
+    """
     calls: list[str] = []
     _mock_claude_api(monkeypatch, calls)
     preview = client.post(
@@ -98,8 +117,10 @@ def test_the_subscription_preview_does_not_call_claude_unless_asked(client, monk
         json={"provider_id": "anthropic", "session_cookie": "sample-session"},
     )
     assert preview.status_code == 200, preview.text
+    assert preview.json()["suggested_account_id"] == "person@example.com"
+    assert preview.json()["label_source"] == "email"
     assert preview.json()["suggested_billing_type"] is None
-    assert calls == []
+    assert any(call.endswith("/api/account") for call in calls)
 
 
 def test_billing_detection_is_refused_for_a_provider_that_has_no_claude_account(

@@ -324,13 +324,19 @@ def test_setting_api_key_while_clearing_cookie_keeps_same_account_key(
 # ---------------------------------------------------------------------------
 
 
-def test_apply_provider_config_extracts_session_key_from_cookie_paste(client: TestClient):
+def test_apply_provider_config_extracts_session_key_from_cookie_paste(
+    client: TestClient, claude_proof
+):
     """Pasting a multi-cookie header that contains a ``sessionKey=...`` pair
     (without Cloudflare's cf_clearance present) causes the server to store
     just the sessionKey value, not the whole paste. The Anthropic collector
     reads the stored cookie directly, so the truncated value keeps it happy
     without leaking the unrelated cookie metadata.
+
+    The value proven against Claude is that stored value, and the new account
+    takes the identity Claude proved rather than the ``default`` placeholder.
     """
+    claude_proof.identity = "person@example.com"
     cookie_paste = (
         "sessionKey=sk-ant-secret-value; other_cookie=irrelevant"  # pragma: allowlist secret
     )
@@ -340,15 +346,16 @@ def test_apply_provider_config_extracts_session_key_from_cookie_paste(client: Te
         json={"session_cookie": cookie_paste},
         headers=_admin_headers(),
     )
-    assert r.status_code == 200
+    assert r.status_code == 200, r.text
+    assert r.json()["account_id"] == "person@example.com"
+    assert claude_proof.calls == [
+        {"cookie": "sk-ant-secret-value", "oauth_token": None}  # pragma: allowlist secret
+    ]
 
-    # The row exists with session_cookie_set=True; the actual stored value is
-    # not exposed via the API (it's encrypted), but the assert pins the
-    # positive path: the request succeeds, the row materialises.
     listing = client.get("/api/v1/system/provider-configs").json()["providers"]
     anthropic = next(p for p in listing if p["provider_id"] == "anthropic")
-    default = next(a for a in anthropic["accounts"] if a["account_id"] == "default")
-    assert default["session_cookie_set"] is True
+    account = next(a for a in anthropic["accounts"] if a["account_id"] == "person@example.com")
+    assert account["session_cookie_set"] is True
 
 
 def test_only_a_credential_change_clears_the_auth_failure_flag(client: TestClient):
