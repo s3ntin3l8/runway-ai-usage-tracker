@@ -233,6 +233,22 @@ async def test_a_reproven_merged_away_identity_follows_the_merge(
     assert cached is not None and cached["cookie_sessionKey"] == COOKIE
 
 
+async def test_a_refusal_names_the_account_the_merge_went_into(engine, env, proves_person):
+    from app.services.account_merges import record_account_merge
+
+    with Session(engine) as session:
+        record_account_merge(session, "anthropic", "person@example.com", "other@example.com")
+        session.add(
+            ProviderConfig(provider_id="anthropic", account_id="other@example.com", enabled=False)
+        )
+        session.commit()
+
+    await _sync(_Manager())
+
+    [source] = _rows(engine, CredentialSource)
+    assert source.last_error.startswith("other@example.com does not accept this session")
+
+
 async def test_a_forgotten_session_is_proven_again(engine, env, proves_person):
     manager = _Manager()
     await _sync(manager)

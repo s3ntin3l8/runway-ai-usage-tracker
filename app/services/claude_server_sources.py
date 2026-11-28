@@ -155,15 +155,15 @@ async def _prove_and_attach(manager: Any, cookie: str, fingerprint: str) -> None
         return
     if _state.fingerprint != fingerprint:
         return  # the session changed while it was being proven
-    account = await asyncio.to_thread(_bind_and_register, proof)
-    if account is None:
+    account, accepted = await asyncio.to_thread(_bind_and_register, proof)
+    if not accepted:
         # The account is disabled, archived, or follows another organization: the
         # operator decided that, and a proof does not overrule them. Say so on the
         # source row, and ask again later.
         await asyncio.to_thread(
             _record_failure,
             "unavailable",
-            f"{proof.identity} does not accept this session: the account is disabled, "
+            f"{account} does not accept this session: the account is disabled, "
             "archived, or follows another Claude organization",
         )
         _state.retry_at = time.monotonic() + RETRY_CAP_SECONDS
@@ -207,11 +207,11 @@ def _filed_account() -> str | _Filed | None:
         return account
 
 
-def _bind_and_register(proof: Any) -> str | None:
+def _bind_and_register(proof: Any) -> tuple[str, bool]:
     """Create or bind the proven account and file the session under it. One transaction.
 
-    Returns the account the session is filed under, or ``None`` when that account refuses
-    it. A proven identity that was merged away is never re-created: the session follows
+    Returns the account the session belongs to (after any merge) and whether that account
+    took it. A proven identity that was merged away is never re-created: the session follows
     the merge to the account it went into, as every other write path does.
     """
     from sqlmodel import Session
@@ -231,7 +231,7 @@ def _bind_and_register(proof: Any) -> str | None:
             account_label=proof.account_label,
             billing_type=proof.billing_type,
         ):
-            return None
+            return account, False
         register_server_source(
             session,
             provider_id=PROVIDER_ID,
@@ -241,7 +241,7 @@ def _bind_and_register(proof: Any) -> str | None:
             token_types=["session_cookie"],
         )
         session.commit()
-    return account
+    return account, True
 
 
 def _record_failure(health: str, detail: str | None) -> None:
