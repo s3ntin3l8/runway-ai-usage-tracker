@@ -188,6 +188,15 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                     except Exception as e:
                         logger.warning("Could not sync manual provider credentials: %s", e)
 
+                # A claude.ai session in the server's own environment: cached under the
+                # account Claude proved it belongs to, or proven in the background.
+                try:
+                    from app.services.claude_server_sources import sync_env_source
+
+                    await sync_env_source(self)
+                except Exception:
+                    logger.warning("Could not sync the Claude environment session", exc_info=True)
+
                 with Session(engine) as _s:
                     for row in _s.exec(sqlselect(CredentialSource)).all():
                         account_sources = source_preferences.setdefault(

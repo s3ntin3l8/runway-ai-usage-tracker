@@ -13,7 +13,7 @@ Claude subscription quotas (Pro/Max, via OAuth or a claude.ai session), Claude C
 | `oauth` | OAuth API | `api` | `api.anthropic.com/api/oauth/usage` |
 | `web` | Web API | `web` | `claude.ai/api/organizations/{orgId}/usage` |
 
-Cards: `Session` (5h, `session`), `Weekly` (7d, `weekly`), per-model weekly windows the API reports (for example `Opus Weekly`), `OAuth Apps`, and `Extra Usage`; the web strategy can add a prepaid `Balance` card. `input_source` is `sidecar` when the credential was pushed by a sidecar and `config` when it came from `CLAUDE_CODE_OAUTH_TOKEN` or Settings.
+Cards: `Session` (5h, `session`), `Weekly` (7d, `weekly`), per-model weekly windows the API reports (for example `Opus Weekly`), `OAuth Apps`, and `Extra Usage`; the web strategy can add a prepaid `Balance` card. `input_source` is `sidecar` when the credential was pushed by a sidecar, `config` when it was pasted in Settings, and `server` when it came from the server's `CLAUDE_SESSION_TOKEN`.
 
 **`anthropic_console`** (display name Claude Console). One strategy, `web`, one `Balance` card (`window_type: rolling`, `data_source=web`, `input_source=config`), polled every 15 minutes.
 
@@ -23,7 +23,8 @@ The sidecar adds `data_source=local`, `input_source=sidecar` data: the statuslin
 
 | Source | Where it comes from | Runs in | Notes |
 |---|---|---|---|
-| `CLAUDE_CODE_OAUTH_TOKEN` | Environment variable | server and sidecar | Optional; the sidecar reports it as an OAuth source too. |
+| `CLAUDE_SESSION_TOKEN` | Environment variable | server | A claude.ai `sessionKey` (or full Cookie header) the server holds itself. Proven like a pasted cookie (see [Server-held credentials](#server-held-credentials)), then collected as one more source of the account it belongs to. |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Environment variable | sidecar | Not collected by the server: a `claude setup-token` token is inference-only, and Claude refuses it the account profile and the usage (HTTP 403). |
 | `~/.claude/.credentials.json` | Claude Code login, paired with `~/.claude.json` for `oauthAccount` identity | sidecar | Also `<Claude config dir>/oauth_creds.json` and `CLAUDE_CONFIG_DIR`. Defined in `app/core/registry.json`. |
 | macOS Keychain `Claude Code-credentials` | Claude Code login on macOS | sidecar | Includes configured-directory service variants; the file above is only a fallback there. |
 | Claude Desktop OAuth cache | `config.json` under Claude Desktop's Application Support directory (`oauth:tokenCacheV2`, legacy `oauth:tokenCache`) | sidecar, macOS | Forwards access tokens and expiry, never refresh tokens. See [macOS](#macos). |
@@ -35,6 +36,13 @@ The sidecar adds `data_source=local`, `input_source=sidecar` data: the statuslin
 A login on a machine's own `~/.claude` is never refreshed by the server (Anthropic's refresh tokens are single-use). With the sidecar's `--keep-alive` the sidecar renews it and writes it back; see [Keep-alive](../sidecar.md#keep-alive-for-antigravity-claude-code-codex-minimax-code-and-xai-opt-in). A login the server holds itself (Settings or env) is refreshed by the server.
 
 When a discovered email matches an enabled Claude account, the origin is attached to it. Otherwise the source shows in Fleet for assignment, and in Settings → Credentials as unassigned. A manually assigned origin wins over the discovered email.
+
+### Server-held credentials
+
+A Claude credential the server holds without a sidecar (pasted in Settings, or `CLAUDE_SESSION_TOKEN`) is proven before it is used: a cookie through `claude.ai/api/account`, an OAuth token through `api.anthropic.com/api/oauth/profile`. The member's email Claude returns is the account.
+
+- **Settings paste.** The wizard's preview suggests the proven email. Saving creates that account (a `default` or hash placeholder takes the proven email) or adds the credential to it. A credential that proves a different account is refused with `409`, also for an account kept under a hash or `default` from before identities were proven: add the credential under its email and merge the old account into it. A proof Claude could not answer returns `503` and stores nothing; a credential Claude refused returns `422`. A cookie with exactly one usable organization also binds the account to it.
+- **`CLAUDE_SESSION_TOKEN`.** The server proves it in the background on the first collector sync, creates or binds the account, and adds the session as a `server:anthropic:env:CLAUDE_SESSION_TOKEN` source after the account's existing ones. Until then, or when Claude refuses it, the source shows under `default` with its health (`auth_failed`, `unavailable`); a failed proof is retried after 5 minutes, doubling up to 6 hours. A disabled or archived account, or one bound to another organization, does not take it.
 
 **Manual cookie bundle.** Log in to claude.ai, open DevTools, Network, load `claude.ai/settings/usage`, and copy the whole `Cookie` request header (or Copy as cURL). Paste it into the account's **Session cookie** field under Settings → Providers. A bare `sessionKey` works, but the full bundle is recommended so Cloudflare accepts the request; Runway mimics the browser's User-Agent and Client Hints.
 
@@ -97,7 +105,7 @@ The 1h cache-write portion bills at `cache_create_1h_per_mtok` (falling back to 
 
 | Symptom | Fix |
 |---|---|
-| "No data", all sources exhausted | Log in with `claude login` and run the sidecar on that machine, set `CLAUDE_CODE_OAUTH_TOKEN`, or log in to claude.ai in a browser the sidecar can read. |
+| "No data", all sources exhausted | Log in with `claude login` and run the sidecar on that machine, set `CLAUDE_SESSION_TOKEN` on the server, or log in to claude.ai in a browser the sidecar can read. |
 | 401 Unauthorized | Start the sidecar with `--keep-alive` (or enable it in Fleet) so the login renews before it lapses; otherwise it renews the next time Claude Code runs. After `invalid_grant`, run `claude auth login`. |
 | Credential found but not attached | Its email matches no enabled account; assign it in Fleet. |
 | Browser cookie decryption fails on macOS | Grant Keychain access for the browser's Safe Storage item, then restart the sidecar. |

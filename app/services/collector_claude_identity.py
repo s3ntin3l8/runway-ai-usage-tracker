@@ -691,3 +691,27 @@ class CollectorClaudeIdentity:
                 preview=preview,
             )
             session.commit()
+
+
+def bind_claude_account(
+    session: Any,
+    provider_id: str,
+    account_id: str,
+    organization_id: str | None,
+    *,
+    account_label: str | None = None,
+    billing_type: str | None = None,
+) -> bool:
+    """Create or bind the account a server-held credential proved (#724). Mutates the session.
+
+    The same binding a verified sidecar source gets, without the operator's override: a
+    disabled or archived account, or one bound to another organization, refuses it.
+    """
+    return CollectorClaudeIdentity._bind_claude_account(
+        session,
+        provider_id,
+        account_id,
+        organization_id,
+        account_label=account_label,
+        billing_type=billing_type,
+    )

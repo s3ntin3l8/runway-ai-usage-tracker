@@ -108,7 +108,15 @@ class AnthropicWebMixin:
         if native_source or await asyncio.to_thread(
             selected_organization, "anthropic", self.account_id
         ):
-            self.current_input_source = "sidecar" if native_source else "config"
+            metadata = token_cache.current_source_metadata("anthropic", self.account_id) or {}
+            self.current_input_source = (
+                "sidecar"
+                if native_source
+                # The server's own environment session (CLAUDE_SESSION_TOKEN, #724).
+                else "server"
+                if metadata.get("source_type") == "env"
+                else "config"
+            )
             try:
                 verified = await verify_collector_cookie(self, client, "anthropic", session_key)
             except ConsoleAPIError as exc:
