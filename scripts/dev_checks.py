@@ -29,6 +29,7 @@ from scripts.pytest_shard import (  # noqa: E402
     write_weight_payload,
     write_weights,
 )
+from scripts.remove_worktree import is_link  # noqa: E402
 
 #: The dependency sets, by name. The suite needs one set, the static gate
 #: another, and a checkout that wants to do both needs the union -- so a job
@@ -41,8 +42,52 @@ REQUIREMENTS_FILES = {
 }
 
 
+def _interpreter(venv: Path) -> Path:
+    return venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def own_venv_python() -> Path:
+    """This checkout's own ``.venv`` interpreter, whether or not it exists."""
+    return _interpreter(ROOT / ".venv")
+
+
+def main_checkout() -> Path | None:
+    """The main checkout when ROOT is a linked worktree, else None."""
+    completed = subprocess.run(
+        ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+        cwd=ROOT,
+        env=without_git_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0 or not completed.stdout.strip():
+        return None
+    main = Path(completed.stdout.strip()).parent
+    return None if main.resolve() == ROOT.resolve() else main
+
+
 def venv_python() -> Path:
-    return ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    """The interpreter the checks run with.
+
+    This checkout's own ``.venv`` first. A worktree without one uses the main
+    checkout's, as the git hook already does (``scripts/hooks/git-hook.sh``), so
+    nobody needs to link the main ``.venv`` into a worktree. Such a link lets a
+    ``pip install`` in the worktree write the worktree's interpreter path into the
+    main venv's scripts, which then break when the worktree is removed
+    (``install-python`` refuses a link for that reason). A link that exists
+    anyway, from an older worktree, is resolved so the checks run with the
+    interpreter's real path rather than one that disappears with the worktree.
+    """
+    own = ROOT / ".venv"
+    if is_link(own):
+        return _interpreter(Path(os.path.realpath(own)))
+    if os.path.lexists(own):
+        return _interpreter(own)
+    main = main_checkout()
+    if main is not None and _interpreter(main / ".venv").is_file():
+        return _interpreter(main / ".venv")
+    return _interpreter(own)
 
 
 def without_git_env() -> dict[str, str]:
@@ -111,8 +156,9 @@ def install_git_hooks() -> None:
     print(f"installed {HOOK_SCRIPT.name} as {', '.join(HOOK_TYPES)} in {hooks}")
     print("  the hook resolves its interpreter when it runs, so it survives the")
     print("  worktree it was installed from being removed.")
-    print("  a worktree still needs its own .venv for the mypy and pytest hooks:")
-    print("    python scripts/dev_checks.py install-python")
+    print("  a worktree without its own .venv runs the checks with the main")
+    print("  checkout's; never link .venv into a worktree. A worktree that changes")
+    print("  requirements needs its own: python scripts/dev_checks.py install-python")
 
 
 def npm_command() -> list[str]:
@@ -245,10 +291,7 @@ def _git_path_exists(root: Path, name: str) -> bool:
 
 def regenerate_baseline(root: Path) -> None:
     """Regenerate ``.secrets.baseline`` -- what ``make secrets-baseline`` runs."""
-    scripts = "Scripts" if os.name == "nt" else "bin"
-    binary = (
-        root / ".venv" / scripts / ("detect-secrets.exe" if os.name == "nt" else "detect-secrets")
-    )
+    binary = venv_python().parent / ("detect-secrets.exe" if os.name == "nt" else "detect-secrets")
     subprocess.run(
         [str(binary), "scan", "--baseline", BASELINE],
         cwd=root,
@@ -384,7 +427,15 @@ def check(
         raise RuntimeError("Run python scripts/dev_checks.py install first to create .venv")
     python = str(interpreter)
     if task == "install-python":
-        if not venv_python().is_file():
+        if is_link(ROOT / ".venv"):
+            raise RuntimeError(
+                ".venv is a link to another checkout's virtualenv; installing through it "
+                "rewrites that venv's scripts with this worktree's path. Remove the link "
+                "(the checks fall back to the main checkout's .venv on their own), or "
+                "remove it and run install again to give this worktree its own .venv."
+            )
+        python = str(own_venv_python())
+        if not own_venv_python().is_file():
             execute([sys.executable, "-m", "venv", str(ROOT / ".venv")])
         execute([python, "-m", "pip", "install", "--upgrade", "pip"])
         execute([python, "-m", "pip", "install", "-r", REQUIREMENTS_FILES[requirements_set]])

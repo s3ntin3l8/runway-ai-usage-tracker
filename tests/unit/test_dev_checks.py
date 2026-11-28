@@ -1,6 +1,7 @@
 """Portable gate commands retain failures, UTF-8 and the canonical npm graph."""
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -9,12 +10,14 @@ import pytest
 
 from scripts import dev_checks as dc
 from scripts.isolation_env import LIVE_STATE_ENV_VARS
+from tests.unit.test_remove_worktree import _make_link
 
 
 @pytest.fixture(autouse=True)
 def owned_checkout(tmp_path, monkeypatch):
     """Mocked commands use an owned checkout, never the caller's real .venv."""
     monkeypatch.setattr(dc, "ROOT", tmp_path)
+    monkeypatch.setattr(dc, "main_checkout", lambda: None)
     interpreter = dc.venv_python()
     interpreter.parent.mkdir(parents=True)
     interpreter.touch()
@@ -363,3 +366,125 @@ def test_the_suite_runs_without_gits_variables(monkeypatch, isolated_paths):
     leaked = [name for name in captured if name.startswith("GIT_")]
     assert not leaked, leaked
     assert captured["NOT_A_GIT_VARIABLE"] == "kept"
+
+
+def _main_with_venv(tmp_path: Path) -> Path:
+    main = tmp_path.parent / (tmp_path.name + "-main")
+    interpreter = dc._interpreter(main / ".venv")
+    interpreter.parent.mkdir(parents=True)
+    interpreter.touch()
+    return main
+
+
+def test_a_worktree_without_a_venv_runs_the_checks_with_the_main_checkouts(tmp_path, monkeypatch):
+    main = _main_with_venv(tmp_path)
+    monkeypatch.setattr(dc, "main_checkout", lambda: main)
+    shutil.rmtree(tmp_path / ".venv")
+    assert dc.venv_python() == dc._interpreter(main / ".venv")
+
+    commands = []
+    monkeypatch.setattr(dc, "execute", lambda command, **_: commands.append(command))
+    dc.check("mypy", [])
+    assert commands == [[str(dc._interpreter(main / ".venv")), "-m", "mypy", "."]]
+
+
+def test_the_worktrees_own_venv_wins_over_the_main_checkouts(tmp_path, monkeypatch):
+    main = _main_with_venv(tmp_path)
+    monkeypatch.setattr(dc, "main_checkout", lambda: main)
+    assert dc.venv_python() == dc.own_venv_python()
+
+
+@pytest.mark.windows
+def test_a_linked_venv_resolves_to_its_real_path(tmp_path, monkeypatch):
+    main = _main_with_venv(tmp_path)
+
+    shutil.rmtree(tmp_path / ".venv")
+    _make_link(main / ".venv", tmp_path / ".venv")  # a junction on Windows
+    assert dc.venv_python() == dc._interpreter(Path(os.path.realpath(main / ".venv")))
+
+
+@pytest.mark.windows
+def test_install_python_refuses_to_install_through_a_linked_venv(tmp_path, monkeypatch):
+    main = _main_with_venv(tmp_path)
+
+    shutil.rmtree(tmp_path / ".venv")
+    _make_link(main / ".venv", tmp_path / ".venv")  # a junction on Windows
+    monkeypatch.setattr(dc, "execute", lambda *a, **k: pytest.fail("installed through a link"))
+    with pytest.raises(RuntimeError, match="link to another checkout"):
+        dc.check("install-python", [])
+
+
+def test_install_python_in_a_worktree_creates_its_own_venv(tmp_path, monkeypatch):
+    main = _main_with_venv(tmp_path)
+    monkeypatch.setattr(dc, "main_checkout", lambda: main)
+
+    shutil.rmtree(tmp_path / ".venv")
+    commands = []
+
+    def fake_execute(command, **_):
+        commands.append(command)
+        if command[1:3] == ["-m", "venv"]:
+            dc.own_venv_python().parent.mkdir(parents=True)
+            dc.own_venv_python().touch()
+
+    monkeypatch.setattr(dc, "execute", fake_execute)
+    dc.check("install-python", [])
+    assert commands[0] == [sys.executable, "-m", "venv", str(tmp_path / ".venv")]
+    assert all(command[0] == str(dc.own_venv_python()) for command in commands[1:])
+
+
+def test_main_checkout_finds_the_main_checkout_from_a_linked_worktree(tmp_path, monkeypatch):
+    main, worktree = tmp_path / "main", tmp_path / "wt"
+    env = dc.without_git_env()
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run(["git", "init", "-q", str(main)], check=True, env=env)
+    subprocess.run(
+        [*git, "commit", "-q", "--allow-empty", "-m", "x"], cwd=main, check=True, env=env
+    )
+    subprocess.run(
+        ["git", "worktree", "add", "-q", "--detach", str(worktree)], cwd=main, check=True, env=env
+    )
+    monkeypatch.undo()  # drop the fixture's stub; keep the real function
+    monkeypatch.setattr(dc, "ROOT", worktree)
+    assert dc.main_checkout().resolve() == main.resolve()
+    monkeypatch.setattr(dc, "ROOT", main)
+    assert dc.main_checkout() is None
+
+
+@pytest.mark.skipif(os.name == "nt" or shutil.which("make") is None, reason="POSIX make")
+def test_make_in_a_worktree_without_a_venv_uses_the_main_checkouts(tmp_path):
+    main, worktree = tmp_path / "main", tmp_path / "wt"
+    env = dc.without_git_env()
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run(["git", "init", "-q", str(main)], check=True, env=env)
+    subprocess.run(
+        [*git, "commit", "-q", "--allow-empty", "-m", "x"], cwd=main, check=True, env=env
+    )
+    subprocess.run(
+        ["git", "worktree", "add", "-q", "--detach", str(worktree)], cwd=main, check=True, env=env
+    )
+    interpreter = main / ".venv" / "bin" / "python"
+    interpreter.parent.mkdir(parents=True)
+    interpreter.touch()
+    makefile = Path(__file__).resolve().parents[2] / "Makefile"
+
+    def dry_run(target: str) -> str:
+        return subprocess.run(
+            ["make", "-n", "-f", str(makefile), target],
+            cwd=worktree,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+
+    main_python = str(main.resolve() / ".venv" / "bin" / "python")
+    assert f"{main_python} scripts/dev_checks.py lint" in dry_run("lint")
+    # clean only ever removes this checkout's .venv, never the main one it resolved to.
+    clean = dry_run("clean")
+    assert "rm -rf .venv " in clean and str(main) not in clean
+
+    (worktree / ".venv" / "bin").mkdir(parents=True)
+    (worktree / ".venv" / "bin" / "python").touch()
+    assert ".venv/bin/python scripts/dev_checks.py lint" in dry_run("lint")
+    assert main_python not in dry_run("lint")
