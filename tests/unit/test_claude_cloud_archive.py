@@ -16,7 +16,7 @@ source_environment = source_fixtures.source_environment
 def unhurried_lock(monkeypatch):
     """Give racing writers a lock budget a loaded test runner cannot exhaust.
 
-    A write waits at most LOCK_WAIT_SECONDS (250 ms) for SQLite's lock, and the
+    A write or read waits at most LOCK_WAIT_SECONDS (250 ms) for SQLite's lock, and the
     archive holds it across two decryptions and a read-back. On a busy CI runner that
     takes longer, so the losing writer was refused with checkpoint_unavailable
     instead of seeing the winner's result (#1415). The race tests check which
@@ -441,3 +441,29 @@ def test_a_write_still_fails_closed_when_a_commit_outlasts_the_bound(tmp_path):
         assert (
             db.execute("SELECT count(*) FROM claude_cloud_verification_archives").fetchone()[0] == 0
         )
+
+
+def test_unhurried_lock_also_covers_reads(tmp_path, unhurried_lock):
+    """claim() and cancel() read through `_row()` first; that wait must widen too."""
+    import threading
+
+    store, state, path, _, _ = setup_store(tmp_path)
+    handle = store.create(state)
+    held, release = threading.Event(), threading.Event()
+
+    def blocker():
+        with sqlite3.connect(path) as db:
+            db.execute("BEGIN EXCLUSIVE")
+            held.set()
+            release.wait(5)
+
+    thread = threading.Thread(target=blocker)
+    thread.start()
+    held.wait(5)
+    threading.Timer(0.6, release.set).start()  # well past the 250 ms production budget
+    try:
+        owner = store.claim(handle)
+    finally:
+        release.set()
+        thread.join(5)
+    assert owner.handle == handle
