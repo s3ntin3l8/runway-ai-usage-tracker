@@ -168,7 +168,29 @@ def test_edits_that_store_no_new_credential_ask_claude_nothing(client, session, 
     assert proves_person.calls == []
 
 
-def test_an_account_bound_to_another_organization_keeps_its_binding(client, session, proves_person):
+def test_a_cookie_of_another_organization_is_refused(client, session, proves_person):
+    """The collectors read only the account's organization: it would never be collected."""
+    session.add(
+        ProviderConfig(
+            provider_id="anthropic",
+            account_id="person@example.com",
+            claude_organization_id=OTHER_ORG,
+        )
+    )
+    session.commit()
+
+    response = _put(client, "person@example.com", {"session_cookie": COOKIE})
+
+    assert response.status_code == 409
+    assert "organization" in response.json()["detail"]
+    row = _row(session, "person@example.com")
+    assert (row.claude_organization_id, row.session_cookie) == (OTHER_ORG, None)
+
+
+def test_a_cookie_of_several_organizations_proves_none_and_is_accepted(
+    client, session, proves_person
+):
+    proves_person.organization_id = None
     session.add(
         ProviderConfig(
             provider_id="anthropic",

@@ -105,18 +105,20 @@ class AnthropicWebMixin:
         from app.services.collectors.anthropic_console import ConsoleAPIError
 
         native_source = is_native_claude_source("anthropic")
+        metadata = token_cache.current_source_metadata("anthropic", self.account_id)
+        if native_source or (metadata and metadata.get("sidecar_id")):
+            self.current_input_source = "sidecar"
+        elif metadata:
+            # A source the server holds: pasted in Settings, or the server's own
+            # environment session (CLAUDE_SESSION_TOKEN, #724).
+            self.current_input_source = (
+                "server" if metadata.get("source_type") == "env" else "config"
+            )
         if native_source or await asyncio.to_thread(
             selected_organization, "anthropic", self.account_id
         ):
-            metadata = token_cache.current_source_metadata("anthropic", self.account_id) or {}
-            self.current_input_source = (
-                "sidecar"
-                if native_source
-                # The server's own environment session (CLAUDE_SESSION_TOKEN, #724).
-                else "server"
-                if metadata.get("source_type") == "env"
-                else "config"
-            )
+            if not native_source and not metadata:
+                self.current_input_source = "config"
             try:
                 verified = await verify_collector_cookie(self, client, "anthropic", session_key)
             except ConsoleAPIError as exc:

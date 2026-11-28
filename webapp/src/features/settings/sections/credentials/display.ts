@@ -142,6 +142,8 @@ export const UNUSED_HINT: Record<CredentialUnusedReason, string> = {
     'Every account for this provider is configured by name, so the server never reads this environment credential. Add a "default" account to use it.',
   shadowed_by_config_key:
     'A key saved in Settings → Providers takes precedence, so this one is not read.',
+  inference_only_token:
+    'A "claude setup-token" token can only call models: Claude refuses it the account and usage this collector reads. Set CLAUDE_SESSION_TOKEN to a claude.ai session cookie instead.',
 };
 
 /** For text that leaves the page: an email keeps its domain only ("a***@example.com"). */

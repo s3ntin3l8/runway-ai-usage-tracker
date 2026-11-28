@@ -340,6 +340,7 @@ describe('SourceRow', () => {
     ['default_disabled', /default account is disabled/],
     ['account_keyed_config', /Add a "default" account to use it/],
     ['shadowed_by_config_key', /Settings → Providers takes precedence/],
+    ['inference_only_token', /can only call models/],
   ] as const)('explains why a present server credential is unused (%s)', (reason, text) => {
     renderRow({
       source: source({

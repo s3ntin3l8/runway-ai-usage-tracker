@@ -99,9 +99,9 @@ class _AccountPreviewRequest(BaseModel):
     session_cookie: str | None = None
     organization_id: str | None = None
     # Ask the server to prove how the account behind this credential bills.
-    # Off by default: the wizard debounces keystrokes into this endpoint, and
-    # a proof costs a round trip to Claude. The operator asks for it
-    # explicitly ("Detect billing model"), so the cost is paid once.
+    # Off by default: the operator asks for it explicitly ("Detect billing
+    # model"), and a model nobody asked for is never offered as a choice.
+    # (Which account a Claude credential belongs to is proven on every preview.)
     detect_billing: bool = False
 
 
@@ -1070,7 +1070,7 @@ async def preview_account_identity(
     # The operator asks for the billing model explicitly ("Detect billing
     # model"): the credential is proven against the Claude API, and the
     # account's own quota windows decide how it bills. The debounced preview
-    # never asks for it — a proof costs a round trip to Claude.
+    # never offers a model nobody asked for.
     billing_type: BillingType | None = None
     if body.detect_billing:
         if body.provider_id != "anthropic":
@@ -1362,6 +1362,7 @@ def _claude_account_for_proof(
     history is a merge, which the operator runs.
     """
     if account_id == proof.identity:
+        _refuse_another_organization(session, account_id, proof)
         return account_id
     placeholder = account_id == "default" or bool(HASH_RE.match(account_id))
     if _row_exists(session, "anthropic", account_id):
@@ -1375,10 +1376,38 @@ def _claude_account_for_proof(
             detail = f"This credential belongs to {proof.identity}, not {account_id}."
         raise HTTPException(status_code=409, detail=detail)
     if placeholder:
+        _refuse_another_organization(session, proof.identity, proof)
         return proof.identity
     raise HTTPException(
         status_code=409, detail=f"This credential belongs to {proof.identity}, not {account_id}."
     )
+
+
+def _refuse_another_organization(
+    session: Session, account_id: str, proof: ClaudeCredentialProof
+) -> None:
+    """A 409 when the cookie proved another organization than the one the account follows.
+
+    The collectors read only the account's own organization, so a credential bound to a
+    different one would be saved and then never collected. A cookie with several usable
+    organizations proves none of them, and is accepted.
+    """
+    if proof.organization_id is None:
+        return
+    row = session.exec(
+        select(ProviderConfig).where(
+            ProviderConfig.provider_id == "anthropic",
+            ProviderConfig.account_id == account_id,
+        )
+    ).first()
+    if row is not None and row.claude_organization_id not in (None, proof.organization_id):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"This credential belongs to {proof.identity} in another Claude organization "
+                "than the one this account follows."
+            ),
+        )
 
 
 def _bind_proven_claude_organization(
@@ -1386,9 +1415,8 @@ def _bind_proven_claude_organization(
 ) -> None:
     """Remember the organization a pasted cookie proved, unless the account has one.
 
-    An account already bound to another organization keeps it: the credential still
-    proved the member, and which organization the account follows is the operator's
-    choice (the collectors refuse a mismatch on their own).
+    An account bound to another organization never gets here: the save was refused
+    before anything was written (``_refuse_another_organization``).
     """
     row = session.exec(
         select(ProviderConfig).where(

@@ -479,14 +479,21 @@ class ClaudeProofStub:
 
 @pytest.fixture(autouse=True)
 def claude_proof(monkeypatch):
-    """Stub the Claude credential proof everywhere; see ``ClaudeProofStub``."""
-    from app.services import claude_credential_proof
+    """Stub the Claude credential proof everywhere; see ``ClaudeProofStub``.
 
+    A developer's own ``CLAUDE_SESSION_TOKEN`` must not start environment proofs across
+    the suite either: tests of that path set it themselves.
+    """
+    from app.services import claude_credential_proof, claude_server_sources
+
+    monkeypatch.delenv("CLAUDE_SESSION_TOKEN", raising=False)
+    claude_server_sources.reset_state()
     stub = ClaudeProofStub(real=claude_credential_proof.prove_claude_credential)
     claude_credential_proof.clear_proof_cache()
     monkeypatch.setattr(claude_credential_proof, "prove_claude_credential", stub)
     yield stub
     claude_credential_proof.clear_proof_cache()
+    claude_server_sources.reset_state()
 
 
 @pytest.fixture(autouse=True)
