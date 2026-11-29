@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import httpx
 
@@ -40,6 +40,16 @@ class ClaudeCredentialProof:
     organization_id: str | None = None
     account_label: str | None = None
     billing_type: BillingType | None = None
+    #: The organizations a cookie can read usage from (``{"id", "name"}``). Several of
+    #: them and no ``organization_id`` mean the operator chooses one (#1427).
+    organizations: tuple[dict[str, str], ...] = field(default_factory=tuple)
+    #: Whether every organization Claude listed answered. An incomplete read proves no
+    #: binding on its own.
+    complete: bool = True
+
+    @property
+    def selection_required(self) -> bool:
+        return len(self.organizations) > 1 and self.organization_id is None
 
 
 class ClaudeProofError(Exception):
@@ -60,11 +70,14 @@ def is_claude_cookie(value: str) -> bool:
     return value.startswith("sk-ant-sid") or "sessionKey=" in value
 
 
-def _cache_key(provider: str, cookie: str | None, oauth_token: str | None) -> str:
+def _cache_key(
+    provider: str, cookie: str | None, oauth_token: str | None, organization_id: str | None
+) -> str:
     """An in-memory index for a credential, never stored. PBKDF2 for the same reason as
     ``account_identity``: CodeQL flags a plain digest of a secret, and one iteration is
-    enough for a key that is only compared, never reversed."""
-    material = f"{provider}\0{cookie or ''}\0{oauth_token or ''}".encode()
+    enough for a key that is only compared, never reversed. The chosen organization is
+    part of it: a proof without a choice never answers for a save that makes one."""
+    material = f"{provider}\0{cookie or ''}\0{oauth_token or ''}\0{organization_id or ''}".encode()
     return hashlib.pbkdf2_hmac("sha256", material, b"runway-claude-proof-cache-v1", 1).hex()
 
 
@@ -102,15 +115,28 @@ def _console_error(exc: ConsoleAPIError) -> ClaudeProofError:
     return ClaudeProofError(f"{exc}. The credential was not saved; try again.", 503)
 
 
-async def _prove_cookie(client: httpx.AsyncClient, cookie: str) -> ClaudeCredentialProof:
+async def _prove_cookie(
+    client: httpx.AsyncClient, cookie: str, organization_id: str | None = None
+) -> ClaudeCredentialProof:
     from app.services.claude_verification import verify_claude_cookie
 
     try:
-        result = await verify_claude_cookie(client, "anthropic", cookie)
+        result = await verify_claude_cookie(client, "anthropic", cookie, organization_id)
     except ConsoleAPIError as exc:
         raise _console_error(exc) from exc
     if not result.account_id:
         raise ClaudeProofError("Claude did not confirm this credential's account", 422)
+    if organization_id and result.organization_id != organization_id:
+        if result.complete:
+            raise ClaudeProofError(
+                "This Claude session cannot read usage from the chosen organization", 422
+            )
+        # The chosen organization may only have failed this once.
+        raise ClaudeProofError(
+            "Claude did not answer for the chosen organization. The credential was not "
+            "saved; try again.",
+            503,
+        )
     return ClaudeCredentialProof(
         identity=canonical_account_id(result.account_id),
         # Several usable organizations leave the binding to the operator; the member's
@@ -118,6 +144,8 @@ async def _prove_cookie(client: httpx.AsyncClient, cookie: str) -> ClaudeCredent
         organization_id=result.organization_id,
         account_label=result.account_label,
         billing_type=result.billing_type,
+        organizations=tuple(result.organizations),
+        complete=result.complete,
     )
 
 
@@ -173,25 +201,39 @@ async def prove_claude_credential(
     *,
     cookie: str | None = None,
     oauth_token: str | None = None,
+    organization_id: str | None = None,
     client: httpx.AsyncClient | None = None,
 ) -> ClaudeCredentialProof:
     """The claude.ai account a cookie and/or an OAuth token belong to.
 
-    When both are given, both must name the same account. Raises ``ClaudeProofError``
+    When both are given, both must name the same account. ``organization_id`` is the
+    organization the operator chose for a cookie that reaches several (#1427): the proof
+    binds to it, or fails when the cookie cannot read it. Raises ``ClaudeProofError``
     when nothing was proven.
     """
+    from app.services.claude_verification import organization_uuid
+
     cookie = (cookie or "").strip() or None
     oauth_token = (oauth_token or "").strip() or None
     if not cookie and not oauth_token:
         raise ClaudeProofError("Enter a Claude credential", 422)
-    key = _cache_key("anthropic", cookie, oauth_token)
+    if organization_id:
+        if not cookie:
+            raise ClaudeProofError(
+                "A Claude organization is chosen for a claude.ai session cookie", 422
+            )
+        try:
+            organization_id = organization_uuid(organization_id)
+        except ConsoleAPIError as exc:
+            raise ClaudeProofError("Choose a Claude organization from the list", 422) from exc
+    key = _cache_key("anthropic", cookie, oauth_token, organization_id)
     if (cached := _cached(key)) is not None:
         return cached
 
     async def prove(http: httpx.AsyncClient) -> ClaudeCredentialProof:
         proofs = []
         if cookie:
-            proofs.append(await _prove_cookie(http, cookie))
+            proofs.append(await _prove_cookie(http, cookie, organization_id))
         if oauth_token:
             proofs.append(await _prove_oauth(http, oauth_token))
         if len({p.identity for p in proofs}) > 1:

@@ -610,3 +610,113 @@ describe('ProviderAccountDialog — an account set up before its credential (#72
     ).toBeInTheDocument();
   });
 });
+
+describe('ProviderAccountDialog — the organization of a held claude.ai session (#1427)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const TEAM = '22222222-2222-4222-8222-222222222222';
+  const PERSONAL = '33333333-3333-4333-8333-333333333333';
+
+  function renderAccount(account: Partial<ProviderConfig['accounts'][number]>) {
+    const provider: ProviderConfig = {
+      ...anthropic,
+      accounts: [{ ...anthropic.accounts[0]!, ...account }],
+    };
+    return renderWithProviders(
+      <ProviderAccountDialog provider={provider} accountId="alice@example.com" onClose={() => {}} />,
+    );
+  }
+
+  it('lists the organizations of the stored session and saves the one picked', async () => {
+    vi.mocked(api.getClaudeAccountOrganizations).mockResolvedValue({
+      organizations: [
+        { id: TEAM, name: 'Team' },
+        { id: PERSONAL, name: 'Personal' },
+      ],
+      organization_id: null,
+      organization_required: true,
+      complete: true,
+    });
+    vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
+    renderAccount({ claude_session_held: true, claude_organization_id: null });
+    const dialog = await screen.findByRole('dialog');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: /load organizations/i }));
+    await userEvent.selectOptions(
+      await within(dialog).findByLabelText(/claude organization/i),
+      PERSONAL,
+    );
+    await userEvent.click(within(dialog).getByRole('button', { name: /^save$/i }));
+
+    expect(api.getClaudeAccountOrganizations).toHaveBeenCalledWith(
+      'alice@example.com',
+      expect.anything(),
+    );
+    await waitFor(() =>
+      expect(api.putProviderConfig).toHaveBeenCalledWith(
+        'anthropic',
+        'alice@example.com',
+        expect.objectContaining({ organization_id: PERSONAL }),
+      ),
+    );
+  });
+
+  it('follows the server session too, and says why the list failed', async () => {
+    vi.mocked(api.getClaudeAccountOrganizations).mockRejectedValue(
+      new Error('Claude rate limited; try again later'),
+    );
+    renderAccount({
+      credential_sources: [
+        {
+          source_id: 'server:anthropic:env:CLAUDE_SESSION_TOKEN',
+          source_type: 'env',
+          source_label: 'CLAUDE_SESSION_TOKEN',
+          enabled: true,
+          priority: 0,
+          health: 'healthy',
+          available: true,
+        },
+      ],
+    });
+    const dialog = await screen.findByRole('dialog');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: /load organizations/i }));
+
+    expect(await within(dialog).findByText(/rate limited/i)).toBeInTheDocument();
+  });
+
+  it('offers nothing for a bound account or one without a held session', async () => {
+    renderAccount({ claude_session_held: true, claude_organization_id: TEAM });
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByText(/claude organization/i)).not.toBeInTheDocument();
+  });
+
+  it('picks the only organization by itself', async () => {
+    vi.mocked(api.getClaudeAccountOrganizations).mockResolvedValue({
+      organizations: [{ id: TEAM, name: 'Team' }],
+      organization_id: null,
+      organization_required: false,
+      complete: false,
+    });
+    vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
+    renderAccount({ claude_session_held: true });
+    const dialog = await screen.findByRole('dialog');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: /load organizations/i }));
+    expect(await within(dialog).findByLabelText(/claude organization/i)).toHaveValue(TEAM);
+  });
+
+  it('says so when the session reaches no organization', async () => {
+    vi.mocked(api.getClaudeAccountOrganizations).mockResolvedValue({
+      organizations: [],
+      organization_id: null,
+      organization_required: false,
+      complete: true,
+    });
+    renderAccount({ claude_session_held: true });
+    const dialog = await screen.findByRole('dialog');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: /load organizations/i }));
+    expect(await within(dialog).findByText(/reaches no organization/i)).toBeInTheDocument();
+  });
+});

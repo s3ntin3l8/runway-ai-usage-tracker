@@ -1262,3 +1262,99 @@ describe('AddProviderWizard — the server says the attach target is retired (#7
     });
   });
 });
+
+describe('AddProviderWizard — the organization of a claude.ai session (#1427)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const TEAM = '22222222-2222-4222-8222-222222222222';
+  const PERSONAL = '33333333-3333-4333-8333-333333333333';
+  const organizations = [
+    { id: TEAM, name: 'Team' },
+    { id: PERSONAL, name: 'Personal' },
+  ];
+
+  it('asks for an organization before saving, proves it, and saves it', async () => {
+    vi.mocked(api.previewAccount).mockImplementation(async (request) => ({
+      suggested_account_id: 'multi@example.com',
+      suggested_label: 'multi@example.com',
+      label_source: 'email',
+      already_exists: false,
+      organizations,
+      organization_id: request.organization_id ?? null,
+      organization_required: !request.organization_id,
+    }));
+    vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
+    renderPreScopedWizard();
+
+    await userEvent.type(screen.getByLabelText(/API key/i), 'sk-ant-sid01-multi'); // pragma: allowlist secret
+    const select = await screen.findByLabelText(/claude organization/i);
+    const next = screen.getByRole('button', { name: /next/i });
+    expect(next).toBeDisabled();
+
+    await userEvent.selectOptions(select, PERSONAL);
+    await waitFor(() =>
+      expect(api.previewAccount).toHaveBeenLastCalledWith(
+        expect.objectContaining({ organization_id: PERSONAL }),
+        expect.anything(),
+      ),
+    );
+    await waitFor(() => expect(next).toBeEnabled());
+    await userEvent.click(next);
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
+
+    expect(api.putProviderConfig).toHaveBeenCalledWith(
+      'anthropic',
+      'multi@example.com',
+      expect.objectContaining({ organization_id: PERSONAL }),
+    );
+  });
+
+  it('keeps Next disabled when the chosen organization is refused', async () => {
+    vi.mocked(api.previewAccount).mockImplementation(async (request) => {
+      if (request.organization_id === TEAM) {
+        throw new ApiError(422, 'This Claude session cannot read usage from the chosen organization');
+      }
+      return {
+        suggested_account_id: 'multi@example.com',
+        suggested_label: 'multi@example.com',
+        label_source: 'email',
+        already_exists: false,
+        organizations,
+        organization_id: request.organization_id ?? null,
+        organization_required: !request.organization_id,
+      };
+    });
+    renderPreScopedWizard();
+
+    await userEvent.type(screen.getByLabelText(/API key/i), 'sk-ant-sid01-multi'); // pragma: allowlist secret
+    await userEvent.selectOptions(await screen.findByLabelText(/claude organization/i), TEAM);
+
+    expect(await screen.findByText(/cannot read usage/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /next/i })).toBeDisabled();
+  });
+
+  it('sends no organization for a session of one', async () => {
+    vi.mocked(api.previewAccount).mockResolvedValue({
+      suggested_account_id: 'one@example.com',
+      suggested_label: 'one@example.com',
+      label_source: 'email',
+      already_exists: false,
+      organizations: [organizations[0]],
+      organization_id: TEAM,
+      organization_required: false,
+    });
+    vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
+    renderPreScopedWizard();
+
+    await userEvent.type(screen.getByLabelText(/API key/i), 'sk-ant-sid01-one'); // pragma: allowlist secret
+    const next = screen.getByRole('button', { name: /next/i });
+    await waitFor(() => expect(next).toBeEnabled());
+    expect(screen.queryByLabelText(/claude organization/i)).not.toBeInTheDocument();
+    await userEvent.click(next);
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
+
+    expect(vi.mocked(api.putProviderConfig).mock.calls[0][2]).not.toHaveProperty(
+      'organization_id',
+    );
+  });
+});

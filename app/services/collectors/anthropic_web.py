@@ -129,6 +129,12 @@ class AnthropicWebMixin:
                 return []
             return self._parse_web_usage(verified.usage, verified.org_data, verified.account)
 
+        if metadata and metadata.get("source_type") in ("config", "env"):
+            # A session the server holds (#1427): it collects from the organization it is
+            # bound to, or the only one it can read. Several and no choice publish nothing:
+            # the first organization claude.ai lists is not the account's by being first.
+            return await self._collect_server_held_session(client, session_key)
+
         headers = subscription_headers(session_key)
 
         try:
@@ -190,6 +196,39 @@ class AnthropicWebMixin:
         except Exception as e:
             logger.error(f"Claude Web API collection failed: {e}")
             return []
+
+    async def _collect_server_held_session(
+        self, client: httpx.AsyncClient, session_key: str
+    ) -> list[dict[str, Any]]:
+        from app.core.utils import error_card
+        from app.services.claude_verification import verify_claude_cookie
+        from app.services.collectors.anthropic_console import ConsoleAPIError
+
+        try:
+            verified = await verify_claude_cookie(client, "anthropic", session_key)
+        except ConsoleAPIError as exc:
+            return [error_card("Claude", "🟠", str(exc), error_type=exc.error_type)]
+        if verified.selection_required:
+            return [
+                error_card(
+                    "Claude",
+                    "🟠",
+                    # Cards carry 40 characters: the account form says why.
+                    "Choose an organization in Settings",
+                    error_type="missing_config",
+                )
+            ]
+        if not verified.complete and not verified.organization_id:
+            # An organization did not answer, so none is proven the account's: say so
+            # instead of looking healthy with nothing to show. The next poll retries.
+            return [
+                error_card(
+                    "Claude", "🟠", "Claude answered in part; retrying", error_type="api_error"
+                )
+            ]
+        if not verified.organization_id or verified.usage is None:
+            return []
+        return self._parse_web_usage(verified.usage, verified.org_data, verified.account)
 
     def _extract_identity_from_web(
         self, org_data: dict[str, Any], account_data: dict[str, Any] | None = None

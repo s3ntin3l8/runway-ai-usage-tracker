@@ -47,6 +47,8 @@ export interface Step2Result {
   // How the account bills, when the operator asked the server to prove it.
   // Undefined when nothing was proven — the operator then decides.
   detectedBillingType?: BillingType;
+  // claude.ai (#1427): the organization picked for a session that reaches several.
+  organizationId?: string;
 }
 
 export function Stepper({
@@ -229,6 +231,8 @@ export function Step2({
   const [apiKey, setApiKey] = useState('');
   const [cookie, setCookie] = useState('');
   const [organizationId, setOrganizationId] = useState('');
+  // claude.ai (#1427): the organization picked when the session reaches several.
+  const [claudeOrganizationId, setClaudeOrganizationId] = useState('');
   const [preview, setPreview] = useState<AccountPreviewResponse | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
@@ -258,14 +262,19 @@ export function Step2({
   // that arrives after the credential moved describes a credential Claude was
   // never asked about, and is dropped instead of shown.
   const askedRef = useRef<{ apiKey: string; cookie: string } | null>(null);
+  const previewOrganization =
+    provider.provider_id === 'anthropic_console'
+      ? organizationId
+      : provider.provider_id === 'anthropic'
+        ? claudeOrganizationId || undefined
+        : undefined;
   const detectBilling = useMutation({
     mutationFn: async () => {
       const asked = { apiKey: apiKey.trim(), cookie: cookie.trim() };
       askedRef.current = asked;
       return await previewAccount({
         provider_id: provider.provider_id,
-        organization_id:
-          provider.provider_id === 'anthropic_console' ? organizationId : undefined,
+        organization_id: previewOrganization,
         api_key: asked.apiKey || undefined,
         session_cookie: asked.cookie || undefined,
         detect_billing: true,
@@ -306,6 +315,8 @@ export function Step2({
     setDetectedBillingType(undefined);
     setDetectError(null);
     detectBilling.reset();
+    // An organization belongs to the session it was picked for.
+    setClaudeOrganizationId('');
   }, [apiKey, cookie]);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inflightRef = useRef<AbortController | null>(null);
@@ -391,7 +402,7 @@ export function Step2({
         const data = await previewAccount(
           {
             provider_id: provider.provider_id,
-            organization_id: provider.provider_id === 'anthropic_console' ? organizationId : undefined,
+            organization_id: previewOrganization,
             api_key: apiKey.trim() || undefined,
             session_cookie: cookie.trim() || undefined,
           },
@@ -443,13 +454,24 @@ export function Step2({
     credentialless,
     organizationId,
     provenIdentity,
+    previewOrganization,
   ]);
 
   const shownPreview = later ? laterPreview : preview;
   const shownConflict = later ? !!laterPreview?.already_exists : conflict;
+  // claude.ai (#1427): a session that reaches several organizations collects nothing
+  // until one is picked, so the account is not saved without it.
+  const claudeOrganizations =
+    !later && provider.provider_id === 'anthropic' ? (preview?.organizations ?? []) : [];
   const canProceed = later
     ? !!laterPreview && !laterPreview.already_exists
-    : !!preview && !conflict && !isPreviewing;
+    : !!preview &&
+      !conflict &&
+      !isPreviewing &&
+      // A failed preview (an organization the session cannot reach) leaves the last
+      // good one on screen; it does not describe what would be saved.
+      !previewError &&
+      !preview.organization_required;
 
   return (
     <div className="flex flex-col gap-3">
@@ -580,6 +602,27 @@ export function Step2({
         </HelperText>
       ) : null}
 
+      {claudeOrganizations.length > 1 ? (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="wiz-claude-organization">Claude organization</Label>
+          <select
+            id="wiz-claude-organization"
+            value={claudeOrganizationId}
+            onChange={(e) => setClaudeOrganizationId(e.target.value)}
+            className="rounded-md border border-edge bg-surface-1 p-2 text-sm text-fg"
+          >
+            <option value="">Select an organization</option>
+            {claudeOrganizations.map((org) => (
+              <option key={org.id} value={org.id}>{org.name}</option>
+            ))}
+          </select>
+          <HelperText>
+            This session reaches several organizations. Usage is collected from the one
+            you pick.
+          </HelperText>
+        </div>
+      ) : null}
+
       <PreviewBlock
         preview={shownPreview}
         previewError={later ? null : previewError}
@@ -607,7 +650,13 @@ export function Step2({
               later && laterPreview
                 ? onNext({ apiKey: '', sessionCookie: '', preview: laterPreview })
                 : preview
-                  ? onNext({ apiKey, sessionCookie: cookie, preview, detectedBillingType })
+                  ? onNext({
+                      apiKey,
+                      sessionCookie: cookie,
+                      preview,
+                      detectedBillingType,
+                      organizationId: claudeOrganizationId || undefined,
+                    })
                   : undefined
             }
           >
@@ -800,6 +849,7 @@ export function Step3({
         if (step2Result.sessionCookie.trim() !== '') {
           credential.session_cookie = step2Result.sessionCookie.trim();
         }
+        if (step2Result.organizationId) credential.organization_id = step2Result.organizationId;
         return putProviderConfig(provider.provider_id, accountId, credential);
       }
       const body: ProviderConfigUpdate = {
@@ -821,6 +871,7 @@ export function Step3({
       if (step2Result.sessionCookie.trim() !== '') {
         body.session_cookie = step2Result.sessionCookie.trim();
       }
+      if (step2Result.organizationId) body.organization_id = step2Result.organizationId;
       return putProviderConfig(provider.provider_id, effectiveAccountId, body);
     },
     onSuccess: (data) => {

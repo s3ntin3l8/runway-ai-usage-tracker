@@ -91,3 +91,121 @@ async def test_the_environment_session_is_collected_under_its_proven_account(
         assert [row.account_id for row in rows] == [ACCOUNT]
         assert session.exec(select(ProviderConfig)).one().account_id == ACCOUNT
     await manager.close()
+
+
+PERSONAL = "33333333-3333-4333-8333-333333333333"
+
+
+def _two_organizations(request: httpx.Request) -> httpx.Response:
+    """A member of two organizations (#1427), each with its own usage."""
+    if request.url.path == "/api/organizations":
+        return httpx.Response(
+            200, json=[{"uuid": ORG, "name": "Team"}, {"uuid": PERSONAL, "name": "Personal"}]
+        )
+    if request.url.path == f"/api/organizations/{PERSONAL}/usage":
+        return httpx.Response(
+            200,
+            json={
+                "five_hour": {"utilization": 77, "resets_at": "2026-11-29T05:00:00+00:00"},
+                "seven_day": {"utilization": 88, "resets_at": "2026-12-03T05:00:00+00:00"},
+            },
+        )
+    return _claude_ai(request)
+
+
+async def _collect(manager: CollectorManager, key: str) -> list[dict]:
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_two_organizations)) as client:
+        return await manager._collect_with_semaphore(key, client)
+
+
+def _quota(cards: list[dict]) -> list[dict]:
+    return [card for card in cards if card.get("remaining") != "ERR"]
+
+
+def _bind(engine, organization_id: str) -> None:
+    with Session(engine) as session:
+        row = session.exec(select(ProviderConfig)).one()
+        row.claude_organization_id = organization_id
+        session.add(row)
+        session.commit()
+
+
+@pytest.mark.asyncio
+async def test_an_unchosen_environment_session_of_several_organizations_publishes_nothing(
+    engine, monkeypatch, claude_proof
+):
+    """No usage from an organization nobody chose: claude.ai's first is not the account's."""
+    monkeypatch.setenv(ENV_VARIABLE, COOKIE)
+    claude_proof.identity = ACCOUNT
+    claude_proof.account_label = ACCOUNT
+    claude_proof.organizations = [{"id": ORG, "name": "Team"}, {"id": PERSONAL, "name": "P"}]
+    manager = CollectorManager()
+    manager.smart_collectors = {}
+    await manager.sync_collectors(force=True)
+    assert claude_server_sources._state.task is not None
+    await claude_server_sources._state.task
+    key = f"anthropic:{ACCOUNT}"
+
+    cards = await _collect(manager, key)
+
+    assert _quota(cards) == []
+    assert "Choose an organization in Settings" in str(cards), cards
+
+    # Once the operator chooses, the cards are that organization's usage.
+    _bind(engine, PERSONAL)
+    cards = await _collect(manager, key)
+    quota = _quota(cards)
+    assert quota, cards
+    assert {card.get("input_source") for card in quota} == {"server"}
+    assert max(float(card.get("used_value") or 0) for card in quota) >= 77
+    await manager.close()
+
+
+@pytest.mark.asyncio
+async def test_an_unchosen_pasted_session_of_several_organizations_publishes_nothing(
+    engine, claude_proof
+):
+    """A cookie saved in Settings is collected through its own config source the same way."""
+    with Session(engine) as session:
+        row = ProviderConfig(provider_id="anthropic", account_id=ACCOUNT, enabled=True)
+        row.session_cookie = COOKIE
+        session.add(row)
+        session.commit()
+    manager = CollectorManager()
+    manager.smart_collectors = {}
+    await manager.sync_collectors(force=True)
+    key = f"anthropic:{ACCOUNT}"
+    assert key in manager.smart_collectors
+
+    cards = await _collect(manager, key)
+
+    assert _quota(cards) == []
+    assert "Choose an organization in Settings" in str(cards), cards
+    await manager.close()
+
+
+@pytest.mark.asyncio
+async def test_a_partly_answered_session_says_so_instead_of_publishing_nothing(
+    engine, monkeypatch, claude_proof
+):
+    """One organization answered 5xx: none is proven the account's, and the card says why."""
+    monkeypatch.setenv(ENV_VARIABLE, COOKIE)
+    claude_proof.identity = ACCOUNT
+    claude_proof.account_label = ACCOUNT
+    manager = CollectorManager()
+    manager.smart_collectors = {}
+    await manager.sync_collectors(force=True)
+    assert claude_server_sources._state.task is not None
+    await claude_server_sources._state.task
+
+    def partly(request: httpx.Request) -> httpx.Response:
+        if request.url.path == f"/api/organizations/{PERSONAL}/usage":
+            return httpx.Response(502, json={})
+        return _two_organizations(request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(partly)) as client:
+        cards = await manager._collect_with_semaphore(f"anthropic:{ACCOUNT}", client)
+
+    assert _quota(cards) == []
+    assert "answered in part" in str(cards), cards
+    await manager.close()

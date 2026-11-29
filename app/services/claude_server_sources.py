@@ -207,6 +207,18 @@ def _filed_account() -> str | _Filed | None:
         return account
 
 
+def env_session_cookie_for(account_id: str) -> str | None:
+    """The environment session, when it is filed under ``account_id``; else ``None``.
+
+    The account's organization choice (#1427) is proven against the session it collects
+    from, and the environment session is that only for the account it was filed under.
+    """
+    cookie = env_session_cookie()
+    if cookie is None or _filed_account() != account_id:
+        return None
+    return cookie
+
+
 def _bind_and_register(proof: Any) -> tuple[str, bool]:
     """Create or bind the proven account and file the session under it. One transaction.
 

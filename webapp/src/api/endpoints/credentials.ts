@@ -34,9 +34,31 @@ export interface ProviderConfigUpdate {
   poll_interval_seconds?: number | null;
   collection_strategies?: { id: string; enabled: boolean }[];
   opencode_workspace_id?: string;
-  claude_organization_id?: string | null;
+  // Claude (#1427): the organization a claude.ai session that reaches several is
+  // bound to. The server proves it against the session before it stores it.
+  organization_id?: string;
   billing_type?: 'subscription' | 'pay_as_you_go' | 'unknown';
 }
+
+export interface ClaudeOrganization {
+  id: string;
+  name: string;
+}
+
+export interface ClaudeAccountOrganizations {
+  organizations: ClaudeOrganization[];
+  organization_id: string | null;
+  organization_required: boolean;
+  complete: boolean;
+}
+
+// The organizations the claude.ai session a saved account holds on the server reaches
+// (a pasted cookie, or CLAUDE_SESSION_TOKEN) — #1427.
+export const getClaudeAccountOrganizations = (accountId: string, signal?: AbortSignal) =>
+  api<ClaudeAccountOrganizations>(
+    `/api/v1/system/provider-config/anthropic/${encodeURIComponent(accountId)}/claude-organizations`,
+    { signal },
+  );
 
 // Multi-account PUT. accountId is required in the URL.
 export const putProviderConfig = (providerId: string, accountId: string, body: ProviderConfigUpdate) =>
