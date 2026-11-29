@@ -775,6 +775,9 @@ export function Step3({
   // An archived or disabled account collects nothing, so a credential added to it
   // would look saved and do nothing: adding one restores and enables it, and the
   // confirmation says so before the operator commits.
+  // The server's answer wins: the wizard's account list is a snapshot that another
+  // tab or a refetch can leave behind. An older server does not say, so the snapshot
+  // is the fallback.
   const attachTarget = attach
     ? provider.accounts.find(
         (a) =>
@@ -782,7 +785,10 @@ export function Step3({
           (a.provider_id ?? provider.provider_id) === provider.provider_id,
       )
     : undefined;
-  const restoresTarget = !!attachTarget && (!!attachTarget.archived || !attachTarget.enabled);
+  const targetArchived =
+    step2Result.preview.target_archived ?? !!attachTarget?.archived;
+  const targetEnabled = step2Result.preview.target_enabled ?? attachTarget?.enabled ?? true;
+  const restoresTarget = attach && (targetArchived || !targetEnabled);
 
   const save = useMutation({
     mutationFn: () => {
@@ -833,12 +839,12 @@ export function Step3({
           This credential belongs to{' '}
           {step2Result.preview.suggested_label ?? maskAccountId(accountId)}, which already
           exists. Saving adds the credential to that account; its name, billing model and
-          settings stay as they are.
+          collection settings stay as they are.
         </HelperText>
         {restoresTarget ? (
           <HelperText>
-            That account is {attachTarget?.archived ? 'archived' : 'disabled'}: adding the
-            credential restores and enables it, so it is collected again.
+            That account is {targetArchived ? 'archived' : 'disabled'}: adding the credential
+            restores and enables it, so it is collected again.
           </HelperText>
         ) : null}
         <div className="flex justify-between">

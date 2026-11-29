@@ -1207,3 +1207,58 @@ describe('AddProviderWizard — attaching to an archived account (#725)', () => 
     });
   });
 });
+
+describe('AddProviderWizard — the server says the attach target is retired (#725)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('restores it even when the wizard still lists it as active', async () => {
+    vi.mocked(api.previewAccount).mockResolvedValue({
+      suggested_account_id: 'alice@example.com',
+      suggested_label: 'alice@example.com',
+      label_source: 'email',
+      already_exists: true,
+      attach_to_existing: true,
+      target_archived: true,
+      target_enabled: false,
+    });
+    vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
+    // The snapshot is stale: another tab archived the account after it loaded.
+    renderPreScopedWizard();
+
+    await userEvent.type(screen.getByLabelText(/API key/i), 'sk-ant-oat01-alice');
+    await waitFor(() => expect(screen.getByText(/existing account/i)).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: /next/i }));
+
+    expect(screen.getByText(/is archived: adding the credential restores/i)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /add credential/i }));
+    expect(api.putProviderConfig).toHaveBeenCalledWith('anthropic', 'alice@example.com', {
+      archived: false,
+      enabled: true,
+      api_key: 'sk-ant-oat01-alice', // pragma: allowlist secret
+    });
+  });
+
+  it('sends only the credential to an active account', async () => {
+    vi.mocked(api.previewAccount).mockResolvedValue({
+      suggested_account_id: 'alice@example.com',
+      suggested_label: 'alice@example.com',
+      label_source: 'email',
+      already_exists: true,
+      attach_to_existing: true,
+      target_archived: false,
+      target_enabled: true,
+    });
+    vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
+    renderPreScopedWizard();
+
+    await userEvent.type(screen.getByLabelText(/API key/i), 'sk-ant-oat01-alice');
+    await waitFor(() => expect(screen.getByText(/existing account/i)).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: /next/i }));
+
+    expect(screen.queryByText(/restores and enables/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /add credential/i }));
+    expect(api.putProviderConfig).toHaveBeenCalledWith('anthropic', 'alice@example.com', {
+      api_key: 'sk-ant-oat01-alice', // pragma: allowlist secret
+    });
+  });
+});

@@ -542,6 +542,24 @@ async def list_provider_configs(request: Request, session: Session = Depends(get
 CLAUDE_ACCOUNT_PROVIDERS = frozenset({"anthropic", "anthropic_console"})
 
 
+def _attach_target_state(session: Session, provider_id: str, account_id: str) -> dict[str, Any]:
+    """Where a proven credential would go (#725): whether that account exists, and whether
+    it would collect. An archived or disabled target takes the credential and still
+    collects nothing, so every caller is told, not only the wizard."""
+    row = session.exec(
+        select(ProviderConfig).where(
+            ProviderConfig.provider_id == provider_id,
+            ProviderConfig.account_id == account_id,
+        )
+    ).first()
+    return {
+        "already_exists": row is not None,
+        "attach_to_existing": row is not None,
+        "target_archived": bool(row and row.archived),
+        "target_enabled": bool(row and row.enabled),
+    }
+
+
 def _provable_claude_account(provider_id: str, account_id: str) -> bool:
     """Whether a credential's proof can name this account: an email, or an organization."""
     if provider_id == "anthropic_console":
@@ -637,7 +655,7 @@ async def upsert_provider_config_for_account(  # noqa: PLR0915 — known-debt: p
         and claude_proof is None
         and not (body.api_key or body.session_cookie)
         and not _row_exists(session, provider_id, account_id)
-        and not EMAIL_RE.match(account_id)
+        and not _provable_claude_account(provider_id, account_id)
     ):
         # An account set up before its credential is found again only by the identity a
         # later credential proves: a member's email. A hash or `default` matches nothing.
@@ -1115,7 +1133,6 @@ async def preview_account_identity(
         label, console_billing_type = await _validate_console_connection(
             body.session_cookie, organization_id
         )
-        already_exists = _row_exists(session, body.provider_id, organization_id)
         # The organization is proven: an existing account for it is where this cookie
         # belongs, set up before it or not (#725). The wizard adds it there.
         return {
@@ -1123,8 +1140,7 @@ async def preview_account_identity(
             "suggested_label": label,
             "label_source": "organization",
             "suggested_billing_type": console_billing_type,
-            "already_exists": already_exists,
-            "attach_to_existing": already_exists,
+            **_attach_target_state(session, body.provider_id, organization_id),
         }
 
     # The operator asks for the billing model explicitly ("Detect billing
@@ -1179,7 +1195,6 @@ async def preview_account_identity(
             )
         except ClaudeProofError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-        already_exists = _row_exists(session, body.provider_id, proof.identity)
         # Claude proved whose credential this is: an existing account with that identity
         # is where it belongs, set up before the credential or not (#725). The wizard
         # adds it there instead of refusing a second account.
@@ -1188,8 +1203,7 @@ async def preview_account_identity(
             "suggested_label": proof.account_label or proof.identity,
             "label_source": "email",
             "suggested_billing_type": billing_type,
-            "already_exists": already_exists,
-            "attach_to_existing": already_exists,
+            **_attach_target_state(session, body.provider_id, proof.identity),
         }
 
     email_pattern = r"^[^@\s]+@[^@\s]+\.[a-zA-Z]{2,}$"

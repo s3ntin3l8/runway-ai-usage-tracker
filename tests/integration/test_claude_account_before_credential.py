@@ -202,6 +202,26 @@ def test_attaching_to_an_archived_account_restores_it(client, session, claude_pr
     assert row.account_label == "Work"
 
 
+def test_the_preview_says_whether_the_attach_target_collects(client, session, claude_proof):
+    """Every caller learns an attach target is retired, not only the wizard's snapshot."""
+    claude_proof.identity = EMAIL
+
+    def preview() -> dict:
+        response = client.post(
+            "/api/v1/system/provider-config/preview-account",
+            json={"provider_id": "anthropic", "session_cookie": COOKIE},
+            headers=_admin_headers(),
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert (preview()["target_archived"], preview()["target_enabled"]) == (False, False)
+    assert _put(client, "anthropic", EMAIL, {"account_label": "Work"}).status_code == 200
+    assert (preview()["target_archived"], preview()["target_enabled"]) == (False, True)
+    assert _put(client, "anthropic", EMAIL, {"archived": True}).status_code == 200
+    assert (preview()["target_archived"], preview()["target_enabled"]) == (True, False)
+
+
 def test_other_providers_never_await_a_credential(client, session):
     assert _put(client, "openrouter", EMAIL, {"account_label": "Work"}).status_code == 200
 

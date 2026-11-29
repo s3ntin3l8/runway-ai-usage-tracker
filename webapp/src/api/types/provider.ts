@@ -177,4 +177,8 @@ export interface AccountPreviewResponse {
   // set up before it or not — saving adds the credential there instead of
   // creating a second account. Absent from an older server.
   attach_to_existing?: boolean;
+  // The attach target's state: an archived or disabled account takes the
+  // credential and still collects nothing. Absent from an older server.
+  target_archived?: boolean;
+  target_enabled?: boolean;
 }
