@@ -337,24 +337,21 @@ CLAUDE_TOOLS: list[tuple[str, float]] = [
     ("Task", 0.02),
     ("WebSearch", 0.02),
 ]
-# Share of the other providers' working sessions that ran on the second
-# sidecar, so the Insights page's Top hosts card ranks more than one machine.
-# Claude stays on the laptop: with a second host in its current window, the
-# Claude provider page (README shot and baseline) would split the window by
-# source instead of by model.
-WORKSTATION_SHARE = 0.4
+# The providers whose usage the second sidecar pushes, so the Insights page's
+# Top hosts card ranks more than one machine. Whole providers, never a share of
+# one: a provider page splits its current window by source rather than by model
+# as soon as that window holds two hosts (webapp sourceSplitConfig.ts), and the
+# Claude page is a README shot and a baseline.
+WORKSTATION_PROVIDERS = frozenset({"opencode", "ollama"})
 
 
 def _pick(rng: random.Random, models: list[tuple[str, float]]) -> str:
     return rng.choices([m for m, _ in models], weights=[w for _, w in models])[0]
 
 
-def session_host(provider: str, session_id: str) -> str:
-    """The sidecar a working session ran on: a stable draw per session ID."""
-    if provider == "anthropic":
-        return SIDECAR
-    rng = section_rng("host", provider, session_id)
-    return SIDECARS[1][0] if rng.random() < WORKSTATION_SHARE else SIDECAR
+def provider_host(provider: str) -> str:
+    """The one sidecar that pushes a provider's usage events."""
+    return SIDECARS[1][0] if provider in WORKSTATION_PROVIDERS else SIDECAR
 
 
 def events() -> Iterator[UsageEventPush]:
@@ -440,7 +437,7 @@ def events() -> Iterator[UsageEventPush]:
 def seed_events(session: Session) -> None:
     batches: dict[str, list[UsageEventPush]] = {sidecar_id: [] for sidecar_id, _ in SIDECARS}
     for push in events():
-        sidecar_id = session_host(push.provider_id, push.session_id or "")
+        sidecar_id = provider_host(push.provider_id)
         batch = batches[sidecar_id]
         batch.append(push)
         if len(batch) == 500:

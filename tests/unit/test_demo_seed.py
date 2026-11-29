@@ -122,9 +122,15 @@ with time_machine.travel("2026-10-15T10:00:00Z", tick=False) as clock:
             "tool_providers": sorted(connection.execute(text(
                 "SELECT DISTINCT provider_id FROM usage_events WHERE tools_json IS NOT NULL"
             )).scalars()),
-            "sidecars": sorted(connection.execute(text(
-                "SELECT DISTINCT sidecar_id FROM usage_events"
-            )).scalars()),
+            # One host per provider: a second host in a provider's current
+            # window flips its page's split card from by-model to by-source.
+            "hosts": {
+                provider: sorted(hosts.split(","))
+                for provider, hosts in connection.execute(text(
+                    "SELECT provider_id, group_concat(DISTINCT sidecar_id)"
+                    " FROM usage_events GROUP BY provider_id"
+                ))
+            },
         }
     print("SEED_RESULT=" + json.dumps(result))
 """
@@ -162,11 +168,17 @@ def test_fixed_clock_reproduces_seeded_database_rows(seeded) -> None:
     assert _seed(root, "repeat") == baseline
 
 
-def test_events_carry_claude_tool_names_and_two_hosts(seeded) -> None:
+def test_events_carry_claude_tool_names_and_one_host_per_provider(seeded) -> None:
     _, baseline = seeded
     assert baseline["shape"] == {
         "tool_providers": ["anthropic"],
-        "sidecars": ["demo-mbp", "demo-workstation"],
+        "hosts": {
+            "anthropic": ["demo-mbp"],
+            "chatgpt": ["demo-mbp"],
+            "gemini": ["demo-mbp"],
+            "opencode": ["demo-workstation"],
+            "ollama": ["demo-workstation"],
+        },
     }
 
 

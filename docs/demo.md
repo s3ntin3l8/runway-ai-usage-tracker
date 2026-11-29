@@ -82,11 +82,11 @@ provider response; usage events go through the `EventIngestor`, which prices
 them and maintains the rollups; past quota windows are closed with
 `close_window`. Every account gets a `ProviderConfig` row so data-health checks
 do not flag it, and two synthetic sidecars (`demo-mbp`, `demo-workstation`) are
-registered so the fleet view is not empty. Part of the non-Claude working sessions
-are pushed by `demo-workstation`, so Insights ranks two hosts (Claude stays on
-`demo-mbp`, or its provider page would split the current window by source
-rather than by model), and Claude events carry tool names for Insights' Top
-tools card. Each of those draws from its own random
+registered so the fleet view is not empty. The opencode and Ollama events are
+pushed by `demo-workstation` and the rest by `demo-mbp`, so Insights ranks two
+hosts. It is whole providers, never a share of one: a provider page splits its
+current window by source rather than by model as soon as that window holds two
+hosts. Claude events carry tool names for Insights' Top tools card. Each of those draws from its own random
 stream, so they leave the token and timing numbers on every other page as they
 were.
 
