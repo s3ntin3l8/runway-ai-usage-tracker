@@ -331,7 +331,16 @@ export function SourceRow({
             <p className="text-[11px] text-warning">{UNUSED_HINT[source.unused_reason]}</p>
           ) : null}
           {source.last_error ? (
-            <p className="text-[11px] text-critical">Last attempt: {source.last_error}</p>
+            source.superseded ? (
+              // Failover stops at the first source that works, so this one hasn't been tried
+              // since another answered: its error is an old verdict, not a current failure.
+              <p className="text-[11px] text-fg-muted">
+                Not tried since {source.last_attempt_at ? timeAgo(source.last_attempt_at) : 'then'}:
+                another source answers first. Last attempt: {source.last_error}
+              </p>
+            ) : (
+              <p className="text-[11px] text-critical">Last attempt: {source.last_error}</p>
+            )
           ) : null}
           {fixHint ? <p className="text-[11px] text-fg-muted">{fixHint}</p> : null}
           {sharedLogin ? (

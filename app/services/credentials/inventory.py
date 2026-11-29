@@ -70,6 +70,7 @@ from app.services.token_health import (
     is_failing,
     is_flagged,
     is_redundancy_sibling,
+    is_superseded,
 )
 from app.services.token_refresher import REFRESH_ENDPOINTS, ROTATING_REFRESH_PROVIDERS
 
@@ -579,6 +580,9 @@ async def build_inventory() -> CredentialInventory:  # noqa: PLR0915 — one joi
                 last_attempt_at=iso(row.last_attempt_at),
                 last_success_at=iso(row.last_success_at),
                 last_error=row.last_error,
+                superseded=is_superseded(
+                    row, siblings_by_account[(row.provider_id, row.account_id)]
+                ),
             )
         )
 

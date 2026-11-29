@@ -507,6 +507,38 @@ async def test_both_views_agree_on_the_servers_own_credentials(monkeypatch):
     assert health == inventory == {"github": "valid", "gemini": "expired", "zai": "invalid"}
 
 
+def test_is_superseded_truth_table():
+    from app.services.token_health import is_superseded
+
+    now = datetime.now(UTC)
+    attempted = now - timedelta(minutes=5)
+    working_later = _src("b", last_success_at=now)
+    working_earlier = _src("b", last_success_at=now - timedelta(hours=1))
+
+    for health in ("unavailable", "auth_failed"):
+        failed = _src("a", health=health, last_attempt_at=attempted)
+        # A sibling that succeeded at or after the failed attempt supersedes it.
+        assert is_superseded(failed, [working_later]) is True
+        assert is_superseded(failed, [_src("b", last_success_at=attempted)]) is True
+        # ...one whose success is older than the attempt does not.
+        assert is_superseded(failed, [working_earlier]) is False
+        # A disabled sibling isn't collected, so its success proves nothing.
+        assert is_superseded(failed, [_src("b", last_success_at=now, enabled=False)]) is False
+        assert is_superseded(failed, []) is False
+        assert is_superseded(failed, [failed]) is False  # never its own sibling
+        # A disabled source is never tried; its failure isn't "superseded", just off.
+        assert is_superseded(_src("a", health=health, enabled=False), [working_later]) is False
+
+    # Only a failure can be superseded.
+    for health in ("healthy", "degraded", "untried"):
+        assert (
+            is_superseded(_src("a", health=health, last_attempt_at=attempted), [working_later])
+            is False
+        )
+    # No attempt time (a row from before provenance existed): any sibling success supersedes.
+    assert is_superseded(_src("a", health="unavailable"), [working_earlier]) is True
+
+
 def test_is_failing_needs_a_streak_a_recent_verdict_and_no_working_sibling():
     from app.services.token_health import apply_failure, is_failing
 

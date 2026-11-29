@@ -82,15 +82,36 @@ def is_durably_rejected(source: CredentialSource, siblings: Iterable[CredentialS
     """
     if source.health != "auth_failed" or not source.enabled:
         return False
+    return not sibling_succeeded_since(source, siblings)
+
+
+def sibling_succeeded_since(source: CredentialSource, siblings: Iterable[CredentialSource]) -> bool:
+    """Has an enabled sibling of *source* succeeded at or after its last attempt?
+
+    The one sibling test behind :func:`is_durably_rejected`, :func:`is_failing` and
+    :func:`is_superseded`. A row with no attempt time (from before provenance existed) is
+    superseded by any sibling success.
+    """
     attempted = utc(source.last_attempt_at)
     for other in siblings:
         if other.source_id == source.source_id or not other.enabled:
             continue
         succeeded = utc(other.last_success_at)
-        # No attempt time (a row from before provenance existed): any success supersedes.
         if succeeded is not None and (attempted is None or succeeded >= attempted):
-            return False
-    return True
+            return True
+    return False
+
+
+def is_superseded(source: CredentialSource, siblings: Iterable[CredentialSource]) -> bool:
+    """Is this source's failure an old verdict a working sibling has made moot?
+
+    Failover stops at the first source that works, so a failed source ranked behind a working
+    one is not tried again and keeps its last ``health``/``last_error`` indefinitely, even once
+    it works again. The display shows such a failure as old news, not as a current one.
+    """
+    if source.health not in ("unavailable", "auth_failed") or not source.enabled:
+        return False
+    return sibling_succeeded_since(source, siblings)
 
 
 # Consecutive failed attempts before an ``unavailable`` source counts as failing, and how old
@@ -124,13 +145,7 @@ def is_failing(source: CredentialSource, siblings: Iterable[CredentialSource]) -
         return False
     if attempted.timestamp() - since.timestamp() < FAILING_MIN_DURATION_SECS:
         return False
-    for other in siblings:
-        if other.source_id == source.source_id or not other.enabled:
-            continue
-        succeeded = utc(other.last_success_at)
-        if succeeded is not None and succeeded >= attempted:
-            return False
-    return True
+    return not sibling_succeeded_since(source, siblings)
 
 
 def apply_failure(status: str, failing: bool) -> str:

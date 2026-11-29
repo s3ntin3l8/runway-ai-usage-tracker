@@ -171,6 +171,9 @@ export interface CredentialSourceView {
   last_attempt_at?: string | null;
   last_success_at?: string | null;
   last_error?: string | null;
+  /** The failure in `health`/`last_error` is old: an enabled sibling has succeeded since this
+   * source's last attempt, so failover hasn't tried it again. */
+  superseded: boolean;
   /** Why a server env/file credential that is present isn't feeding any collection. */
   unused_reason?: CredentialUnusedReason | null;
 }
