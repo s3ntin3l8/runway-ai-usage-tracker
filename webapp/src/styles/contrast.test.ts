@@ -12,7 +12,8 @@
 //  - the status colours as the 11px badge text on their own -muted tint;
 //  - --accent-fg on --accent (the primary button);
 //  - white on --critical-strong (the danger button);
-//  - the categorical chart colours on a card (graphical objects, 3:1).
+//  - the categorical chart colours on a card (graphical objects, 3:1);
+//  - --chart-N-fg on --chart-N (the 11px provider monogram tiles).
 //
 // The stylesheet is read from disk rather than imported: Vite compiles
 // `tokens.css` (the app pulls it in through index.css), and that compiled
@@ -196,6 +197,12 @@ const CHECKS: Check[] = [
   { label: 'unlimited badge text', fg: 'unlimited', bg: 'unlimited-muted', min: 4.5, tint: true },
   { label: 'unknown badge text', fg: 'unknown', bg: 'unknown-muted', min: 4.5, tint: true },
   { label: 'accent badge text', fg: 'accent-text', bg: 'accent-muted', min: 4.5, tint: true },
+  { label: 'monogram text on chart series 1', fg: 'chart-1-fg', bg: 'chart-1', min: 4.5 },
+  { label: 'monogram text on chart series 2', fg: 'chart-2-fg', bg: 'chart-2', min: 4.5 },
+  { label: 'monogram text on chart series 3', fg: 'chart-3-fg', bg: 'chart-3', min: 4.5 },
+  { label: 'monogram text on chart series 4', fg: 'chart-4-fg', bg: 'chart-4', min: 4.5 },
+  { label: 'monogram text on chart series 5', fg: 'chart-5-fg', bg: 'chart-5', min: 4.5 },
+  { label: 'monogram text on chart series 6', fg: 'chart-6-fg', bg: 'chart-6', min: 4.5 },
   { label: 'chart series 1 on a card', fg: 'chart-1', bg: 'surface-1', min: 3 },
   { label: 'chart series 2 on a card', fg: 'chart-2', bg: 'surface-1', min: 3 },
   { label: 'chart series 3 on a card', fg: 'chart-3', bg: 'surface-1', min: 3 },

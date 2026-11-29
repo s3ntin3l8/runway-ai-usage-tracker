@@ -34,3 +34,30 @@ describe('ProviderGlyph', () => {
     expect(container.firstElementChild).toHaveClass('my-glyph');
   });
 });
+
+describe('ProviderGlyph monogram contrast', () => {
+  it('pairs every one of the six tile colours with its own text colour', () => {
+    // Render ids until every palette slot has been drawn, so each of the six
+    // pairs is actually checked rather than whichever slots a fixed list hits.
+    const seen = new Map<string, Element>();
+    for (let i = 0; i < 200 && seen.size < 6; i += 1) {
+      const tile = render(<ProviderGlyph providerId={`unvendored-${i}`} />).container
+        .firstElementChild;
+      const background = /\bbg-(chart-\d)\b/.exec(tile?.className ?? '')?.[1];
+      if (tile && background && !seen.has(background)) seen.set(background, tile);
+    }
+
+    expect([...seen.keys()].sort()).toEqual([
+      'chart-1',
+      'chart-2',
+      'chart-3',
+      'chart-4',
+      'chart-5',
+      'chart-6',
+    ]);
+    for (const [background, tile] of seen) {
+      expect(tile).toHaveClass(`text-${background}-fg`);
+      expect(tile).not.toHaveClass('text-white');
+    }
+  });
+});
