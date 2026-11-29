@@ -24,6 +24,16 @@ describe('StatTile', () => {
     expect(screen.getByText('95%')).toHaveClass('text-critical');
   });
 
+  it('lets the hint wrap under the value and a long value wrap inside the tile', () => {
+    render(<StatTile label="Remaining" value="No API key configured" hint="zai" />);
+    const value = screen.getByText('No API key configured');
+    // The row wraps, so the hint drops under the value instead of truncating.
+    expect(value.parentElement).toHaveClass('flex-wrap');
+    // A provider-supplied phrase must wrap within the tile, never paint past it.
+    expect(value).not.toHaveClass('whitespace-nowrap');
+    expect(value).toHaveClass('min-w-0', 'max-w-full', 'break-words');
+  });
+
   it('leaves the value untinted for ok/no status', () => {
     render(<StatTile label="Usage" value="10%" />);
     expect(screen.getByText('10%').className).not.toContain('text-critical');

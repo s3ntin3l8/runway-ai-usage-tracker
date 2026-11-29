@@ -2,7 +2,7 @@
 // Models / Projects / Tools / Sessions / Hosts rankings over the shared time
 // range. Unlike History, nothing here keys off a single account.
 
-import { PageHeader } from '@/components/layout/PageHeader';
+import { PageHeader, PageHeaderTitle } from '@/components/layout/PageHeader';
 import { SidecarFilter } from '@/components/ui/SidecarFilter';
 import { ExcludeCacheToggle } from '@/components/ui/ExcludeCacheToggle';
 import { TimeRangePicker } from '@/components/ui/TimeRangePicker';
@@ -25,17 +25,23 @@ export function InsightsPage() {
 
   return (
     <>
-      <PageHeader
-        title="Insights"
-        description="Cross-provider usage"
-        actions={
-          <>
-            <SidecarFilter />
-            <TimeRangePicker value={range} onChange={setRange} />
-            <ExcludeCacheToggle compact />
-          </>
-        }
-      />
+      {/*
+        Three controls, one of them a wide select: on a phone they do not fit
+        beside the title, and the shared header's scrolling action strip hid
+        the cache switch off-screen. Below md they wrap onto their own row
+        (the provider page header does the same), padded top and bottom; from md
+        up it is the one 56px row it always was.
+      */}
+      <PageHeader className="flex-wrap gap-x-3 gap-y-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2 md:flex-nowrap md:pt-[env(safe-area-inset-top)] md:pb-0">
+        <div className="min-w-0 flex-1">
+          <PageHeaderTitle title="Insights" description="Cross-provider usage" />
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:flex-nowrap">
+          <SidecarFilter />
+          <TimeRangePicker value={range} onChange={setRange} />
+          <ExcludeCacheToggle />
+        </div>
+      </PageHeader>
       <div className="flex flex-col gap-4 p-4 lg:p-8">
         {/*
           The range picker in the header applies to everything BELOW this

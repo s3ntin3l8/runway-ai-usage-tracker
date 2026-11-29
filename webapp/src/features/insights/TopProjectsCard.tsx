@@ -90,7 +90,9 @@ export function TopProjectsCard({
 
   return (
     <Card>
-      <CardHeader>
+      {/* Three metric options beside a long title do not fit on a phone:
+          let the control drop under the title instead of clipping. */}
+      <CardHeader className="flex-wrap">
         <CardTitle>
           {rankTitle(top.data?.total, top.data?.limit ?? INSIGHTS_TOP_N, 'projects')} · {label}
         </CardTitle>

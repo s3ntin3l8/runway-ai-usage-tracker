@@ -113,6 +113,20 @@ describe('InsightsPage', () => {
     expect(screen.getByText(/all time — not affected by the range filter/i)).toBeInTheDocument();
   });
 
+  it('renders the header controls with the cache switch labelled, not the compact variant', async () => {
+    renderWithProviders(<InsightsPage />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Insights' })).toBeInTheDocument();
+    expect(screen.getByText('Cross-provider usage')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Usage source' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Last 7 days' })).toBeInTheDocument();
+    // On a phone the controls wrap onto their own row rather than scroll
+    // sideways, so the switch shows its label there too (the compact
+    // variant hides it below md).
+    expect(screen.getByText('Exclude cache', { selector: 'label' })).not.toHaveClass('hidden');
+    expect(screen.getByRole('switch', { name: 'Exclude cache' })).toBeInTheDocument();
+    await screen.findByText(/No sessions · Last 7 days/);
+  });
+
   it('re-scopes the new rankings when the last-24-hours range is picked', async () => {
     renderWithProviders(<InsightsPage />);
     await screen.findByText(/No sessions · Last 7 days/);
