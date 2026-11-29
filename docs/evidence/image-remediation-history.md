@@ -501,7 +501,7 @@ to the `edge` index built from `main` on 2026-11-29.
 | Unknown | 7 | 7 |
 
 Scanned at `2026-11-29T10:22:54Z` against the database built
-`2026-11-29T00:23:45Z`. Against the previous fixture the blocking findings are
+`2026-11-29T06:20:13Z`. Against the previous fixture the blocking findings are
 the same 87 per architecture, with no advisory added or dropped and no fix state
 changed; only four Negligible findings per architecture are new, and Negligible
 needs no exception. The `wont-fix` entries still need this review at every

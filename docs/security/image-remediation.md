@@ -62,7 +62,7 @@ audit scans; they are not the per-platform build outputs recorded in the
 | Unknown | 7 | 7 |
 
 Scanned at `2026-11-29T10:22:54Z` against the database built
-`2026-11-29T00:23:45Z`. Every High match is covered by an exact, per-architecture
+`2026-11-29T06:20:13Z`. Every High match is covered by an exact, per-architecture
 exception. Regenerate the fixture with `python -m scripts.record_image_scan` in
 the same change that re-reviews the exception document (see
 [`image-policy.md`](image-policy.md)); when it moves, record the new index and
