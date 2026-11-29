@@ -4,6 +4,7 @@ Classifiers and helpers that do not open a ``Session`` and do not touch
 ``token_cache``. ``app.services.token_health`` re-exports the public names.
 """
 
+import json
 import time
 from collections.abc import Iterable
 from datetime import UTC, datetime
@@ -85,16 +86,25 @@ def is_durably_rejected(source: CredentialSource, siblings: Iterable[CredentialS
     return not sibling_succeeded_since(source, siblings)
 
 
-def sibling_succeeded_since(source: CredentialSource, siblings: Iterable[CredentialSource]) -> bool:
+def sibling_succeeded_since(
+    source: CredentialSource,
+    siblings: Iterable[CredentialSource],
+    *,
+    ranked_ahead_only: bool = False,
+) -> bool:
     """Has an enabled sibling of *source* succeeded at or after its last attempt?
 
     The one sibling test behind :func:`is_durably_rejected`, :func:`is_failing` and
     :func:`is_superseded`. A row with no attempt time (from before provenance existed) is
-    superseded by any sibling success.
+    superseded by any sibling success. With *ranked_ahead_only*, only a sibling that failover
+    tries before *source* (:func:`failover_rank`) counts.
     """
     attempted = utc(source.last_attempt_at)
+    rank = failover_rank(source)
     for other in siblings:
         if other.source_id == source.source_id or not other.enabled:
+            continue
+        if ranked_ahead_only and failover_rank(other) >= rank:
             continue
         succeeded = utc(other.last_success_at)
         if succeeded is not None and (attempted is None or succeeded >= attempted):
@@ -102,16 +112,37 @@ def sibling_succeeded_since(source: CredentialSource, siblings: Iterable[Credent
     return False
 
 
+def _holds_oauth_token(source: CredentialSource) -> bool:
+    try:
+        token_types = json.loads(source.token_types_json or "[]")
+    except (TypeError, ValueError):
+        return False
+    return isinstance(token_types, list) and "oauth_token" in token_types
+
+
+def failover_rank(source: CredentialSource) -> tuple[int, bool, str]:
+    """Where failover puts *source* among its enabled siblings (lower is tried first).
+
+    Mirrors ``CollectorFailover.ordered_candidates``: the operator's priority, then for
+    ``anthropic`` a source holding an OAuth token before a cookie-only one, then the source id.
+    The live-vs-expired split is left out: an expired bundle cannot succeed, so it never is
+    the sibling that answered first.
+    """
+    cookie_only = source.provider_id == "anthropic" and not _holds_oauth_token(source)
+    return (source.priority or 0, cookie_only, source.source_id)
+
+
 def is_superseded(source: CredentialSource, siblings: Iterable[CredentialSource]) -> bool:
     """Is this source's failure an old verdict a working sibling has made moot?
 
     Failover stops at the first source that works, so a failed source ranked behind a working
     one is not tried again and keeps its last ``health``/``last_error`` indefinitely, even once
-    it works again. The display shows such a failure as old news, not as a current one.
+    it works again. Only a sibling failover tries *first* counts: a source ranked ahead is
+    retried every cycle, so its failure is current even though a sibling then succeeds.
     """
     if source.health not in ("unavailable", "auth_failed") or not source.enabled:
         return False
-    return sibling_succeeded_since(source, siblings)
+    return sibling_succeeded_since(source, siblings, ranked_ahead_only=True)
 
 
 # Consecutive failed attempts before an ``unavailable`` source counts as failing, and how old

@@ -546,6 +546,8 @@ def test_inventory_marks_a_failure_a_working_sibling_superseded(client, session)
         source_label="Claude Code",
         credential_origin="keychain:Claude Code-credentials",
         sidecar_id="host-a",
+        # An OAuth login: failover tries it before the cookie-only Settings source.
+        token_types_json='["oauth_token"]',
         health="healthy",
         last_success_at=attempted + timedelta(hours=1),
     )
@@ -568,6 +570,14 @@ def test_inventory_marks_a_failure_a_working_sibling_superseded(client, session)
 
     # A sibling success from before the failed attempt says nothing about it.
     sibling.last_success_at = attempted - timedelta(hours=1)
+    session.add(sibling)
+    session.commit()
+    assert config_source()["superseded"] is False
+
+    # A cookie-only sibling ranks behind the config source (same priority, later id), so the
+    # config source is retried every cycle: its failure is current, whatever succeeds after.
+    sibling.last_success_at = attempted + timedelta(hours=1)
+    sibling.token_types_json = '["session_cookie"]'
     session.add(sibling)
     session.commit()
     assert config_source()["superseded"] is False
