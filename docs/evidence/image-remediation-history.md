@@ -474,6 +474,50 @@ Exposure was re-checked rather than carried over: the Dockerfile still runs as
 mode, added capability or Docker socket (the socket mount in
 `docker-compose.traefik.yml` belongs to the `traefik` service).
 
+#### Renewed 2026-11-29 for the 2026-12-29 horizon
+
+The whole document (232 entries) was re-reviewed and moved to one new horizon,
+`2026-12-29T12:00:00Z`, with `reviewed_at` `2026-11-29T12:00:00Z`; the
+seven-day tripwire for the 2026-12-06 horizon had started failing the suite.
+The fixture moved from the `edge` index recorded with the OpenSSL exceptions
+(#1422, `sha256:fd221c23be7779bb4fc78bad85c2db26be373774f2c33a60fe5e501cee1c9dda`)
+to the `edge` index built from `main` on 2026-11-29.
+
+| Reference | Digest |
+| --- | --- |
+| Published index (`edge`) | `sha256:3b25d522d8a94504c443f6f58cb6ad4072d35360b6317d5cb9e6bda1c2b4799d` |
+| linux/amd64 manifest | `sha256:540fd64a582d230d31c4062437515b0604f0687a2045351b9652aff94ea212d0` |
+| linux/arm64 manifest | `sha256:497e67e9f1bc98ac369e59a337a3f57faf8afdc2cb8b1571cfe9de117c367535` |
+
+| | amd64 | arm64 |
+| --- | --- | --- |
+| passed | true | true |
+| blocked | 0 | 0 |
+| expired exceptions | 0 | 0 |
+| High | 87 | 87 |
+| Medium | 93 | 93 |
+| Low | 18 | 18 |
+| Negligible | 55 | 55 |
+| Unknown | 7 | 7 |
+
+Scanned at `2026-11-29T10:22:54Z` against the database built
+`2026-11-29T00:23:45Z`. Against the previous fixture the blocking findings are
+the same 87 per architecture, with no advisory added or dropped and no fix state
+changed; only four Negligible findings per architecture are new, and Negligible
+needs no exception. The `wont-fix` entries still need this review at every
+renewal: CVE-2026-84243 (`libc6`, `libc-bin`; #1130) and CVE-2026-119373,
+CVE-2026-119374 and CVE-2026-119379 (`libsqlite3-0`) are unchanged in Debian, and
+the nine OpenSSL advisories excepted on 2026-11-28 (#1421) are still postponed.
+Their rationales hold: `app/` still imports neither `gzip` nor `ctypes`, defines
+no FTS5 table and calls no `strfmon`, and the server reaches the system OpenSSL
+only through Python `ssl` over TCP.
+
+Exposure was re-checked rather than carried over: the Dockerfile still runs as
+`runway`, still strips setuid/setgid from `/usr` and still sets
+`LANG=C.UTF-8`; the `runway` service in both compose files has no privileged
+mode, added capability or Docker socket (the socket mount in
+`docker-compose.traefik.yml` belongs to the `traefik` service).
+
 ### Advisories Debian lists as fixed in trixie
 
 These nine advisories no longer apply to the runtime. Their exceptions are removed rather than renewed: an exception for a fixed advisory is not a decision, it is a false record.
