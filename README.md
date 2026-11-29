@@ -24,20 +24,23 @@ Upgrading from 2.x? See the [v3 migration notes](docs/migration-v3.md).
 <td align="center"><sub><b>Activity</b> — daily tokens, composition and models for any time range <a href="docs/screenshots/provider-activity-light-desktop.png">(light)</a></sub></td>
 </tr>
 <tr>
+<td width="50%"><a href="docs/screenshots/insights-dark-desktop.png"><img src="docs/screenshots/insights-dark-desktop.png" alt="Insights: lifetime totals and the top models, projects, tools, sessions and hosts across providers" /></a></td>
 <td width="50%"><a href="docs/screenshots/history-dark-desktop.png"><img src="docs/screenshots/history-dark-desktop.png" alt="History view with multi-series chart and forecast overlay" /></a></td>
-<td width="50%"><a href="docs/screenshots/settings-dark-desktop.png"><img src="docs/screenshots/settings-dark-desktop.png" alt="Settings: providers, credentials, alerts and more" /></a></td>
 </tr>
 <tr>
+<td align="center"><sub><b>Insights</b> — lifetime totals and the top models, projects, tools, sessions and hosts across providers <a href="docs/screenshots/insights-light-desktop.png">(light)</a></sub></td>
 <td align="center"><sub><b>History</b> — % used, tokens and cost across windows, with a forecast overlay <a href="docs/screenshots/history-light-desktop.png">(light)</a></sub></td>
-<td align="center"><sub><b>Settings</b> — providers, credentials, alerts, display, audit log, data health <a href="docs/screenshots/settings-light-desktop.png">(light)</a></sub></td>
 </tr>
 <tr>
 <td width="50%"><a href="docs/screenshots/fleet-dark-desktop.png"><img src="docs/screenshots/fleet-dark-desktop.png" alt="Fleet view showing the sidecar registry" /></a></td>
-<td width="50%"><a href="docs/screenshots/dashboard-light-desktop.png"><img src="docs/screenshots/dashboard-light-desktop.png" alt="Dashboard in light theme" /></a></td>
+<td width="50%"><a href="docs/screenshots/settings-dark-desktop.png"><img src="docs/screenshots/settings-dark-desktop.png" alt="Settings: providers, credentials, alerts and more" /></a></td>
 </tr>
 <tr>
 <td align="center"><sub><b>Fleet</b> — your sidecars, their versions, keep-alive and unmapped credentials <a href="docs/screenshots/fleet-light-desktop.png">(light)</a></sub></td>
-<td align="center"><sub><b>Light theme</b> — the dashboard following your OS preference</sub></td>
+<td align="center"><sub><b>Settings</b> — providers, credentials, alerts, display, audit log, data health <a href="docs/screenshots/settings-light-desktop.png">(light)</a></sub></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><a href="docs/screenshots/dashboard-light-desktop.png"><img src="docs/screenshots/dashboard-light-desktop.png" width="50%" alt="Dashboard in light theme" /></a><br /><sub><b>Light theme</b> — the dashboard following your OS preference</sub></td>
 </tr>
 </table>
 

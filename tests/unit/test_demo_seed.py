@@ -116,6 +116,16 @@ with time_machine.travel("2026-10-15T10:00:00Z", tick=False) as clock:
             if table == "quota_snapshots":
                 for key, rows in groups.items():
                     result[table][key]["latest_ts"] = max(row["ts"] for row in rows)
+        # What the Insights page needs beyond token totals: Claude tool names and
+        # more than one pushing host.
+        result["shape"] = {
+            "tool_providers": sorted(connection.execute(text(
+                "SELECT DISTINCT provider_id FROM usage_events WHERE tools_json IS NOT NULL"
+            )).scalars()),
+            "sidecars": sorted(connection.execute(text(
+                "SELECT DISTINCT sidecar_id FROM usage_events"
+            )).scalars()),
+        }
     print("SEED_RESULT=" + json.dumps(result))
 """
 
@@ -150,6 +160,14 @@ def test_fixed_clock_reproduces_seeded_database_rows(seeded) -> None:
     root, baseline = seeded
     assert all(baseline.values())
     assert _seed(root, "repeat") == baseline
+
+
+def test_events_carry_claude_tool_names_and_two_hosts(seeded) -> None:
+    _, baseline = seeded
+    assert baseline["shape"] == {
+        "tool_providers": ["anthropic"],
+        "sidecars": ["demo-mbp", "demo-workstation"],
+    }
 
 
 def test_current_quota_snapshot_uses_seed_clock_after_slow_history(seeded) -> None:
