@@ -147,7 +147,7 @@ procedure (`scripts/action_pins.json`) are in [`CONTRIBUTING.md`](CONTRIBUTING.m
   (`make visual-baseline`, or comment `/update-baselines` on the PR). The README, PWA and
   landing screenshots come from `make screenshots` / `make screenshots-landing` and are
   refreshed weekly by `.github/workflows/visual-refresh.yml` (one rolling PR each for the
-  screenshots and the baselines); regenerate them yourself when a screen they show changes
+  screenshots and the baselines; comment `/refresh-screenshots` on a PR to run it now); regenerate them yourself when a screen they show changes
   (the loop re-encodes non-deterministically: do not commit `docs/screenshots/*.webm|mp4|jpg`,
   `make screenshots` removes them). The demo's clock is `DEMO_NOW` (see `visual/scenes.json`);
   spec and profiles: visual-kit's `CONTRACT.md`; the image is pinned in `visual/Dockerfile`.

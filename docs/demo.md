@@ -152,7 +152,9 @@ on UI pull requests and posts its report as a comment (advisory), and
 `.github/workflows/visual-refresh.yml` runs every Monday, regenerating the
 README and PWA screenshots and the baselines. When an image changed by more than
 the tolerance it opens or updates one pull request each (`bot/refresh-screenshots`,
-`bot/refresh-baselines`); review the images and merge or close it.
+`bot/refresh-baselines`); review the images and merge or close it. To refresh
+them now rather than wait for Monday, comment `/refresh-screenshots` on any pull
+request (write access; it runs both refreshes, as the Monday run does).
 
 ## References
 
