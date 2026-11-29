@@ -421,6 +421,11 @@ async def list_provider_configs(request: Request, session: Session = Depends(get
             # attaches to it. Until then nothing collects it, and the UI says so.
             account["awaiting_credential"] = (
                 p_id in CLAUDE_ACCOUNT_PROVIDERS
+                # Only an identity a credential can prove is waited for: a member's
+                # email, or a Console organization. A `default` or hash row with no
+                # credential refuses every credential (it matches no proof), so it waits
+                # for nothing.
+                and _provable_claude_account(p_id, account["account_id"])
                 and not account["archived"]
                 and not account["merged_into"]
                 and not (
@@ -535,6 +540,16 @@ async def list_provider_configs(request: Request, session: Session = Depends(get
 
 #: The providers whose accounts a credential proves (#724), and so can exist before it (#725).
 CLAUDE_ACCOUNT_PROVIDERS = frozenset({"anthropic", "anthropic_console"})
+
+
+def _provable_claude_account(provider_id: str, account_id: str) -> bool:
+    """Whether a credential's proof can name this account: an email, or an organization."""
+    if provider_id == "anthropic_console":
+        try:
+            return str(UUID(account_id)) == account_id
+        except ValueError:
+            return False
+    return bool(EMAIL_RE.match(account_id))
 
 
 @router.put("/provider-config/{provider_id}/{account_id}")

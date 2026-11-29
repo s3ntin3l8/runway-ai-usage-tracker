@@ -772,11 +772,24 @@ export function Step3({
   // The credential belongs to an account that already exists (#725): only the
   // credential is saved, so the account keeps its name, model and settings.
   const attach = !!step2Result.preview.attach_to_existing;
+  // An archived or disabled account collects nothing, so a credential added to it
+  // would look saved and do nothing: adding one restores and enables it, and the
+  // confirmation says so before the operator commits.
+  const attachTarget = attach
+    ? provider.accounts.find(
+        (a) =>
+          a.account_id === accountId &&
+          (a.provider_id ?? provider.provider_id) === provider.provider_id,
+      )
+    : undefined;
+  const restoresTarget = !!attachTarget && (!!attachTarget.archived || !attachTarget.enabled);
 
   const save = useMutation({
     mutationFn: () => {
       if (attach) {
-        const credential: ProviderConfigUpdate = {};
+        const credential: ProviderConfigUpdate = restoresTarget
+          ? { archived: false, enabled: true }
+          : {};
         if (step2Result.apiKey.trim() !== '') credential.api_key = step2Result.apiKey.trim();
         if (step2Result.sessionCookie.trim() !== '') {
           credential.session_cookie = step2Result.sessionCookie.trim();
@@ -822,6 +835,12 @@ export function Step3({
           exists. Saving adds the credential to that account; its name, billing model and
           settings stay as they are.
         </HelperText>
+        {restoresTarget ? (
+          <HelperText>
+            That account is {attachTarget?.archived ? 'archived' : 'disabled'}: adding the
+            credential restores and enables it, so it is collected again.
+          </HelperText>
+        ) : null}
         <div className="flex justify-between">
           <Button variant="ghost" onClick={onBack} type="button">
             ← Back

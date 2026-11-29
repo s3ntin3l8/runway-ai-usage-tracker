@@ -1167,3 +1167,43 @@ describe('AddProviderWizard — a Claude account before its credential (#725)', 
     expect(screen.getByRole('button', { name: /next/i })).toBeEnabled();
   });
 });
+
+describe('AddProviderWizard — attaching to an archived account (#725)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('says the account is restored, and restores and enables it', async () => {
+    vi.mocked(api.previewAccount).mockResolvedValue({
+      suggested_account_id: 'alice@example.com',
+      suggested_label: 'alice@example.com',
+      label_source: 'email',
+      already_exists: true,
+      attach_to_existing: true,
+    });
+    vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
+    const archived: ProviderConfig = {
+      ...anthropicProvider,
+      accounts: [{ ...anthropicAccount, archived: true, enabled: false }],
+    };
+    renderWithProviders(
+      <AddProviderWizard
+        preScopedProvider={archived}
+        providers={[archived]}
+        existingAccountIdsByProvider={existingMap}
+        onClose={() => {}}
+      />,
+    );
+
+    await userEvent.type(screen.getByLabelText(/API key/i), 'sk-ant-oat01-alice');
+    await waitFor(() => expect(screen.getByText(/existing account/i)).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: /next/i }));
+
+    expect(screen.getByText(/is archived: adding the credential restores/i)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /add credential/i }));
+
+    expect(api.putProviderConfig).toHaveBeenCalledWith('anthropic', 'alice@example.com', {
+      archived: false,
+      enabled: true,
+      api_key: 'sk-ant-oat01-alice', // pragma: allowlist secret
+    });
+  });
+});

@@ -168,6 +168,40 @@ def test_an_archived_account_does_not_await_anything(client, session):
     assert _account(client, "anthropic", EMAIL)["awaiting_credential"] is False
 
 
+def test_an_account_no_credential_can_prove_does_not_await_one(client, session):
+    """A credential-less `default` or hash row refuses every credential: waiting is a lie."""
+    for account_id in ("default", "a" * 64):
+        session.add(ProviderConfig(provider_id="anthropic", account_id=account_id))
+    session.add(ProviderConfig(provider_id="anthropic_console", account_id="not-a-uuid"))
+    session.commit()
+
+    for provider_id, account_id in (
+        ("anthropic", "default"),
+        ("anthropic", "a" * 64),
+        ("anthropic_console", "not-a-uuid"),
+    ):
+        assert _account(client, provider_id, account_id)["awaiting_credential"] is False
+
+
+def test_attaching_to_an_archived_account_restores_it(client, session, claude_proof):
+    """The wizard's attach step restores and enables the account it adds a credential to."""
+    assert _put(client, "anthropic", EMAIL, {"account_label": "Work"}).status_code == 200
+    assert _put(client, "anthropic", EMAIL, {"archived": True}).status_code == 200
+    claude_proof.identity = EMAIL
+
+    response = _put(
+        client,
+        "anthropic",
+        EMAIL,
+        {"session_cookie": COOKIE, "archived": False, "enabled": True},
+    )
+
+    assert response.status_code == 200, response.text
+    row = _row(session, "anthropic", EMAIL)
+    assert (row.archived, row.enabled, row.session_cookie) == (False, True, COOKIE)
+    assert row.account_label == "Work"
+
+
 def test_other_providers_never_await_a_credential(client, session):
     assert _put(client, "openrouter", EMAIL, {"account_label": "Work"}).status_code == 200
 
