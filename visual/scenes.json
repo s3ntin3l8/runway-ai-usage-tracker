@@ -46,6 +46,11 @@
       "steps": [{ "click": "role=tab[name=\"Activity\"]" }]
     },
     {
+      "name": "insights",
+      "path": "/insights",
+      "tags": ["presentation", "check", "audit"]
+    },
+    {
       "name": "history",
       "path": "/history",
       "tags": ["presentation", "check", "audit"],

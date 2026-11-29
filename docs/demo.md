@@ -82,7 +82,13 @@ provider response; usage events go through the `EventIngestor`, which prices
 them and maintains the rollups; past quota windows are closed with
 `close_window`. Every account gets a `ProviderConfig` row so data-health checks
 do not flag it, and two synthetic sidecars (`demo-mbp`, `demo-workstation`) are
-registered so the fleet view is not empty.
+registered so the fleet view is not empty. The opencode and Ollama events are
+pushed by `demo-workstation` and the rest by `demo-mbp`, so Insights ranks two
+hosts. It is whole providers, never a share of one: a provider page splits its
+current window by source rather than by model as soon as that window holds two
+hosts. Claude events carry tool names for Insights' Top tools card, drawn from
+their own random stream; the host assignment draws nothing. Neither moves the
+token and timing numbers on any other page.
 
 ## Lifecycle
 
@@ -117,7 +123,7 @@ still behave, and relative times ("resets in 1h 25m") read the same on any day.
 ## Screenshots and visual checks
 
 `visual/scenes.json` lists the pages (dashboard, provider, provider activity,
-history, fleet, settings) and the `provider-tabs` loop; each scene is tagged
+insights, history, fleet, settings) and the `provider-tabs` loop; each scene is tagged
 `presentation` (README and landing), `check` and `audit`. The demo's clock is
 fixed in two places that must agree: `DEMO_NOW` for the server and `clock` for the
 browser.
