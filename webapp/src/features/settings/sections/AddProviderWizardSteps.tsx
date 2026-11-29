@@ -34,6 +34,12 @@ import { errorMessage } from '@/lib/errorMessage';
 
 const PREVIEW_DEBOUNCE_MS = 300;
 
+// The providers whose account a credential proves (#724): the identity the
+// server names is authoritative, and an account can be set up before its
+// credential (#725) — by email for claude.ai, by organization for Console.
+const CLAUDE_ACCOUNT_PROVIDERS = new Set(['anthropic', 'anthropic_console']);
+const ORG_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 export interface Step2Result {
   apiKey: string;
   sessionCookie: string;
@@ -227,6 +233,22 @@ export function Step2({
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [conflict, setConflict] = useState(false);
+  // Set the account up now and connect its credential later (#725).
+  const provenIdentity = CLAUDE_ACCOUNT_PROVIDERS.has(provider.provider_id);
+  const [later, setLater] = useState(false);
+  const [laterId, setLaterId] = useState('');
+  const laterPreview = useMemo<AccountPreviewResponse | null>(() => {
+    if (!later) return null;
+    const id = laterId.trim().toLowerCase();
+    const isConsole = provider.provider_id === 'anthropic_console';
+    if (isConsole ? !ORG_UUID_RE.test(id) : !EMAIL_RE.test(id)) return null;
+    return {
+      suggested_account_id: id,
+      suggested_label: isConsole ? null : id,
+      label_source: isConsole ? 'organization' : 'email',
+      already_exists: existingAccountIds.has(id),
+    };
+  }, [later, laterId, provider.provider_id, existingAccountIds]);
   // How the account bills, when the operator asked the server to prove it.
   // The debounced preview never offers a model nobody asked for, so it
   // happens once, when the button is pressed.
@@ -378,9 +400,13 @@ export function Step2({
         if (ac.signal.aborted) return;
         setPreview(data);
         // Defense-in-depth: even if the API somehow misses a collision
-        // (race with another writer), our local snapshot catches it.
-        const localCollision = existingAccountIdsRef.current.has(data.suggested_account_id);
-        setConflict(data.already_exists || localCollision);
+        // (race with another writer), our local snapshot catches it. Not for a
+        // Claude credential: the server proved whose it is, and an existing
+        // account with that identity is where it goes (#725) — including one a
+        // sidecar reports that has no saved settings yet.
+        const localCollision =
+          !provenIdentity && existingAccountIdsRef.current.has(data.suggested_account_id);
+        setConflict((data.already_exists && !data.attach_to_existing) || localCollision);
         setPreviewError(null);
       } catch (err) {
         if (ac.signal.aborted) return;
@@ -409,13 +435,69 @@ export function Step2({
       if (debounceRef.current) clearTimeout(debounceRef.current);
       ac.abort();
     };
-  }, [apiKey, cookie, provider.provider_id, existingAccountIdsKey, credentialless, organizationId]);
+  }, [
+    apiKey,
+    cookie,
+    provider.provider_id,
+    existingAccountIdsKey,
+    credentialless,
+    organizationId,
+    provenIdentity,
+  ]);
 
-  const canProceed = !!preview && !conflict && !isPreviewing;
+  const shownPreview = later ? laterPreview : preview;
+  const shownConflict = later ? !!laterPreview?.already_exists : conflict;
+  const canProceed = later
+    ? !!laterPreview && !laterPreview.already_exists
+    : !!preview && !conflict && !isPreviewing;
 
   return (
     <div className="flex flex-col gap-3">
-      {provider.supports_api_key ? (
+      {provenIdentity ? (
+        <div className="flex items-center justify-between gap-2">
+          <HelperText>
+            {later
+              ? 'The account waits for a credential that proves this identity.'
+              : 'No credential yet? Set the account up now and connect it later.'}
+          </HelperText>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setLater((value) => !value)}
+          >
+            {later ? 'Enter a credential instead' : 'Connect a credential later'}
+          </Button>
+        </div>
+      ) : null}
+
+      {later ? (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="wiz-later-id">
+            {provider.provider_id === 'anthropic_console'
+              ? 'Console organization ID'
+              : 'Claude account email'}
+          </Label>
+          <Input
+            id="wiz-later-id"
+            autoComplete="off"
+            value={laterId}
+            onChange={(e) => setLaterId(e.target.value)}
+            placeholder={
+              provider.provider_id === 'anthropic_console'
+                ? '00000000-0000-0000-0000-000000000000'
+                : 'you@example.com'
+            }
+          />
+          <HelperText>
+            {provider.provider_id === 'anthropic_console'
+              ? 'The organization UUID from the Console URL. A session cookie for this organization attaches to the account later.'
+              : 'The email of the claude.ai member. A cookie or login that Claude proves belongs to this email attaches to the account later — from Settings, the server environment, or a sidecar.'}
+          </HelperText>
+        </div>
+      ) : null}
+
+      {!later && provider.supports_api_key ? (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="wiz-key">{provider.api_key_label || 'API key'}</Label>
           <Input
@@ -430,7 +512,7 @@ export function Step2({
         </div>
       ) : null}
 
-      {provider.supports_session_cookie ? (
+      {!later && provider.supports_session_cookie ? (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="wiz-cookie">{provider.session_cookie_label || 'Session cookie'}</Label>
           <Input
@@ -447,11 +529,11 @@ export function Step2({
         </div>
       ) : null}
 
-      {provider.provider_id === 'anthropic_console' ? (
+      {!later && provider.provider_id === 'anthropic_console' ? (
         <ConsoleOrganizationPicker cookie={cookie} value={organizationId} onSelect={setOrganizationId} />
       ) : null}
 
-      {provider.provider_id === 'anthropic' ? (
+      {!later && provider.provider_id === 'anthropic' ? (
         // The Console connection prices itself while the organization is
         // picked; a subscription has no such step, so the operator asks for
         // the proof here. What they choose in the next step still wins.
@@ -499,10 +581,11 @@ export function Step2({
       ) : null}
 
       <PreviewBlock
-        preview={preview}
-        previewError={previewError}
-        isPreviewing={isPreviewing}
-        conflict={conflict}
+        preview={shownPreview}
+        previewError={later ? null : previewError}
+        isPreviewing={later ? false : isPreviewing}
+        conflict={shownConflict}
+        awaiting={later}
       />
 
       <div className="flex justify-between">
@@ -521,9 +604,11 @@ export function Step2({
             variant="primary"
             disabled={!canProceed}
             onClick={() =>
-              preview
-                ? onNext({ apiKey, sessionCookie: cookie, preview, detectedBillingType })
-                : undefined
+              later && laterPreview
+                ? onNext({ apiKey: '', sessionCookie: '', preview: laterPreview })
+                : preview
+                  ? onNext({ apiKey, sessionCookie: cookie, preview, detectedBillingType })
+                  : undefined
             }
           >
             Next →
@@ -539,11 +624,13 @@ function PreviewBlock({
   previewError,
   isPreviewing,
   conflict,
+  awaiting = false,
 }: {
   preview: AccountPreviewResponse | null;
   previewError: string | null;
   isPreviewing: boolean;
   conflict: boolean;
+  awaiting?: boolean;
 }) {
   if (previewError) {
     return (
@@ -561,7 +648,27 @@ function PreviewBlock({
   }
   if (!preview) {
     return (
-      <HelperText>Enter a credential above to preview the account identity.</HelperText>
+      <HelperText>
+        {awaiting
+          ? 'Enter the identity above to set the account up.'
+          : 'Enter a credential above to preview the account identity.'}
+      </HelperText>
+    );
+  }
+  if (preview.attach_to_existing) {
+    return (
+      <Card className="flex flex-col gap-1.5 bg-surface-2 px-3 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[12px] font-medium">
+            {preview.suggested_label ?? maskAccountId(preview.suggested_account_id)}
+          </span>
+          <Badge variant="accent">existing account</Badge>
+        </div>
+        <p className="text-[11px] text-fg-subtle">
+          Claude proved this credential belongs to an account that already exists. Saving
+          adds it there; the account keeps its name, billing model and settings.
+        </p>
+      </Card>
     );
   }
   if (conflict) {
@@ -575,14 +682,15 @@ function PreviewBlock({
       </HelperText>
     );
   }
-  const sourceLabel =
-    preview.label_source === 'organization'
+  const sourceLabel = awaiting
+    ? 'Waiting for a credential that proves this identity'
+    : preview.label_source === 'organization'
       ? 'Source: verified Console organization and billing access'
       : preview.label_source === 'email'
-      ? 'Source: extracted from credential'
-      : preview.label_source === 'credential_hash'
-        ? 'Source: derived credential hash'
-        : 'Source: fallback (no identity extractable)';
+        ? 'Source: extracted from credential'
+        : preview.label_source === 'credential_hash'
+          ? 'Source: derived credential hash'
+          : 'Source: fallback (no identity extractable)';
   // Never surface the raw 64-hex credential-hash id as the headline — the
   // backend intentionally withholds it as a label (`suggested_label: null`);
   // falling through to `suggested_account_id` would print the full digest.
@@ -661,8 +769,39 @@ export function Step3({
   const isClaudeFamily = providerFamilyId(provider.provider_id) === 'anthropic';
   const maskedEffectiveAccountId = maskAccountId(effectiveAccountId);
 
+  // The credential belongs to an account that already exists (#725): only the
+  // credential is saved, so the account keeps its name, model and settings.
+  const attach = !!step2Result.preview.attach_to_existing;
+  // An archived or disabled account collects nothing, so a credential added to it
+  // would look saved and do nothing: adding one restores and enables it, and the
+  // confirmation says so before the operator commits.
+  // The server's answer wins: the wizard's account list is a snapshot that another
+  // tab or a refetch can leave behind. An older server does not say, so the snapshot
+  // is the fallback.
+  const attachTarget = attach
+    ? provider.accounts.find(
+        (a) =>
+          a.account_id === accountId &&
+          (a.provider_id ?? provider.provider_id) === provider.provider_id,
+      )
+    : undefined;
+  const targetArchived =
+    step2Result.preview.target_archived ?? !!attachTarget?.archived;
+  const targetEnabled = step2Result.preview.target_enabled ?? attachTarget?.enabled ?? true;
+  const restoresTarget = attach && (targetArchived || !targetEnabled);
+
   const save = useMutation({
     mutationFn: () => {
+      if (attach) {
+        const credential: ProviderConfigUpdate = restoresTarget
+          ? { archived: false, enabled: true }
+          : {};
+        if (step2Result.apiKey.trim() !== '') credential.api_key = step2Result.apiKey.trim();
+        if (step2Result.sessionCookie.trim() !== '') {
+          credential.session_cookie = step2Result.sessionCookie.trim();
+        }
+        return putProviderConfig(provider.provider_id, accountId, credential);
+      }
       const body: ProviderConfigUpdate = {
         enabled: true,
         ...(isClaudeFamily && billingType ? { billing_type: billingType } : {}),
@@ -692,6 +831,33 @@ export function Step3({
     },
     onError: (err) => toast.error(err.message),
   });
+
+  if (attach) {
+    return (
+      <div className="flex flex-col gap-3">
+        <HelperText>
+          This credential belongs to{' '}
+          {step2Result.preview.suggested_label ?? maskAccountId(accountId)}, which already
+          exists. Saving adds the credential to that account; its name, billing model and
+          collection settings stay as they are.
+        </HelperText>
+        {restoresTarget ? (
+          <HelperText>
+            That account is {targetArchived ? 'archived' : 'disabled'}: adding the credential
+            restores and enables it, so it is collected again.
+          </HelperText>
+        ) : null}
+        <div className="flex justify-between">
+          <Button variant="ghost" onClick={onBack} type="button">
+            ← Back
+          </Button>
+          <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>
+            Add credential
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3">

@@ -312,8 +312,10 @@ def test_a_conflict_still_carries_the_proof(client, monkeypatch, session):
             "detect_billing": True,
         },
     )
-    assert preview.status_code == 409, preview.text
-    assert preview.json()["detail"]["suggested_billing_type"] == "subscription"
+    # The account exists, so the credential goes there (#725); the proof still rides along.
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["attach_to_existing"] is True
+    assert preview.json()["suggested_billing_type"] == "subscription"
 
 
 def test_the_operator_pricing_an_account_is_recorded_as_their_choice(client, session):

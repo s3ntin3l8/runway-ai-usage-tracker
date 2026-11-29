@@ -590,3 +590,23 @@ describe('ProviderAccountDialog — Clear buttons (#287 / #273)', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('disk full'));
   });
 });
+
+describe('ProviderAccountDialog — an account set up before its credential (#725)', () => {
+  it('asks for a credential that belongs to this account', async () => {
+    const awaiting: ProviderConfig = {
+      ...anthropic,
+      accounts: [{ ...anthropic.accounts[0], api_key_set: false, awaiting_credential: true }],
+    };
+    renderWithProviders(
+      <ProviderAccountDialog
+        provider={awaiting}
+        accountId="alice@example.com"
+        onClose={() => {}}
+      />,
+    );
+
+    expect(
+      await screen.findByText(/set up before its credential.*alice@example\.com/i),
+    ).toBeInTheDocument();
+  });
+});

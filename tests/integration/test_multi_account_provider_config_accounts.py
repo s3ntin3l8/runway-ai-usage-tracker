@@ -202,10 +202,11 @@ def test_is_orphaned_false_for_default_row_when_no_live_data(client: TestClient)
     assert default_row["is_orphaned"] is False
 
 
-def test_preview_account_returns_409_when_identity_already_exists(client: TestClient, claude_proof):
-    """Existing account under the suggested id → 409 from the endpoint."""
+def test_preview_account_names_an_existing_claude_account_as_the_attach_target(
+    client: TestClient, claude_proof
+):
+    """A proven Claude credential of an existing account goes there (#725): no 409."""
     claude_proof.identity = "alice@example.com"
-    # Seed one row under alice@example.com.
     client.put(
         "/api/v1/system/provider-config/anthropic/alice@example.com",
         json={"account_label": "Alice"},
@@ -216,6 +217,28 @@ def test_preview_account_returns_409_when_identity_already_exists(client: TestCl
         "/api/v1/system/provider-config/preview-account",
         json={
             "provider_id": "anthropic",
+            "api_key": "sk-ant-oat01-sample",  # pragma: allowlist secret
+        },
+        headers=_admin_headers(),
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["already_exists"] is True
+    assert r.json()["attach_to_existing"] is True
+    assert r.json()["suggested_account_id"] == "alice@example.com"
+
+
+def test_preview_account_returns_409_when_identity_already_exists(client: TestClient):
+    """Existing account under the suggested id → 409 from the endpoint."""
+    client.put(
+        "/api/v1/system/provider-config/openrouter/alice@example.com",
+        json={"account_label": "Alice"},
+        headers=_admin_headers(),
+    )
+
+    r = client.post(
+        "/api/v1/system/provider-config/preview-account",
+        json={
+            "provider_id": "openrouter",
             "api_key": "alice@example.com",  # email-shaped → suggests same id  # pragma: allowlist secret
         },
         headers=_admin_headers(),
@@ -456,7 +479,7 @@ def test_preview_account_returns_default_when_credential_exists(client: TestClie
     collision error before the user clicks Next."""
     # Seed a row under account_id="default" so the preview sees it.
     r = client.put(
-        "/api/v1/system/provider-config/anthropic/default",
+        "/api/v1/system/provider-config/openrouter/default",
         json={"account_label": "Default"},
         headers=_admin_headers(),
     )
@@ -464,7 +487,7 @@ def test_preview_account_returns_default_when_credential_exists(client: TestClie
 
     r = client.post(
         "/api/v1/system/provider-config/preview-account",
-        json={"provider_id": "anthropic"},
+        json={"provider_id": "openrouter"},
         headers=_admin_headers(),
     )
     assert r.status_code == 200

@@ -235,17 +235,18 @@ def test_console_discovery_preview_and_save_keep_organization_identity(
     # mistake a proof for a choice.
     assert row.billing_type_source == "detected"
     assert row.session_cookie == "sample-session"
-    assert (
-        client.post(
-            "/api/v1/system/provider-config/preview-account",
-            json={
-                "provider_id": "anthropic_console",
-                "session_cookie": "replacement-session",
-                "organization_id": CONSOLE_ORG_ID,
-            },
-        ).status_code
-        == 409
+    # The organization's account exists: the preview names it as where a replacement
+    # cookie goes (#725), instead of refusing a second account.
+    replacement = client.post(
+        "/api/v1/system/provider-config/preview-account",
+        json={
+            "provider_id": "anthropic_console",
+            "session_cookie": "replacement-session",
+            "organization_id": CONSOLE_ORG_ID,
+        },
     )
+    assert replacement.status_code == 200, replacement.text
+    assert replacement.json()["attach_to_existing"] is True
     assert client.put(path, json={"session_cookie": "replacement-session"}).status_code == 200
     assert client.put(path, json={"clear_session_cookie": True}).status_code == 200
     session.refresh(row)
@@ -262,7 +263,6 @@ def test_console_creation_requires_accessible_org_and_billing(client, monkeypatc
 
     _mock_console_access(monkeypatch)
     path = f"/api/v1/system/provider-config/anthropic_console/{CONSOLE_ORG_ID}"
-    assert client.put(path, json={}).status_code == 422
     assert (
         client.put(
             "/api/v1/system/provider-config/anthropic_console/default",
@@ -342,9 +342,10 @@ def test_console_preview_normalizes_org_before_duplicate_check(client, monkeypat
         == 200
     )
     duplicate = client.post("/api/v1/system/provider-config/preview-account", json=payload)
-    assert duplicate.status_code == 409, duplicate.text
-    assert duplicate.json()["detail"]["already_exists"] is True
-    assert duplicate.json()["detail"]["suggested_account_id"] == CONSOLE_ORG_ID
+    assert duplicate.status_code == 200, duplicate.text
+    assert duplicate.json()["suggested_account_id"] == CONSOLE_ORG_ID
+    assert duplicate.json()["attach_to_existing"] is True
+    assert duplicate.json()["already_exists"] is True
     payload["organization_id"] = "invalid"
     assert (
         client.post("/api/v1/system/provider-config/preview-account", json=payload).status_code
