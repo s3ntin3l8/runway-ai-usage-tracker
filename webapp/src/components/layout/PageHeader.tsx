@@ -14,6 +14,26 @@ interface PageHeaderProps {
   children?: React.ReactNode;
 }
 
+/**
+ * The page title and its one-line description, as every page header shows
+ * them. Exported for pages that lay their header out with `children` (to wrap
+ * their controls on a phone) and still want the standard title.
+ */
+export function PageHeaderTitle({
+  title,
+  description,
+}: {
+  title: string;
+  description?: string;
+}) {
+  return (
+    <div className="min-w-0">
+      <h1 className="truncate text-[15px] font-semibold tracking-tight">{title}</h1>
+      {description ? <p className="truncate text-xs text-fg-subtle">{description}</p> : null}
+    </div>
+  );
+}
+
 export function PageHeader({
   title,
   description,
@@ -45,12 +65,7 @@ export function PageHeader({
         <>
           <div className="flex min-w-0 items-center gap-3">
             {leading}
-            <div className="min-w-0">
-              <h1 className="truncate text-[15px] font-semibold tracking-tight">{title}</h1>
-              {description ? (
-                <p className="truncate text-xs text-fg-subtle">{description}</p>
-              ) : null}
-            </div>
+            <PageHeaderTitle title={title} description={description} />
           </div>
           {actions ? (
             <div className="min-w-0 max-w-[72vw] shrink-0 overflow-x-auto lg:max-w-none">

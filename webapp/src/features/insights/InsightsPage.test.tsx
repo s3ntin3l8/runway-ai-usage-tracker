@@ -113,7 +113,7 @@ describe('InsightsPage', () => {
     expect(screen.getByText(/all time — not affected by the range filter/i)).toBeInTheDocument();
   });
 
-  it('keeps every header control in view, the cache switch labelled', async () => {
+  it('renders the header controls with the cache switch labelled, not the compact variant', async () => {
     renderWithProviders(<InsightsPage />);
     expect(screen.getByRole('heading', { level: 1, name: 'Insights' })).toBeInTheDocument();
     expect(screen.getByText('Cross-provider usage')).toBeInTheDocument();

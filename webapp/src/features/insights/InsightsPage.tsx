@@ -2,7 +2,7 @@
 // Models / Projects / Tools / Sessions / Hosts rankings over the shared time
 // range. Unlike History, nothing here keys off a single account.
 
-import { PageHeader } from '@/components/layout/PageHeader';
+import { PageHeader, PageHeaderTitle } from '@/components/layout/PageHeader';
 import { SidecarFilter } from '@/components/ui/SidecarFilter';
 import { ExcludeCacheToggle } from '@/components/ui/ExcludeCacheToggle';
 import { TimeRangePicker } from '@/components/ui/TimeRangePicker';
@@ -34,8 +34,7 @@ export function InsightsPage() {
       */}
       <PageHeader className="flex-wrap gap-x-3 gap-y-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2 md:flex-nowrap md:pt-[env(safe-area-inset-top)] md:pb-0">
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-[15px] font-semibold tracking-tight">Insights</h1>
-          <p className="truncate text-xs text-fg-subtle">Cross-provider usage</p>
+          <PageHeaderTitle title="Insights" description="Cross-provider usage" />
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:flex-nowrap">
           <SidecarFilter />

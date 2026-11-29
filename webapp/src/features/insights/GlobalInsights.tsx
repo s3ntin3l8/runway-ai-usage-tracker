@@ -35,7 +35,7 @@ export function GlobalInsights({
     : 0;
   const lifetimeCost = life ? life.cost_usd - (excludeCache ? life.cost_cache : 0) : 0;
 
-  const tiles: { label: string; value: string; hint?: string }[] = [
+  const tiles: { label: string; value: React.ReactNode; hint?: string }[] = [
     {
       label: 'Lifetime tokens',
       value: formatTokens(lifetimeTokens),
@@ -62,7 +62,12 @@ export function GlobalInsights({
     },
     {
       label: 'Busiest day',
-      value: stats?.busiest_day ? stats.busiest_day.period_key : '—',
+      // A date breaks at its hyphens on a narrow (phone) tile; keep it whole.
+      value: stats?.busiest_day ? (
+        <span className="whitespace-nowrap">{stats.busiest_day.period_key}</span>
+      ) : (
+        '—'
+      ),
       hint: stats?.busiest_day ? formatTokens(stats.busiest_day.tokens) : undefined,
     },
     {
