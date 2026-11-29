@@ -156,8 +156,8 @@ export interface AccountPreviewRequest {
   api_key?: string | null;
   session_cookie?: string | null;
   // Ask the server to prove how the account behind this credential bills.
-  // Off by default — the wizard debounces keystrokes into the preview, and a
-  // proof costs a round trip to Claude. The operator asks for it explicitly.
+  // Off by default: the operator asks for it explicitly. (Which account a
+  // Claude credential belongs to is proven on every preview regardless.)
   detect_billing?: boolean;
 }
 

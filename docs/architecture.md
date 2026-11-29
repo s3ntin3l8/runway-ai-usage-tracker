@@ -164,6 +164,8 @@ then `"default"`. The sidecar hostname is never part of a unique constraint on
 mirrors it in `scripts/sidecar_pkg/identity.py`, and
 `app/services/account_canonicalization.py` repairs legacy rows at startup.
 
+A Claude credential the server holds itself (Settings or `CLAUDE_SESSION_TOKEN`) takes no hash: `app/services/claude_credential_proof.py` asks Claude whose it is, and that email is the account. See [Server-held credentials](collectors/claude.md#server-held-credentials).
+
 ### Repairs and Data health
 
 All data-repair logic (retagging events, rekeying a `provider_configs` row,

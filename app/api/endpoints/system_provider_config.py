@@ -34,6 +34,7 @@ from app.services.account_merges import (
     merged_accounts,
 )
 from app.services.billing_type import UNKNOWN, BillingType, detect_billing_type
+from app.services.claude_credential_proof import ClaudeCredentialProof
 from app.services.collector_manager import manager
 from app.services.collectors.anthropic_console import (
     ConsoleAPIError,
@@ -98,9 +99,9 @@ class _AccountPreviewRequest(BaseModel):
     session_cookie: str | None = None
     organization_id: str | None = None
     # Ask the server to prove how the account behind this credential bills.
-    # Off by default: the wizard debounces keystrokes into this endpoint, and
-    # a proof costs a round trip to Claude. The operator asks for it
-    # explicitly ("Detect billing model"), so the cost is paid once.
+    # Off by default: the operator asks for it explicitly ("Detect billing
+    # model"), and a model nobody asked for is never offered as a choice.
+    # (Which account a Claude credential belongs to is proven on every preview.)
     detect_billing: bool = False
 
 
@@ -543,11 +544,24 @@ async def upsert_provider_config_for_account(  # noqa: PLR0915 — known-debt: p
     # typed ``Alice@X.com`` lines up with the cards/events for alice@x.com.
     original_account_id = account_id
     account_id = canonical_account_id(account_id)
+    rewritten_from: str | None = None
+    # A Claude credential is proven before anything is stored: the account it saves
+    # onto must be the account Claude says it belongs to.
+    claude_proof = (
+        await _prove_pasted_claude_credential(session, account_id, body)
+        if provider_id == "anthropic"
+        else None
+    )
+    if claude_proof is not None:
+        resolved = _claude_account_for_proof(session, account_id, claude_proof)
+        if resolved != account_id:
+            rewritten_from = original_account_id
+            account_id = resolved
     # If this is a generic or derived hash account_id and the caller supplied a valid
     # email label, adopt the email as the authoritative account_id on creation so
-    # API key accounts don't linger under opaque hashes.
-    rewritten_from: str | None = None
-    if body.account_label and EMAIL_RE.match(body.account_label.strip()):
+    # API key accounts don't linger under opaque hashes. A proven Claude identity
+    # already decided the account: a typed label never overrides it.
+    elif body.account_label and EMAIL_RE.match(body.account_label.strip()):
         existing = session.exec(
             select(ProviderConfig).where(
                 ProviderConfig.provider_id == provider_id,
@@ -616,6 +630,14 @@ async def upsert_provider_config_for_account(  # noqa: PLR0915 — known-debt: p
             # says which it is.
             detected_billing_type = console_billing_type
 
+    if claude_proof is not None:
+        if not _row_exists(session, provider_id, account_id):
+            # A new account is named and priced after what the credential proved.
+            if body.account_label is None:
+                body.account_label = claude_proof.account_label
+            if body.billing_type is None:
+                detected_billing_type = claude_proof.billing_type
+
     await _apply_provider_config_update(
         session,
         provider_id,
@@ -623,6 +645,10 @@ async def upsert_provider_config_for_account(  # noqa: PLR0915 — known-debt: p
         body,
         detected_billing_type=detected_billing_type,
     )
+    if claude_proof is not None and claude_proof.organization_id:
+        _bind_proven_claude_organization(
+            session, provider_id, account_id, claude_proof.organization_id
+        )
     response_data: dict[str, str] = {
         "status": "saved",
         "provider_id": provider_id,
@@ -1044,7 +1070,7 @@ async def preview_account_identity(
     # The operator asks for the billing model explicitly ("Detect billing
     # model"): the credential is proven against the Claude API, and the
     # account's own quota windows decide how it bills. The debounced preview
-    # never asks for it — a proof costs a round trip to Claude.
+    # never offers a model nobody asked for.
     billing_type: BillingType | None = None
     if body.detect_billing:
         if body.provider_id != "anthropic":
@@ -1072,6 +1098,37 @@ async def preview_account_identity(
             "suggested_billing_type": None,
             "already_exists": _row_exists(session, body.provider_id, "default"),
         }
+
+    if body.provider_id == "anthropic":
+        # A Claude credential names its account only through Claude itself: the
+        # account it is saved under is the one Claude proves, never a hash of the
+        # secret. A successful proof is remembered briefly, so the save that follows
+        # the preview does not ask Claude again.
+        from app.services.claude_credential_proof import (
+            ClaudeProofError,
+            is_claude_cookie,
+            prove_claude_credential,
+        )
+
+        pasted_key = _normalize_pasted_api_key(body.api_key or "")
+        try:
+            proof = await prove_claude_credential(
+                cookie=_stored_claude_session_cookie(body.session_cookie or "")
+                or (pasted_key if is_claude_cookie(pasted_key) else None),
+                oauth_token=None if is_claude_cookie(pasted_key) else pasted_key or None,
+            )
+        except ClaudeProofError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        result = {
+            "suggested_account_id": proof.identity,
+            "suggested_label": proof.account_label or proof.identity,
+            "label_source": "email",
+            "suggested_billing_type": billing_type,
+            "already_exists": _row_exists(session, body.provider_id, proof.identity),
+        }
+        if result["already_exists"]:
+            raise HTTPException(status_code=409, detail=result)
+        return result
 
     email_pattern = r"^[^@\s]+@[^@\s]+\.[a-zA-Z]{2,}$"
     email_candidate: str | None = None
@@ -1248,6 +1305,175 @@ async def _drop_pasted_key_from_cache(provider_id: str, account_id: str) -> None
     await token_cache.remove_source(provider_id, account_id, f"config:{provider_id}:{account_id}")
 
 
+async def _prove_pasted_claude_credential(
+    session: Session, account_id: str, body: _ProviderConfigUpdate
+) -> ClaudeCredentialProof | None:
+    """Prove the Claude credential this write stores, or ``None`` when it stores none.
+
+    Only a new value is proven: a label, billing or archive edit, a clear, or a resend of
+    the value already stored asks Claude nothing.
+    """
+    from app.services.claude_credential_proof import (
+        ClaudeProofError,
+        is_claude_cookie,
+        prove_claude_credential,
+    )
+
+    row = session.exec(
+        select(ProviderConfig).where(
+            ProviderConfig.provider_id == "anthropic",
+            ProviderConfig.account_id == account_id,
+        )
+    ).first()
+    cookie: str | None = None
+    oauth_token: str | None = None
+    if body.api_key and not body.clear_api_key:
+        key = _normalize_pasted_api_key(body.api_key)
+        if key and (row is None or key != row.api_key):
+            if is_claude_cookie(key):
+                cookie = key
+            else:
+                oauth_token = key
+    if body.session_cookie and not body.clear_session_cookie:
+        pasted = _stored_claude_session_cookie(body.session_cookie)
+        if pasted and (row is None or pasted != row.session_cookie):
+            if cookie and cookie != pasted:
+                raise HTTPException(
+                    status_code=422, detail="Enter the Claude session cookie in one field only"
+                )
+            cookie = pasted
+    if not cookie and not oauth_token:
+        return None
+    try:
+        return await prove_claude_credential(cookie=cookie, oauth_token=oauth_token)
+    except ClaudeProofError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+def _claude_account_for_proof(
+    session: Session, account_id: str, proof: ClaudeCredentialProof
+) -> str:
+    """The account a proven Claude credential saves onto, or a 409 when it may not.
+
+    A new account takes the proven identity: a ``default`` or hash placeholder is only a
+    name the wizard suggested before the proof. An existing account keeps its id, so a
+    credential that proves another account never lands on it. An account kept under a
+    placeholder from before identities were proven is not re-keyed here; moving its
+    history is a merge, which the operator runs.
+    """
+    if account_id == proof.identity:
+        _refuse_another_organization(session, account_id, proof)
+        return account_id
+    placeholder = account_id == "default" or bool(HASH_RE.match(account_id))
+    if _row_exists(session, "anthropic", account_id):
+        if placeholder:
+            detail = (
+                f"This credential belongs to {proof.identity}. This account predates verified "
+                f"Claude identities: add the credential as {proof.identity} and merge this "
+                "account into it."
+            )
+        else:
+            detail = f"This credential belongs to {proof.identity}, not {account_id}."
+        raise HTTPException(status_code=409, detail=detail)
+    if placeholder:
+        _refuse_another_organization(session, proof.identity, proof)
+        return proof.identity
+    raise HTTPException(
+        status_code=409, detail=f"This credential belongs to {proof.identity}, not {account_id}."
+    )
+
+
+def _refuse_another_organization(
+    session: Session, account_id: str, proof: ClaudeCredentialProof
+) -> None:
+    """A 409 when the cookie proved another organization than the one the account follows.
+
+    The collectors read only the account's own organization, so a credential bound to a
+    different one would be saved and then never collected. A cookie with several usable
+    organizations proves none of them, and is accepted.
+    """
+    if proof.organization_id is None:
+        return
+    row = session.exec(
+        select(ProviderConfig).where(
+            ProviderConfig.provider_id == "anthropic",
+            ProviderConfig.account_id == account_id,
+        )
+    ).first()
+    if row is not None and row.claude_organization_id not in (None, proof.organization_id):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"This credential belongs to {proof.identity} in another Claude organization "
+                "than the one this account follows."
+            ),
+        )
+
+
+def _bind_proven_claude_organization(
+    session: Session, provider_id: str, account_id: str, organization_id: str
+) -> None:
+    """Remember the organization a pasted cookie proved, unless the account has one.
+
+    An account bound to another organization never gets here: the save was refused
+    before anything was written (``_refuse_another_organization``).
+    """
+    row = session.exec(
+        select(ProviderConfig).where(
+            ProviderConfig.provider_id == provider_id,
+            ProviderConfig.account_id == account_id,
+        )
+    ).first()
+    if row is not None and row.claude_organization_id is None:
+        row.claude_organization_id = organization_id
+        session.add(row)
+        session.commit()
+
+
+def _normalize_pasted_api_key(val: str) -> str:
+    """The value a pasted API key is stored as: a bare bearer token or session key."""
+    if not val:
+        return val
+    if val.lower().startswith("bearer "):
+        return val[7:].strip()
+    if "sessionKey=" in val:
+        # Only truncate if it's NOT a full multi-cookie header.
+        if not ("cf_clearance" in val or "__cf_bm" in val or val.count(";") > 2):
+            for part in val.split(";"):
+                part = part.strip()
+                if part.startswith("sessionKey="):
+                    return part[11:].strip()
+        return val
+    if "__Secure-next-auth.session-token=" in val:
+        for part in val.split(";"):
+            part = part.strip()
+            if part.startswith("__Secure-next-auth.session-token="):
+                return part[32:].strip()
+    return val
+
+
+def _normalize_claude_session_cookie(val: str) -> str | None:
+    """The bare ``sessionKey`` of a short pasted Cookie header, or ``None`` to keep it all.
+
+    A full multi-cookie header (Cloudflare's ``cf_clearance`` among them) is stored whole,
+    because claude.ai needs every cookie in it.
+    """
+    if "cf_clearance" in val or "__cf_bm" in val or val.count(";") > 2:
+        return None
+    for part in val.split(";"):
+        part = part.strip()
+        if part.startswith("sessionKey="):
+            return part[11:].strip()
+    return None
+
+
+def _stored_claude_session_cookie(val: str) -> str:
+    """The value a pasted claude.ai session cookie is stored as."""
+    if val and (";" in val or "=" in val):
+        return _normalize_claude_session_cookie(val) or val
+    return val
+
+
 async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-field validation + persistence, refactor tracked separately
     session: Session,
     provider_id: str,
@@ -1348,25 +1574,7 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
         await _drop_pasted_key_from_cache(provider_id, account_id)
     if body.api_key is not None and body.clear_api_key is not True:
         # Empty string = clear the stored key; non-empty = encrypt and store
-        val = body.api_key
-        if val:
-            if val.lower().startswith("bearer "):
-                val = val[7:].strip()
-            elif "sessionKey=" in val:
-                # Only truncate if it's NOT a full multi-cookie header.
-                if not ("cf_clearance" in val or "__cf_bm" in val or val.count(";") > 2):
-                    for part in val.split(";"):
-                        part = part.strip()
-                        if part.startswith("sessionKey="):
-                            val = part[11:].strip()
-                            break
-            elif "__Secure-next-auth.session-token=" in val:
-                for part in val.split(";"):
-                    part = part.strip()
-                    if part.startswith("__Secure-next-auth.session-token="):
-                        val = part[32:].strip()
-                        break
-
+        val = _normalize_pasted_api_key(body.api_key)
         row.api_key = val if val else None
 
         if not val:
@@ -1460,17 +1668,7 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
             # Attempt to extract common session tokens from a full cookie string
             found = None
             if provider_id == "anthropic":
-                # Only truncate to sessionKey if it's NOT a full multi-cookie header.
-                # If there are many cookies (like Cloudflare's cf_clearance), we need the whole string.
-                if "cf_clearance" in val or "__cf_bm" in val or val.count(";") > 2:
-                    found = None  # Keep the whole string
-                else:
-                    # Extract sessionKey for a cleaner storage if it's just a couple of cookies
-                    for part in val.split(";"):
-                        part = part.strip()
-                        if part.startswith("sessionKey="):
-                            found = part[11:].strip()
-                            break
+                found = _normalize_claude_session_cookie(val)
             elif provider_id == "chatgpt":
                 # Handle both monolithic and NextAuth.js chunked (.0 / .1) session tokens.
                 # Also extract oai-sc if present — it is required by /api/auth/session.

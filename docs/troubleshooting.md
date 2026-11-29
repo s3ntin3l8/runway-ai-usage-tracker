@@ -94,7 +94,7 @@ blocker.
 
 | Provider | Variable |
 |---|---|
-| Claude (OAuth) | `CLAUDE_CODE_OAUTH_TOKEN` |
+| Claude (claude.ai session) | `CLAUDE_SESSION_TOKEN` |
 | ChatGPT | `CHATGPT_OAUTH_TOKEN` |
 | Ollama | `OLLAMA_SESSION_TOKEN` |
 | Kimi Coding | `KIMI_CODE_API_KEY` (preferred) or `KIMI_AUTH_TOKEN` |

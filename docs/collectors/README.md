@@ -11,7 +11,7 @@ own document.
 
 | Registry id | Display name | Collection | Credential | Server collector | Sidecar events (`scripts/sidecar_pkg/`) | Document |
 |---|---|---|---|---|---|---|
-| `anthropic` | Claude Pro | OAuth → web → desktop credentials | `CLAUDE_CODE_OAUTH_TOKEN` (optional) | `anthropic.py` | `event_extractors/anthropic.py`, `cowork_events.py` | [claude.md](claude.md) |
+| `anthropic` | Claude Pro | OAuth → web → desktop credentials | `CLAUDE_SESSION_TOKEN` (optional) | `anthropic.py` | `event_extractors/anthropic.py`, `cowork_events.py` | [claude.md](claude.md) |
 | `anthropic_console` | Claude Console | Web session (platform.claude.com) | session cookie | `anthropic_console.py` | — | [claude.md](claude.md) |
 | `antigravity` | Antigravity | Cloud Code Assist API | agy OAuth token (detected) | `antigravity.py` | `event_extractors/antigravity.py` | [antigravity.md](antigravity.md) |
 | `chatgpt` | ChatGPT Codex | OAuth → web session | `CHATGPT_OAUTH_TOKEN` (optional) | `chatgpt.py` | `event_extractors/chatgpt.py` | [chatgpt.md](chatgpt.md) |

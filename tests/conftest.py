@@ -439,6 +439,63 @@ def _reset_worktree_patterns_cache():
     invalidate_worktree_patterns()
 
 
+class ClaudeProofStub:
+    """What the Claude credential proof answers in a test. Never reaches Claude.
+
+    Unset, every proof fails as if Claude were unreachable, so a test that saves a
+    Claude credential must say which account that credential proves (``identity``)
+    or which failure Claude reports (``error``). ``calls`` records what was proven.
+    A test that serves Claude's HTTP endpoints itself sets ``passthrough`` to run the
+    real proof against them.
+    """
+
+    def __init__(self, real=None) -> None:
+        self.real = real
+        self.passthrough = False
+        self.identity: str | None = None
+        self.organization_id: str | None = None
+        self.account_label: str | None = None
+        self.billing_type: str | None = None
+        self.error: tuple[str, int] | None = None
+        self.calls: list[dict[str, str | None]] = []
+
+    async def __call__(self, *, cookie=None, oauth_token=None, client=None):
+        from app.services.claude_credential_proof import ClaudeCredentialProof, ClaudeProofError
+
+        self.calls.append({"cookie": cookie, "oauth_token": oauth_token})
+        if self.passthrough:
+            return await self.real(cookie=cookie, oauth_token=oauth_token, client=client)
+        if self.error is not None:
+            raise ClaudeProofError(*self.error)
+        if self.identity is None:
+            raise ClaudeProofError("Claude is not reachable in tests", 503)
+        return ClaudeCredentialProof(
+            identity=self.identity,
+            organization_id=self.organization_id,
+            account_label=self.account_label,
+            billing_type=self.billing_type,  # type: ignore[arg-type]
+        )
+
+
+@pytest.fixture(autouse=True)
+def claude_proof(monkeypatch):
+    """Stub the Claude credential proof everywhere; see ``ClaudeProofStub``.
+
+    A developer's own ``CLAUDE_SESSION_TOKEN`` must not start environment proofs across
+    the suite either: tests of that path set it themselves.
+    """
+    from app.services import claude_credential_proof, claude_server_sources
+
+    monkeypatch.delenv("CLAUDE_SESSION_TOKEN", raising=False)
+    claude_server_sources.reset_state()
+    stub = ClaudeProofStub(real=claude_credential_proof.prove_claude_credential)
+    claude_credential_proof.clear_proof_cache()
+    monkeypatch.setattr(claude_credential_proof, "prove_claude_credential", stub)
+    yield stub
+    claude_credential_proof.clear_proof_cache()
+    claude_server_sources.reset_state()
+
+
 @pytest.fixture(autouse=True)
 async def clear_token_cache(monkeypatch):
     """Clear the global token cache before each test to ensure isolation."""

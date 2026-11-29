@@ -202,8 +202,9 @@ def test_is_orphaned_false_for_default_row_when_no_live_data(client: TestClient)
     assert default_row["is_orphaned"] is False
 
 
-def test_preview_account_returns_409_when_identity_already_exists(client: TestClient):
+def test_preview_account_returns_409_when_identity_already_exists(client: TestClient, claude_proof):
     """Existing account under the suggested id → 409 from the endpoint."""
+    claude_proof.identity = "alice@example.com"
     # Seed one row under alice@example.com.
     client.put(
         "/api/v1/system/provider-config/anthropic/alice@example.com",
@@ -481,9 +482,11 @@ def test_preview_account_falls_back_to_sha256_when_no_email_or_jwt(client: TestC
     import hashlib
 
     opaque = "opaque-session-token-with-no-email-claim"  # pragma: allowlist secret
+    # A Claude credential is proven instead (it never takes a hash); providers that
+    # cannot name their holder still fall back to one.
     r = client.post(
         "/api/v1/system/provider-config/preview-account",
-        json={"provider_id": "anthropic", "session_cookie": opaque},
+        json={"provider_id": "openrouter", "api_key": opaque},
         headers=_admin_headers(),
     )
     assert r.status_code == 200
@@ -508,7 +511,7 @@ def test_preview_account_returns_404_for_unknown_provider(client: TestClient):
     assert "Unknown provider" in r.json()["detail"]
 
 
-def test_preview_account_does_not_fail_on_a_corrupt_quota(client, monkeypatch):
+def test_preview_account_does_not_fail_on_a_corrupt_quota(client, monkeypatch, claude_proof):
     """A quota the collector cannot read is no answer, not a 500.
 
     The wizard asks the server what the account behind the credential bills.
@@ -522,6 +525,7 @@ def test_preview_account_does_not_fail_on_a_corrupt_quota(client, monkeypatch):
         return {"five_hour": {"utilization": True}}
 
     monkeypatch.setattr(oauth_usage, "fetch_oauth_usage", _corrupt_usage)
+    claude_proof.identity = "person@example.com"
 
     r = client.post(
         "/api/v1/system/provider-config/preview-account",

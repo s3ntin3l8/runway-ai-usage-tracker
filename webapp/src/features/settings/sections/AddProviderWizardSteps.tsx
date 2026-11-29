@@ -228,8 +228,8 @@ export function Step2({
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [conflict, setConflict] = useState(false);
   // How the account bills, when the operator asked the server to prove it.
-  // The debounced preview never proves it — that costs a round trip to
-  // Claude — so it happens once, when the button is pressed.
+  // The debounced preview never offers a model nobody asked for, so it
+  // happens once, when the button is pressed.
   const [detectedBillingType, setDetectedBillingType] = useState<BillingType | undefined>();
   const [detectError, setDetectError] = useState<string | null>(null);
   // The credential a detection was asked about. An answer — or a failure —

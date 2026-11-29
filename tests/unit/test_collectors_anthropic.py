@@ -34,11 +34,7 @@ class TestAnthropicCollector:
                 "app.services.credential_provider.CredentialProvider.get_claude_token",
                 return_value="test_token",
             ),
-            patch("app.services.collectors.anthropic.settings") as mock_settings,
         ):
-            mock_settings.CLAUDE_PRO_LIMIT = 2000000
-            mock_settings.CLAUDE_FREE_LIMIT = 500000
-
             with (
                 patch(
                     "app.services.collectors.anthropic_web.get_claude_session_cookie",
@@ -107,11 +103,7 @@ class TestAnthropicCollector:
                 "app.services.credential_provider.CredentialProvider.get_claude_token",
                 return_value="invalid_token",
             ),
-            patch("app.services.collectors.anthropic.settings") as mock_settings,
         ):
-            mock_settings.CLAUDE_PRO_LIMIT = 2000000
-            mock_settings.CLAUDE_FREE_LIMIT = 500000
-
             with (
                 patch(
                     "app.services.collectors.anthropic_web.get_claude_session_cookie",
@@ -188,9 +180,8 @@ class TestAnthropicCollector:
         mock_response.json.return_value = mock_paid_data
         mock_http_client.request.return_value = mock_response
 
-        with patch("app.services.collectors.anthropic.settings") as mock_settings:
-            with patch.object(collector, "_get_valid_token", return_value="test_token"):
-                result = await collector.collect(mock_http_client)
+        with patch.object(collector, "_get_valid_token", return_value="test_token"):
+            result = await collector.collect(mock_http_client)
 
         # Should return 4 cards: 2 standard quota windows (Session, Weekly) + Balance + Extra Usage
         assert len(result) == 4
@@ -273,24 +264,20 @@ class TestAnthropicCollector:
                 "app.services.credential_provider.CredentialProvider.get_claude_token",
                 return_value="expired_token",
             ):
-                with patch("app.services.collectors.anthropic.settings") as mock_settings:
-                    mock_settings.CLAUDE_PRO_LIMIT = 2000000
-                    mock_settings.CLAUDE_FREE_LIMIT = 500000
-
-                    # Return False for expiration check so we hit the reactive path (401 response)
-                    with patch.object(collector, "is_token_expired", return_value=False):
-                        # Mock refresh token availability (from the token cache)
+                # Return False for expiration check so we hit the reactive path (401 response)
+                with patch.object(collector, "is_token_expired", return_value=False):
+                    # Mock refresh token availability (from the token cache)
+                    with patch(
+                        "app.services.collectors.anthropic_oauth.token_cache.get_token",
+                        new_callable=AsyncMock,
+                        return_value="valid_refresh_token",
+                    ):
                         with patch(
-                            "app.services.collectors.anthropic_oauth.token_cache.get_token",
-                            new_callable=AsyncMock,
-                            return_value="valid_refresh_token",
+                            "app.services.token_cache.token_cache.store",
+                            return_value=None,
                         ):
-                            with patch(
-                                "app.services.token_cache.token_cache.store",
-                                return_value=None,
-                            ):
-                                # First request gets 401, then reactive refresh happens, then second request succeeds
-                                result = await collector.collect(mock_http_client)
+                            # First request gets 401, then reactive refresh happens, then second request succeeds
+                            result = await collector.collect(mock_http_client)
 
         # Should return successful OAuth results (not error cards)
         assert isinstance(result, list)
@@ -343,11 +330,7 @@ class TestAnthropicCollector:
                 "app.services.credential_provider.CredentialProvider.get_claude_token",
                 return_value="invalid_token",
             ),
-            patch("app.services.collectors.anthropic.settings") as mock_settings,
         ):
-            mock_settings.CLAUDE_PRO_LIMIT = 2000000
-            mock_settings.CLAUDE_FREE_LIMIT = 500000
-
             with (
                 patch(
                     "app.services.collectors.anthropic_web.get_claude_session_cookie",
@@ -390,11 +373,7 @@ class TestAnthropicCollector:
                 "app.services.credential_provider.CredentialProvider.get_claude_token",
                 return_value="invalid_token",
             ),
-            patch("app.services.collectors.anthropic.settings") as mock_settings,
         ):
-            mock_settings.CLAUDE_PRO_LIMIT = 2000000
-            mock_settings.CLAUDE_FREE_LIMIT = 500000
-
             with (
                 patch(
                     "app.services.collectors.anthropic_web.get_claude_session_cookie",
@@ -500,7 +479,6 @@ class TestAnthropicCollector:
         ]
 
         with (
-            patch("app.services.collectors.anthropic.settings") as mock_settings,
             patch("builtins.open", mock_open(read_data="".join(log_data))),
             patch(
                 "app.services.collectors.anthropic_local.glob.glob",
@@ -508,8 +486,6 @@ class TestAnthropicCollector:
             ),
             patch("os.path.isdir", return_value=True),
         ):
-            mock_settings.CLAUDE_PRO_LIMIT = 2000000
-            mock_settings.CLAUDE_FREE_LIMIT = 500000
             result = collector._get_claude_local_enhanced_sync()
 
         # Should deduplicate - only count once
@@ -540,11 +516,7 @@ class TestAnthropicCollector:
                 "app.services.credential_provider.CredentialProvider.get_claude_token",
                 return_value="invalid_token",
             ),
-            patch("app.services.collectors.anthropic.settings") as mock_settings,
         ):
-            mock_settings.CLAUDE_PRO_LIMIT = 2000000
-            mock_settings.CLAUDE_FREE_LIMIT = 500000
-
             with (
                 patch(
                     "app.services.collectors.anthropic_web.get_claude_session_cookie",
@@ -708,7 +680,6 @@ class TestAnthropicCollector:
                 "app.services.credential_provider.CredentialProvider.get_claude_token",
                 return_value="test_token",
             ),
-            patch("app.services.collectors.anthropic.settings") as mock_settings,
         ):
             with (
                 patch(
@@ -774,11 +745,7 @@ class TestAnthropicCollector:
                 "app.services.credential_provider.CredentialProvider.get_claude_token",
                 return_value="invalid_token",
             ),
-            patch("app.services.collectors.anthropic.settings") as mock_settings,
         ):
-            mock_settings.CLAUDE_PRO_LIMIT = 2000000
-            mock_settings.CLAUDE_FREE_LIMIT = 500000
-
             with (
                 patch(
                     "app.services.collectors.anthropic_web.get_claude_session_cookie",

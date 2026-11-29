@@ -11,7 +11,6 @@ from typing import Any
 
 import httpx
 
-from app.core.config import settings
 from app.core.date_utils import parse_iso8601_utc
 from app.core.utils import IdentityExtractor
 
@@ -64,8 +63,8 @@ class AnthropicCollector(
         """Check if Anthropic credentials (OAuth or session cookie) are present."""
         if await self._get_current_token():
             return True
-        if self._is_valid_credential(settings.CLAUDE_CODE_OAUTH_TOKEN):
-            return True
+        # CLAUDE_CODE_OAUTH_TOKEN is deliberately absent: a `claude setup-token` token is
+        # inference-only, so Claude refuses it the usage this collector reads (#724).
         # Web fallback: a session cookie pushed by sidecar or stored in ProviderConfig
         cookie = await token_cache.get_token(
             "anthropic", "cookie_sessionKey", account_id=self.account_id or "default"

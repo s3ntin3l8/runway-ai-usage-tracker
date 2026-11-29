@@ -179,7 +179,8 @@ export type CredentialUnusedReason =
   | 'provider_disabled'
   | 'default_disabled'
   | 'account_keyed_config'
-  | 'shadowed_by_config_key';
+  | 'shadowed_by_config_key'
+  | 'inference_only_token';
 
 export interface CredentialAccountView {
   provider_id: string;

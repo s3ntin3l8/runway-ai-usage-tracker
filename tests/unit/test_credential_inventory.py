@@ -550,6 +550,43 @@ async def test_unused_reason_mirrors_when_the_default_collector_runs(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("label", "keys", "configs", "reason"),
+    [
+        # A setup-token token can never be collected, configured accounts or not.
+        ("CLAUDE_CODE_OAUTH_TOKEN", ("oauth_token",), [], "inference_only_token"),
+        # The session is proven onto the account Claude names, not read through `default`.
+        ("CLAUDE_SESSION_TOKEN", ("session_cookie",), [("alice@example.com", True, False)], None),
+        ("CLAUDE_SESSION_TOKEN", ("session_cookie",), [], None),
+        (
+            "CLAUDE_SESSION_TOKEN",
+            ("session_cookie",),
+            [("alice@example.com", False, False)],
+            "provider_disabled",
+        ),
+    ],
+)
+async def test_claude_server_env_credentials_say_whether_they_are_read(
+    engine, cache, monkeypatch, label, keys, configs, reason
+):
+    _scan(monkeypatch, {"anthropic": [_env_origin(label=label, keys=keys)]})
+    with Session(engine) as s:
+        for account, enabled, archived in configs:
+            _cfg(s, "anthropic", account, enabled=enabled, archived=archived)
+    inv = await build_inventory()
+
+    views = [
+        v
+        for p in inv.providers
+        if p.provider_id == "anthropic"
+        for a in p.accounts
+        for v in a.sources
+        if v.origin_kind == "server"
+    ]
+    assert [v.unused_reason for v in views] == [reason]
+
+
+@pytest.mark.asyncio
 async def test_registered_server_row_gets_the_reason_too(engine, cache, monkeypatch):
     _scan(monkeypatch, {"github": [_env_origin()]})
     with Session(engine) as s:

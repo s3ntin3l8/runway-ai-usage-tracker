@@ -309,9 +309,27 @@ def mark_redundant(views: list[CredentialSourceView]) -> None:
         )
 
 
-def unused_reason(configs: list[ProviderConfig], origin: dict[str, Any]) -> str | None:
+#: Server env credentials that are never read through the ``default`` collector.
+#: ``CLAUDE_CODE_OAUTH_TOKEN``: a `claude setup-token` token is inference-only, refused the
+#: account profile and the usage the Claude collector reads (#724).
+INFERENCE_ONLY_ENV = frozenset({("anthropic", "CLAUDE_CODE_OAUTH_TOKEN")})
+#: ``CLAUDE_SESSION_TOKEN`` is proven and filed under the account Claude names
+#: (``claude_server_sources``), whatever accounts are configured.
+PROVEN_ENV = frozenset({("anthropic", "CLAUDE_SESSION_TOKEN")})
+
+
+def unused_reason(
+    configs: list[ProviderConfig], origin: dict[str, Any], provider_id: str | None = None
+) -> str | None:
     """Why the server would not use ``origin`` — mirrors when the default collector runs
     (``CollectorManager.sync_collectors``) and what ``get_credentials`` prefers."""
+    env_key = (provider_id, origin.get("label")) if origin.get("source_type") == "env" else None
+    if env_key in INFERENCE_ONLY_ENV:
+        return "inference_only_token"
+    if env_key in PROVEN_ENV:
+        if configs and not any(c.enabled and not c.archived for c in configs):
+            return "provider_disabled"
+        return None
     if configs:
         if not any(c.enabled and not c.archived for c in configs):
             return "provider_disabled"
@@ -584,7 +602,7 @@ async def build_inventory() -> CredentialInventory:  # noqa: PLR0915 — one joi
                 if origin is None:
                     continue  # the env var / file is gone: a ghost row
                 view.unused_reason = unused_reason(
-                    configs_by_provider.get(view.provider_id, []), origin
+                    configs_by_provider.get(view.provider_id, []), origin, view.provider_id
                 )
                 apply_server_expiry(
                     view,
@@ -609,7 +627,9 @@ async def build_inventory() -> CredentialInventory:  # noqa: PLR0915 — one joi
             mapping="server",
             status="unknown",
             token_types=origin["keys"],
-            unused_reason=unused_reason(configs_by_provider.get(provider_id, []), origin),
+            unused_reason=unused_reason(
+                configs_by_provider.get(provider_id, []), origin, provider_id
+            ),
         )
         # A rejected unscoped credential is flagged under ``default``; the server's own
         # env/file credential is that account's, exactly as Token Health's ``server`` row.
