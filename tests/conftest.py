@@ -446,7 +446,9 @@ class ClaudeProofStub:
     Claude credential must say which account that credential proves (``identity``)
     or which failure Claude reports (``error``). ``calls`` records what was proven.
     A test that serves Claude's HTTP endpoints itself sets ``passthrough`` to run the
-    real proof against them.
+    real proof against them. ``organizations`` makes the cookie reach several
+    organizations (#1427): unchosen, the proof binds none; chosen, it binds that one, and
+    an organization outside the list is refused the way Claude refuses it.
     """
 
     def __init__(self, real=None) -> None:
@@ -456,24 +458,41 @@ class ClaudeProofStub:
         self.organization_id: str | None = None
         self.account_label: str | None = None
         self.billing_type: str | None = None
+        self.organizations: list[dict[str, str]] = []
         self.error: tuple[str, int] | None = None
         self.calls: list[dict[str, str | None]] = []
 
-    async def __call__(self, *, cookie=None, oauth_token=None, client=None):
+    async def __call__(self, *, cookie=None, oauth_token=None, organization_id=None, client=None):
         from app.services.claude_credential_proof import ClaudeCredentialProof, ClaudeProofError
 
-        self.calls.append({"cookie": cookie, "oauth_token": oauth_token})
+        call: dict[str, str | None] = {"cookie": cookie, "oauth_token": oauth_token}
+        if organization_id is not None:
+            call["organization_id"] = organization_id
+        self.calls.append(call)
         if self.passthrough:
-            return await self.real(cookie=cookie, oauth_token=oauth_token, client=client)
+            return await self.real(
+                cookie=cookie,
+                oauth_token=oauth_token,
+                organization_id=organization_id,
+                client=client,
+            )
         if self.error is not None:
             raise ClaudeProofError(*self.error)
         if self.identity is None:
             raise ClaudeProofError("Claude is not reachable in tests", 503)
+        bound = self.organization_id
+        if organization_id is not None:
+            if not any(org["id"] == organization_id for org in self.organizations):
+                raise ClaudeProofError(
+                    "This Claude session cannot read usage from the chosen organization", 422
+                )
+            bound = organization_id
         return ClaudeCredentialProof(
             identity=self.identity,
-            organization_id=self.organization_id,
+            organization_id=bound,
             account_label=self.account_label,
             billing_type=self.billing_type,  # type: ignore[arg-type]
+            organizations=tuple(self.organizations),
         )
 
 

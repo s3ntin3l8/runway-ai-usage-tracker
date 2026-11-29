@@ -33,6 +33,7 @@ import { useInvalidateCredentialViews } from '@/hooks/useInvalidateCredentialVie
 import { setPullToRefreshSuspended } from '@/lib/pullToRefresh';
 import { displayAccountName, maskAccountId } from '@/lib/accountDisplay';
 import { BILLING_TYPE_LABELS } from '@/lib/billingType';
+import { ClaudeAccountOrganizationPicker } from '../ClaudeAccountOrganizationPicker';
 import { GitHubLoginSection } from '../GitHubLoginSection';
 import { CredentialSourcesEditor } from './CredentialSourcesEditor';
 import { initStrategies, type StrategyEntry } from './initStrategies';
@@ -60,6 +61,8 @@ export function ProviderAccountForm({
   // they intended to update.
   const [clearApiKey, setClearApiKey] = useState(false);
   const [clearCookie, setClearCookie] = useState(false);
+  // claude.ai (#1427): the organization picked for a held session that reaches several.
+  const [claudeOrganizationId, setClaudeOrganizationId] = useState('');
   const [label, setLabel] = useState(account.account_label ?? '');
   const [pollInterval, setPollInterval] = useState(
     account.poll_interval_seconds != null ? String(account.poll_interval_seconds) : '',
@@ -82,6 +85,22 @@ export function ProviderAccountForm({
     );
   const invalidateCredentialViews = useInvalidateCredentialViews();
 
+  // An unbound claude.ai account with a session the server holds picks its organization
+  // here. Not while a new credential is typed: the list describes the stored session.
+  const choosesOrganization =
+    provider.provider_id === 'anthropic' &&
+    account.source !== 'discovered' &&
+    !account.awaiting_credential &&
+    !account.claude_organization_id &&
+    // A cookie pasted in Settings, or the server's own CLAUDE_SESSION_TOKEN.
+    (!!account.session_cookie_set ||
+      (account.credential_sources ?? []).some(
+        (source) => source.source_id === 'server:anthropic:env:CLAUDE_SESSION_TOKEN',
+      )) &&
+    apiKey === '' &&
+    cookie === '' &&
+    !clearApiKey &&
+    !clearCookie;
   const save = useMutation({
     mutationFn: async () => {
       if (credentialSources.length > 0 && (sourcesChanged || allMachines)) {
@@ -113,6 +132,9 @@ export function ProviderAccountForm({
       // Clear flags win over same-field writes (PR #287).
       if (clearApiKey) body.clear_api_key = true;
       if (clearCookie) body.clear_session_cookie = true;
+      if (choosesOrganization && claudeOrganizationId) {
+        body.organization_id = claudeOrganizationId;
+      }
       return putProviderConfig(provider.provider_id, account.account_id, body);
     },
     onSuccess: () => {
@@ -193,6 +215,14 @@ export function ProviderAccountForm({
             Uses GitHub&apos;s device flow; Runway stores the token encrypted on the server.
           </HelperText>
         </div>
+      ) : null}
+
+      {choosesOrganization ? (
+        <ClaudeAccountOrganizationPicker
+          accountId={account.account_id}
+          value={claudeOrganizationId}
+          onSelect={setClaudeOrganizationId}
+        />
       ) : null}
 
       {account.awaiting_credential ? (

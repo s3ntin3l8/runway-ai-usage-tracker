@@ -181,4 +181,9 @@ export interface AccountPreviewResponse {
   // credential and still collects nothing. Absent from an older server.
   target_archived?: boolean;
   target_enabled?: boolean;
+  // claude.ai only (#1427): the organizations the session reaches. Several and no
+  // `organization_id` mean the operator picks one before saving.
+  organizations?: { id: string; name: string }[];
+  organization_id?: string | null;
+  organization_required?: boolean;
 }

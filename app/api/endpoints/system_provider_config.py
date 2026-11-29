@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import Sequence
 from typing import Any, Literal
@@ -84,6 +85,9 @@ class _ProviderConfigUpdate(BaseModel):
     collection_strategies: list[dict] | None = None  # [{"id": "web", "enabled": true}, ...]
     opencode_workspace_id: str | None = None  # empty string clears; None = no change
     billing_type: Literal["subscription", "pay_as_you_go", "unknown"] | None = None
+    # Claude (#1427): the organization a claude.ai session that reaches several is bound
+    # to. Proven against the session it comes with, or the session the account holds.
+    organization_id: str | None = None
 
 
 class _AccountPreviewRequest(BaseModel):
@@ -1192,6 +1196,7 @@ async def preview_account_identity(
                 cookie=_stored_claude_session_cookie(body.session_cookie or "")
                 or (pasted_key if is_claude_cookie(pasted_key) else None),
                 oauth_token=None if is_claude_cookie(pasted_key) else pasted_key or None,
+                organization_id=body.organization_id or None,
             )
         except ClaudeProofError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
@@ -1203,6 +1208,9 @@ async def preview_account_identity(
             "suggested_label": proof.account_label or proof.identity,
             "label_source": "email",
             "suggested_billing_type": billing_type,
+            # A session that reaches several organizations is bound to the one the
+            # operator picks from these (#1427); until then nothing is collected.
+            **_claude_organization_state(proof),
             **_attach_target_state(session, body.provider_id, proof.identity),
         }
 
@@ -1419,11 +1427,104 @@ async def _prove_pasted_claude_credential(
                 )
             cookie = pasted
     if not cookie and not oauth_token:
-        return None
+        if not body.organization_id:
+            return None
+        # Only an organization is chosen (#1427): it is proven against the session the
+        # account already collects from, which must still be this account's.
+        if row is None:
+            raise HTTPException(status_code=404, detail="Claude account not found")
+        cookie = await _held_claude_session_cookie(row)
+        if cookie is None:
+            raise HTTPException(
+                status_code=422,
+                detail="This account holds no claude.ai session to choose an organization for",
+            )
     try:
-        return await prove_claude_credential(cookie=cookie, oauth_token=oauth_token)
+        proof = await prove_claude_credential(
+            cookie=cookie, oauth_token=oauth_token, organization_id=body.organization_id
+        )
     except ClaudeProofError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    if row is not None and body.organization_id and proof.identity != account_id:
+        raise HTTPException(
+            status_code=409,
+            detail=f"This account's session now belongs to {proof.identity}, not {account_id}.",
+        )
+    return proof
+
+
+def _claude_organization_state(proof: ClaudeCredentialProof) -> dict[str, Any]:
+    """The organizations a claude.ai session reaches, and whether one must be chosen."""
+    return {
+        "organizations": list(proof.organizations),
+        "organization_id": proof.organization_id,
+        "organization_required": proof.selection_required,
+    }
+
+
+@router.get("/provider-config/anthropic/{account_id}/claude-organizations")
+@limiter.limit("20/minute")
+async def list_claude_account_organizations(
+    request: Request,
+    account_id: str,
+    session: Session = Depends(get_session),
+    _auth: None = Depends(require_admin_key),
+) -> dict:
+    """The organizations the session a claude.ai account holds on the server reaches.
+
+    For an account whose session (pasted in Settings, or ``CLAUDE_SESSION_TOKEN``) reaches
+    several organizations (#1427): the account form lists them, and saving one with
+    ``PUT /provider-config/anthropic/{account_id}`` binds the account to it.
+    """
+    from app.services.claude_credential_proof import ClaudeProofError, prove_claude_credential
+
+    account_id = canonical_account_id(account_id)
+    row = session.exec(
+        select(ProviderConfig).where(
+            ProviderConfig.provider_id == "anthropic",
+            ProviderConfig.account_id == account_id,
+        )
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Claude account not found")
+    cookie = await _held_claude_session_cookie(row)
+    if cookie is None:
+        raise HTTPException(
+            status_code=422,
+            detail="This account holds no claude.ai session to choose an organization for",
+        )
+    try:
+        proof = await prove_claude_credential(cookie=cookie)
+    except ClaudeProofError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    if proof.identity != account_id:
+        raise HTTPException(
+            status_code=409,
+            detail=f"This account's session now belongs to {proof.identity}, not {account_id}.",
+        )
+    state = _claude_organization_state(proof)
+    # The account's own choice, once made, is what it follows.
+    state["organization_id"] = row.claude_organization_id or proof.organization_id
+    state["organization_required"] = proof.selection_required and not row.claude_organization_id
+    state["complete"] = proof.complete
+    return state
+
+
+async def _held_claude_session_cookie(row: ProviderConfig) -> str | None:
+    """The claude.ai session a saved account collects from on the server, if any.
+
+    A cookie pasted in Settings first; else the server's own ``CLAUDE_SESSION_TOKEN``,
+    when that session is filed under this account. A sidecar's session is not the
+    server's to prove: its organization is chosen in Fleet.
+    """
+    from app.services.claude_credential_proof import is_claude_cookie
+    from app.services.claude_server_sources import env_session_cookie_for
+
+    if row.session_cookie:
+        return row.session_cookie
+    if row.api_key and is_claude_cookie(row.api_key):
+        return row.api_key
+    return await asyncio.to_thread(env_session_cookie_for, row.account_id)
 
 
 def _claude_account_for_proof(
@@ -1874,6 +1975,7 @@ __all__ = [
     "_validate_console_connection",
     "delete_provider_config_for_account",
     "discover_console_organizations",
+    "list_claude_account_organizations",
     "list_provider_configs",
     "preview_account_identity",
     "update_credential_sources",
