@@ -6,8 +6,12 @@ name: Visual refresh
 # the safety net for a UI PR that moved a baseline scene and forgot `/update-baselines`. The mechanics, the
 # tolerance and the self-approval of the PR's held checks live in the shared workflow in s3ntin3l8/.github
 # (visual-refresh.yml); `workflow_dispatch` runs both on demand, and so does a `/refresh-screenshots` comment on any
-# pull request from a repository writer (the shared workflow refuses anyone else and replies on the PR). Both PRs
-# carry that command in their description (`footer`), since the body is rewritten on every refresh.
+# pull request. The `if:` below lets only an OWNER/MEMBER/COLLABORATOR comment through, and of those the shared
+# workflow refuses (with a reply on the PR) anyone without write access; any other comment, or one from an author
+# outside those associations (an App, say), is skipped silently. The match is an exact prefix: a leading space or
+# different case is ignored. `issue_comment` runs the workflow from the default branch, so a change to the trigger
+# takes effect only once merged. Both PRs carry the command in their description (`footer`), since the body is
+# rewritten on every refresh.
 #
 # `max-diff-pixels: 50` (the default is 20): the history chart's time axis moves by a few pixels with the demo
 # server's clock, which keeps ticking from DEMO_NOW; that scene carries the same allowance in visual/scenes.json.
@@ -42,8 +46,10 @@ jobs:
   # After the screenshots job, never beside it: the shared workflow runs one refresh at a time per repo, and a
   # third queued run would be dropped. `!cancelled()` so a failed screenshots refresh does not skip this one.
   # A dispatch landing while the Monday run holds that group can drop this queued job (one pending run per
-  # group): it simply retries next Monday, or dispatch again. The shared workflow refuses any changed file that is
-  # not PNG or JSON, so a non-constant stamp in visual/baselines/.visual-kit would fail this job.
+  # group): it simply retries next Monday, or dispatch again. A `/refresh-screenshots` comment is the likelier way
+  # to hit that: one made while a refresh runs can be dropped the same way, with nothing posted on the PR (the run
+  # just shows as cancelled), so comment again once it finishes. The shared workflow refuses any changed file that
+  # is not PNG or JSON, so a non-constant stamp in visual/baselines/.visual-kit would fail this job.
   baselines:
     needs: refresh
     if: >-

@@ -111,7 +111,7 @@ still behave, and relative times ("resets in 1h 25m") read the same on any day.
 | `visual/Dockerfile` | Pins the visual-kit image; Dependabot bumps it. |
 | `visual/baselines/` | The committed check shots of the baseline scenes. |
 | `scripts/sync-pwa-screenshots.mjs`, `webapp/pwa-screenshots.json` | Copy the PWA manifest's screenshots into `webapp/public/screenshots/`. |
-| `.github/workflows/visual*.yml` | The visual check, the weekly refresh and `/update-baselines`. |
+| `.github/workflows/visual*.yml` | The visual check, the weekly refresh (also `/refresh-screenshots`) and `/update-baselines`. |
 | `Makefile` | The `demo`, `screenshots*`, `visual-check` and `visual-baseline` targets. |
 
 ## Screenshots and visual checks
