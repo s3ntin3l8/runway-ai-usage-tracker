@@ -1021,3 +1021,36 @@ describe('ProvidersSection', () => {
     expect(screen.queryByLabelText(/search providers/i)).not.toBeInTheDocument();
   });
 });
+
+describe('ProvidersSection on a phone', () => {
+  const desktopMatchMedia = window.matchMedia;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false, // below the lg breakpoint: the phone layout
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+  });
+  afterEach(() => {
+    window.matchMedia = desktopMatchMedia;
+  });
+
+  it('floats Add provider above the bottom navigation and keeps the last row clear', async () => {
+    vi.mocked(api.fetchProviderConfigs).mockResolvedValue({ providers: [provider()] });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    renderWithProviders(<ProvidersSection />, { route: '/settings/providers' });
+
+    const add = await screen.findByRole('button', { name: /add provider/i });
+    // At `bottom-4` the bottom navigation, painted later at the same z-index,
+    // took every tap; the button sits above the space AppShell reserves for it.
+    expect(add.className).toContain('bottom-[calc(5rem+env(safe-area-inset-bottom))]');
+    expect(add.className).not.toContain('bottom-4');
+    expect(screen.getByTestId('add-provider-spacer')).toBeInTheDocument();
+  });
+});

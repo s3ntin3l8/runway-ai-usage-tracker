@@ -288,6 +288,11 @@ export function ProvidersSectionV2({
           path (EmptyState at :222) only shows one Add button; once at least
           one provider is configured, the sticky footer takes over. Both
           buttons open the wizard at step 1 (#287). */}
+      {hasAnyConfig && !isDesktop ? (
+        // The sticky button floats over the end of the list: keep the last row
+        // clear of it, so it can still be read and tapped.
+        <div aria-hidden data-testid="add-provider-spacer" className="h-14 shrink-0" />
+      ) : null}
       {hasAnyConfig ? (
         <Button
           variant="primary"
