@@ -25,17 +25,24 @@ export function InsightsPage() {
 
   return (
     <>
-      <PageHeader
-        title="Insights"
-        description="Cross-provider usage"
-        actions={
-          <>
-            <SidecarFilter />
-            <TimeRangePicker value={range} onChange={setRange} />
-            <ExcludeCacheToggle compact />
-          </>
-        }
-      />
+      {/*
+        Three controls, one of them a wide select: on a phone they do not fit
+        beside the title, and the shared header's scrolling action strip hid
+        the cache switch off-screen. Below md they wrap onto their own row
+        (the provider page header does the same), padded top and bottom; from md
+        up it is the one 56px row it always was.
+      */}
+      <PageHeader className="flex-wrap gap-x-3 gap-y-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2 md:flex-nowrap md:pt-[env(safe-area-inset-top)] md:pb-0">
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-[15px] font-semibold tracking-tight">Insights</h1>
+          <p className="truncate text-xs text-fg-subtle">Cross-provider usage</p>
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:flex-nowrap">
+          <SidecarFilter />
+          <TimeRangePicker value={range} onChange={setRange} />
+          <ExcludeCacheToggle />
+        </div>
+      </PageHeader>
       <div className="flex flex-col gap-4 p-4 lg:p-8">
         {/*
           The range picker in the header applies to everything BELOW this

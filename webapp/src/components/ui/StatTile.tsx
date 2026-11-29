@@ -46,16 +46,19 @@ export function StatTile({
           {error}
         </p>
       ) : (
-        <div className="mt-0.5 flex items-baseline gap-2">
+        // Wraps instead of squeezing: on a narrow tile the hint drops under the
+        // value rather than truncating beside it, and the value never breaks
+        // inside itself (a date would otherwise split at its hyphen).
+        <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
           <span
             className={cn(
-              'font-mono text-lg font-semibold tabular',
+              'whitespace-nowrap font-mono text-lg font-semibold tabular',
               status ? STATUS_TEXT[status] : undefined,
             )}
           >
             {value}
           </span>
-          {hint ? <span className="truncate text-[11px] text-fg-subtle">{hint}</span> : null}
+          {hint ? <span className="min-w-0 truncate text-[11px] text-fg-subtle">{hint}</span> : null}
         </div>
       )}
     </Card>

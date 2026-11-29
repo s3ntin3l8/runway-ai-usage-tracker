@@ -24,6 +24,15 @@ describe('StatTile', () => {
     expect(screen.getByText('95%')).toHaveClass('text-critical');
   });
 
+  it('keeps the value whole and lets the hint wrap under it on a narrow tile', () => {
+    render(<StatTile label="Busiest day" value="2026-09-11" hint="23.69M" />);
+    // A date must not break at its hyphen; the hint moves to its own line
+    // instead of truncating beside the value.
+    const value = screen.getByText('2026-09-11');
+    expect(value).toHaveClass('whitespace-nowrap');
+    expect(value.parentElement).toHaveClass('flex-wrap');
+  });
+
   it('leaves the value untinted for ok/no status', () => {
     render(<StatTile label="Usage" value="10%" />);
     expect(screen.getByText('10%').className).not.toContain('text-critical');
