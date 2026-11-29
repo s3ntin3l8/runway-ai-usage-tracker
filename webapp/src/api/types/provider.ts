@@ -84,6 +84,10 @@ export interface ProviderAccount {
   opencode_workspace_id?: string | null;
   claude_organization_id?: string | null;
   billing_type?: BillingType;
+  // A Claude account set up before its credential (#725): nothing collects it
+  // until a credential that proves the same identity arrives. Absent from an
+  // older server.
+  awaiting_credential?: boolean;
   // Set by the server (#281 hardening + #286 follow-up). Lets the UI surface
   // orphaned `account_id="default"` rows that have been shadowed by a real
   // sibling account on the same provider. Safe to remove. The flag only
@@ -169,4 +173,8 @@ export interface AccountPreviewResponse {
   // not — the operator then decides.
   suggested_billing_type?: BillingType | null;
   already_exists: boolean;
+  // Claude only (#725): the credential proved an account that already exists,
+  // set up before it or not — saving adds the credential there instead of
+  // creating a second account. Absent from an older server.
+  attach_to_existing?: boolean;
 }

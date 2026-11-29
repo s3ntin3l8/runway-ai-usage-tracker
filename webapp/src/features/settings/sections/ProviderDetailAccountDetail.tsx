@@ -72,8 +72,15 @@ export function ProviderDetailAccountDetail({
             No usage data — safe to remove
           </p>
         ) : null}
+        {account.awaiting_credential ? (
+          <p className="mt-0.5 truncate text-[11px] text-fg-subtle">
+            Set up ahead of its credential: nothing is collected until one that proves this
+            account arrives.
+          </p>
+        ) : null}
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
+        {account.awaiting_credential ? <Badge variant="neutral">awaiting credential</Badge> : null}
         {account.api_key_set ? (
           <Badge
             variant={credentialProblems?.[account.account_id] ? 'critical' : 'ok'}

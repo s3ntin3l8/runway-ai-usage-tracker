@@ -195,6 +195,14 @@ export function ProviderAccountForm({
         </div>
       ) : null}
 
+      {account.awaiting_credential ? (
+        <HelperText>
+          This account was set up before its credential. Paste one that belongs to{' '}
+          {account.account_id}: Claude is asked whose it is, and a credential of another
+          account is refused.
+        </HelperText>
+      ) : null}
+
       {provider.supports_api_key ? (
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">

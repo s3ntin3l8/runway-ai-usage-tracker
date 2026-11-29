@@ -900,3 +900,24 @@ describe('ProviderDetailDialog — an account it cannot address (#795)', () => {
     );
   });
 });
+
+describe('ProviderDetailDialog — an account set up before its credential (#725)', () => {
+  it('says the account is waiting for a credential', async () => {
+    const awaiting: ProviderAccount = {
+      ...alice,
+      api_key_set: false,
+      awaiting_credential: true,
+    };
+    renderDialog({ ...singleAccount, accounts: [awaiting] });
+
+    expect(await screen.findByText('awaiting credential')).toBeInTheDocument();
+    expect(screen.getByText(/set up ahead of its credential/i)).toBeInTheDocument();
+  });
+
+  it('shows nothing for an account that has its credential', async () => {
+    renderDialog(singleAccount);
+
+    await screen.findByRole('switch', { name: /all accounts enabled/i });
+    expect(screen.queryByText('awaiting credential')).not.toBeInTheDocument();
+  });
+});

@@ -1047,3 +1047,123 @@ describe('AddProviderWizard — the billing model', () => {
     expect(await screen.findByLabelText(/Account label/i)).toHaveValue('Alice Renamed');
   });
 });
+
+describe('AddProviderWizard — a Claude account before its credential (#725)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('sets a claude.ai account up by email, with no credential and no preview', async () => {
+    vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
+    renderPreScopedWizard();
+
+    await userEvent.click(screen.getByRole('button', { name: /connect a credential later/i }));
+    expect(screen.queryByLabelText(/API key/i)).not.toBeInTheDocument();
+    const next = screen.getByRole('button', { name: /next/i });
+    const email = screen.getByLabelText(/claude account email/i);
+
+    await userEvent.type(email, 'not-an-email');
+    expect(next).toBeDisabled();
+    await userEvent.clear(email);
+    await userEvent.type(email, 'New@Example.com');
+    expect(next).toBeEnabled();
+    expect(screen.getByText(/waiting for a credential/i)).toBeInTheDocument();
+
+    await userEvent.click(next);
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
+
+    expect(api.previewAccount).not.toHaveBeenCalled();
+    const [, accountId, body] = vi.mocked(api.putProviderConfig).mock.calls[0];
+    expect(accountId).toBe('new@example.com');
+    expect(body).not.toHaveProperty('api_key');
+    expect(body).not.toHaveProperty('session_cookie');
+  });
+
+  it('will not set up an account that already exists', async () => {
+    renderPreScopedWizard();
+
+    await userEvent.click(screen.getByRole('button', { name: /connect a credential later/i }));
+    await userEvent.type(screen.getByLabelText(/claude account email/i), 'alice@example.com');
+
+    expect(screen.getByRole('button', { name: /next/i })).toBeDisabled();
+    expect(screen.getByText(/already exists for this provider/i)).toBeInTheDocument();
+  });
+
+  it('sets a Console account up by organization ID', async () => {
+    vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
+    const console: ProviderConfig = {
+      ...anthropicProvider,
+      provider_id: 'anthropic_console',
+      name: 'Claude Console',
+      supports_api_key: false,
+      supports_session_cookie: true,
+      accounts: [],
+    };
+    renderWithProviders(
+      <AddProviderWizard
+        preScopedProvider={console}
+        providers={[console]}
+        existingAccountIdsByProvider={new Map()}
+        onClose={() => {}}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: /connect a credential later/i }));
+    const org = screen.getByLabelText(/console organization id/i);
+    await userEvent.type(org, 'org-name');
+    expect(screen.getByRole('button', { name: /next/i })).toBeDisabled();
+    await userEvent.clear(org);
+    await userEvent.type(org, '11111111-1111-4111-8111-111111111111');
+
+    await userEvent.click(screen.getByRole('button', { name: /next/i }));
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
+
+    const [providerId, accountId, body] = vi.mocked(api.putProviderConfig).mock.calls[0];
+    expect([providerId, accountId]).toEqual([
+      'anthropic_console',
+      '11111111-1111-4111-8111-111111111111',
+    ]);
+    expect(body).not.toHaveProperty('session_cookie');
+  });
+
+  it('adds a proven credential to the existing account and saves only the credential', async () => {
+    vi.mocked(api.previewAccount).mockResolvedValue({
+      suggested_account_id: 'alice@example.com',
+      suggested_label: 'alice@example.com',
+      label_source: 'email',
+      already_exists: true,
+      attach_to_existing: true,
+    });
+    vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
+    renderPreScopedWizard();
+
+    await userEvent.type(screen.getByLabelText(/API key/i), 'sk-ant-oat01-alice');
+    await waitFor(() => expect(screen.getByText(/existing account/i)).toBeInTheDocument());
+    const next = screen.getByRole('button', { name: /next/i });
+    // The local snapshot also knows alice: for a proven identity that is where it goes.
+    expect(next).toBeEnabled();
+
+    await userEvent.click(next);
+    expect(screen.queryByLabelText(/Account label/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /add credential/i }));
+
+    expect(api.putProviderConfig).toHaveBeenCalledWith('anthropic', 'alice@example.com', {
+      api_key: 'sk-ant-oat01-alice', // pragma: allowlist secret
+    });
+  });
+
+  it('adds a credential for an account a sidecar reports but nobody configured', async () => {
+    vi.mocked(api.previewAccount).mockResolvedValue({
+      suggested_account_id: 'alice@example.com',
+      suggested_label: 'alice@example.com',
+      label_source: 'email',
+      already_exists: false,
+    });
+    renderPreScopedWizard();
+
+    await userEvent.type(screen.getByLabelText(/API key/i), 'sk-ant-oat01-alice');
+    await waitFor(() =>
+      expect(screen.getByText(/extracted from credential/i)).toBeInTheDocument(),
+    );
+
+    expect(screen.getByRole('button', { name: /next/i })).toBeEnabled();
+  });
+});

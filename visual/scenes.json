@@ -73,6 +73,19 @@
       "tags": ["presentation", "check", "audit"]
     },
     {
+      "name": "settings-claude-account-later",
+      "path": "/settings/providers",
+      "tags": ["check", "audit"],
+      "steps": [
+        { "click": "role=button[name=\"Add provider\"] >> visible=true >> nth=0" },
+        { "wait": 600 },
+        { "click": "role=dialog >> role=button[name=/^Claude/] >> nth=0" },
+        { "wait": 600 },
+        { "click": "role=button[name=\"Connect a credential later\"]" },
+        { "wait": 600 }
+      ]
+    },
+    {
       "name": "provider-tabs",
       "path": "/provider/anthropic",
       "tags": ["presentation"],
