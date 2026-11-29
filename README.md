@@ -24,11 +24,11 @@ Upgrading from 2.x? See the [v3 migration notes](docs/migration-v3.md).
 <td align="center"><sub><b>Activity</b> — daily tokens, composition and models for any time range <a href="docs/screenshots/provider-activity-light-desktop.png">(light)</a></sub></td>
 </tr>
 <tr>
-<td width="50%"><a href="docs/screenshots/insights-dark-desktop.png"><img src="docs/screenshots/insights-dark-desktop.png" alt="Insights: lifetime totals and the top models, projects, tools, sessions and hosts across providers" /></a></td>
+<td width="50%"><a href="docs/screenshots/insights-dark-desktop.png"><img src="docs/screenshots/insights-dark-desktop.png" alt="Insights: lifetime totals and usage over time across providers" /></a></td>
 <td width="50%"><a href="docs/screenshots/history-dark-desktop.png"><img src="docs/screenshots/history-dark-desktop.png" alt="History view with multi-series chart and forecast overlay" /></a></td>
 </tr>
 <tr>
-<td align="center"><sub><b>Insights</b> — lifetime totals and usage over time across providers, then the top models, projects, tools, sessions and hosts <a href="docs/screenshots/insights-light-desktop.png">(light)</a></sub></td>
+<td align="center"><sub><b>Insights</b> — lifetime totals and usage over time across every provider, above rankings of models, projects, tools, sessions and hosts <a href="docs/screenshots/insights-light-desktop.png">(light)</a></sub></td>
 <td align="center"><sub><b>History</b> — % used, tokens and cost across windows, with a forecast overlay <a href="docs/screenshots/history-light-desktop.png">(light)</a></sub></td>
 </tr>
 <tr>
