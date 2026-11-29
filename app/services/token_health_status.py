@@ -120,16 +120,19 @@ def _holds_oauth_token(source: CredentialSource) -> bool:
     return isinstance(token_types, list) and "oauth_token" in token_types
 
 
-def failover_rank(source: CredentialSource) -> tuple[int, bool, str]:
+def failover_rank(source: CredentialSource) -> tuple[bool, int, bool, str]:
     """Where failover puts *source* among its enabled siblings (lower is tried first).
 
-    Mirrors ``CollectorFailover.ordered_candidates``: the operator's priority, then for
-    ``anthropic`` a source holding an OAuth token before a cookie-only one, then the source id.
-    The live-vs-expired split is left out: an expired bundle cannot succeed, so it never is
-    the sibling that answered first.
+    Mirrors ``CollectorFailover.ordered_candidates``: a credential already past its expiry
+    goes behind every live one, then the operator's priority, then for ``anthropic`` a source
+    holding an OAuth token before a cookie-only one, then the source id. Expiry comes from
+    the stored ``credential_expires_at``; a source with none counts as live, as an undatable
+    bundle does in failover.
     """
+    expires = utc(source.credential_expires_at)
+    expired = expires is not None and expires.timestamp() <= time.time()
     cookie_only = source.provider_id == "anthropic" and not _holds_oauth_token(source)
-    return (source.priority or 0, cookie_only, source.source_id)
+    return (expired, source.priority or 0, cookie_only, source.source_id)
 
 
 def is_superseded(source: CredentialSource, siblings: Iterable[CredentialSource]) -> bool:

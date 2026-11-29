@@ -542,6 +542,17 @@ def test_is_superseded_truth_table():
             is_superseded(_src("a", health=health, last_attempt_at=attempted), [promoted]) is True
         )
 
+        # A sibling that succeeded but has expired since is tried last now, so the source
+        # it outranks this way is retried every cycle: not superseded.
+        expired = _src(
+            "a",
+            last_success_at=now,
+            credential_expires_at=now - timedelta(minutes=1),
+        )
+        assert is_superseded(failed, [expired]) is False
+        live = _src("a", last_success_at=now, credential_expires_at=now + timedelta(hours=1))
+        assert is_superseded(failed, [live]) is True
+
     # Only a failure can be superseded.
     for health in ("healthy", "degraded", "untried"):
         assert (
