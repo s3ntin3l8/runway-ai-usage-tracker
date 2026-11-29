@@ -322,8 +322,36 @@ EVENT_PLAN: list[tuple[str, str, list[tuple[str, float]], tuple[int, int], float
 ]
 
 
+# Claude Code's tool_use names, weighted roughly as a coding session uses them. Only
+# Anthropic events carry tool names (as in Runway's own ingest), so the Insights
+# page's Top tools card reads "Claude tool use".
+CLAUDE_TOOLS: list[tuple[str, float]] = [
+    ("Read", 0.28),
+    ("Bash", 0.22),
+    ("Edit", 0.18),
+    ("Grep", 0.1),
+    ("Glob", 0.06),
+    ("Write", 0.05),
+    ("TodoWrite", 0.04),
+    ("WebFetch", 0.03),
+    ("Task", 0.02),
+    ("WebSearch", 0.02),
+]
+# The providers whose usage the second sidecar pushes, so the Insights page's
+# Top hosts card ranks more than one machine. Whole providers, never a share of
+# one: a provider page splits its current window by source rather than by model
+# as soon as that window holds two hosts (webapp sourceSplitConfig.ts), and the
+# Claude page is a README shot and a baseline.
+WORKSTATION_PROVIDERS = frozenset({"opencode", "ollama"})
+
+
 def _pick(rng: random.Random, models: list[tuple[str, float]]) -> str:
     return rng.choices([m for m, _ in models], weights=[w for _, w in models])[0]
+
+
+def provider_host(provider: str) -> str:
+    """The one sidecar that pushes a provider's usage events."""
+    return SIDECARS[1][0] if provider in WORKSTATION_PROVIDERS else SIDECAR
 
 
 def events() -> Iterator[UsageEventPush]:
@@ -338,6 +366,9 @@ def events() -> Iterator[UsageEventPush]:
         )
     for provider, account, models, (lo, hi), unit_cost in EVENT_PLAN:
         rng = section_rng("events", provider, account)
+        # Tool names draw from their own stream: adding them must not move the
+        # token and timing draws above, which every other screenshot depends on.
+        tools_rng = section_rng("tools", provider, account)
         # Both draws and identities must survive inserting/reordering plan rows.
         n = 0
         for day in range(HISTORY_DAYS, -1, -1):
@@ -366,34 +397,55 @@ def events() -> Iterator[UsageEventPush]:
                     continue
                 n += 1
                 output = rng.randint(300, 4_000)
+                # Drawn in the order the event's fields always were: moving a
+                # draw shifts every later one and re-baselines every shot.
+                model_id = _pick(rng, models)
+                cwd = f"/home/dev/projects/{rng.choice(PROJECTS)}"
+                tokens_input = rng.randint(800, 12_000)
+                tokens_cache_read = rng.randint(20_000, 180_000)
+                tokens_cache_create = rng.randint(500, 9_000)
+                tool_calls = rng.randint(0, 6)
+                tool_names = (
+                    tools_rng.choices(
+                        [t for t, _ in CLAUDE_TOOLS],
+                        weights=[w for _, w in CLAUDE_TOOLS],
+                        k=tool_calls,
+                    )
+                    if provider == "anthropic"
+                    else []
+                )
                 yield UsageEventPush(
                     provider_id=provider,
                     account_id=account,
                     account_source="local",
                     event_id=f"demo-{provider}-{account}-{n}",
                     ts=iso(ts),
-                    model_id=_pick(rng, models),
+                    model_id=model_id,
                     session_id=session_id,
-                    cwd=f"/home/dev/projects/{rng.choice(PROJECTS)}",
+                    cwd=cwd,
                     git_branch="main",
-                    tokens_input=rng.randint(800, 12_000),
+                    tokens_input=tokens_input,
                     tokens_output=output,
-                    tokens_cache_read=rng.randint(20_000, 180_000),
-                    tokens_cache_create=rng.randint(500, 9_000),
-                    tool_calls=rng.randint(0, 6),
+                    tokens_cache_read=tokens_cache_read,
+                    tokens_cache_create=tokens_cache_create,
+                    tool_calls=tool_calls,
+                    tool_names=tool_names or None,
                     cost_usd=unit_cost * (0.5 + output / 4_000) if unit_cost else None,
                 )
 
 
 def seed_events(session: Session) -> None:
-    batch: list[UsageEventPush] = []
+    batches: dict[str, list[UsageEventPush]] = {sidecar_id: [] for sidecar_id, _ in SIDECARS}
     for push in events():
+        sidecar_id = provider_host(push.provider_id)
+        batch = batches[sidecar_id]
         batch.append(push)
         if len(batch) == 500:
-            EventIngestor(session).ingest(batch, sidecar_id=SIDECAR)
-            batch = []
-    if batch:
-        EventIngestor(session).ingest(batch, sidecar_id=SIDECAR)
+            EventIngestor(session).ingest(batch, sidecar_id=sidecar_id)
+            batch.clear()
+    for sidecar_id, batch in batches.items():
+        if batch:
+            EventIngestor(session).ingest(batch, sidecar_id=sidecar_id)
 
 
 def close_past_windows(session: Session, cards: list[dict[str, Any]]) -> None:
