@@ -82,6 +82,9 @@ export interface ProviderAccount {
   poll_interval_seconds?: number | null;
   collection_strategies?: CollectionStrategy[] | null;
   opencode_workspace_id?: string | null;
+  // claude.ai (#1427): the server holds a session for this account in Settings, so
+  // the account form can offer its organization choice.
+  claude_session_held?: boolean;
   claude_organization_id?: string | null;
   billing_type?: BillingType;
   // A Claude account set up before its credential (#725): nothing collects it

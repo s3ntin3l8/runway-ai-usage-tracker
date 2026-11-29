@@ -218,6 +218,14 @@ class AnthropicWebMixin:
                     error_type="missing_config",
                 )
             ]
+        if not verified.complete and not verified.organization_id:
+            # An organization did not answer, so none is proven the account's: say so
+            # instead of looking healthy with nothing to show. The next poll retries.
+            return [
+                error_card(
+                    "Claude", "🟠", "Claude answered in part; retrying", error_type="api_error"
+                )
+            ]
         if not verified.organization_id or verified.usage is None:
             return []
         return self._parse_web_usage(verified.usage, verified.org_data, verified.account)

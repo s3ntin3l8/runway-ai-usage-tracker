@@ -638,7 +638,7 @@ describe('ProviderAccountDialog — the organization of a held claude.ai session
       complete: true,
     });
     vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
-    renderAccount({ session_cookie_set: true, claude_organization_id: null });
+    renderAccount({ claude_session_held: true, claude_organization_id: null });
     const dialog = await screen.findByRole('dialog');
 
     await userEvent.click(within(dialog).getByRole('button', { name: /load organizations/i }));
@@ -686,7 +686,7 @@ describe('ProviderAccountDialog — the organization of a held claude.ai session
   });
 
   it('offers nothing for a bound account or one without a held session', async () => {
-    renderAccount({ session_cookie_set: true, claude_organization_id: TEAM });
+    renderAccount({ claude_session_held: true, claude_organization_id: TEAM });
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByText(/claude organization/i)).not.toBeInTheDocument();
   });
@@ -699,7 +699,7 @@ describe('ProviderAccountDialog — the organization of a held claude.ai session
       complete: false,
     });
     vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
-    renderAccount({ session_cookie_set: true });
+    renderAccount({ claude_session_held: true });
     const dialog = await screen.findByRole('dialog');
 
     await userEvent.click(within(dialog).getByRole('button', { name: /load organizations/i }));
@@ -713,7 +713,7 @@ describe('ProviderAccountDialog — the organization of a held claude.ai session
       organization_required: false,
       complete: true,
     });
-    renderAccount({ session_cookie_set: true });
+    renderAccount({ claude_session_held: true });
     const dialog = await screen.findByRole('dialog');
 
     await userEvent.click(within(dialog).getByRole('button', { name: /load organizations/i }));

@@ -198,3 +198,25 @@ def test_the_environment_session_is_proven_for_the_account_it_is_filed_under(
     row = _row(session)
     # The environment's session is never copied into the row; only the choice is.
     assert (row.claude_organization_id, row.session_cookie) == (PERSONAL, None)
+
+
+@pytest.mark.parametrize(
+    ("body", "held"),
+    [
+        ({"session_cookie": COOKIE}, True),
+        ({"api_key": COOKIE}, True),
+        ({"api_key": "sk-ant-oat01-sample"}, False),  # pragma: allowlist secret
+    ],
+)
+def test_the_listing_says_whether_the_account_holds_a_session(
+    client, two_organizations, body, held
+):
+    """The account form offers the choice only for a claude.ai session it can prove."""
+    assert _put(client, ACCOUNT, body).status_code == 200
+
+    providers = client.get("/api/v1/system/provider-configs", headers=_admin_headers()).json()[
+        "providers"
+    ]
+    claude = next(p for p in providers if p["provider_id"] == "anthropic")
+    account = next(a for a in claude["accounts"] if a["account_id"] == ACCOUNT)
+    assert account["claude_session_held"] is held

@@ -92,8 +92,9 @@ export function ProviderAccountForm({
     account.source !== 'discovered' &&
     !account.awaiting_credential &&
     !account.claude_organization_id &&
-    // A cookie pasted in Settings, or the server's own CLAUDE_SESSION_TOKEN.
-    (!!account.session_cookie_set ||
+    // A cookie pasted in Settings (as the cookie or the API key), or the server's own
+    // CLAUDE_SESSION_TOKEN.
+    (!!account.claude_session_held ||
       (account.credential_sources ?? []).some(
         (source) => source.source_id === 'server:anthropic:env:CLAUDE_SESSION_TOKEN',
       )) &&

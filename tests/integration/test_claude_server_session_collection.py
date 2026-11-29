@@ -182,3 +182,30 @@ async def test_an_unchosen_pasted_session_of_several_organizations_publishes_not
     assert _quota(cards) == []
     assert "Choose an organization in Settings" in str(cards), cards
     await manager.close()
+
+
+@pytest.mark.asyncio
+async def test_a_partly_answered_session_says_so_instead_of_publishing_nothing(
+    engine, monkeypatch, claude_proof
+):
+    """One organization answered 5xx: none is proven the account's, and the card says why."""
+    monkeypatch.setenv(ENV_VARIABLE, COOKIE)
+    claude_proof.identity = ACCOUNT
+    claude_proof.account_label = ACCOUNT
+    manager = CollectorManager()
+    manager.smart_collectors = {}
+    await manager.sync_collectors(force=True)
+    assert claude_server_sources._state.task is not None
+    await claude_server_sources._state.task
+
+    def partly(request: httpx.Request) -> httpx.Response:
+        if request.url.path == f"/api/organizations/{PERSONAL}/usage":
+            return httpx.Response(502, json={})
+        return _two_organizations(request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(partly)) as client:
+        cards = await manager._collect_with_semaphore(f"anthropic:{ACCOUNT}", client)
+
+    assert _quota(cards) == []
+    assert "answered in part" in str(cards), cards
+    await manager.close()

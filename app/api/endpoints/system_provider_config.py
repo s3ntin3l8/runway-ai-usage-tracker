@@ -35,7 +35,7 @@ from app.services.account_merges import (
     merged_accounts,
 )
 from app.services.billing_type import UNKNOWN, BillingType, detect_billing_type
-from app.services.claude_credential_proof import ClaudeCredentialProof
+from app.services.claude_credential_proof import ClaudeCredentialProof, is_claude_cookie
 from app.services.collector_manager import manager
 from app.services.collectors.anthropic_console import (
     ConsoleAPIError,
@@ -392,6 +392,14 @@ async def list_provider_configs(request: Request, session: Session = Depends(get
                 ),
                 "opencode_workspace_id": r.opencode_workspace_id,
                 "claude_organization_id": r.claude_organization_id,
+                # Whether the server holds a claude.ai session for this account in
+                # Settings (pasted as the cookie, or as the API key): the account form
+                # offers its organization choice then (#1427).
+                "claude_session_held": p_id == "anthropic"
+                and (
+                    bool(r.session_cookie_encrypted)
+                    or (bool(r.api_key_encrypted) and is_claude_cookie(r.api_key or ""))
+                ),
                 "billing_type": r.billing_type,
                 # `is_orphaned` surfaces the orphaned-bookkeeping-row
                 # bug in the settings UI: #286 highlights
