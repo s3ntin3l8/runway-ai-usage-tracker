@@ -41,9 +41,9 @@ push, the digest does not.
 
 | Reference | Digest |
 | --- | --- |
-| Published index (`edge`) | `sha256:fd221c23be7779bb4fc78bad85c2db26be373774f2c33a60fe5e501cee1c9dda` |
-| linux/amd64 manifest | `sha256:856692061951266db9c92d88e831c3be22d373edaa9c1818503694a83cfa0124` |
-| linux/arm64 manifest | `sha256:d4db179e49db6713b7f7af2ce9ff1755d3e9d67b9c773af5999faeda6b798185` |
+| Published index (`edge`) | `sha256:3b25d522d8a94504c443f6f58cb6ad4072d35360b6317d5cb9e6bda1c2b4799d` |
+| linux/amd64 manifest | `sha256:540fd64a582d230d31c4062437515b0604f0687a2045351b9652aff94ea212d0` |
+| linux/arm64 manifest | `sha256:497e67e9f1bc98ac369e59a337a3f57faf8afdc2cb8b1571cfe9de117c367535` |
 
 The platform rows are the manifests the index points at, which are the ones the
 audit scans; they are not the per-platform build outputs recorded in the
@@ -58,11 +58,11 @@ audit scans; they are not the per-platform build outputs recorded in the
 | High | 87 | 87 |
 | Medium | 93 | 93 |
 | Low | 18 | 18 |
-| Negligible | 51 | 51 |
+| Negligible | 55 | 55 |
 | Unknown | 7 | 7 |
 
-Scanned at `2026-11-28T08:49:27Z` against the database built
-`2026-11-28T06:20:09Z`. Every High match is covered by an exact, per-architecture
+Scanned at `2026-11-29T10:22:54Z` against the database built
+`2026-11-29T06:20:13Z`. Every High match is covered by an exact, per-architecture
 exception. Regenerate the fixture with `python -m scripts.record_image_scan` in
 the same change that re-reviews the exception document (see
 [`image-policy.md`](image-policy.md)); when it moves, record the new index and
