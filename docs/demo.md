@@ -86,9 +86,9 @@ registered so the fleet view is not empty. The opencode and Ollama events are
 pushed by `demo-workstation` and the rest by `demo-mbp`, so Insights ranks two
 hosts. It is whole providers, never a share of one: a provider page splits its
 current window by source rather than by model as soon as that window holds two
-hosts. Claude events carry tool names for Insights' Top tools card. Each of those draws from its own random
-stream, so they leave the token and timing numbers on every other page as they
-were.
+hosts. Claude events carry tool names for Insights' Top tools card, drawn from
+their own random stream; the host assignment draws nothing. Neither moves the
+token and timing numbers on any other page.
 
 ## Lifecycle
 
