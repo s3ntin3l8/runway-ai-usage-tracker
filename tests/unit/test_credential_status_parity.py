@@ -8,6 +8,7 @@ and the other not — fails here instead of showing up as two screens disagreein
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -505,6 +506,95 @@ async def test_both_views_agree_on_the_servers_own_credentials(monkeypatch):
     }
 
     assert health == inventory == {"github": "valid", "gemini": "expired", "zai": "invalid"}
+
+
+def test_is_superseded_truth_table():
+    from app.services.token_health import is_superseded
+
+    now = datetime.now(UTC)
+    attempted = now - timedelta(minutes=5)
+    # "a" sorts before "b", so with equal priority failover tries the sibling "a" first.
+    ahead_later = _src("a", last_success_at=now)
+    ahead_earlier = _src("a", last_success_at=now - timedelta(hours=1))
+
+    for health in ("unavailable", "auth_failed"):
+        failed = _src("b", health=health, last_attempt_at=attempted)
+        # A sibling tried first that succeeded at or after the failed attempt supersedes it.
+        assert is_superseded(failed, [ahead_later]) is True
+        assert is_superseded(failed, [_src("a", last_success_at=attempted)]) is True
+        # ...one whose success is older than the attempt does not.
+        assert is_superseded(failed, [ahead_earlier]) is False
+        # A disabled sibling isn't collected, so its success proves nothing.
+        assert is_superseded(failed, [_src("a", last_success_at=now, enabled=False)]) is False
+        assert is_superseded(failed, []) is False
+        assert is_superseded(failed, [failed]) is False  # never its own sibling
+        # A disabled source is never tried; its failure isn't "superseded", just off.
+        assert is_superseded(_src("b", health=health, enabled=False), [ahead_later]) is False
+
+        # Ranked ahead of the working sibling, the failing source is retried every cycle and
+        # the sibling succeeds right after it: that failure is current, not superseded.
+        first = _src("a", health=health, priority=0, last_attempt_at=attempted)
+        fallback = _src("b", priority=1, last_success_at=attempted + timedelta(seconds=2))
+        assert is_superseded(first, [fallback]) is False
+        # The operator's priority outranks the source id.
+        promoted = _src("b", priority=-1, last_success_at=now)
+        assert (
+            is_superseded(_src("a", health=health, last_attempt_at=attempted), [promoted]) is True
+        )
+
+        # A sibling that succeeded but has expired since is tried last now, so the source
+        # it outranks this way is retried every cycle: not superseded.
+        expired = _src(
+            "a",
+            last_success_at=now,
+            credential_expires_at=now - timedelta(minutes=1),
+        )
+        assert is_superseded(failed, [expired]) is False
+        live = _src("a", last_success_at=now, credential_expires_at=now + timedelta(hours=1))
+        assert is_superseded(failed, [live]) is True
+
+    # Only a failure can be superseded.
+    for health in ("healthy", "degraded", "untried"):
+        assert (
+            is_superseded(_src("b", health=health, last_attempt_at=attempted), [ahead_later])
+            is False
+        )
+    # No attempt time (a row from before provenance existed): any earlier-ranked success supersedes.
+    assert is_superseded(_src("b", health="unavailable"), [ahead_earlier]) is True
+
+
+def test_is_superseded_follows_claudes_oauth_first_failover_order():
+    """For ``anthropic`` failover tries an OAuth source before a cookie-only one at equal
+    priority, whatever their ids: a Settings cookie behind a working keychain login is
+    superseded, and that login failing ahead of a working cookie is not."""
+    from app.models.db import CredentialSource
+    from app.services.token_health import is_superseded
+
+    now = datetime.now(UTC)
+    attempted = now - timedelta(minutes=5)
+
+    def claude(source_id, token_types, **kw):
+        return CredentialSource(
+            provider_id="anthropic",
+            account_id=ALICE,
+            source_id=source_id,
+            source_type="config",
+            source_label="x",
+            token_types_json=json.dumps(token_types),
+            **kw,
+        )
+
+    cookie = claude(
+        "config:anthropic:a", ["session_cookie"], health="unavailable", last_attempt_at=attempted
+    )
+    oauth = claude("sidecar:z", ["oauth_token"], last_success_at=now)
+    assert is_superseded(cookie, [oauth]) is True
+
+    failing_oauth = claude(
+        "sidecar:z", ["oauth_token"], health="unavailable", last_attempt_at=attempted
+    )
+    working_cookie = claude("config:anthropic:a", ["session_cookie"], last_success_at=now)
+    assert is_superseded(failing_oauth, [working_cookie]) is False
 
 
 def test_is_failing_needs_a_streak_a_recent_verdict_and_no_working_sibling():

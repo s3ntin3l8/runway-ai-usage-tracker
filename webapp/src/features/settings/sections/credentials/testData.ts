@@ -39,6 +39,7 @@ export function source(o: Partial<CredentialSourceView> = {}): CredentialSourceV
     last_attempt_at: null,
     last_success_at: null,
     last_error: null,
+    superseded: false,
     ...o,
   };
 }

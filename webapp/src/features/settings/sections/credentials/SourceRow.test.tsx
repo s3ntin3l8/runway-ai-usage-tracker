@@ -35,6 +35,45 @@ describe('SourceRow', () => {
     expect(screen.getByText('in 3d')).toBeInTheDocument();
   });
 
+  describe('last attempt error', () => {
+    const lastAttempt = new Date(Date.now() - 2 * 3_600_000).toISOString();
+
+    it('shows a current failure in critical red', () => {
+      renderRow({
+        source: source({ health: 'unavailable', last_error: 'Collection failed', last_attempt_at: lastAttempt }),
+      });
+      const line = screen.getByText(/Last attempt: Collection failed/);
+      expect(line).toHaveClass('text-critical');
+      expect(line).not.toHaveTextContent(/Not tried since/);
+    });
+
+    it('mutes a failure a working sibling has superseded, and says how old it is', () => {
+      renderRow({
+        source: source({
+          health: 'unavailable',
+          last_error: 'Collection failed',
+          last_attempt_at: lastAttempt,
+          superseded: true,
+        }),
+      });
+      const line = screen.getByText(/Last attempt: Collection failed/);
+      expect(line).toHaveClass('text-fg-muted');
+      expect(line).not.toHaveClass('text-critical');
+      expect(line).toHaveTextContent(
+        'Not tried since 2h ago: another source answers first. Last attempt: Collection failed',
+      );
+    });
+
+    it('words a superseded failure with no attempt time without a timestamp', () => {
+      renderRow({
+        source: source({ health: 'unavailable', last_error: 'Collection failed', superseded: true }),
+      });
+      expect(screen.getByText(/Last attempt: Collection failed/)).toHaveTextContent(
+        'Not retried since its last attempt: another source answers first. Last attempt: Collection failed',
+      );
+    });
+  });
+
   describe('keep-alive note', () => {
     const note = () => screen.getByText(/^keep-alive:/);
 

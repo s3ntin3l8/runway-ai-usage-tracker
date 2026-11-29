@@ -71,6 +71,10 @@ class CredentialSourceView(BaseModel):
     last_attempt_at: str | None = None
     last_success_at: str | None = None
     last_error: str | None = None
+    # A failure (``health`` unavailable/auth_failed) that an enabled sibling's success at or
+    # after ``last_attempt_at`` has superseded: failover has not needed this source since, so
+    # ``last_error`` is an old verdict, not a current one.
+    superseded: bool = False
     # Why a server env/file credential that is *present* is not feeding any collection:
     # provider_disabled | default_disabled | account_keyed_config | shadowed_by_config_key |
     # inference_only_token.

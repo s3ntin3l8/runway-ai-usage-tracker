@@ -514,3 +514,70 @@ def test_inventory_stops_warning_when_a_credential_is_parked_on_an_archived_acco
     body = client.get("/api/v1/system/credentials", headers=_headers()).json()
     assert body["unmapped_count"] == 0
     assert body["blocked_collection"] == []
+
+
+def test_inventory_marks_a_failure_a_working_sibling_superseded(client, session):
+    """A cookie saved in Settings failed at T; failover has used the account's machine login
+    since, so the cookie was never retried. Its failure is an old verdict: ``superseded``."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.db import ProviderConfig
+
+    email = "alice@example.com"
+    attempted = datetime.now(UTC) - timedelta(hours=2)
+    session.add(ProviderConfig(provider_id="anthropic", account_id=email, enabled=True))
+    session.add(
+        CredentialSource(
+            provider_id="anthropic",
+            account_id=email,
+            source_id=f"config:anthropic:{email}",
+            source_type="config",
+            source_label="Settings",
+            health="unavailable",
+            last_error="Collection failed",
+            last_attempt_at=attempted,
+        )
+    )
+    sibling = CredentialSource(
+        provider_id="anthropic",
+        account_id=email,
+        source_id="sidecar:keychain",
+        source_type="keychain",
+        source_label="Claude Code",
+        credential_origin="keychain:Claude Code-credentials",
+        sidecar_id="host-a",
+        # An OAuth login: failover tries it before the cookie-only Settings source.
+        token_types_json='["oauth_token"]',
+        health="healthy",
+        last_success_at=attempted + timedelta(hours=1),
+    )
+    session.add(sibling)
+    session.commit()
+
+    def config_source() -> dict:
+        body = client.get("/api/v1/system/credentials", headers=_headers()).json()
+        (provider,) = [p for p in body["providers"] if p["provider_id"] == "anthropic"]
+        sources = [s for a in provider["accounts"] for s in a["sources"]]
+        (source,) = [s for s in sources if s["source_id"].startswith("config:")]
+        return source
+
+    source = config_source()
+    assert source["superseded"] is True
+    # The raw verdict stays in the payload; only the flag says how to read it.
+    assert source["health"] == "unavailable"
+    assert source["last_error"] == "Collection failed"
+    assert source["last_attempt_at"] is not None
+
+    # A sibling success from before the failed attempt says nothing about it.
+    sibling.last_success_at = attempted - timedelta(hours=1)
+    session.add(sibling)
+    session.commit()
+    assert config_source()["superseded"] is False
+
+    # A cookie-only sibling ranks behind the config source (same priority, later id), so the
+    # config source is retried every cycle: its failure is current, whatever succeeds after.
+    sibling.last_success_at = attempted + timedelta(hours=1)
+    sibling.token_types_json = '["session_cookie"]'
+    session.add(sibling)
+    session.commit()
+    assert config_source()["superseded"] is False
