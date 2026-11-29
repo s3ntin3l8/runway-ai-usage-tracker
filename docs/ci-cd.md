@@ -17,7 +17,7 @@ check on `main`; everything else is advisory.
 | `ux-validation.yml` | PR touching `webapp/`, `scripts/demo/`, `requirements-test.txt`; manual | Browser-level UX guard (overflow, tap targets, focus, fixed chrome) against the demo instance. | no |
 | `visual.yml` | PR touching app, webapp, demo, `visual/`, requirements, Makefile | Before/after screenshots of `visual/scenes.json` scenes as a sticky PR comment, plus a separate `visual / health` check (new console errors, serious axe nodes). Runs `make visual-check`. | no |
 | `visual-baselines.yml` | `/update-baselines` PR comment, manual | Regenerates the committed `visual/baselines/` shots on the PR (`make visual-baseline`). | no |
-| `visual-refresh.yml` | weekly, manual | Refreshes README/PWA screenshots and the baselines; opens one rolling PR for each only when an image changed beyond tolerance. | no |
+| `visual-refresh.yml` | weekly, `/refresh-screenshots` PR comment, manual | Refreshes README/PWA screenshots and the baselines; opens one rolling PR for each only when an image changed beyond tolerance. | no |
 | `image-security.yml` | PR touching the image inputs, daily, manual | Builds the amd64 candidate image and scans it against the image policy; the daily `published` job audits the published `:edge` image and newest release; the `exception-window` job warns before the exception document expires. See [`security/image-policy.md`](security/image-policy.md). | no |
 | `image-security-arm64.yml` | PR touching the image inputs, manual | The same candidate scan as a native build on an ARM runner. | no |
 | `release-image-audit.yml` | manual (`image` = `ghcr.io/…@sha256:<digest>`) | Inventory and audit of one immutable released image. | no |
