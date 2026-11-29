@@ -1022,12 +1022,14 @@ describe('ProvidersSection', () => {
   });
 });
 
-describe('ProvidersSection on a phone', () => {
-  const desktopMatchMedia = window.matchMedia;
+describe('ProvidersSection Add provider placement', () => {
+  const originalMatchMedia = window.matchMedia;
+  let desktop = false;
   beforeEach(() => {
     vi.clearAllMocks();
+    desktop = false;
     window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      matches: false, // below the lg breakpoint: the phone layout
+      matches: desktop, // the lg breakpoint: desktop above it, the phone layout below
       media: query,
       onchange: null,
       addEventListener: vi.fn(),
@@ -1038,7 +1040,7 @@ describe('ProvidersSection on a phone', () => {
     }));
   });
   afterEach(() => {
-    window.matchMedia = desktopMatchMedia;
+    window.matchMedia = originalMatchMedia;
   });
 
   it('floats Add provider above the bottom navigation and keeps the last row clear', async () => {
@@ -1052,5 +1054,17 @@ describe('ProvidersSection on a phone', () => {
     expect(add.className).toContain('bottom-[calc(5rem+env(safe-area-inset-bottom))]');
     expect(add.className).not.toContain('bottom-4');
     expect(screen.getByTestId('add-provider-spacer')).toBeInTheDocument();
+  });
+
+  it('keeps Add provider inline on desktop, with no spacer', async () => {
+    desktop = true;
+    vi.mocked(api.fetchProviderConfigs).mockResolvedValue({ providers: [provider()] });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    renderWithProviders(<ProvidersSection />, { route: '/settings/providers' });
+
+    const add = await screen.findByRole('button', { name: /add provider/i });
+    expect(add).toHaveClass('self-start');
+    expect(add.className).not.toContain('fixed');
+    expect(screen.queryByTestId('add-provider-spacer')).not.toBeInTheDocument();
   });
 });
