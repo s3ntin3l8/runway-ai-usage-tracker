@@ -66,6 +66,14 @@
   --chart-4: #e5a136;
   --chart-5: #da61a2;
   --chart-6: #b76de6;
+  /* Text on a chart colour (the monogram provider tiles): whichever of white and the
+     canvas black reaches 4.5:1 on that colour, per theme. */
+  --chart-1-fg: #ffffff;
+  --chart-2-fg: #0a0a0b;
+  --chart-3-fg: #0a0a0b;
+  --chart-4-fg: #0a0a0b;
+  --chart-5-fg: #0a0a0b;
+  --chart-6-fg: #0a0a0b;
   --chart-grid: rgb(255 255 255 / 0.06);
   --chart-axis: #70707b;
   /* Sequential heatmap ramp (low → high). Dark: dark → bright. */
@@ -136,6 +144,12 @@
   --chart-4: #bc7d12;
   --chart-5: #c33b7f;
   --chart-6: #823df0;
+  --chart-1-fg: #ffffff;
+  --chart-2-fg: #ffffff;
+  --chart-3-fg: #ffffff;
+  --chart-4-fg: #0a0a0b;
+  --chart-5-fg: #ffffff;
+  --chart-6-fg: #ffffff;
   /* Sequential heatmap ramp (low → high). Light: light → dark. */
   --chart-heat-0: #eef2ff;
   --chart-heat-1: #c7d2fe;

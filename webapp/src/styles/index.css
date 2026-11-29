@@ -37,6 +37,12 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
   --color-chart-6: var(--chart-6);
+  --color-chart-1-fg: var(--chart-1-fg);
+  --color-chart-2-fg: var(--chart-2-fg);
+  --color-chart-3-fg: var(--chart-3-fg);
+  --color-chart-4-fg: var(--chart-4-fg);
+  --color-chart-5-fg: var(--chart-5-fg);
+  --color-chart-6-fg: var(--chart-6-fg);
 
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', monospace;

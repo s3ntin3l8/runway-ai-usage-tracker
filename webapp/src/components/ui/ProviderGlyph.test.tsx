@@ -34,3 +34,16 @@ describe('ProviderGlyph', () => {
     expect(container.firstElementChild).toHaveClass('my-glyph');
   });
 });
+
+describe('ProviderGlyph monogram contrast', () => {
+  it.each(['unknownco', 'zz-custom', 'repeatable', 'another-one', 'x', 'yz'])(
+    'pairs each tile colour with its own text colour (%s)',
+    (providerId) => {
+      const tile = render(<ProviderGlyph providerId={providerId} />).container.firstElementChild;
+      const background = /\bbg-(chart-\d)\b/.exec(tile?.className ?? '')?.[1];
+      expect(background).toBeDefined();
+      expect(tile).toHaveClass(`text-${background}-fg`);
+      expect(tile).not.toHaveClass('text-white');
+    },
+  );
+});
