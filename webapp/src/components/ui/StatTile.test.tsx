@@ -31,7 +31,7 @@ describe('StatTile', () => {
     expect(value.parentElement).toHaveClass('flex-wrap');
     // A provider-supplied phrase must wrap within the tile, never paint past it.
     expect(value).not.toHaveClass('whitespace-nowrap');
-    expect(value).toHaveClass('min-w-0', 'max-w-full');
+    expect(value).toHaveClass('min-w-0', 'max-w-full', 'break-words');
   });
 
   it('leaves the value untinted for ok/no status', () => {

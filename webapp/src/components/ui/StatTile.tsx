@@ -49,12 +49,13 @@ export function StatTile({
         // Wraps instead of squeezing: on a narrow tile the hint drops under the
         // value rather than truncating beside it. The value itself still wraps
         // at its spaces: some are provider-supplied phrases ("No API key
-        // configured") that must stay inside the tile. A caller whose value must
+        // configured") that must stay inside the tile, and break-words keeps
+        // even one unbroken token (a long id) inside it. A caller whose value must
         // not break (a date) passes it in a whitespace-nowrap span.
         <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
           <span
             className={cn(
-              'min-w-0 max-w-full font-mono text-lg font-semibold tabular',
+              'min-w-0 max-w-full break-words font-mono text-lg font-semibold tabular',
               status ? STATUS_TEXT[status] : undefined,
             )}
           >
