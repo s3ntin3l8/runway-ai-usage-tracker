@@ -5,13 +5,16 @@
 import { cn } from '@/lib/cn';
 import { providerIconUrl } from './providerIcons';
 
+// Each tile pairs a chart colour with the text colour that reaches 4.5:1 on it in
+// the current theme (`--chart-N-fg` in tokens.css): plain white failed on the
+// lighter dark-theme chart colours.
 const TILE_COLORS = [
-  'bg-chart-1',
-  'bg-chart-2',
-  'bg-chart-3',
-  'bg-chart-4',
-  'bg-chart-5',
-  'bg-chart-6',
+  'bg-chart-1 text-chart-1-fg',
+  'bg-chart-2 text-chart-2-fg',
+  'bg-chart-3 text-chart-3-fg',
+  'bg-chart-4 text-chart-4-fg',
+  'bg-chart-5 text-chart-5-fg',
+  'bg-chart-6 text-chart-6-fg',
 ];
 
 function hash(s: string): number {
@@ -50,7 +53,7 @@ export function ProviderGlyph({ providerId, name, className }: ProviderGlyphProp
     <span
       aria-hidden
       className={cn(
-        'inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-[11px] font-bold text-white',
+        'inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-[11px] font-bold',
         color,
         className,
       )}

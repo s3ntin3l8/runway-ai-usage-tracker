@@ -288,11 +288,22 @@ export function ProvidersSectionV2({
           path (EmptyState at :222) only shows one Add button; once at least
           one provider is configured, the sticky footer takes over. Both
           buttons open the wizard at step 1 (#287). */}
+      {hasAnyConfig && !isDesktop ? (
+        // The sticky button floats over the end of the list: keep the last row
+        // clear of it, so it can still be read and tapped.
+        <div aria-hidden data-testid="add-provider-spacer" className="h-14 shrink-0" />
+      ) : null}
       {hasAnyConfig ? (
         <Button
           variant="primary"
           size={isDesktop ? 'md' : 'lg'}
-          className={isDesktop ? 'mt-3 self-start' : 'fixed inset-x-4 bottom-4 z-30 shadow-lg'}
+          className={
+            isDesktop
+              ? 'mt-3 self-start'
+              : // Above the bottom navigation (AppShell reserves 5rem for it): at
+                // `bottom-4` the nav, painted later at the same z-index, took the taps.
+                'fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 shadow-lg'
+          }
           onClick={() => setWizardScope(null)}
         >
           <Plus className="size-4" />
