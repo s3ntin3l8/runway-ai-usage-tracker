@@ -9,6 +9,7 @@ and the other not — fails here instead of showing up as two screens disagreein
 from __future__ import annotations
 
 import json
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -21,6 +22,7 @@ from app.services.token_health import (
     apply_rejection,
     credential_status,
 )
+from tests.unit._collector_manager_helpers import manager_fixture  # noqa: F401 — fixture
 from tests.unit.token_health_world import ALICE, BOB, build_world
 
 
@@ -701,3 +703,47 @@ async def test_both_views_report_a_failing_source_the_same_way(monkeypatch):
         s.source_id: s.status for p in inv.providers for a in p.accounts for s in a.sources
     }
     assert inventory["sidecar:g1"] == (await _statuses())["sidecar:g1"] == "failing"
+
+
+@pytest.mark.parametrize(
+    "priorities",
+    [(0, 0, 0, 0), (1, 0, 0, 0), (0, 2, 1, 0), (3, 2, 1, 0), (0, 1, 1, 2)],
+)
+def test_failover_rank_orders_sources_as_failover_does(manager, priorities):
+    """``failover_rank`` claims to mirror ``CollectorFailover.ordered_candidates``. Drive both
+    over the same sources so a sort key added on one side fails here instead of drifting."""
+    from app.models.db import CredentialSource
+    from app.services.token_health_status import failover_rank
+
+    past_ms = int((time.time() - 60) * 1000)
+    shapes = {
+        "src:live-oauth": {"oauth_token": "a"},  # pragma: allowlist secret
+        "src:expired-oauth": {
+            "oauth_token": "b",
+            "expiry_date": past_ms,
+        },  # pragma: allowlist secret
+        "src:cookie": {"session_cookie": "c"},  # pragma: allowlist secret
+        "src:empty": {},
+    }
+    candidates = [
+        {"source_id": source_id, "enabled": True, "priority": priority, "tokens": tokens}
+        for (source_id, tokens), priority in zip(shapes.items(), priorities, strict=True)
+    ]
+    rows = {
+        c["source_id"]: CredentialSource(
+            provider_id="anthropic",
+            account_id=ALICE,
+            source_id=c["source_id"],
+            source_type="keychain",
+            source_label="x",
+            priority=c["priority"],
+            token_types_json="[]",  # the stored row lags; the live tokens decide
+        )
+        for c in candidates
+    }
+
+    failover_order = [
+        c["source_id"] for c in manager.ordered_candidates("anthropic", ALICE, candidates)
+    ]
+    rank_order = sorted(rows, key=lambda sid: failover_rank(rows[sid], shapes[sid]))
+    assert rank_order == failover_order
