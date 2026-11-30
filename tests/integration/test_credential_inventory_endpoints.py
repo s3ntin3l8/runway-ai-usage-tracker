@@ -581,3 +581,60 @@ def test_inventory_marks_a_failure_a_working_sibling_superseded(client, session)
     session.add(sibling)
     session.commit()
     assert config_source()["superseded"] is False
+
+
+@pytest.mark.asyncio
+async def test_superseded_ranks_a_sibling_by_its_live_bundle_not_its_stored_row(
+    client, session, cache
+):
+    """Prod, 2026-11-30: the working keychain login's row recorded no token types (``[]``)
+    while its live bundle holds an OAuth token. Failover ranks the bundle, so it tries the
+    login before the cookie-only Settings source; the stored row alone would rank it behind
+    (``config:`` sorts before ``sidecar:``) and leave the cookie's old failure looking current.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.db import ProviderConfig
+
+    email = "alice@example.com"
+    attempted = datetime.now(UTC) - timedelta(days=1)
+    session.add(ProviderConfig(provider_id="anthropic", account_id=email, enabled=True))
+    session.add(
+        CredentialSource(
+            provider_id="anthropic",
+            account_id=email,
+            source_id=f"config:anthropic:{email}",
+            source_type="config",
+            source_label="Settings",
+            health="unavailable",
+            last_error="Collection failed",
+            last_attempt_at=attempted,
+        )
+    )
+    session.add(
+        CredentialSource(
+            provider_id="anthropic",
+            account_id=email,
+            source_id="sidecar:keychain",
+            source_type="keychain",
+            source_label="Claude Code",
+            credential_origin="keychain:Claude Code-credentials",
+            sidecar_id="host-a",
+            token_types_json="[]",
+            health="healthy",
+            last_attempt_at=attempted + timedelta(hours=1),
+            last_success_at=attempted + timedelta(hours=1),
+        )
+    )
+    session.commit()
+    await cache.store(
+        "anthropic",
+        {"oauth_token": "live-oauth"},  # pragma: allowlist secret
+        account_id=email,
+        source_id="sidecar:keychain",
+    )
+
+    body = client.get("/api/v1/system/credentials", headers=_headers()).json()
+    (provider,) = [p for p in body["providers"] if p["provider_id"] == "anthropic"]
+    sources = {s["source_id"]: s for a in provider["accounts"] for s in a["sources"]}
+    assert sources[f"config:anthropic:{email}"]["superseded"] is True
