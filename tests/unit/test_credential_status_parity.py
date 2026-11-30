@@ -597,6 +597,47 @@ def test_is_superseded_follows_claudes_oauth_first_failover_order():
     assert is_superseded(failing_oauth, [working_cookie]) is False
 
 
+def test_failover_rank_prefers_the_live_bundle_over_the_stored_row():
+    """Failover ranks the live bundle: its tokens override the row's recorded token types
+    and stored expiry, which can lag (a keychain row may record none)."""
+    from app.models.db import CredentialSource
+    from app.services.token_health import is_superseded
+    from app.services.token_health_status import failover_rank
+
+    now = datetime.now(UTC)
+    attempted = now - timedelta(minutes=5)
+    cookie = CredentialSource(
+        provider_id="anthropic",
+        account_id=ALICE,
+        source_id="config:anthropic:a",
+        source_type="config",
+        source_label="Settings",
+        health="unavailable",
+        last_attempt_at=attempted,
+    )
+    login = CredentialSource(
+        provider_id="anthropic",
+        account_id=ALICE,
+        source_id="sidecar:z",
+        source_type="keychain",
+        source_label="Claude Code",
+        token_types_json="[]",
+        last_success_at=now,
+    )
+    # Stored row only: no OAuth recorded, so the login ranks behind the cookie by id.
+    assert is_superseded(cookie, [login]) is False
+    # Its live bundle holds an OAuth token: failover tries it first.
+    live = {"sidecar:z": {"oauth_token": "x"}}  # pragma: allowlist secret
+    assert is_superseded(cookie, [login], live_tokens=live) is True
+    # A live bundle whose access token has expired goes behind every live one.
+    expired = {
+        "oauth_token": "x",
+        "expiry_date": int((now.timestamp() - 60) * 1000),
+    }  # pragma: allowlist secret
+    assert failover_rank(login, expired)[0] is True
+    assert is_superseded(cookie, [login], live_tokens={"sidecar:z": expired}) is False
+
+
 def test_is_failing_needs_a_streak_a_recent_verdict_and_no_working_sibling():
     from app.services.token_health import apply_failure, is_failing
 

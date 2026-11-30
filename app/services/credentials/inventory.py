@@ -581,7 +581,14 @@ async def build_inventory() -> CredentialInventory:  # noqa: PLR0915 — one joi
                 last_success_at=iso(row.last_success_at),
                 last_error=row.last_error,
                 superseded=is_superseded(
-                    row, siblings_by_account[(row.provider_id, row.account_id)]
+                    row,
+                    siblings_by_account[(row.provider_id, row.account_id)],
+                    live_tokens={
+                        source_id: candidate.get("tokens") or {}
+                        for source_id, candidate in live.get(
+                            (row.provider_id, row.account_id), {}
+                        ).items()
+                    },
                 ),
             )
         )
