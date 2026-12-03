@@ -44,5 +44,6 @@ jobs:
       python-version: "3.12"
       node-version: "24"
       timeout-minutes: 45
-      health-gate: true
+      # A main run compares a commit with itself, so its health verdict says nothing: the gate is for everything else.
+      health-gate: ${{ github.event_name != 'push' }}
       baselines-hint: true
