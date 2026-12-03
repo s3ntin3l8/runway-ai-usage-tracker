@@ -1,5 +1,5 @@
 {
-  "runner": "0.5.0",
-  "playwright": "1.64.1",
+  "runner": "0.5.1",
+  "playwright": "1.65.2",
   "viewports": "391ba12d3ab74d7e"
 }
