@@ -144,7 +144,8 @@ procedure (`scripts/action_pins.json`) are in [`CONTRIBUTING.md`](CONTRIBUTING.m
   reason is only a stderr line). The same check runs on
   UI PRs in CI (advisory). Scenes flagged `"baseline": true` also have committed shots in
   `visual/baselines/`: regenerate them in the PR that moves those pages
-  (`make visual-baseline`, or comment `/update-baselines` on the PR). The README, PWA and
+  (`make visual-baseline`, or comment `/update-baselines` on the PR; a Dependabot
+  visual-kit bump runs it on itself). The README, PWA and
   landing screenshots come from `make screenshots` / `make screenshots-landing` and are
   refreshed weekly by `.github/workflows/visual-refresh.yml` (one rolling PR,
   `bot/refresh-visuals`, for the screenshots and the baselines together; comment `/refresh-visuals` on a PR to
