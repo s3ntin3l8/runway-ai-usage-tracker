@@ -20,10 +20,17 @@ on:
       - "Makefile"
       - ".github/workflows/visual.yml"
       - ".github/visual-setup.sh"
+  # Every commit on main renders once and caches that render as the base, so a pull request branching from it renders
+  # only its own side. No `paths:` filter here: a pull request's merge base can be any main commit. A main run compares
+  # the commit with itself, so its report and health verdict say nothing: it is only there to fill the cache.
+  push:
+    branches: [main]
 
+# A newer push to a pull request cancels its running check; a run on main is never cancelled (each one renders a base
+# that pull requests branching from that commit will look for).
 concurrency:
-  group: visual-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: visual-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -31,7 +38,7 @@ permissions:
 
 jobs:
   visual:
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ github.event_name == 'push' || github.event.pull_request.draft == false }}
     uses: s3ntin3l8/.github/.github/workflows/visual-check.yml@main
     with:
       python-version: "3.12"
