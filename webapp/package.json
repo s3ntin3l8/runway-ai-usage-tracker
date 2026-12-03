@@ -88,6 +88,7 @@
   },
   "overrides": {
     "sharp": "$sharp",
+    "cross-spawn": "^7.1.1",
     "minimatch": "^11.0.10",
     "terser": "^5.51.3",
     "glob": "^14.0.7",
