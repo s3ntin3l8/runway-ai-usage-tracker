@@ -117,7 +117,7 @@ still behave, and relative times ("resets in 1h 25m") read the same on any day.
 | `visual/Dockerfile` | Pins the visual-kit image; Dependabot bumps it. |
 | `visual/baselines/` | The committed check shots of the baseline scenes. |
 | `scripts/sync-pwa-screenshots.mjs`, `webapp/pwa-screenshots.json` | Copy the PWA manifest's screenshots into `webapp/public/screenshots/`. |
-| `.github/workflows/visual*.yml` | The visual check, the weekly refresh (also `/refresh-screenshots`) and `/update-baselines`. |
+| `.github/workflows/visual*.yml` | The visual check, the weekly refresh (also `/refresh-visuals`) and `/update-baselines`. |
 | `Makefile` | The `demo`, `screenshots*`, `visual-check` and `visual-baseline` targets. |
 
 ## Screenshots and visual checks
@@ -154,13 +154,16 @@ are committed so a reviewer sees the visual change in the pull request. Comment
 regenerates them and pushes one commit; or run `make visual-baseline` and commit.
 
 Two things keep the committed images from going stale: the **visual check** runs
-on UI pull requests and posts its report as a comment (advisory), and
+on UI pull requests and posts its report as a comment (advisory; every push to
+`main` renders that commit once as the cached base, so a pull request renders
+only its own side), and
 `.github/workflows/visual-refresh.yml` runs every Monday, regenerating the
 README and PWA screenshots and the baselines. When an image changed by more than
-the tolerance it opens or updates one pull request each (`bot/refresh-screenshots`,
-`bot/refresh-baselines`); review the images and merge or close it. To refresh
-them now rather than wait for Monday, comment `/refresh-screenshots` on any pull
-request (write access; it runs both refreshes, as the Monday run does).
+the tolerance it opens or updates one pull request for both
+(`bot/refresh-visuals`), so merging it moves the screenshots and the baselines
+together; review the images and merge or close it. To refresh them now rather
+than wait for Monday, comment `/refresh-visuals` (or the older
+`/refresh-screenshots`) on any pull request (write access).
 
 ## References
 

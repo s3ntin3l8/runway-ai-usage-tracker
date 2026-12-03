@@ -16,6 +16,10 @@ name: Visual refresh
 #
 # `max-diff-pixels: 50` (the default is 20): the history chart's time axis moves by a few pixels with the demo
 # server's clock, which keeps ticking from DEMO_NOW; that scene carries the same allowance in visual/scenes.json.
+#
+# Both targets run in one `make`, screenshots first: when `screenshots` fails the baselines are not refreshed either,
+# and the run goes red. That keeps the two in step (one pull request moves both); the baselines safety net then waits
+# for a working screenshots render, which a red weekly run asks for anyway.
 on:
   schedule:
     - cron: "43 5 * * 1"
