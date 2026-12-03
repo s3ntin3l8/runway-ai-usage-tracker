@@ -146,12 +146,17 @@ procedure (`scripts/action_pins.json`) are in [`CONTRIBUTING.md`](CONTRIBUTING.m
   `visual/baselines/`: regenerate them in the PR that moves those pages
   (`make visual-baseline`, or comment `/update-baselines` on the PR). The README, PWA and
   landing screenshots come from `make screenshots` / `make screenshots-landing` and are
-  refreshed weekly by `.github/workflows/visual-refresh.yml` (one rolling PR each for the
-  screenshots and the baselines; comment `/refresh-screenshots` on a PR to run it now);
+  refreshed weekly by `.github/workflows/visual-refresh.yml` (one rolling PR,
+  `bot/refresh-visuals`, for the screenshots and the baselines together; comment `/refresh-visuals` on a PR to
+  run it now);
   regenerate them yourself when a screen they show changes
   (the loop re-encodes non-deterministically: do not commit `docs/screenshots/*.webm|mp4|jpg`,
   `make screenshots` removes them). The demo's clock is `DEMO_NOW` (see `visual/scenes.json`);
   spec and profiles: visual-kit's `CONTRACT.md`; the image is pinned in `visual/Dockerfile`.
+  Put `<!-- visual-expect: scene-a, scene-b -->` (scene names) in the PR description or the issue it closes: the CI
+  comment then sorts changed scenes into expected, unexpected and expected-but-unchanged, and an unexpected change
+  needs a reason or a fix. Every push to `main` renders that commit as the base and caches it, so a PR whose merge
+  base is cached renders only its own side.
 
 ## Core invariants
 
