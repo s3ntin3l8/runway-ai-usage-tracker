@@ -1,20 +1,27 @@
 name: Visual-kit bump baselines
 
-# A Dependabot PR that bumps the visual-kit image (visual/Dockerfile) regenerates its own baselines: this dispatches
-# visual-baselines.yml for it, which renders them in CI and pushes one commit to the PR branch. The shared workflow
-# in s3ntin3l8/.github (visual-bump-baselines.yml) does the dispatch; it checks out and runs none of the PR's code.
+# A Dependabot PR that bumps the visual-kit image regenerates its own baselines: this dispatches visual-baselines.yml
+# for it, which renders them in CI and pushes one commit to the PR branch. The shared workflow in s3ntin3l8/.github
+# (visual-bump-baselines.yml) does the dispatch; it checks out and runs none of the PR's code.
 on:
-  # pull_request_target because Dependabot's pull_request runs get a read-only token, which cannot dispatch.
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  pull_request:
     types: [opened, synchronize, reopened]
+    # The file that pins the visual-kit image: if the pin ever moves, move this filter with it.
     paths: [visual/Dockerfile]
 
 permissions: {}
 
+# Two pushes close together dispatch once each, one after the other, not two racing regenerations.
+concurrency:
+  group: visual-bump-baselines-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
 jobs:
   dispatch:
-    # Dependabot's own pushes only: the baselines commit (github-actions[bot]) does not dispatch again.
+    # Dependabot's own pushes only: the baselines commit (github-actions[bot]) does not dispatch again, and neither
+    # does a maintainer's "Update branch" (comment /update-baselines then). This filters, it does not authorize: the
+    # shared baselines workflow checks the PR's author again, so keep that check there.
     if: ${{ github.actor == 'dependabot[bot]' }} # zizmor: ignore[bot-conditions]
     permissions:
-      actions: write
+      actions: write # dispatch visual-baselines.yml; a Dependabot run's token is read-only unless raised here
     uses: s3ntin3l8/.github/.github/workflows/visual-bump-baselines.yml@main

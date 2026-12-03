@@ -86,7 +86,8 @@ updates:
 
   # The visual-kit image the screenshots and visual checks render in (visual/Dockerfile), pinned to an exact
   # release: the renderer is part of every baseline. A bump PR regenerates its own baselines
-  # (visual-bump-baselines.yml dispatches /update-baselines for it), so review its visual report and merge.
+  # (visual-bump-baselines.yml dispatches /update-baselines for it), so review its visual report and merge. If no
+  # baselines commit arrives, comment /update-baselines on the PR (or run `make visual-baseline`).
   - package-ecosystem: docker
     directory: /visual
     schedule:
