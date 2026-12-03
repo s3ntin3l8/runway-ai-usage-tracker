@@ -441,6 +441,12 @@ async def build_inventory() -> CredentialInventory:  # noqa: PLR0915 — one joi
             continue
         siblings_by_account.setdefault((row.provider_id, row.account_id), []).append(row)
 
+    # (provider, account) → source id → live bundle tokens, for ``is_superseded``'s ranking.
+    live_tokens_by_account = {
+        key: {source_id: c.get("tokens") or {} for source_id, c in bundles.items()}
+        for key, bundles in live.items()
+    }
+
     accounts: dict[tuple[str, str], list[CredentialSourceView]] = {}
     # (provider, source_id) → fingerprint of the secret that identifies the credential: its
     # refresh token (a login), else its key. Only ever compared; never returned.
@@ -581,7 +587,9 @@ async def build_inventory() -> CredentialInventory:  # noqa: PLR0915 — one joi
                 last_success_at=iso(row.last_success_at),
                 last_error=row.last_error,
                 superseded=is_superseded(
-                    row, siblings_by_account[(row.provider_id, row.account_id)]
+                    row,
+                    siblings_by_account[(row.provider_id, row.account_id)],
+                    live_tokens=live_tokens_by_account[(row.provider_id, row.account_id)],
                 ),
             )
         )

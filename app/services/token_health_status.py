@@ -6,11 +6,12 @@ Classifiers and helpers that do not open a ``Session`` and do not touch
 
 import json
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
 from app.core.config import settings
+from app.core.utils import IdentityExtractor
 from app.models.db import CredentialSource
 from app.services import auth_failures
 from app.services.account_identity import canonical_account_id
@@ -91,20 +92,22 @@ def sibling_succeeded_since(
     siblings: Iterable[CredentialSource],
     *,
     ranked_ahead_only: bool = False,
+    live_tokens: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> bool:
     """Has an enabled sibling of *source* succeeded at or after its last attempt?
 
     The one sibling test behind :func:`is_durably_rejected`, :func:`is_failing` and
     :func:`is_superseded`. A row with no attempt time (from before provenance existed) is
     superseded by any sibling success. With *ranked_ahead_only*, only a sibling that failover
-    tries before *source* (:func:`failover_rank`) counts.
+    tries before *source* (:func:`failover_rank`, fed *live_tokens*) counts.
     """
     attempted = utc(source.last_attempt_at)
-    rank = failover_rank(source)
+    live = live_tokens or {}
+    rank = failover_rank(source, live.get(source.source_id))
     for other in siblings:
         if other.source_id == source.source_id or not other.enabled:
             continue
-        if ranked_ahead_only and failover_rank(other) >= rank:
+        if ranked_ahead_only and failover_rank(other, live.get(other.source_id)) >= rank:
             continue
         succeeded = utc(other.last_success_at)
         if succeeded is not None and (attempted is None or succeeded >= attempted):
@@ -112,40 +115,59 @@ def sibling_succeeded_since(
     return False
 
 
-def _holds_oauth_token(source: CredentialSource) -> bool:
+def _stored_token_types(source: CredentialSource) -> list[Any]:
     try:
         token_types = json.loads(source.token_types_json or "[]")
     except (TypeError, ValueError):
-        return False
-    return isinstance(token_types, list) and "oauth_token" in token_types
+        return []
+    return token_types if isinstance(token_types, list) else []
 
 
-def failover_rank(source: CredentialSource) -> tuple[bool, int, bool, str]:
+def failover_rank(
+    source: CredentialSource, tokens: Mapping[str, Any] | None = None
+) -> tuple[bool, int, bool, str]:
     """Where failover puts *source* among its enabled siblings (lower is tried first).
 
     Mirrors ``CollectorFailover.ordered_candidates``: a credential already past its expiry
     goes behind every live one, then the operator's priority, then for ``anthropic`` a source
-    holding an OAuth token before a cookie-only one, then the source id. Expiry comes from
-    the stored ``credential_expires_at``; a source with none counts as live, as an undatable
-    bundle does in failover.
+    holding an OAuth token before a cookie-only one, then the source id.
+
+    Failover ranks the live bundle, so pass its *tokens* when the server holds one: the
+    stored row can lag it (a sidecar keychain row may record no token types at all). Without
+    a bundle the row's ``token_types_json`` and ``credential_expires_at`` stand in; a source
+    with no expiry counts as live, as an undatable bundle does in failover.
     """
-    expires = utc(source.credential_expires_at)
-    expired = expires is not None and expires.timestamp() <= time.time()
-    cookie_only = source.provider_id == "anthropic" and not _holds_oauth_token(source)
+    if tokens is not None:
+        exp = IdentityExtractor.exp_from_tokens(dict(tokens))
+        holds_oauth = bool(tokens.get("oauth_token"))
+    else:
+        expires = utc(source.credential_expires_at)
+        exp = expires.timestamp() if expires is not None else None
+        holds_oauth = "oauth_token" in _stored_token_types(source)
+    expired = exp is not None and exp <= time.time()
+    cookie_only = source.provider_id == "anthropic" and not holds_oauth
     return (expired, source.priority or 0, cookie_only, source.source_id)
 
 
-def is_superseded(source: CredentialSource, siblings: Iterable[CredentialSource]) -> bool:
+def is_superseded(
+    source: CredentialSource,
+    siblings: Iterable[CredentialSource],
+    *,
+    live_tokens: Mapping[str, Mapping[str, Any]] | None = None,
+) -> bool:
     """Is this source's failure an old verdict a working sibling has made moot?
 
     Failover stops at the first source that works, so a failed source ranked behind a working
     one is not tried again and keeps its last ``health``/``last_error`` indefinitely, even once
     it works again. Only a sibling failover tries *first* counts: a source ranked ahead is
     retried every cycle, so its failure is current even though a sibling then succeeds.
+    *live_tokens* maps a source id to the live bundle's tokens, for the ranking.
     """
     if source.health not in ("unavailable", "auth_failed") or not source.enabled:
         return False
-    return sibling_succeeded_since(source, siblings, ranked_ahead_only=True)
+    return sibling_succeeded_since(
+        source, siblings, ranked_ahead_only=True, live_tokens=live_tokens
+    )
 
 
 # Consecutive failed attempts before an ``unavailable`` source counts as failing, and how old

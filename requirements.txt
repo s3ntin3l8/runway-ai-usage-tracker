@@ -13,11 +13,11 @@
 # Dependabot propose it, or edit the pin and run `make install`.
 fastapi==0.165.0
 uvicorn[standard]==0.54.0
-httpx==0.28.1
+httpx==0.29.0
 # `httpx` requires `certifi`, but only with a floor -- so without this the
 # CI set would resolve a different `certifi` than the shipped set gets from
 # `pyproject.toml`, and the two would agree by luck rather than by pin.
-certifi==2026.10.23
+certifi==2026.11.20
 python-dotenv==1.2.4
 aiosqlite==0.22.1
 pydantic==2.14.4
@@ -25,7 +25,7 @@ pydantic-settings==2.16.3
 keyring==25.7.0
 cryptography==50.0.2
 secretstorage==3.5.0
-PyYAML==6.0.3
+PyYAML==6.0.4
 slowapi==0.1.10
 sqlmodel==0.0.50
 tzdata==2026.6; sys_platform == "win32"
