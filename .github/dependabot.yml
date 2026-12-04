@@ -85,8 +85,10 @@ updates:
           - patch
 
   # The visual-kit image `make screenshots` / `make visual-check` render in (visual/Dockerfile). A bump moves the
-  # browser and fonts, so it recaptures the check's base; read the PR's visual-check comment for shots that moved, and
-  # the weekly refresh (`/refresh-visuals`) brings the README screenshots along.
+  # browser and fonts. The PR's visual check renders both sides with the new image, so it reports no change by
+  # construction: the shift shows in the drift check's job summary on main (a commit that changes visual/Dockerfile
+  # is reported, not judged) and in the next screenshot refresh PR (`bot/refresh-visuals`, or comment
+  # `/refresh-visuals` once the bump is merged).
   - package-ecosystem: docker
     directory: /visual
     schedule:
