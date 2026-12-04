@@ -1,12 +1,14 @@
 // One account row in the provider detail dialog: identity, credential badges,
-// and the Edit / Archive / Remove menu.
+// and the Edit / Pause (Resume) collection / Remove menu.
 
 import type { Dispatch, SetStateAction } from 'react';
-import { Archive, Ellipsis, Pencil, Trash2 } from 'lucide-react';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { Ellipsis, Pause, Pencil, Play, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ProviderAccount, ProviderConfig } from '@/api/types';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { cn } from '@/lib/cn';
 import { accountSubtitle, displayAccountName } from '@/lib/accountDisplay';
 import { claudeConnectionLabel } from '@/lib/providerFamilies';
 import { AccountInitial } from './AccountInitial';
@@ -23,12 +25,15 @@ export interface ProviderDetailAccountDetailProps {
   setDiscoveredLabel: Dispatch<SetStateAction<string>>;
   providerOf: (account: ProviderAccount) => ProviderConfig | null;
   setEditingAccount: Dispatch<SetStateAction<ProviderAccount | null>>;
-  archiveAccount: {
+  setAccountEnabled: {
     isPending: boolean;
-    mutate: (account: ProviderAccount) => void;
+    mutate: (vars: { account: ProviderAccount; next: boolean }) => void;
   };
   setPendingDelete: Dispatch<SetStateAction<ProviderAccount | null>>;
 }
+
+const menuItem =
+  'flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-surface-2';
 
 export function ProviderDetailAccountDetail({
   account,
@@ -41,10 +46,11 @@ export function ProviderDetailAccountDetail({
   setDiscoveredLabel,
   providerOf,
   setEditingAccount,
-  archiveAccount,
+  setAccountEnabled,
   setPendingDelete,
 }: ProviderDetailAccountDetailProps) {
   const isMenuOpen = menuFor === account.account_id;
+  const unaddressable = account.source !== 'discovered' && !providerOf(account);
   return (
     <li className="flex items-center gap-3 rounded-sm border border-edge bg-surface-1 px-3 py-2.5">
       <AccountInitial account={account} />
@@ -101,96 +107,92 @@ export function ProviderDetailAccountDetail({
           <Badge variant="ok">auto</Badge>
         ) : (
           <Badge variant={account.enabled ? 'accent' : 'neutral'}>
-            {account.enabled ? 'enabled' : 'disabled'}
+            {account.enabled ? 'collecting' : 'paused'}
           </Badge>
         )}
       </div>
-      <div className="relative">
+      <DropdownMenu.Root
+        open={isMenuOpen}
+        onOpenChange={(open) => setMenuFor(open ? account.account_id : null)}
+      >
+        <DropdownMenu.Trigger asChild>
           <Button
             size="icon-sm"
             variant="ghost"
             aria-label={`Actions for ${displayAccountName(account)}`}
-            aria-haspopup="menu"
-            aria-expanded={isMenuOpen}
-            onClick={() =>
-              setMenuFor((current) =>
-                current === account.account_id ? null : account.account_id,
-              )
-            }
           >
             <Ellipsis className="size-4" />
           </Button>
-          {isMenuOpen ? (
-            <div
-              role="menu"
-              className="absolute top-full right-0 z-10 mt-1 min-w-[10rem] rounded-md border border-edge bg-overlay p-1 shadow-lg"
-              onMouseLeave={() => setMenuFor(null)}
+        </DropdownMenu.Trigger>
+        {/* Portaled, so the dialog's scrolling body cannot clip the menu. It
+            sits above the dialog (z-50) and its overlay. */}
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            align="end"
+            sideOffset={4}
+            className="z-[60] min-w-40 rounded-lg border border-edge bg-overlay p-1 shadow-md"
+          >
+            <DropdownMenu.Item
+              // An account the dialog cannot address has no provider to
+              // open. Marked disabled for assistive tech and dimmed, but
+              // still selectable: a disabled item swallows the click and
+              // says nothing, and the operator is better served by being
+              // told why.
+              aria-disabled={unaddressable}
+              className={cn(menuItem, 'aria-disabled:opacity-50')}
+              onSelect={() => {
+                if (account.source === 'discovered') {
+                  setEditingDiscovered(account);
+                  setDiscoveredLabel(account.account_label ?? '');
+                } else if (providerOf(account)) {
+                  setEditingAccount(account);
+                } else {
+                  toast.error(
+                    `Cannot edit ${displayAccountName(account)} — its provider is not available`,
+                  );
+                }
+              }}
             >
-              <button
-                type="button"
-                role="menuitem"
-                // An account the dialog cannot address has no
-                // provider to open. Marked disabled for
-                // assistive tech and dimmed, but still
-                // clickable: a `disabled` button swallows the
-                // click and says nothing, and the operator is
-                // better served by being told why.
-                aria-disabled={account.source !== 'discovered' && !providerOf(account)}
-                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] hover:bg-surface-2 aria-disabled:opacity-50"
-                onClick={() => {
-                  setMenuFor(null);
-                  if (account.source === 'discovered') {
-                    setEditingDiscovered(account);
-                    setDiscoveredLabel(account.account_label ?? '');
-                  } else if (providerOf(account)) {
-                    setEditingAccount(account);
-                  } else {
-                    // The account names a provider the dialog does
-                    // not know, so there is no provider to open
-                    // its settings against. Say so, rather than
-                    // closing the menu and leaving the operator
-                    // wondering whether the click landed.
-                    toast.error(
-                      `Cannot edit ${displayAccountName(account)} — its provider is not available`,
-                    );
-                  }
-                }}
-              >
-                <Pencil className="size-3.5 text-fg-muted" />
-                Edit
-              </button>
-              {account.source !== 'discovered' ? (
-                <>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={archiveAccount.isPending}
-                    className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] hover:bg-surface-2 disabled:opacity-50"
-                    onClick={() => {
-                      setMenuFor(null);
-                      archiveAccount.mutate(account);
-                    }}
-                  >
-                    <Archive className="size-3.5 text-fg-muted" />
-                    Archive
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] text-critical hover:bg-critical/10"
-                    onClick={() => {
-                      setMenuFor(null);
-                      setPendingDelete(account);
-                    }}
-                  >
-                    <Trash2 className="size-3.5" />
-                    Remove
-                  </button>
-                </>
-              ) : null}
-            </div>
-          ) : null}
-      </div>
+              <Pencil className="size-3.5 text-fg-muted" aria-hidden />
+              Edit
+            </DropdownMenu.Item>
+            {account.source !== 'discovered' ? (
+              <>
+                <DropdownMenu.Item
+                  // Same as Edit: an account the dialog cannot address is
+                  // dimmed but still says why, instead of a raw error.
+                  aria-disabled={unaddressable}
+                  className={cn(menuItem, 'aria-disabled:opacity-50')}
+                  disabled={setAccountEnabled.isPending}
+                  onSelect={() => {
+                    if (unaddressable) {
+                      toast.error(
+                        `Cannot ${account.enabled ? 'pause' : 'resume'} ${displayAccountName(account)} — its provider is not available`,
+                      );
+                      return;
+                    }
+                    setAccountEnabled.mutate({ account, next: !account.enabled });
+                  }}
+                >
+                  {account.enabled ? (
+                    <Pause className="size-3.5 text-fg-muted" aria-hidden />
+                  ) : (
+                    <Play className="size-3.5 text-fg-muted" aria-hidden />
+                  )}
+                  {account.enabled ? 'Pause collection' : 'Resume collection'}
+                </DropdownMenu.Item>
+                <DropdownMenu.Item
+                  className={cn(menuItem, 'text-critical data-[highlighted]:bg-critical/10')}
+                  onSelect={() => setPendingDelete(account)}
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                  Remove…
+                </DropdownMenu.Item>
+              </>
+            ) : null}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
     </li>
   );
 }

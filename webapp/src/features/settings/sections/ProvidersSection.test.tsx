@@ -333,7 +333,7 @@ describe('ProvidersSection', () => {
 
     expect(await screen.findByText('Archived accounts (1)')).toBeInTheDocument();
     expect(screen.getByText((_, node) => node?.textContent?.startsWith('1 account · ') ?? false)).toBeInTheDocument();
-    expect(screen.getByText('enabled')).toBeInTheDocument();
+    expect(screen.getByText('collecting')).toBeInTheDocument();
     expect(screen.getByText('Archived')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Restore' }));
     await waitFor(() => expect(api.putProviderConfig).toHaveBeenCalledWith(
@@ -809,10 +809,15 @@ describe('ProvidersSection', () => {
     await userEvent.click(await screen.findByText('Claude'));
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: /actions for work/i }));
-    await userEvent.click(within(dialog).getByRole('menuitem', { name: /remove/i }));
-    await userEvent.click(within(dialog).getByRole('button', { name: /remove account/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /remove/i }));
+    // Opting into clearing the credential takes the DELETE path; the default
+    // archives with a PUT (covered in ProviderDetailDialog.test.tsx).
+    await userEvent.click(
+      within(dialog).getByRole('checkbox', { name: /also delete the stored credential/i }),
+    );
+    await userEvent.click(within(dialog).getByRole('button', { name: /remove and delete credential/i }));
 
-    expect(api.deleteProviderConfig).toHaveBeenCalledWith('claude', 'default');
+    await waitFor(() => expect(api.deleteProviderConfig).toHaveBeenCalledWith('claude', 'default'));
   });
 
   it('opens the wizard when Add provider is clicked (#287)', async () => {
@@ -878,9 +883,9 @@ describe('ProvidersSection', () => {
 
     await userEvent.click(await screen.findByText('Gemini'));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('enabled')).toBeInTheDocument();
+    expect(within(dialog).getByText('collecting')).toBeInTheDocument();
 
-    // Toggle fires putProviderConfig, which invalidates provider-configs.
+    // Pause fires putProviderConfig, which invalidates provider-configs.
     // Second fetch returns the updated (disabled) snapshot.
     vi.mocked(api.fetchProviderConfigs).mockResolvedValue({
       providers: [
@@ -904,12 +909,12 @@ describe('ProvidersSection', () => {
       ],
     });
 
-    const master = within(dialog).getByRole('switch', { name: /all accounts enabled/i });
-    await userEvent.click(master);
+    await userEvent.click(within(dialog).getByRole('button', { name: /^actions for/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /pause collection/i }));
     await waitFor(() => expect(api.putProviderConfig).toHaveBeenCalled());
-    // Dialog derives from configs.data each render — must re-sync to disabled.
-    await waitFor(() => expect(within(dialog).getByText('disabled')).toBeInTheDocument());
-    expect(within(dialog).queryByText('enabled')).not.toBeInTheDocument();
+    // Dialog derives from configs.data each render — must re-sync to paused.
+    await waitFor(() => expect(within(dialog).getByText('paused')).toBeInTheDocument());
+    expect(within(dialog).queryByText('collecting')).not.toBeInTheDocument();
   });
 
   it('shows an "auto" badge for discovered-only accounts (#294 Bug 3)', async () => {
@@ -953,7 +958,7 @@ describe('ProvidersSection', () => {
     await userEvent.click(await screen.findByText('Claude'));
     const detail = await screen.findByRole('dialog');
     await userEvent.click(within(detail).getByRole('button', { name: /actions for work/i }));
-    await userEvent.click(within(detail).getByRole('menuitem', { name: /^edit$/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^edit$/i }));
 
     const accountDialog = await screen.findByRole('dialog');
     // The account dialog's title includes the display name.

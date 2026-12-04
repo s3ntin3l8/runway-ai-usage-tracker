@@ -91,6 +91,17 @@
       ]
     },
     {
+      "name": "settings-provider-account-menu",
+      "path": "/settings/providers",
+      "tags": ["check", "audit"],
+      "steps": [
+        { "click": "role=button[name=/^Gemini/] >> visible=true >> nth=0" },
+        { "wait": 600 },
+        { "click": "role=dialog >> role=button[name=/^Actions for/] >> nth=0" },
+        { "wait": 400 }
+      ]
+    },
+    {
       "name": "provider-tabs",
       "path": "/provider/anthropic",
       "tags": ["presentation"],

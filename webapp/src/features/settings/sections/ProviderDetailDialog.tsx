@@ -1,8 +1,8 @@
-// Per-provider detail dialog. Shows the master enabled toggle + a vertical
-// list of account rows for one ProviderConfig. Each row exposes a "⋮" menu
-// with Edit / Remove actions. The "Add account" footer button is wired in
-// #287 (wizard lands); #286 ships it disabled with a tooltip pointing at
-// the follow-up PR.
+// Per-provider detail dialog. Shows the master "all accounts" toggle (only
+// when there is more than one account) + a vertical list of account rows for
+// one ProviderConfig. Each row exposes a "⋮" menu with Edit, Pause/Resume
+// collection and Remove. Remove archives the account (restorable, history
+// kept); its confirm can also clear the stored credential.
 //
 
 import { useId, useMemo, useState } from 'react';
@@ -43,7 +43,15 @@ export function ProviderDetailDialog({
   credentialProblems,
 }: ProviderDetailDialogProps) {
   const [editingAccount, setEditingAccount] = useState<ProviderAccount | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<ProviderAccount | null>(null);
+  const [pendingDelete, setPendingDeleteState] = useState<ProviderAccount | null>(null);
+  // Remove archives by default (restorable with its credential); the confirm
+  // can opt into also clearing the stored credential. Reset per confirm.
+  const [clearCredential, setClearCredential] = useState(false);
+  const setPendingDelete: typeof setPendingDeleteState = (value) => {
+    setClearCredential(false);
+    setPendingDeleteState(value);
+  };
+  const clearCredentialId = useId();
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [editingDiscovered, setEditingDiscovered] = useState<ProviderAccount | null>(null);
   const [discoveredLabel, setDiscoveredLabel] = useState('');
@@ -166,32 +174,39 @@ export function ProviderDetailDialog({
     },
   });
 
-  const archiveAccount = useMutation({
-    mutationFn: (account: ProviderAccount) => {
+  const setAccountEnabled = useMutation({
+    mutationFn: ({ account, next }: { account: ProviderAccount; next: boolean }) => {
       const target = providerOf(account);
       if (!target) throw new Error('no provider');
-      return putProviderConfig(target.provider_id, account.account_id, {
-        archived: true,
-      });
+      return putProviderConfig(target.provider_id, account.account_id, { enabled: next });
     },
-    onSuccess: (_data, account) => {
-      toast.success(`${provider?.name} · ${maskAccountId(account.account_id)} archived`);
+    onSuccess: (_data, { account, next }) => {
+      toast.success(
+        `${provider?.name} · ${maskAccountId(account.account_id)} ${next ? 'resumed' : 'paused'}`,
+      );
       queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
       queryClient.invalidateQueries({ queryKey: ['usage'] });
-      setMenuFor(null);
     },
     onError: (err) => toast.error(err.message),
   });
 
+  // Remove takes the account out of service: it is archived (hidden here,
+  // listed under Archived accounts, restorable, history kept). With
+  // `clearCredential` it goes through DELETE, which archives *and* clears the
+  // stored credential; without, a PUT archives and keeps the credential so a
+  // restore needs nothing re-entered.
   const remove = useMutation({
-    mutationFn: (account: ProviderAccount) => {
+    mutationFn: ({ account, clearCredential: clear }: { account: ProviderAccount; clearCredential: boolean }) => {
       const target = providerOf(account);
       if (!target) throw new Error('no provider');
-      return deleteProviderConfig(target.provider_id, account.account_id);
+      return clear
+        ? deleteProviderConfig(target.provider_id, account.account_id)
+        : putProviderConfig(target.provider_id, account.account_id, { archived: true });
     },
-    onSuccess: (_data, account) => {
+    onSuccess: (_data, { account }) => {
       toast.success(`${provider?.name} · ${maskAccountId(account.account_id)} removed`);
       queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
+      queryClient.invalidateQueries({ queryKey: ['usage'] });
       onAccountDeleted?.(provider?.provider_id ?? '', account.account_id);
       setPendingDelete(null);
       setMenuFor(null);
@@ -259,7 +274,7 @@ export function ProviderDetailDialog({
               setDiscoveredLabel={setDiscoveredLabel}
               providerOf={providerOf}
               setEditingAccount={setEditingAccount}
-              archiveAccount={archiveAccount}
+              setAccountEnabled={setAccountEnabled}
               setPendingDelete={setPendingDelete}
               onAddAccount={onAddAccount}
             />
@@ -272,21 +287,39 @@ export function ProviderDetailDialog({
                   <code className="font-mono text-[11px]">
                     {maskAccountId(pendingDelete.account_id)}
                   </code>
-                  )?
-                  This archives the account and clears its stored credentials. It will
-                  disappear from Settings.
+                  )? It leaves this list and stops collecting. Its usage history is kept,
+                  and you can restore it from Archived accounts.
                 </p>
+                <label
+                  htmlFor={clearCredentialId}
+                  className="mb-2 flex items-center gap-2 text-[12px] text-fg-muted"
+                >
+                  <input
+                    id={clearCredentialId}
+                    type="checkbox"
+                    checked={clearCredential}
+                    onChange={(event) => setClearCredential(event.target.checked)}
+                  />
+                  Also delete the stored credential
+                </label>
+                {clearCredential ? (
+                  <p className="mb-2 text-[11px] text-fg-subtle">
+                    A restored account needs its credential entered again.
+                  </p>
+                ) : null}
                 <div className="flex justify-end gap-2">
                   <Button variant="ghost" size="sm" onClick={() => setPendingDelete(null)}>
                     Cancel
                   </Button>
+                  {/* The destructive styling and wording only appear when the
+                      credential is actually cleared; the default keeps it. */}
                   <Button
-                    variant="danger"
+                    variant={clearCredential ? 'danger' : 'secondary'}
                     size="sm"
-                    onClick={() => remove.mutate(pendingDelete)}
+                    onClick={() => remove.mutate({ account: pendingDelete, clearCredential })}
                     loading={remove.isPending}
                   >
-                    Remove account
+                    {clearCredential ? 'Remove and delete credential' : 'Remove account'}
                   </Button>
                 </div>
               </div>

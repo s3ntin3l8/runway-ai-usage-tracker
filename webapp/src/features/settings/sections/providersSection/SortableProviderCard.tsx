@@ -130,10 +130,10 @@ export function SortableProviderCard({
                 : activeAccounts.length === 0
                   ? 'unconfigured'
                   : allEnabled
-                    ? 'enabled'
+                    ? 'collecting'
                     : anyEnabled
                       ? 'partial'
-                      : 'disabled'}
+                      : 'paused'}
             </Badge>
           )}
         </div>
