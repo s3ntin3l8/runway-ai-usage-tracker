@@ -62,6 +62,13 @@ const carolArchived: ProviderAccount = {
   archived: true,
 };
 
+// A second enabled account, so the master toggle (2+ accounts only) renders.
+const dave: ProviderAccount = {
+  ...alice,
+  account_id: 'dave@example.com',
+  account_label: 'Dave',
+};
+
 const multiAccount: ProviderConfig = {
   provider_id: 'anthropic',
   name: 'Anthropic',
@@ -84,6 +91,12 @@ const singleAccount: ProviderConfig = {
   ...multiAccount,
   accounts: [alice],
   account_count: 1,
+};
+
+const twoEnabled: ProviderConfig = {
+  ...multiAccount,
+  accounts: [alice, dave],
+  account_count: 2,
 };
 
 const emptyProvider: ProviderConfig = {
@@ -125,7 +138,7 @@ describe('ProviderDetailDialog — master enabled toggle', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('shows the toggle as checked when every account is enabled', async () => {
-    renderDialog(singleAccount);
+    renderDialog(twoEnabled);
     const toggle = await screen.findByRole('switch', { name: /all accounts enabled/i });
     expect(toggle).toBeChecked();
     expect(toggle).not.toBeDisabled();
@@ -137,13 +150,19 @@ describe('ProviderDetailDialog — master enabled toggle', () => {
     expect(toggle).not.toBeChecked();
   });
 
-  it('disables the toggle when no accounts are configured', async () => {
+  it('hides the toggle when no accounts are configured', async () => {
     renderDialog(emptyProvider);
-    const toggle = await screen.findByRole('switch', { name: /all accounts enabled/i });
-    expect(toggle).toBeDisabled();
+    await screen.findByRole('dialog');
+    expect(screen.queryByRole('switch', { name: /all accounts enabled/i })).not.toBeInTheDocument();
   });
 
-  it('disables the toggle when every account is discovered-only', async () => {
+  it('hides the toggle for a single account — the row menu pauses it instead', async () => {
+    renderDialog(singleAccount);
+    await screen.findByLabelText('Provider accounts');
+    expect(screen.queryByRole('switch', { name: /all accounts enabled/i })).not.toBeInTheDocument();
+  });
+
+  it('hides the toggle when every account is discovered-only', async () => {
     // Discovered rows have no provider_configs row — PUT would create one
     // (Hermes review on PR #309).
     const discoveredOnly: ProviderConfig = {
@@ -152,29 +171,30 @@ describe('ProviderDetailDialog — master enabled toggle', () => {
       account_count: 1,
     };
     renderDialog(discoveredOnly);
-    const toggle = await screen.findByRole('switch', { name: /all accounts enabled/i });
-    expect(toggle).toBeDisabled();
-    expect(toggle).not.toBeChecked();
+    await screen.findByLabelText('Provider accounts');
+    expect(screen.queryByRole('switch', { name: /all accounts enabled/i })).not.toBeInTheDocument();
   });
 
   it('never PUTs a discovered account when toggling a mixed provider', async () => {
     vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
     const mixed: ProviderConfig = {
       ...multiAccount,
-      accounts: [alice, { ...bob, source: 'discovered' }],
-      account_count: 2,
+      accounts: [alice, dave, { ...bob, source: 'discovered' }],
+      account_count: 3,
     };
     renderDialog(mixed);
     const toggle = await screen.findByRole('switch', { name: /all accounts enabled/i });
-    // alice enabled, discovered ignored → checked; toggle only targets config rows.
+    // alice + dave enabled, discovered ignored → checked; toggle only targets config rows.
     expect(toggle).toBeChecked();
 
     await userEvent.click(toggle);
 
-    await waitFor(() => expect(api.putProviderConfig).toHaveBeenCalled());
+    await waitFor(() => expect(api.putProviderConfig).toHaveBeenCalledTimes(2));
     const calls = vi.mocked(api.putProviderConfig).mock.calls;
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toEqual(['anthropic', 'alice@example.com', { enabled: false }]);
+    expect(calls).toEqual([
+      ['anthropic', 'alice@example.com', { enabled: false }],
+      ['anthropic', 'dave@example.com', { enabled: false }],
+    ]);
     // The discovered bob id must never appear in a PUT (would create a config row).
     expect(calls.every((c) => c[1] !== 'bob@example.com')).toBe(true);
   });
@@ -200,7 +220,7 @@ describe('ProviderDetailDialog — master enabled toggle', () => {
 
   it('toggling OFF fires one PUT per currently-enabled account', async () => {
     vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
-    renderDialog(singleAccount);
+    renderDialog(twoEnabled);
     const toggle = await screen.findByRole('switch', { name: /all accounts enabled/i });
 
     await userEvent.click(toggle);
@@ -215,21 +235,6 @@ describe('ProviderDetailDialog — master enabled toggle', () => {
         expect.stringMatching(/all accounts disabled/),
       ),
     );
-  });
-
-  it('toggling with zero accounts shows the no-accounts toast (no PUTs)', async () => {
-    renderDialog(emptyProvider);
-    const toggle = await screen.findByRole('switch', { name: /all accounts enabled/i });
-    // Force-click via the Switch role → use the keyboard because the switch
-    // is rendered as a disabled button in jsdom for EmptyState. Instead,
-    // invoke the mutation by toggling on a non-empty provider first, then
-    // re-rendering with empty. Since the component is keyed on `provider`
-    // being non-null, just assert the toast fires when accounts are empty
-    // and the user manages to click — for this test, the disabled state
-    // already guards the path; we still smoke-test the toast text by
-    // confirming the switch is disabled.
-    expect(toggle).toBeDisabled();
-    expect(toast.success).not.toHaveBeenCalledWith(expect.stringMatching(/No accounts to update/));
   });
 });
 
@@ -259,8 +264,8 @@ describe('ProviderDetailDialog — account list + menu', () => {
     expect(within(dialog).getAllByText(/^key$/i).length).toBeGreaterThan(0);
     // Bob has session_cookie_set=true → "cookie" badge.
     expect(within(dialog).getAllByText(/^cookie$/i).length).toBeGreaterThan(0);
-    expect(within(dialog).getByText(/^enabled$/i)).toBeInTheDocument();
-    expect(within(dialog).getByText(/^disabled$/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/^collecting$/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/^paused$/i)).toBeInTheDocument();
   });
 
   it('shows the key and cookie badges as critical only for an account with a credential problem', async () => {
@@ -276,41 +281,68 @@ describe('ProviderDetailDialog — account list + menu', () => {
     expect(bobCookie).not.toHaveAttribute('title');
   });
 
-  it('opens the ⋮ menu and exposes Edit + Archive + Remove actions', async () => {
+  it('opens the ⋮ menu and exposes Edit + Pause collection + Remove (no Archive)', async () => {
     renderDialog(singleAccount);
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: /actions for alice/i }));
 
-    expect(within(dialog).getByRole('menuitem', { name: /edit/i })).toBeInTheDocument();
-    expect(within(dialog).getByRole('menuitem', { name: /archive/i })).toBeInTheDocument();
-    expect(within(dialog).getByRole('menuitem', { name: /remove/i })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: /edit/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /pause collection/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /remove/i })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /archive/i })).not.toBeInTheDocument();
   });
 
-  it('clicking Archive toggles the archived flag on the account via PUT', async () => {
+  it('portals the menu outside the dialog so its scroll area cannot clip it', async () => {
+    renderDialog(singleAccount);
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: /actions for alice/i }));
+
+    const menu = await screen.findByRole('menu');
+    expect(dialog.contains(menu)).toBe(false);
+  });
+
+  it('Pause collection PUTs enabled=false for that account', async () => {
     vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
     renderDialog(singleAccount);
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: /actions for alice/i }));
-    await userEvent.click(within(dialog).getByRole('menuitem', { name: /archive/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /pause collection/i }));
 
     await waitFor(() =>
       expect(api.putProviderConfig).toHaveBeenCalledWith('anthropic', 'alice@example.com', {
-        archived: true,
+        enabled: false,
       }),
     );
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        expect.stringMatching(/alice@example.com archived/),
+        expect.stringMatching(/alice@example\.com paused/),
       ),
     );
   });
 
-  it('shows an error toast if archiving fails', async () => {
+  it('Resume collection PUTs enabled=true for a paused account', async () => {
+    vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
+    renderDialog(multiAccount);
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: /actions for bob/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /resume collection/i }));
+
+    await waitFor(() =>
+      expect(api.putProviderConfig).toHaveBeenCalledWith('anthropic', 'bob@example.com', {
+        enabled: true,
+      }),
+    );
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/bob@example\.com resumed/)),
+    );
+  });
+
+  it('shows an error toast if pausing fails', async () => {
     vi.mocked(api.putProviderConfig).mockRejectedValue(new Error('network error'));
     renderDialog(singleAccount);
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: /actions for alice/i }));
-    await userEvent.click(within(dialog).getByRole('menuitem', { name: /archive/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /pause collection/i }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('network error'));
   });
@@ -319,7 +351,7 @@ describe('ProviderDetailDialog — account list + menu', () => {
     renderDialog(multiAccount);
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: /actions for bob/i }));
-    await userEvent.click(within(dialog).getByRole('menuitem', { name: /edit/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /edit/i }));
 
     // ProviderAccountDialog renders its own dialog with "Edit account · <name>".
     const editDialogs = await screen.findAllByRole('dialog');
@@ -333,9 +365,9 @@ describe('ProviderDetailDialog — account list + menu', () => {
     renderDialog(singleAccount);
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: /actions for alice/i }));
-    await userEvent.click(within(dialog).getByRole('menuitem', { name: /remove/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /remove/i }));
 
-    expect(within(dialog).getByText(/This archives the account/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/It leaves this list and stops collecting/)).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: /^cancel$/i })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: /remove account/i })).toBeInTheDocument();
   });
@@ -344,32 +376,75 @@ describe('ProviderDetailDialog — account list + menu', () => {
     renderDialog(singleAccount);
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: /actions for alice/i }));
-    await userEvent.click(within(dialog).getByRole('menuitem', { name: /remove/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /remove/i }));
     await userEvent.click(within(dialog).getByRole('button', { name: /^cancel$/i }));
 
     expect(api.deleteProviderConfig).not.toHaveBeenCalled();
-    expect(within(dialog).queryByText(/This archives the account/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/It leaves this list and stops collecting/)).not.toBeInTheDocument();
   });
 
-  it('Confirm calls deleteProviderConfig, surfaces onAccountDeleted, shows toast', async () => {
-    vi.mocked(api.deleteProviderConfig).mockResolvedValue({ status: 'ok' });
+  it('Confirm archives via PUT by default (credential kept), surfaces onAccountDeleted', async () => {
+    vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
     const onAccountDeleted = vi.fn();
     renderDialog(singleAccount, { onAccountDeleted });
 
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: /actions for alice/i }));
-    await userEvent.click(within(dialog).getByRole('menuitem', { name: /remove/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /remove/i }));
+    expect(
+      within(dialog).getByRole('checkbox', { name: /also delete the stored credential/i }),
+    ).not.toBeChecked();
     await userEvent.click(within(dialog).getByRole('button', { name: /remove account/i }));
 
     await waitFor(() =>
-      expect(api.deleteProviderConfig).toHaveBeenCalledWith('anthropic', 'alice@example.com'),
+      expect(api.putProviderConfig).toHaveBeenCalledWith('anthropic', 'alice@example.com', {
+        archived: true,
+      }),
     );
+    expect(api.deleteProviderConfig).not.toHaveBeenCalled();
     await waitFor(() => expect(onAccountDeleted).toHaveBeenCalledWith('anthropic', 'alice@example.com'));
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
         expect.stringMatching(/Anthropic · alice@example\.com removed/),
       ),
     );
+  });
+
+  it('Confirm with "also delete the stored credential" calls deleteProviderConfig', async () => {
+    vi.mocked(api.deleteProviderConfig).mockResolvedValue({ status: 'ok' });
+    renderDialog(singleAccount);
+
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: /actions for alice/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /remove/i }));
+    await userEvent.click(
+      within(dialog).getByRole('checkbox', { name: /also delete the stored credential/i }),
+    );
+    expect(within(dialog).getByText(/needs its credential entered again/i)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: /remove account/i }));
+
+    await waitFor(() =>
+      expect(api.deleteProviderConfig).toHaveBeenCalledWith('anthropic', 'alice@example.com'),
+    );
+    expect(api.putProviderConfig).not.toHaveBeenCalled();
+  });
+
+  it('resets the credential checkbox when the confirm is cancelled and reopened', async () => {
+    renderDialog(singleAccount);
+    const dialog = await screen.findByRole('dialog');
+    const openConfirm = async () => {
+      await userEvent.click(within(dialog).getByRole('button', { name: /actions for alice/i }));
+      await userEvent.click(await screen.findByRole('menuitem', { name: /remove/i }));
+    };
+    await openConfirm();
+    await userEvent.click(
+      within(dialog).getByRole('checkbox', { name: /also delete the stored credential/i }),
+    );
+    await userEvent.click(within(dialog).getByRole('button', { name: /^cancel$/i }));
+    await openConfirm();
+    expect(
+      within(dialog).getByRole('checkbox', { name: /also delete the stored credential/i }),
+    ).not.toBeChecked();
   });
 
   it('shows the orphan hint for accounts where is_orphaned=true', async () => {
@@ -423,8 +498,8 @@ describe('ProviderDetailDialog — account list + menu', () => {
       ...multiAccount,
       // alice enabled, carol archived+disabled — master must reflect only
       // config-visible rows (alice → checked) and PUT only alice.
-      accounts: [alice, carolArchived],
-      account_count: 2,
+      accounts: [alice, dave, carolArchived],
+      account_count: 3,
     };
     renderDialog(withArchived);
     const toggle = await screen.findByRole('switch', { name: /all accounts enabled/i });
@@ -432,10 +507,9 @@ describe('ProviderDetailDialog — account list + menu', () => {
 
     await userEvent.click(toggle);
 
-    await waitFor(() => expect(api.putProviderConfig).toHaveBeenCalled());
+    await waitFor(() => expect(api.putProviderConfig).toHaveBeenCalledTimes(2));
     const calls = vi.mocked(api.putProviderConfig).mock.calls;
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toEqual(['anthropic', 'alice@example.com', { enabled: false }]);
+    expect(calls.map((c) => c[1])).toEqual(['alice@example.com', 'dave@example.com']);
     expect(calls.every((c) => c[1] !== 'carol@example.com')).toBe(true);
   });
 });
@@ -502,8 +576,8 @@ describe('ProviderDetailDialog — header description + close behavior', () => {
 
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: /actions for alice/i }));
-    await userEvent.click(within(dialog).getByRole('menuitem', { name: /remove/i }));
-    expect(within(dialog).getByText(/This archives the account/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('menuitem', { name: /remove/i }));
+    expect(within(dialog).getByText(/It leaves this list and stops collecting/)).toBeInTheDocument();
 
     // Close via Escape on the underlying dialog → ResponsiveDialog triggers onClose.
     await userEvent.keyboard('{Escape}');
@@ -626,7 +700,7 @@ describe('ProviderDetailDialog — the Claude family', () => {
     renderFamily(subscription, [subscription, discoveredConsole]);
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: /actions for api org/i }));
-    const editItem = within(dialog).getByRole('menuitem', { name: /edit/i });
+    const editItem = await screen.findByRole('menuitem', { name: /edit/i });
     // A discovered account's provider is known, so Edit is available.
     expect(editItem).toHaveAttribute('aria-disabled', 'false');
     await userEvent.click(editItem);
@@ -657,9 +731,14 @@ describe('ProviderDetailDialog — an account it cannot address (#795)', () => {
     ...multiAccount,
     provider_id: 'anthropic',
     name: 'Claude',
-    // Disabled, so the master toggle has something to change on it.
-    accounts: [{ ...alice, enabled: false, provider_id: 'anthropic' }],
-    account_count: 1,
+    // Alice is disabled, so the master toggle has something to change on her;
+    // Dave is already enabled and makes the second account the toggle needs
+    // to render (it only shows for two or more).
+    accounts: [
+      { ...alice, enabled: false, provider_id: 'anthropic' },
+      { ...dave, provider_id: 'anthropic' },
+    ],
+    account_count: 2,
   };
 
   // Names a provider that is not among the family's connections, so it cannot
@@ -697,7 +776,7 @@ describe('ProviderDetailDialog — an account it cannot address (#795)', () => {
     renderFamily();
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: /actions for stranger/i }));
-    await userEvent.click(within(dialog).getByRole('menuitem', { name: /edit/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /edit/i }));
 
     // No account dialog at all — neither the representative's account nor a
     // dead "Account not found" end.
@@ -709,7 +788,7 @@ describe('ProviderDetailDialog — an account it cannot address (#795)', () => {
     renderFamily();
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: /actions for stranger/i }));
-    const editItem = within(dialog).getByRole('menuitem', { name: /edit/i });
+    const editItem = await screen.findByRole('menuitem', { name: /edit/i });
 
     // Marked as unavailable for assistive tech, and dimmed — but still
     // clickable, because the operator is better served by an explanation than
@@ -727,7 +806,7 @@ describe('ProviderDetailDialog — an account it cannot address (#795)', () => {
     expect(screen.queryByText(/^Edit account ·/)).not.toBeInTheDocument();
   });
 
-  it('disables the master toggle when no account is addressable', async () => {
+  it('hides the master toggle when no account is addressable', async () => {
     const onlyStranger: ProviderConfig = {
       ...multiAccount,
       provider_id: 'anthropic',
@@ -737,8 +816,8 @@ describe('ProviderDetailDialog — an account it cannot address (#795)', () => {
     };
     renderFamily(onlyStranger, [onlyStranger]);
 
-    const toggle = await screen.findByRole('switch', { name: /all accounts enabled/i });
-    expect(toggle).toBeDisabled();
+    await screen.findByLabelText('Provider accounts');
+    expect(screen.queryByRole('switch', { name: /all accounts enabled/i })).not.toBeInTheDocument();
   });
 
   it('names the account it could not address instead of claiming a family-wide change', async () => {
@@ -868,8 +947,11 @@ describe('ProviderDetailDialog — an account it cannot address (#795)', () => {
       ...multiAccount,
       provider_id: 'anthropic',
       name: 'Claude',
-      accounts: [{ ...alice, enabled: true, provider_id: 'anthropic' }],
-      account_count: 1,
+      accounts: [
+        { ...alice, enabled: true, provider_id: 'anthropic' },
+        { ...dave, provider_id: 'anthropic' },
+      ],
+      account_count: 2,
     };
     renderFamily(reachable, [reachable, strangerConnection]);
 
@@ -885,8 +967,11 @@ describe('ProviderDetailDialog — an account it cannot address (#795)', () => {
       ...multiAccount,
       provider_id: 'anthropic',
       name: 'Claude',
-      accounts: [{ ...alice, enabled: true, provider_id: 'anthropic' }],
-      account_count: 1,
+      accounts: [
+        { ...alice, enabled: true, provider_id: 'anthropic' },
+        { ...dave, provider_id: 'anthropic' },
+      ],
+      account_count: 2,
     };
     renderFamily(reachable, [reachable, strangerConnection]);
 
@@ -917,7 +1002,7 @@ describe('ProviderDetailDialog — an account set up before its credential (#725
   it('shows nothing for an account that has its credential', async () => {
     renderDialog(singleAccount);
 
-    await screen.findByRole('switch', { name: /all accounts enabled/i });
+    await screen.findByLabelText('Provider accounts');
     expect(screen.queryByText('awaiting credential')).not.toBeInTheDocument();
   });
 });

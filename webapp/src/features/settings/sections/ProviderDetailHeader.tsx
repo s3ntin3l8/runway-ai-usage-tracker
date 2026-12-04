@@ -1,5 +1,7 @@
 // Header of the provider detail dialog: the Claude connection picker (when
-// the card groups a family) and the master "all accounts enabled" toggle.
+// the card groups a family) and the master "all accounts enabled" toggle. The
+// toggle only appears with two or more reachable accounts: for a single
+// account it would just duplicate that row's Pause/Resume collection action.
 
 import type { ProviderAccount, ProviderConfig } from '@/api/types';
 import { ProviderGlyph } from '@/components/ui/ProviderGlyph';
@@ -40,28 +42,30 @@ export function ProviderDetailHeader({
           </select>
         </label>
       ) : null}
-      <div className="flex items-center justify-between rounded-sm border border-edge bg-surface-2 px-3 py-2">
-        <div className="flex items-center gap-2">
-          <ProviderGlyph providerId={provider.provider_id} name={provider.name} />
-          <div>
-            <p className="text-[13px] font-medium">All accounts enabled</p>
-            {/* The scope of the switch lives here. It is wired to the
-                switch with aria-describedby so a screen reader gets the
-                qualifier with the name, not only on screen. */}
-            <p id={masterToggleScopeId} className="text-[11px] text-fg-subtle">
-              Turning this off hides the provider from collection for every account this
-              card can address. An account whose provider is unavailable is left as it is.
-            </p>
+      {addressableConfigAccounts.length < 2 ? null : (
+        <div className="flex items-center justify-between rounded-sm border border-edge bg-surface-2 px-3 py-2">
+          <div className="flex items-center gap-2">
+            <ProviderGlyph providerId={provider.provider_id} name={provider.name} />
+            <div>
+              <p className="text-[13px] font-medium">All accounts enabled</p>
+              {/* The scope of the switch lives here. It is wired to the
+                  switch with aria-describedby so a screen reader gets the
+                  qualifier with the name, not only on screen. */}
+              <p id={masterToggleScopeId} className="text-[11px] text-fg-subtle">
+                Pauses or resumes collection for every account this card can address. An
+                account whose provider is unavailable is left as it is.
+              </p>
+            </div>
           </div>
+          <Switch
+            checked={masterEnabled}
+            disabled={setMasterEnabled.isPending}
+            onCheckedChange={(v) => setMasterEnabled.mutate(v)}
+            aria-label="All accounts enabled"
+            aria-describedby={masterToggleScopeId}
+          />
         </div>
-        <Switch
-          checked={masterEnabled}
-          disabled={addressableConfigAccounts.length === 0 || setMasterEnabled.isPending}
-          onCheckedChange={(v) => setMasterEnabled.mutate(v)}
-          aria-label="All accounts enabled"
-          aria-describedby={masterToggleScopeId}
-        />
-      </div>
+      )}
     </>
   );
 }
