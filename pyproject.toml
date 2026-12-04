@@ -16,7 +16,7 @@ requires-python = ">=3.12"
 # request and no commit.
 dependencies = [
     "fastapi==0.165.0",
-    "uvicorn[standard]==0.54.0",
+    "uvicorn[standard]==0.55.0",
     "httpx==0.29.0",
     # `httpx` pulls `certifi` in, but only with a floor -- so the CI set and
     # the shipped set would agree by luck rather than by pin. It is declared
