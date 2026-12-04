@@ -144,7 +144,8 @@ procedure (`scripts/action_pins.json`) are in [`CONTRIBUTING.md`](CONTRIBUTING.m
   together with the app code it depends on can fail to start its base demo, and then every scene reports "new" (the
   reason is only a stderr line). The same check runs on
   UI PRs in CI (advisory); no check shots are committed, so review the CI comment (the changed
-  shots inline, the full report on GitHub Pages). The README, PWA and
+  shots inline, the full report on GitHub Pages). `/update-baselines` is retired and answers
+  nothing. The README, PWA and
   landing screenshots come from `make screenshots` / `make screenshots-landing` and are
   refreshed weekly by `.github/workflows/visual-refresh.yml` (one rolling PR,
   `bot/refresh-visuals`; comment `/refresh-visuals` on a PR to
