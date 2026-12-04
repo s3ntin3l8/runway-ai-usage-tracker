@@ -1656,6 +1656,19 @@
       "id": "CVE-2026-107493",
       "namespace": "debian:distro:debian:13",
       "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "PEM_X509_INFO_read_bio_ex frees entries of a caller-supplied existing stack on failure. Python ssl loads certificates into a fresh stack and only from trusted local CA bundles; Runway passes no attacker PEM data to it.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107493",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-107493",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "PEM_X509_INFO_read_bio_ex frees entries of a caller-supplied existing stack on failure. Python ssl loads certificates into a fresh stack and only from trusted local CA bundles; Runway passes no attacker PEM data to it.",
@@ -1663,6 +1676,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-107493",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "PEM_X509_INFO_read_bio_ex frees entries of a caller-supplied existing stack on failure. Python ssl loads certificates into a fresh stack and only from trusted local CA bundles; Runway passes no attacker PEM data to it.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107493",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -1708,6 +1734,19 @@
       "id": "CVE-2026-107493",
       "namespace": "debian:distro:debian:13",
       "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "PEM_X509_INFO_read_bio_ex frees entries of a caller-supplied existing stack on failure. Python ssl loads certificates into a fresh stack and only from trusted local CA bundles; Runway passes no attacker PEM data to it.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107493",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-107493",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "PEM_X509_INFO_read_bio_ex frees entries of a caller-supplied existing stack on failure. Python ssl loads certificates into a fresh stack and only from trusted local CA bundles; Runway passes no attacker PEM data to it.",
@@ -1715,6 +1754,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-107493",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "PEM_X509_INFO_read_bio_ex frees entries of a caller-supplied existing stack on failure. Python ssl loads certificates into a fresh stack and only from trusted local CA bundles; Runway passes no attacker PEM data to it.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107493",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -1760,6 +1812,19 @@
       "id": "CVE-2026-107493",
       "namespace": "debian:distro:debian:13",
       "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "PEM_X509_INFO_read_bio_ex frees entries of a caller-supplied existing stack on failure. Python ssl loads certificates into a fresh stack and only from trusted local CA bundles; Runway passes no attacker PEM data to it.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107493",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-107493",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "PEM_X509_INFO_read_bio_ex frees entries of a caller-supplied existing stack on failure. Python ssl loads certificates into a fresh stack and only from trusted local CA bundles; Runway passes no attacker PEM data to it.",
@@ -1770,6 +1835,19 @@
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
+      "id": "CVE-2026-107493",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "PEM_X509_INFO_read_bio_ex frees entries of a caller-supplied existing stack on failure. Python ssl loads certificates into a fresh stack and only from trusted local CA bundles; Runway passes no attacker PEM data to it.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107493",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
       "id": "CVE-2026-107494",
       "namespace": "debian:distro:debian:13",
       "package": "libssl3t64",
@@ -1812,6 +1890,19 @@
       "id": "CVE-2026-107494",
       "namespace": "debian:distro:debian:13",
       "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "OpenSSL QUIC stack queues unbounded RETIRE_CONNECTION_ID frames. Runway reaches the system OpenSSL only through Python ssl, which has no QUIC API; it speaks HTTP(S) over TCP only.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107494",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-107494",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "OpenSSL QUIC stack queues unbounded RETIRE_CONNECTION_ID frames. Runway reaches the system OpenSSL only through Python ssl, which has no QUIC API; it speaks HTTP(S) over TCP only.",
@@ -1819,6 +1910,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-107494",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "OpenSSL QUIC stack queues unbounded RETIRE_CONNECTION_ID frames. Runway reaches the system OpenSSL only through Python ssl, which has no QUIC API; it speaks HTTP(S) over TCP only.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107494",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -1864,6 +1968,19 @@
       "id": "CVE-2026-107494",
       "namespace": "debian:distro:debian:13",
       "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "OpenSSL QUIC stack queues unbounded RETIRE_CONNECTION_ID frames. Runway reaches the system OpenSSL only through Python ssl, which has no QUIC API; it speaks HTTP(S) over TCP only.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107494",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-107494",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "OpenSSL QUIC stack queues unbounded RETIRE_CONNECTION_ID frames. Runway reaches the system OpenSSL only through Python ssl, which has no QUIC API; it speaks HTTP(S) over TCP only.",
@@ -1871,6 +1988,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-107494",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "OpenSSL QUIC stack queues unbounded RETIRE_CONNECTION_ID frames. Runway reaches the system OpenSSL only through Python ssl, which has no QUIC API; it speaks HTTP(S) over TCP only.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107494",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -1916,6 +2046,19 @@
       "id": "CVE-2026-107494",
       "namespace": "debian:distro:debian:13",
       "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "OpenSSL QUIC stack queues unbounded RETIRE_CONNECTION_ID frames. Runway reaches the system OpenSSL only through Python ssl, which has no QUIC API; it speaks HTTP(S) over TCP only.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107494",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-107494",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "OpenSSL QUIC stack queues unbounded RETIRE_CONNECTION_ID frames. Runway reaches the system OpenSSL only through Python ssl, which has no QUIC API; it speaks HTTP(S) over TCP only.",
@@ -1923,6 +2066,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-107494",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "OpenSSL QUIC stack queues unbounded RETIRE_CONNECTION_ID frames. Runway reaches the system OpenSSL only through Python ssl, which has no QUIC API; it speaks HTTP(S) over TCP only.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107494",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -1968,6 +2124,19 @@
       "id": "CVE-2026-107496",
       "namespace": "debian:distro:debian:13",
       "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "CMS_encrypt loops on an EC recipient certificate with group order 1. Neither Runway nor Python ssl performs CMS encryption.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107496",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-107496",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "CMS_encrypt loops on an EC recipient certificate with group order 1. Neither Runway nor Python ssl performs CMS encryption.",
@@ -1975,6 +2144,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-107496",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "CMS_encrypt loops on an EC recipient certificate with group order 1. Neither Runway nor Python ssl performs CMS encryption.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107496",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -2020,6 +2202,19 @@
       "id": "CVE-2026-107496",
       "namespace": "debian:distro:debian:13",
       "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "CMS_encrypt loops on an EC recipient certificate with group order 1. Neither Runway nor Python ssl performs CMS encryption.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107496",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-107496",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "CMS_encrypt loops on an EC recipient certificate with group order 1. Neither Runway nor Python ssl performs CMS encryption.",
@@ -2027,6 +2222,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-107496",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "CMS_encrypt loops on an EC recipient certificate with group order 1. Neither Runway nor Python ssl performs CMS encryption.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107496",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -2072,6 +2280,19 @@
       "id": "CVE-2026-107496",
       "namespace": "debian:distro:debian:13",
       "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "CMS_encrypt loops on an EC recipient certificate with group order 1. Neither Runway nor Python ssl performs CMS encryption.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107496",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-107496",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "CMS_encrypt loops on an EC recipient certificate with group order 1. Neither Runway nor Python ssl performs CMS encryption.",
@@ -2082,6 +2303,19 @@
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
+      "id": "CVE-2026-107496",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "CMS_encrypt loops on an EC recipient certificate with group order 1. Neither Runway nor Python ssl performs CMS encryption.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-107496",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
       "id": "CVE-2026-121482",
       "namespace": "debian:distro:debian:13",
       "package": "libssl3t64",
@@ -2124,6 +2358,19 @@
       "id": "CVE-2026-121482",
       "namespace": "debian:distro:debian:13",
       "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "Quadratic CPU in CMS/PKCS#7 SignedData verification with CRL checking. Neither Runway nor Python ssl verifies CMS or PKCS#7 messages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-121482",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-121482",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "Quadratic CPU in CMS/PKCS#7 SignedData verification with CRL checking. Neither Runway nor Python ssl verifies CMS or PKCS#7 messages.",
@@ -2131,6 +2378,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-121482",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "Quadratic CPU in CMS/PKCS#7 SignedData verification with CRL checking. Neither Runway nor Python ssl verifies CMS or PKCS#7 messages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-121482",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -2176,6 +2436,19 @@
       "id": "CVE-2026-121482",
       "namespace": "debian:distro:debian:13",
       "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "Quadratic CPU in CMS/PKCS#7 SignedData verification with CRL checking. Neither Runway nor Python ssl verifies CMS or PKCS#7 messages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-121482",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-121482",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "Quadratic CPU in CMS/PKCS#7 SignedData verification with CRL checking. Neither Runway nor Python ssl verifies CMS or PKCS#7 messages.",
@@ -2183,6 +2456,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-121482",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "Quadratic CPU in CMS/PKCS#7 SignedData verification with CRL checking. Neither Runway nor Python ssl verifies CMS or PKCS#7 messages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-121482",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -2228,6 +2514,19 @@
       "id": "CVE-2026-121482",
       "namespace": "debian:distro:debian:13",
       "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "Quadratic CPU in CMS/PKCS#7 SignedData verification with CRL checking. Neither Runway nor Python ssl verifies CMS or PKCS#7 messages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-121482",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-121482",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "Quadratic CPU in CMS/PKCS#7 SignedData verification with CRL checking. Neither Runway nor Python ssl verifies CMS or PKCS#7 messages.",
@@ -2235,6 +2534,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-121482",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "Quadratic CPU in CMS/PKCS#7 SignedData verification with CRL checking. Neither Runway nor Python ssl verifies CMS or PKCS#7 messages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-121482",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -2280,6 +2592,19 @@
       "id": "CVE-2026-124709",
       "namespace": "debian:distro:debian:13",
       "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "OpenSSL QUIC server retains rejected-and-reset streams. Runway runs no QUIC server; Python ssl has no QUIC API and Runway speaks HTTP(S) over TCP only.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-124709",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-124709",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "OpenSSL QUIC server retains rejected-and-reset streams. Runway runs no QUIC server; Python ssl has no QUIC API and Runway speaks HTTP(S) over TCP only.",
@@ -2287,6 +2612,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-124709",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "OpenSSL QUIC server retains rejected-and-reset streams. Runway runs no QUIC server; Python ssl has no QUIC API and Runway speaks HTTP(S) over TCP only.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-124709",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -2332,6 +2670,19 @@
       "id": "CVE-2026-124709",
       "namespace": "debian:distro:debian:13",
       "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "OpenSSL QUIC server retains rejected-and-reset streams. Runway runs no QUIC server; Python ssl has no QUIC API and Runway speaks HTTP(S) over TCP only.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-124709",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-124709",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "OpenSSL QUIC server retains rejected-and-reset streams. Runway runs no QUIC server; Python ssl has no QUIC API and Runway speaks HTTP(S) over TCP only.",
@@ -2339,6 +2690,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-124709",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "OpenSSL QUIC server retains rejected-and-reset streams. Runway runs no QUIC server; Python ssl has no QUIC API and Runway speaks HTTP(S) over TCP only.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-124709",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -2384,6 +2748,19 @@
       "id": "CVE-2026-124709",
       "namespace": "debian:distro:debian:13",
       "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "OpenSSL QUIC server retains rejected-and-reset streams. Runway runs no QUIC server; Python ssl has no QUIC API and Runway speaks HTTP(S) over TCP only.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-124709",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-124709",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "OpenSSL QUIC server retains rejected-and-reset streams. Runway runs no QUIC server; Python ssl has no QUIC API and Runway speaks HTTP(S) over TCP only.",
@@ -2394,6 +2771,19 @@
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
+      "id": "CVE-2026-124709",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "OpenSSL QUIC server retains rejected-and-reset streams. Runway runs no QUIC server; Python ssl has no QUIC API and Runway speaks HTTP(S) over TCP only.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-124709",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
       "id": "CVE-2026-84786",
       "namespace": "debian:distro:debian:13",
       "package": "libssl3t64",
@@ -2436,6 +2826,19 @@
       "id": "CVE-2026-84786",
       "namespace": "debian:distro:debian:13",
       "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "NULL dereference in a DANE-enabled TLS client. Python ssl exposes no DANE (SSL_dane_enable) API, so Runway's TLS clients never enable DANE.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-84786",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-84786",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "NULL dereference in a DANE-enabled TLS client. Python ssl exposes no DANE (SSL_dane_enable) API, so Runway's TLS clients never enable DANE.",
@@ -2443,6 +2846,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-84786",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "NULL dereference in a DANE-enabled TLS client. Python ssl exposes no DANE (SSL_dane_enable) API, so Runway's TLS clients never enable DANE.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-84786",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -2488,6 +2904,19 @@
       "id": "CVE-2026-84786",
       "namespace": "debian:distro:debian:13",
       "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "NULL dereference in a DANE-enabled TLS client. Python ssl exposes no DANE (SSL_dane_enable) API, so Runway's TLS clients never enable DANE.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-84786",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-84786",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "NULL dereference in a DANE-enabled TLS client. Python ssl exposes no DANE (SSL_dane_enable) API, so Runway's TLS clients never enable DANE.",
@@ -2495,6 +2924,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-84786",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "NULL dereference in a DANE-enabled TLS client. Python ssl exposes no DANE (SSL_dane_enable) API, so Runway's TLS clients never enable DANE.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-84786",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -2540,6 +2982,19 @@
       "id": "CVE-2026-84786",
       "namespace": "debian:distro:debian:13",
       "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "NULL dereference in a DANE-enabled TLS client. Python ssl exposes no DANE (SSL_dane_enable) API, so Runway's TLS clients never enable DANE.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-84786",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-84786",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "NULL dereference in a DANE-enabled TLS client. Python ssl exposes no DANE (SSL_dane_enable) API, so Runway's TLS clients never enable DANE.",
@@ -2547,6 +3002,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-84786",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "NULL dereference in a DANE-enabled TLS client. Python ssl exposes no DANE (SSL_dane_enable) API, so Runway's TLS clients never enable DANE.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-84786",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -2592,6 +3060,19 @@
       "id": "CVE-2026-88823",
       "namespace": "debian:distro:debian:13",
       "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "AES-GCM-SIV treats an empty AAD update as a reset. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-88823",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-88823",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "AES-GCM-SIV treats an empty AAD update as a reset. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
@@ -2599,6 +3080,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-88823",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "AES-GCM-SIV treats an empty AAD update as a reset. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-88823",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -2644,6 +3138,19 @@
       "id": "CVE-2026-88823",
       "namespace": "debian:distro:debian:13",
       "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "AES-GCM-SIV treats an empty AAD update as a reset. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-88823",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-88823",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "AES-GCM-SIV treats an empty AAD update as a reset. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
@@ -2651,6 +3158,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-88823",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "AES-GCM-SIV treats an empty AAD update as a reset. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-88823",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -2696,6 +3216,19 @@
       "id": "CVE-2026-88823",
       "namespace": "debian:distro:debian:13",
       "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "AES-GCM-SIV treats an empty AAD update as a reset. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-88823",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-88823",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "AES-GCM-SIV treats an empty AAD update as a reset. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
@@ -2706,6 +3239,19 @@
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
+      "id": "CVE-2026-88823",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "AES-GCM-SIV treats an empty AAD update as a reset. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-88823",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
       "id": "CVE-2026-95691",
       "namespace": "debian:distro:debian:13",
       "package": "libssl3t64",
@@ -2748,6 +3294,19 @@
       "id": "CVE-2026-95691",
       "namespace": "debian:distro:debian:13",
       "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "OpenSSL QUIC client use-after-free on a retransmitted CRYPTO frame. Python ssl has no QUIC client; Runway's outgoing HTTPS uses TLS over TCP.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-95691",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-95691",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "OpenSSL QUIC client use-after-free on a retransmitted CRYPTO frame. Python ssl has no QUIC client; Runway's outgoing HTTPS uses TLS over TCP.",
@@ -2755,6 +3314,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-95691",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "OpenSSL QUIC client use-after-free on a retransmitted CRYPTO frame. Python ssl has no QUIC client; Runway's outgoing HTTPS uses TLS over TCP.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-95691",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -2800,6 +3372,19 @@
       "id": "CVE-2026-95691",
       "namespace": "debian:distro:debian:13",
       "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "OpenSSL QUIC client use-after-free on a retransmitted CRYPTO frame. Python ssl has no QUIC client; Runway's outgoing HTTPS uses TLS over TCP.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-95691",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-95691",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "OpenSSL QUIC client use-after-free on a retransmitted CRYPTO frame. Python ssl has no QUIC client; Runway's outgoing HTTPS uses TLS over TCP.",
@@ -2807,6 +3392,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-95691",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "OpenSSL QUIC client use-after-free on a retransmitted CRYPTO frame. Python ssl has no QUIC client; Runway's outgoing HTTPS uses TLS over TCP.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-95691",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -2852,6 +3450,19 @@
       "id": "CVE-2026-95691",
       "namespace": "debian:distro:debian:13",
       "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "OpenSSL QUIC client use-after-free on a retransmitted CRYPTO frame. Python ssl has no QUIC client; Runway's outgoing HTTPS uses TLS over TCP.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-95691",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-95691",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "OpenSSL QUIC client use-after-free on a retransmitted CRYPTO frame. Python ssl has no QUIC client; Runway's outgoing HTTPS uses TLS over TCP.",
@@ -2862,6 +3473,19 @@
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
+      "id": "CVE-2026-95691",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "OpenSSL QUIC client use-after-free on a retransmitted CRYPTO frame. Python ssl has no QUIC client; Runway's outgoing HTTPS uses TLS over TCP.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-95691",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
       "id": "CVE-2026-95692",
       "namespace": "debian:distro:debian:13",
       "package": "libssl3t64",
@@ -2904,6 +3528,19 @@
       "id": "CVE-2026-95692",
       "namespace": "debian:distro:debian:13",
       "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "AES-GCM-SIV accepts a wrong-length IV through EVP_CipherInit_ex. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-95692",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-95692",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "AES-GCM-SIV accepts a wrong-length IV through EVP_CipherInit_ex. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
@@ -2911,6 +3548,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-95692",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "AES-GCM-SIV accepts a wrong-length IV through EVP_CipherInit_ex. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-95692",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -2956,6 +3606,19 @@
       "id": "CVE-2026-95692",
       "namespace": "debian:distro:debian:13",
       "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "AES-GCM-SIV accepts a wrong-length IV through EVP_CipherInit_ex. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-95692",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-95692",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "AES-GCM-SIV accepts a wrong-length IV through EVP_CipherInit_ex. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
@@ -2963,6 +3626,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-95692",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "AES-GCM-SIV accepts a wrong-length IV through EVP_CipherInit_ex. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-95692",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
@@ -3008,6 +3684,19 @@
       "id": "CVE-2026-95692",
       "namespace": "debian:distro:debian:13",
       "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "AES-GCM-SIV accepts a wrong-length IV through EVP_CipherInit_ex. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-95692",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-95692",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
       "version": "3.5.9-1~deb13u1",
       "architecture": "arm64",
       "reason": "AES-GCM-SIV accepts a wrong-length IV through EVP_CipherInit_ex. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
@@ -3015,6 +3704,19 @@
       "owner": "s3ntin3l8",
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
       "reviewed_at": "2026-11-29T12:00:00Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-95692",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "AES-GCM-SIV accepts a wrong-length IV through EVP_CipherInit_ex. TLS never negotiates GCM-SIV, Python ssl exposes no EVP cipher API, and Runway's cryptography package uses its own bundled OpenSSL rather than these Debian packages.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-95692",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1421",
+      "reviewed_at": "2026-12-04T07:00:00Z",
       "expires_at": "2026-12-29T12:00:00Z"
     }
   ]
