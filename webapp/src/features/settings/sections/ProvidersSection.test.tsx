@@ -815,7 +815,7 @@ describe('ProvidersSection', () => {
     await userEvent.click(
       within(dialog).getByRole('checkbox', { name: /also delete the stored credential/i }),
     );
-    await userEvent.click(within(dialog).getByRole('button', { name: /remove account/i }));
+    await userEvent.click(within(dialog).getByRole('button', { name: /remove and delete credential/i }));
 
     await waitFor(() => expect(api.deleteProviderConfig).toHaveBeenCalledWith('claude', 'default'));
   });

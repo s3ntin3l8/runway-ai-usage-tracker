@@ -311,13 +311,15 @@ export function ProviderDetailDialog({
                   <Button variant="ghost" size="sm" onClick={() => setPendingDelete(null)}>
                     Cancel
                   </Button>
+                  {/* The destructive styling and wording only appear when the
+                      credential is actually cleared; the default keeps it. */}
                   <Button
-                    variant="danger"
+                    variant={clearCredential ? 'danger' : 'secondary'}
                     size="sm"
                     onClick={() => remove.mutate({ account: pendingDelete, clearCredential })}
                     loading={remove.isPending}
                   >
-                    Remove account
+                    {clearCredential ? 'Remove and delete credential' : 'Remove account'}
                   </Button>
                 </div>
               </div>

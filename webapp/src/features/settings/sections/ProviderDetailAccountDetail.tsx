@@ -159,9 +159,20 @@ export function ProviderDetailAccountDetail({
             {account.source !== 'discovered' ? (
               <>
                 <DropdownMenu.Item
-                  className={menuItem}
+                  // Same as Edit: an account the dialog cannot address is
+                  // dimmed but still says why, instead of a raw error.
+                  aria-disabled={unaddressable}
+                  className={cn(menuItem, 'aria-disabled:opacity-50')}
                   disabled={setAccountEnabled.isPending}
-                  onSelect={() => setAccountEnabled.mutate({ account, next: !account.enabled })}
+                  onSelect={() => {
+                    if (unaddressable) {
+                      toast.error(
+                        `Cannot ${account.enabled ? 'pause' : 'resume'} ${displayAccountName(account)} — its provider is not available`,
+                      );
+                      return;
+                    }
+                    setAccountEnabled.mutate({ account, next: !account.enabled });
+                  }}
                 >
                   {account.enabled ? (
                     <Pause className="size-3.5 text-fg-muted" aria-hidden />

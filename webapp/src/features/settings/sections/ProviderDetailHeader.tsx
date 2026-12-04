@@ -1,5 +1,5 @@
 // Header of the provider detail dialog: the Claude connection picker (when
-// the card groups a family) and the master "all accounts enabled" toggle. The
+// the card groups a family) and the master "collect from all accounts" toggle. The
 // toggle only appears with two or more reachable accounts: for a single
 // account it would just duplicate that row's Pause/Resume collection action.
 
@@ -47,7 +47,7 @@ export function ProviderDetailHeader({
           <div className="flex items-center gap-2">
             <ProviderGlyph providerId={provider.provider_id} name={provider.name} />
             <div>
-              <p className="text-[13px] font-medium">All accounts enabled</p>
+              <p className="text-[13px] font-medium">Collect from all accounts</p>
               {/* The scope of the switch lives here. It is wired to the
                   switch with aria-describedby so a screen reader gets the
                   qualifier with the name, not only on screen. */}
@@ -61,7 +61,7 @@ export function ProviderDetailHeader({
             checked={masterEnabled}
             disabled={setMasterEnabled.isPending}
             onCheckedChange={(v) => setMasterEnabled.mutate(v)}
-            aria-label="All accounts enabled"
+            aria-label="Collect from all accounts"
             aria-describedby={masterToggleScopeId}
           />
         </div>
