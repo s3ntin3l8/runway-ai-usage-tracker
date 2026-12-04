@@ -25,14 +25,12 @@
     {
       "name": "dashboard",
       "path": "/",
-      "tags": ["presentation", "check", "audit"],
-      "baseline": true
+      "tags": ["presentation", "check", "audit"]
     },
     {
       "name": "provider",
       "path": "/provider/anthropic",
-      "tags": ["presentation", "check", "audit"],
-      "baseline": true
+      "tags": ["presentation", "check", "audit"]
     },
     {
       "name": "provider-ollama",
@@ -54,7 +52,6 @@
       "name": "history",
       "path": "/history",
       "tags": ["presentation", "check", "audit"],
-      "baseline": true,
       "maxDiffPixels": 50
     },
     {

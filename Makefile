@@ -15,7 +15,7 @@ MYPY := $(VENV)/bin/mypy
 # Source .env (if present) into the recipe shell, exporting every var.
 LOAD_ENV := set -a; [ -f .env ] && . ./.env; set +a
 
-.PHONY: help install install-hooks remove-worktree demo screenshots screenshots-landing screenshots-audit visual-check visual-baseline dev dev-all run run-all sidecar sidecar-registry sidecar-app sidecar-dmg sidecar-installer test test-unit test-shard test-cov shard-weights resolve-generated lint format web web-dev web-lint web-test logo secrets secrets-baseline clean
+.PHONY: help install install-hooks remove-worktree demo screenshots screenshots-landing screenshots-audit visual-check dev dev-all run run-all sidecar sidecar-registry sidecar-app sidecar-dmg sidecar-installer test test-unit test-shard test-cov shard-weights resolve-generated lint format web web-dev web-lint web-test logo secrets secrets-baseline clean
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -76,9 +76,6 @@ endif
 
 visual-check: visual/.kit/run.sh ## Before/after of the routes a UI change touches (ROUTES=/history,provider) against BASE (default: merge base); REPEAT=N also recaptures the head N-1 times and fails if it is not deterministic
 	$(VISUAL_RUN) check $(if $(ROUTES),--routes "$(ROUTES)") $(if $(BASE),--base "$(BASE)") $(if $(FORCE),--force) $(if $(REPEAT_N),--repeat "$(REPEAT_N)")
-
-visual-baseline: visual/.kit/run.sh ## Regenerate the committed baselines (visual/baselines): the scenes flagged "baseline": true
-	$(VISUAL_RUN) baseline $(if $(FORCE),--force)
 
 dev: ## Run development server (hot reload). Data → ./data (gitignored) unless RUNWAY_CONFIG_DIR is set.
 	$(LOAD_ENV); \

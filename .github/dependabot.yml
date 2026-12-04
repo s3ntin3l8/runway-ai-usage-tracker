@@ -85,8 +85,8 @@ updates:
           - patch
 
   # The visual-kit image `make screenshots` / `make visual-check` render in (visual/Dockerfile). A bump moves the
-  # browser and fonts, so it recaptures the check's base and makes the committed baselines stale: regenerate them
-  # (`make visual-baseline`, or `/update-baselines` on the PR) in the same change.
+  # browser and fonts, so it recaptures the check's base; read the PR's visual-check comment for shots that moved, and
+  # the weekly refresh (`/refresh-visuals`) brings the README screenshots along.
   - package-ecosystem: docker
     directory: /visual
     schedule:

@@ -11,7 +11,6 @@ make screenshots          # regenerate the README + PWA install-dialog screensho
 make screenshots-landing OUT=./landing-shots   # landing-page stills and a short loop
 make screenshots-audit AUDIT=2026-10-webapp-ui-ux   # desktop, tablet and phone stills of every page
 make visual-check ROUTES=history   # before/after of the pages a UI change touches
-make visual-baseline      # regenerate the committed baselines
 ```
 
 Nothing here is production code. It never talks to a provider, never reads a
@@ -27,7 +26,6 @@ real credential, and never touches a real database — see
 | `make screenshots-landing OUT=<dir>` | `visual/` | The landing profile: dark stills at 1600×1000 @2x and 390×844 @3x, plus the `provider-tabs` loop (webm, mp4, jpg poster). `make screenshots-landing` writes into `OUT` (default `landing-shots`), which personal-landing's `npm run assets:sync runway` reads. |
 | `make screenshots-audit AUDIT=<slug>` | `visual/` | The audit profile: desktop, tablet and phone stills of every page, dark and light, into `docs/audit/assets/<slug>/`. The slug is the audit's own name — the same one its report file uses — so two audits never overwrite each other's captures. The captures are **gitignored**: the report is the committed artifact, the images stay local. |
 | `make visual-check [ROUTES=a,b] [BASE=ref]` | `visual/` | Renders the merge base and the working tree and reports what changed (`visual/.out/check/report/`). `REPEAT=2` also captures the working tree again and fails when the two captures differ. |
-| `make visual-baseline` | `visual/` | Regenerates `visual/baselines/`, the committed check shots of the scenes flagged `"baseline": true`. |
 
 The four capture targets run in the [visual-kit](https://github.com/s3ntin3l8/visual-kit)
 image pinned in `visual/Dockerfile` (Docker is required). It starts `make demo`
@@ -115,10 +113,9 @@ still behave, and relative times ("resets in 1h 25m") read the same on any day.
 | `scripts/demo/freeze_time.py` | Runs the seed and the server with the clock fixed at `DEMO_NOW`. |
 | `visual/scenes.json`, `visual/hooks.mjs` | The pages visual-kit captures, and the app-specific settle logic. |
 | `visual/Dockerfile` | Pins the visual-kit image; Dependabot bumps it. |
-| `visual/baselines/` | The committed check shots of the baseline scenes. |
 | `scripts/sync-pwa-screenshots.mjs`, `webapp/pwa-screenshots.json` | Copy the PWA manifest's screenshots into `webapp/public/screenshots/`. |
-| `.github/workflows/visual*.yml` | The visual check, the weekly refresh (also `/refresh-visuals`) and `/update-baselines`. |
-| `Makefile` | The `demo`, `screenshots*`, `visual-check` and `visual-baseline` targets. |
+| `.github/workflows/visual*.yml` | The visual check and the weekly refresh (also `/refresh-visuals`). |
+| `Makefile` | The `demo`, `screenshots*` and `visual-check` targets. |
 
 ## Screenshots and visual checks
 
@@ -148,20 +145,18 @@ time axis starts at the server's `now − 7 days`, the server clock keeps tickin
 the first plotted sample flips every 15 minutes of uptime and moves the axis by a
 few pixels.
 
-The **baselines** (`dashboard`, `provider` and `history`, in `visual/baselines/`)
-are committed so a reviewer sees the visual change in the pull request. Comment
-`/update-baselines` on a PR (write access, same-repository branch) and CI
-regenerates them and pushes one commit; or run `make visual-baseline` and commit.
+No check shots are committed: the merge base decides every verdict. The **visual
+check** runs on UI pull requests and posts its report as a comment, with the
+changed shots inline and a link to the full report on the repository's GitHub
+Pages site (advisory; every push to `main` renders that commit once as the cached
+base, so a pull request renders only its own side). On `main` the same run checks
+each commit against its parent, and a red `drift` check flags a changed scene the
+merged PR neither showed nor declared in its `visual-expect`.
 
-Two things keep the committed images from going stale: the **visual check** runs
-on UI pull requests and posts its report as a comment (advisory; every push to
-`main` renders that commit once as the cached base, so a pull request renders
-only its own side), and
-`.github/workflows/visual-refresh.yml` runs every Monday, regenerating the
-README and PWA screenshots and the baselines. When an image changed by more than
-the tolerance it opens or updates one pull request for both
-(`bot/refresh-visuals`), so merging it moves the screenshots and the baselines
-together; review the images and merge or close it. To refresh them now rather
+`.github/workflows/visual-refresh.yml` runs every Monday and regenerates the
+README and PWA screenshots. When an image changed by more than the tolerance it
+opens or updates one pull request (`bot/refresh-visuals`); review the images and
+merge or close it. To refresh them now rather
 than wait for Monday, comment `/refresh-visuals` (or the older
 `/refresh-screenshots`) on any pull request (write access).
 

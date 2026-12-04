@@ -2,8 +2,7 @@ name: Visual check
 
 # Before/after screenshots of the scenes in visual/scenes.json, posted as a sticky comment. Advisory: it never
 # blocks a merge. `health-gate` adds a second, separate check (`visual / health`, not required) for new console
-# errors and serious axe nodes. `baselines-hint` adds a note to the comment when the PR moves a shot that has a
-# committed baseline (visual/baselines; `/update-baselines` regenerates them, see visual-baselines.yml).
+# errors and serious axe nodes.
 # The runner and report format live in visual-kit (https://github.com/s3ntin3l8/visual-kit); the reusable workflow
 # in s3ntin3l8/.github runs `make visual-check BASE=origin/<base>` and posts the report.
 on:
@@ -57,4 +56,3 @@ jobs:
       timeout-minutes: 45
       # A main run judges drift (the PR it merged was health-gated already): the health gate is for pull requests.
       health-gate: ${{ github.event_name != 'push' }}
-      baselines-hint: true
