@@ -341,7 +341,7 @@ CLAUDE_TOOLS: list[tuple[str, float]] = [
 # Top hosts card ranks more than one machine. Whole providers, never a share of
 # one: a provider page splits its current window by source rather than by model
 # as soon as that window holds two hosts (webapp sourceSplitConfig.ts), and the
-# Claude page is a README shot and a baseline.
+# Claude page is a README shot and a visual-check scene.
 WORKSTATION_PROVIDERS = frozenset({"opencode", "ollama"})
 
 
@@ -398,7 +398,7 @@ def events() -> Iterator[UsageEventPush]:
                 n += 1
                 output = rng.randint(300, 4_000)
                 # Drawn in the order the event's fields always were: moving a
-                # draw shifts every later one and re-baselines every shot.
+                # draw shifts every later one and moves every shot.
                 model_id = _pick(rng, models)
                 cwd = f"/home/dev/projects/{rng.choice(PROJECTS)}"
                 tokens_input = rng.randint(800, 12_000)

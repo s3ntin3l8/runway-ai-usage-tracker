@@ -137,17 +137,18 @@ procedure (`scripts/action_pins.json`) are in [`CONTRIBUTING.md`](CONTRIBUTING.m
   itself): it must report no determinism failure. `baseHarness` renders the base with the
   head's `scripts/demo`, seed (`seed_demo.py`) included, and the merge base's app, `demo`
   target, `requirements*.txt` and `webapp/package-lock.json`. So a seed edit moves both
-  sides and the check against the merge base shows no diff for it (the baseline scenes
-  are still compared with their committed baselines, which reports the change;
-  `make visual-baseline` regenerates them), and a PR that changes `scripts/demo`
+  sides and the check against the merge base shows no diff for it (nor does the drift
+  check on `main`, which renders the parent with the same harness): look at the pages the
+  seed feeds yourself (`make demo`, or a `make screenshots` run) and say what moved in the
+  PR's **Visual check** section. A PR that changes `scripts/demo`
   together with the app code it depends on can fail to start its base demo, and then every scene reports "new" (the
   reason is only a stderr line). The same check runs on
-  UI PRs in CI (advisory). Scenes flagged `"baseline": true` also have committed shots in
-  `visual/baselines/`: regenerate them in the PR that moves those pages
-  (`make visual-baseline`, or comment `/update-baselines` on the PR). The README, PWA and
+  UI PRs in CI (advisory); no check shots are committed, so review the CI comment (the changed
+  shots inline, the full report on GitHub Pages). `/update-baselines` is retired and answers
+  nothing. The README, PWA and
   landing screenshots come from `make screenshots` / `make screenshots-landing` and are
   refreshed weekly by `.github/workflows/visual-refresh.yml` (one rolling PR,
-  `bot/refresh-visuals`, for the screenshots and the baselines together; comment `/refresh-visuals` on a PR to
+  `bot/refresh-visuals`; comment `/refresh-visuals` on a PR to
   run it now);
   regenerate them yourself when a screen they show changes
   (the loop re-encodes non-deterministically: do not commit `docs/screenshots/*.webm|mp4|jpg`,
