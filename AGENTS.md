@@ -156,7 +156,7 @@ procedure (`scripts/action_pins.json`) are in [`CONTRIBUTING.md`](CONTRIBUTING.m
   Put `<!-- visual-expect: scene-a, scene-b -->` (scene names) in the PR description or the issue it closes: the CI
   comment then sorts changed scenes into expected, unexpected and expected-but-unchanged, and an unexpected change
   needs a reason or a fix. Every push to `main` renders that commit as the base and caches it, so a PR whose merge
-  base is cached renders only its own side.
+  base is cached renders only its own side. That run also checks the commit against its parent: a changed scene that the merged PR neither showed in its visual check nor declared in `visual-expect` is drift, flagged by a red `drift` check on the commit and a comment on the PR. Every report is published on the repository's GitHub Pages site (`pr-<n>/`, `main/`), and the PR comment shows the changed shots with a link to it.
 
 ## Core invariants
 
