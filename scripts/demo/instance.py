@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import http.client
+import json
 import os
 import shutil
 import signal
@@ -79,6 +81,43 @@ def _wait_for_http(url: str, timeout: float = 60.0) -> None:
             last = e
         time.sleep(0.5)
     raise RuntimeError(f"timed out waiting for {url}: {last}")
+
+
+DATA_HEALTH_REPORT = "/api/v1/system/data-health/"
+# The route allows 30 requests a minute per client (app/api/endpoints/data_health.py),
+# and the page needs some of them after DEMO_READY: stay well under it (24/minute).
+DATA_HEALTH_POLL_SECONDS = 2.5
+
+
+def _wait_for_data_health(url: str, timeout: float = 120.0) -> None:
+    """Hold the demo until its Data Health report is in.
+
+    The server scans lazily: the first GET of the report starts the scan and
+    answers `scanning` with no checks, and the page only learns the result on
+    its next poll five seconds later. Whichever capture came first then shot
+    the Home banners that report drives (the demo's expected "no alert
+    webhook" finding) on some runs and not on others. Scanning before
+    DEMO_READY gives every page the finished report from its first request.
+    """
+    deadline = time.monotonic() + timeout
+    last: Exception | None = None
+    while time.monotonic() < deadline:
+        try:
+            with urllib.request.urlopen(url + DATA_HEALTH_REPORT, timeout=10) as res:  # noqa: S310 — loopback URL we built
+                report = json.load(res)
+        # OSError covers HTTPError (a 429 or 5xx) and a dropped connection, the
+        # other two a body cut short: retry those until the deadline, like
+        # _wait_for_http does.
+        except (OSError, http.client.HTTPException, json.JSONDecodeError) as e:
+            last = e
+        else:
+            if report.get("scan_error"):
+                raise RuntimeError(f"the demo's Data Health scan failed: {report['scan_error']}")
+            if not report.get("scanning") and report.get("last_scanned_at"):
+                return
+        time.sleep(DATA_HEALTH_POLL_SECONDS)
+    detail = f": {last}" if last is not None else ""
+    raise RuntimeError(f"timed out waiting for the demo's Data Health scan at {url}{detail}")
 
 
 # Everything `npm run build` reads: a change to any of these makes dist stale.
@@ -393,6 +432,7 @@ def start_demo(*, keep: bool = False) -> Demo:
         )
         url = f"http://127.0.0.1:{DEMO_PORT}"
         _wait_for_http(f"{url}/")
+        _wait_for_data_health(url)
         return Demo(demo_dir=demo_dir, url=url, server=server, keep=keep, lock_file=lock_file)
     except BaseException:
         if server is not None:
