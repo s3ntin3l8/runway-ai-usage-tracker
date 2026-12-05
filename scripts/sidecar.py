@@ -1530,26 +1530,31 @@ def _write_pid_id_file(pid_path: Path) -> None:
         _unlink_quietly(id_path)
 
 
-def _pid_was_recycled(pid_path: Path, old_pid: int) -> bool:
-    """True only when the live `old_pid` provably is not the process that took the lock.
+def _pid_was_recycled(pid_path: Path, old_pid: int) -> tuple[bool, str]:
+    """Whether the live `old_pid` provably is not the process that took the lock, and why.
 
     Every doubt (no companion, because an older sidecar wrote the lock; a
     companion for another PID; an unreadable token; an I/O error) answers False,
     which keeps the lock held: a false "recycled" would let two sidecars run.
+    The reason tells a support log a real second sidecar from an unprovable stale lock.
     """
     try:
         lines = _pid_id_path(pid_path).read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError):
-        return False
+    except FileNotFoundError:
+        return False, "no companion file (an older sidecar wrote the lock)"
+    except (OSError, UnicodeDecodeError) as exc:
+        return False, f"companion file unreadable ({type(exc).__name__})"
     if len(lines) != 2 or lines[0].strip() != str(old_pid):
-        return False
+        return False, "companion file does not describe this PID"
     recorded = lines[1].strip()
     if not recorded:
-        return False
+        return False, "companion file has no start token"
     current = _process_start_token(old_pid)
     if not current:
-        return False
-    return current != recorded
+        return False, "start token of the running process is unreadable"
+    if current == recorded:
+        return False, "start token matches the lock holder"
+    return True, "start token differs from the lock holder"
 
 
 def write_pid_file() -> bool:
@@ -1588,14 +1593,25 @@ def write_pid_file() -> bool:
                 _write_pid_id_file(_pid_file_path)
                 break
             if _pid_is_alive(old_pid):
-                if not _pid_was_recycled(_pid_file_path, old_pid):
+                recycled, reason = _pid_was_recycled(_pid_file_path, old_pid)
+                if not recycled:
                     logging.error(f"Sidecar already running (PID: {old_pid})")
+                    logging.info(f"Sidecar lock held: {reason}")
                     return False
                 logging.warning(
                     f"Reclaimed a stale sidecar lock: PID {old_pid} was recycled "
                     "by an unrelated process"
                 )
-            # Stale PID — unlink both files and retry exclusive create.
+            # Stale PID — unlink both files and retry exclusive create. A concurrent
+            # starter that read the same stale lock may already have replaced it with
+            # its own; re-read first so we never delete a lock we did not judge.
+            try:
+                if _pid_file_path.read_text().strip() != str(old_pid):
+                    continue
+            except FileNotFoundError:
+                continue
+            except OSError:
+                return False
             try:
                 _pid_file_path.unlink()
             except OSError:

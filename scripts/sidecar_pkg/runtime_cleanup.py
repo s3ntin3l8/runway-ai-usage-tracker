@@ -100,9 +100,10 @@ def _linux_start_token(pid: int) -> str | None:
     return f"{boot_id}:{starttime}"
 
 
-# sizeof(struct kinfo_proc) on 64-bit macOS. ``kp_proc.p_starttime`` (a struct
-# timeval: int64 tv_sec, int32 tv_usec) sits at offset 0, in the ``p_un`` union.
-_DARWIN_KINFO_PROC_SIZE = 648
+# ``kp_proc.p_starttime`` (a struct timeval: int64 tv_sec, int32 tv_usec) sits at
+# offset 0 of ``struct kinfo_proc``, in the ``p_un`` union. The struct's full size is
+# asked of the kernel rather than hardcoded, so a layout change cannot break the read.
+_DARWIN_STARTTIME_FORMAT = "=qi"
 _DARWIN_CTL_KERN = 1
 _DARWIN_KERN_PROC = 14
 _DARWIN_KERN_PROC_PID = 1
@@ -119,9 +120,9 @@ def _parse_darwin_kinfo(raw: bytes) -> str | None:
     """``"tv_sec.tv_usec"`` of ``kp_proc.p_starttime``, set once at process start."""
     import struct
 
-    if len(raw) != _DARWIN_KINFO_PROC_SIZE:
+    if len(raw) < struct.calcsize(_DARWIN_STARTTIME_FORMAT):
         return None
-    tv_sec, tv_usec = struct.unpack_from("=qi", raw, 0)
+    tv_sec, tv_usec = struct.unpack_from(_DARWIN_STARTTIME_FORMAT, raw, 0)
     if tv_sec <= 0 or not 0 <= tv_usec < 1_000_000:
         return None
     return f"{tv_sec}.{tv_usec:06d}"
@@ -141,8 +142,11 @@ def _darwin_start_token(pid: int) -> str | None:
     ]
     libc.sysctl.restype = ctypes.c_int
     mib = (ctypes.c_int * 4)(_DARWIN_CTL_KERN, _DARWIN_KERN_PROC, _DARWIN_KERN_PROC_PID, pid)
-    buf = ctypes.create_string_buffer(_DARWIN_KINFO_PROC_SIZE)
-    size = ctypes.c_size_t(_DARWIN_KINFO_PROC_SIZE)
+    # Two calls, as documented: the first learns sizeof(struct kinfo_proc), the second reads.
+    size = ctypes.c_size_t(0)
+    if libc.sysctl(mib, 4, None, ctypes.byref(size), None, 0) != 0 or not size.value:
+        return None
+    buf = ctypes.create_string_buffer(size.value)
     if libc.sysctl(mib, 4, buf, ctypes.byref(size), None, 0) != 0:
         return None
     # A PID that does not exist succeeds with size 0.

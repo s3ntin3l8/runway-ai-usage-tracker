@@ -115,6 +115,25 @@ class TestLiveHolder:
         assert lock.id.read_text().splitlines() == [str(OTHER_PID), "boot:first-instance"]
         assert sidecar.write_pid_file() is False
 
+    @pytest.mark.parametrize(
+        ("companion", "token", "reason"),
+        [
+            (None, "boot:anything", "no companion file"),
+            ("12345\nboot:x\n", "boot:anything", "does not describe this PID"),
+            (f"{OTHER_PID}\nboot:x\n", None, "unreadable"),
+            (f"{OTHER_PID}\nboot:x\n", "boot:x", "matches the lock holder"),
+        ],
+    )
+    def test_a_held_lock_logs_why(self, lock, monkeypatch, caplog, companion, token, reason):
+        """A support log tells a real second sidecar from an unprovable stale lock."""
+        caplog.set_level("INFO")
+        monkeypatch.setattr(sidecar, "_pid_is_alive", lambda pid: True)
+        lock.tokens[OTHER_PID] = token
+        _stale_lock(lock, companion=companion)
+        assert sidecar.write_pid_file() is False
+        assert "Sidecar lock held: " in caplog.text
+        assert reason in caplog.text
+
 
 class TestDeadOrCorrupt:
     def test_a_dead_pid_is_reclaimed(self, lock, monkeypatch):
@@ -134,6 +153,28 @@ class TestDeadOrCorrupt:
         lock.pid.write_text("not-a-pid")
         assert sidecar.write_pid_file() is True
         _assert_ours(lock)
+
+    def test_a_lock_replaced_by_a_concurrent_starter_is_not_deleted(self, lock, monkeypatch):
+        """Two starters judged the same stale lock; the loser must not unlink the winner's."""
+        winner = OTHER_PID + 1
+        lock.tokens[winner] = "boot:winner"
+        judged: list[int] = []
+
+        def alive(pid):
+            judged.append(pid)
+            if pid == OTHER_PID:
+                # The winner reclaims the dead lock between our liveness check and unlink.
+                lock.pid.write_text(str(winner))
+                lock.id.write_text(f"{winner}\nboot:winner\n")
+                return False
+            return True
+
+        monkeypatch.setattr(sidecar, "_pid_is_alive", alive)
+        _stale_lock(lock, companion=None)
+        assert sidecar.write_pid_file() is False
+        assert judged == [OTHER_PID, winner]
+        assert lock.pid.read_text().strip() == str(winner)
+        assert lock.id.read_text().splitlines() == [str(winner), "boot:winner"]
 
 
 class TestCompanionFile:
@@ -222,20 +263,29 @@ class TestLinuxStartToken:
         assert theirs != ours
 
 
+KINFO_PROC_SIZE = 648  # sizeof(struct kinfo_proc) on 64-bit macOS today
+
+
 class TestDarwinStartToken:
     @staticmethod
-    def _kinfo(tv_sec: int, tv_usec: int) -> bytes:
-        raw = bytearray(rc._DARWIN_KINFO_PROC_SIZE)
+    def _kinfo(tv_sec: int, tv_usec: int, size: int = KINFO_PROC_SIZE) -> bytes:
+        raw = bytearray(size)
         struct.pack_into("=qi", raw, 0, tv_sec, tv_usec)
         return bytes(raw)
 
-    def _fake_libc(self, monkeypatch, *, result: int = 0, payload: bytes = b""):
+    def _fake_libc(
+        self, monkeypatch, *, result: int = 0, size_result: int = 0, payload: bytes = b""
+    ):
+        """A kernel that reports ``len(payload)`` as the struct size, then returns it."""
         calls: list[list[int]] = []
 
         def sysctl(mib, n, buf, size_p, newp, newlen):
             calls.append(list(mib)[:n])
+            if buf is None:  # the size query
+                size_p._obj.value = len(payload)
+                return size_result
+            assert size_p._obj.value == len(payload)  # the buffer was sized by the query
             ctypes.memmove(buf, payload, len(payload))
-            size_p._obj.value = len(payload)
             return result
 
         libc = SimpleNamespace(sysctl=sysctl)
@@ -246,7 +296,17 @@ class TestDarwinStartToken:
     def test_the_start_time_is_read_from_kinfo_proc(self, monkeypatch):
         calls = self._fake_libc(monkeypatch, payload=self._kinfo(1_700_000_000, 42))
         assert rc.process_start_token(4242) == "1700000000.000042"
-        assert calls == [[1, 14, 1, 4242]]  # CTL_KERN, KERN_PROC, KERN_PROC_PID, pid
+        # CTL_KERN, KERN_PROC, KERN_PROC_PID, pid: once for the size, once for the data
+        assert calls == [[1, 14, 1, 4242]] * 2
+
+    def test_a_kinfo_proc_of_another_size_is_still_read(self, monkeypatch):
+        """The struct size comes from the kernel, so a layout change keeps working."""
+        self._fake_libc(monkeypatch, payload=self._kinfo(1_700_000_000, 42, size=700))
+        assert rc.process_start_token(4242) == "1700000000.000042"
+
+    def test_a_failed_size_query_reads_as_none(self, monkeypatch):
+        self._fake_libc(monkeypatch, size_result=-1, payload=self._kinfo(1_700_000_000, 42))
+        assert rc.process_start_token(4242) is None
 
     def test_a_missing_process_reads_as_none(self, monkeypatch):
         self._fake_libc(monkeypatch, payload=b"")  # sysctl succeeds with size 0
@@ -259,8 +319,8 @@ class TestDarwinStartToken:
     @pytest.mark.parametrize(
         "raw",
         [
-            b"\0" * 16,
-            b"\0" * rc._DARWIN_KINFO_PROC_SIZE,
+            b"\0" * 8,
+            b"\0" * KINFO_PROC_SIZE,
         ],
         ids=["short-read", "zero-start-time"],
     )
