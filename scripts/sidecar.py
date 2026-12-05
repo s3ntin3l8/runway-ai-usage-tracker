@@ -1491,9 +1491,12 @@ def _pid_id_path(pid_path: Path) -> Path:
 
 
 def _unlink_quietly(path: Path) -> None:
+    """Remove `path`, ignoring a missing file or any other OS error."""
     try:
         path.unlink()
     except OSError:
+        # Best-effort cleanup: a lock file that is already gone, or one we
+        # cannot remove, must not abort start-up or shutdown.
         pass
 
 
