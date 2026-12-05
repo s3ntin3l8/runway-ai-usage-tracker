@@ -111,13 +111,17 @@ async def list_pending_usage_sessions(
 #
 # The rows are grouped by provider, sidecar and session. A row without a
 # usable session id stands alone: missing session ids cannot safely
-# identify related events.
+# identify related events. The session and model ids are read from the
+# `session_id` / `model_id` columns the ingestor fills (and `init_db`
+# backfills from `payload_json` for older rows), never parsed out of the
+# payload here: parsing every row's JSON made each poll linear in the
+# backlog.
 #
-# SQLite: this query needs **SQLite 3.38 or newer**. It uses the JSON
-# functions (native from 3.38, JSON1 before that) and `AS MATERIALIZED`
-# (3.35+), which is what keeps the extracted rows in a transient table
-# instead of being re-evaluated per reference — without it the plan
-# collapses and a 50,000-row backlog takes minutes rather than seconds.
+# SQLite: this query needs **SQLite 3.38 or newer**. It still uses a JSON
+# function (`json_group_array` for the filter lists; native from 3.38,
+# JSON1 before that) and `AS MATERIALIZED` (3.35+), which keeps the
+# computed group keys in a transient table instead of re-deriving them per
+# reference.
 # The app runs against the *system* SQLite, not the one bundled with
 # Python, so the minimum is pinned here and checked at startup
 # (`app/core/db.py`): Debian 12 ships 3.40, macOS 14 ships 3.43, both
@@ -131,27 +135,14 @@ _PENDING_SESSION_GROUPS_SQL = text(
             provider_id,
             sidecar_id,
             ts,
+            -- The ingestor and init_db's backfill store a missing, empty
+            -- or non-text id as NULL, so NULL is "no usable session id".
             CASE
-                WHEN NOT json_valid(payload_json) THEN 'event:' || id
-                WHEN json_type(payload_json, '$.session_id') = 'text'
-                     AND json_extract(payload_json, '$.session_id') <> ''
-                    THEN 'session:' || json_extract(payload_json, '$.session_id')
+                WHEN session_id IS NOT NULL THEN 'session:' || session_id
                 ELSE 'event:' || id
             END AS session_key,
-            CASE
-                WHEN NOT json_valid(payload_json) THEN NULL
-                WHEN json_type(payload_json, '$.session_id') = 'text'
-                     AND json_extract(payload_json, '$.session_id') <> ''
-                    THEN json_extract(payload_json, '$.session_id')
-                ELSE NULL
-            END AS session_id,
-            CASE
-                WHEN NOT json_valid(payload_json) THEN NULL
-                WHEN json_type(payload_json, '$.model_id') = 'text'
-                     AND json_extract(payload_json, '$.model_id') <> ''
-                    THEN json_extract(payload_json, '$.model_id')
-                ELSE NULL
-            END AS model_id
+            session_id,
+            model_id
         FROM pending_usage_events
     ),
     matched AS (
