@@ -18,7 +18,12 @@ from app.core.date_utils import parse_iso8601_utc
 from app.core.source_apps import CLAUDE_CODE
 from app.models.db import PendingUsageEvent, ProviderConfig, UsageEvent
 from app.models.schemas import UsageEventPush
-from app.services.account_identity import canonical_account_id, is_redirect_source_provider
+from app.services.account_identity import (
+    account_config_provider_id,
+    canonical_account_id,
+    is_redirect_source_provider,
+    related_account_provider_ids,
+)
 from app.services.cost_calculator import is_aggregate_event_id
 from app.services.credential_tags import CredentialTagRepo, ParkedMapping
 from app.services.maintenance.event_cost import resolve_event_cost
@@ -117,14 +122,14 @@ class EventIngestor:
         push: UsageEventPush,
         sidecar_id: str | None,
         parked: ParkedMapping,
-        cache: dict[str, str | None],
+        cache: dict[str, set[str]],
     ) -> tuple[str, str] | None:
         """The account an identity-less event belongs to, and where it came from.
 
         An operator tag wins: it is the explicit choice, and it is what the
         "Unassigned usage" card writes when the operator assigns the held-back
         events. Only when no tag applies does the host's own native identity
-        for the provider answer (#931).
+        for the provider or a related provider answer (#931, #954).
 
         ``None`` means the event is held back for the operator.
         """
@@ -147,7 +152,7 @@ class EventIngestor:
         provider_id: str,
         sidecar_id: str | None,
         parked: ParkedMapping,
-        cache: dict[str, str | None],
+        cache: dict[str, set[str]],
     ) -> str | None:
         """The account this host's own native collector reported for a provider.
 
@@ -158,27 +163,40 @@ class EventIngestor:
         Hermes event is billed to the account of the upstream it called, and
         the sidecar only ever learns the provider.
 
-        Exactly one such account means the provider's traffic on this host
-        belongs to it. Zero (the credential carries no identity) or several
-        (the host holds more than one account for the provider) leave the
-        event where it was — held for the operator to assign.
-
-        An archived account is retired: nothing may be stamped on it, so the
-        event is held like any other unresolved one.
+        When the event provider has no native accounts, use the union of
+        accounts from related providers on the same host. Resolve only a
+        single account that is active under the provider that reported it.
 
         ``cache`` keeps one lookup per provider for the whole batch.
         """
-        if provider_id not in cache:
-            from app.services.credential_sources import sidecar_native_accounts
+        from app.services.credential_sources import sidecar_native_accounts
 
-            accounts = sidecar_native_accounts(self.session, provider_id, sidecar_id)
-            account: str | None = None
-            if len(accounts) == 1:
-                candidate = accounts.pop()
-                if not parked.is_parked_account(provider_id, candidate):
-                    account = candidate
-            cache[provider_id] = account
-        return cache[provider_id]
+        def accounts_for(source_provider_id: str) -> set[str]:
+            if source_provider_id not in cache:
+                cache[source_provider_id] = sidecar_native_accounts(
+                    self.session, source_provider_id, sidecar_id
+                )
+            return cache[source_provider_id]
+
+        accounts_by_provider = {provider_id: accounts_for(provider_id)}
+        if not accounts_by_provider[provider_id]:
+            accounts_by_provider = {
+                related_id: accounts_for(related_id)
+                for related_id in related_account_provider_ids(
+                    account_config_provider_id(provider_id)
+                )
+            }
+        accounts = set().union(*accounts_by_provider.values())
+        if len(accounts) != 1:
+            return None
+
+        candidate = accounts.pop()
+        if any(
+            candidate in reported_accounts and parked.is_parked_account(source_provider, candidate)
+            for source_provider, reported_accounts in accounts_by_provider.items()
+        ):
+            return None
+        return candidate
 
     def _drop_pending_copies(self, push: UsageEventPush) -> None:
         """Remove the pending copies of an event that is now stored.
@@ -216,7 +234,7 @@ class EventIngestor:
         # is looked up there.
         parked = ParkedMapping(self.session, [push.provider_id for push in pushes])
         # One native-identity lookup per provider for the whole batch.
-        native_accounts: dict[str, str | None] = {}
+        native_accounts: dict[str, set[str]] = {}
         # One read per batch: the same operator patterns label every event.
         worktree_patterns = get_worktree_patterns(self.session)
         try:

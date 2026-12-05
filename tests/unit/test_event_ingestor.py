@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pytest
 from sqlmodel import Session, SQLModel, create_engine, select
 from sqlmodel.pool import StaticPool
@@ -12,6 +14,7 @@ from app.models.db import (
     UsagePeriodRollup,
 )
 from app.models.schemas import UsageEventPush
+from app.services.credential_sources import sidecar_native_accounts
 from app.services.event_ingestor import EventIngestor
 from app.services.pricing_seed import seed_pricing_table
 
@@ -763,10 +766,10 @@ class TestNativeIdentityResolution:
         s.commit()
 
     @staticmethod
-    def _push(event_id="hermes|1", **kw):
+    def _push(event_id="hermes|1", *, provider_id="minimax", **kw):
         return _make_push(
             event_id=event_id,
-            provider_id="minimax",
+            provider_id=provider_id,
             account_id="default",
             account_source="default",
             **kw,
@@ -887,6 +890,166 @@ class TestNativeIdentityResolution:
 
         assert s.exec(select(PendingUsageEvent)).all() == []
         assert s.exec(select(UsageEvent)).one().account_id == "me@example.com"
+
+    def test_related_identity_resolves_pending_gemini_usage_without_redirect(self):
+        s = _seeded_session()
+        ingestor = EventIngestor(s)
+        push = self._push(provider_id="gemini", model_id="gemini-3-pro-preview")
+        ingestor.ingest([push], sidecar_id="host-a")
+        assert s.exec(select(PendingUsageEvent)).one().event_id == push.event_id
+
+        self._source(s, provider_id="antigravity", account_id="google@example.com")
+        ingestor.ingest([push], sidecar_id="host-a")
+
+        row = s.exec(select(UsageEvent)).one()
+        assert row.provider_id == "gemini"
+        assert row.account_id == "google@example.com"
+        assert row.attribution_source == "local"
+        assert row.model_id == push.model_id
+        assert s.exec(select(PendingUsageEvent)).all() == []
+        assert s.exec(select(CredentialTag)).all() == []
+
+    @pytest.mark.parametrize("reason", ["other-host", "ambiguous", "parked"])
+    def test_unusable_related_identity_leaves_gemini_usage_pending(self, reason):
+        s = _seeded_session()
+        self._source(
+            s,
+            provider_id="antigravity",
+            account_id="google@example.com",
+            sidecar_id="host-b" if reason == "other-host" else "host-a",
+        )
+        if reason == "ambiguous":
+            self._source(
+                s,
+                provider_id="antigravity",
+                account_id="other@example.com",
+                source_id="sidecar:host-a:second",
+            )
+        if reason == "parked":
+            s.add(
+                ProviderConfig(
+                    provider_id="antigravity",
+                    account_id="google@example.com",
+                    archived=True,
+                )
+            )
+            s.commit()
+
+        push = self._push(provider_id="gemini")
+        EventIngestor(s).ingest([push], sidecar_id="host-a")
+
+        assert s.exec(select(UsageEvent)).all() == []
+        pending = s.exec(select(PendingUsageEvent)).one()
+        assert pending.provider_id == "gemini"
+        assert pending.event_id == push.event_id
+        assert pending.sidecar_id == "host-a"
+
+    @pytest.mark.parametrize("archived", [False, True])
+    def test_shared_related_account_must_be_active_under_each_reporting_provider(self, archived):
+        s = _seeded_session()
+        account_id = "google@example.com"
+        related_providers = ("antigravity", "other-related-provider")
+        for provider_id in related_providers:
+            self._source(s, provider_id=provider_id, account_id=account_id)
+        s.add(
+            ProviderConfig(
+                provider_id="other-related-provider", account_id=account_id, archived=archived
+            )
+        )
+        s.commit()
+
+        push = self._push(provider_id="gemini")
+        with patch(
+            "app.services.event_ingestor.related_account_provider_ids",
+            return_value=related_providers,
+        ):
+            EventIngestor(s).ingest([push], sidecar_id="host-a")
+
+        if archived:
+            assert s.exec(select(UsageEvent)).all() == []
+            pending = s.exec(select(PendingUsageEvent)).one()
+            assert (pending.provider_id, pending.event_id) == ("gemini", push.event_id)
+        else:
+            row = s.exec(select(UsageEvent)).one()
+            assert (row.provider_id, row.account_id, row.attribution_source) == (
+                "gemini",
+                account_id,
+                "local",
+            )
+            assert s.exec(select(PendingUsageEvent)).all() == []
+
+    @pytest.mark.parametrize("ambiguous", [False, True])
+    def test_gemini_native_accounts_prevent_related_lookup(self, ambiguous):
+        s = _seeded_session()
+        self._source(s, provider_id="antigravity", account_id="google@example.com")
+        self._source(s, provider_id="gemini", account_id="gemini@example.com")
+        if ambiguous:
+            self._source(
+                s,
+                provider_id="gemini",
+                account_id="other@example.com",
+                source_id="sidecar:host-a:second",
+            )
+
+        push = self._push(provider_id="gemini")
+        with patch(
+            "app.services.credential_sources.sidecar_native_accounts", wraps=sidecar_native_accounts
+        ) as lookup:
+            EventIngestor(s).ingest([push], sidecar_id="host-a")
+        lookup.assert_called_once_with(s, "gemini", "host-a")
+
+        if ambiguous:
+            assert s.exec(select(UsageEvent)).all() == []
+            assert s.exec(select(PendingUsageEvent)).one().event_id == push.event_id
+        else:
+            row = s.exec(select(UsageEvent)).one()
+            assert row.provider_id == "gemini"
+            assert row.account_id == "gemini@example.com"
+            assert row.attribution_source == "local"
+            assert s.exec(select(PendingUsageEvent)).all() == []
+
+    def test_gemini_operator_tag_wins_over_related_identity(self):
+        s = _seeded_session()
+        self._source(s, provider_id="antigravity", account_id="google@example.com")
+        s.add(
+            CredentialTag(
+                provider_id="gemini",
+                credential_origin="provider:gemini",
+                account_id="tagged@example.com",
+                sidecar_id="host-a",
+                set_by="operator",
+            )
+        )
+        s.commit()
+
+        EventIngestor(s).ingest([self._push(provider_id="gemini")], sidecar_id="host-a")
+
+        row = s.exec(select(UsageEvent)).one()
+        assert row.provider_id == "gemini"
+        assert row.account_id == "tagged@example.com"
+        assert row.attribution_source == "tag"
+        assert s.exec(select(PendingUsageEvent)).all() == []
+
+    def test_batch_shares_native_lookups_between_event_and_related_providers(self):
+        s = _seeded_session()
+        self._source(s, provider_id="antigravity", account_id="google@example.com")
+        pushes = [
+            self._push(provider_id="gemini"),
+            self._push("hermes|2", provider_id="gemini"),
+            self._push("hermes|3", provider_id="antigravity"),
+        ]
+        with patch(
+            "app.services.credential_sources.sidecar_native_accounts", wraps=sidecar_native_accounts
+        ) as lookup:
+            EventIngestor(s).ingest(pushes, sidecar_id="host-a")
+
+        assert [call.args for call in lookup.call_args_list] == [
+            (s, "gemini", "host-a"),
+            (s, "antigravity", "host-a"),
+        ]
+        assert [row.account_id for row in s.exec(select(UsageEvent)).all()] == [
+            "google@example.com",
+        ] * 3
 
 
 def test_ingest_prices_a_long_prompt_haiku_55_message_at_the_long_tier():
