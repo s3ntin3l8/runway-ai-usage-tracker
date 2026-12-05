@@ -40,9 +40,16 @@ export async function beforeScene({ context, scene }) {
         () => document.fonts.ready,
       );
     const realFetch = window.fetch.bind(window);
+    // settle() reads the count of requests still out, so it can tell when every query has answered.
+    window.__visualInflight = 0;
     window.fetch = async (...args) => {
-      await fontsLoaded();
-      return realFetch(...args);
+      window.__visualInflight += 1;
+      try {
+        await fontsLoaded();
+        return await realFetch(...args);
+      } finally {
+        window.__visualInflight -= 1;
+      }
     };
   });
 }
@@ -60,49 +67,77 @@ export async function settle({ page, scene }) {
     });
 
   // Home banners nag about setup (no alert webhook in a demo): dismiss them the way a user would, so they do not
-  // sit on top of every capture.
-  for (const close of await page.getByRole("button", { name: /dismiss/i }).all()) {
-    await close.click().catch(() => {});
-  }
-  await page.evaluate(() => document.fonts.ready);
-
-  // Charts below the fold start drawing only once they are scrolled into view, and a full-page shot would catch
-  // them mid-animation (or not drawn at all). Scroll the whole page once, then back to the top, so they have
-  // all started before the page is judged steady.
-  await page.evaluate(async () => {
-    const step = Math.max(window.innerHeight / 2, 200);
-    for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
-      window.scrollTo(0, y);
-      await new Promise((resolve) => setTimeout(resolve, 200));
+  // sit on top of every capture. A banner appears only once the query behind it answers, and no skeleton waits
+  // for those queries, so dismiss once the page has no request left out -- and look again after the page has
+  // settled, in case one answered late: a banner that shows up after the dismiss pass would otherwise land in
+  // the shot on some runs and not on others.
+  const dismiss = page.getByRole("button", { name: /dismiss/i });
+  for (let pass = 0; ; pass++) {
+    await page
+      .waitForFunction(
+        () =>
+          new Promise((resolve) => {
+            // Idle for 500 ms in a row, not just at one instant: a query's answer can start the next request.
+            const start = performance.now();
+            const tick = () => {
+              if (window.__visualInflight > 0) return resolve(false);
+              if (performance.now() - start >= 500) return resolve(true);
+              setTimeout(tick, 50);
+            };
+            tick();
+          }),
+        null,
+        { timeout: 30_000, polling: 100 },
+      )
+      .catch(() => {
+        throw new Error(`${scene.name}: API requests still in flight after 30s`);
+      });
+    for (const close of await dismiss.all()) {
+      await close.click().catch(() => {});
     }
-    window.scrollTo(0, 0);
-  });
+    await page.evaluate(() => document.fonts.ready);
 
-  // Chart entrance animations are JS-driven, so reduced motion does not stop them, and a dismissed banner moves
-  // the page: wait until every element has held its box for 1.5 s.
-  await page
-    .evaluate(async () => {
-      const boxes = () =>
-        [...document.querySelectorAll("body *")]
-          .map((e) => {
-            const r = e.getBoundingClientRect();
-            return [r.x, r.y, r.width, r.height].map((n) => n.toFixed(2)).join(",");
-          })
-          .join("|");
-      let last = boxes();
-      let steady = 0;
-      for (let i = 0; i < 80; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        const now = boxes();
-        steady = now === last ? steady + 1 : 0;
-        if (steady >= 6) return;
-        last = now;
+    // Charts below the fold start drawing only once they are scrolled into view, and a full-page shot would catch
+    // them mid-animation (or not drawn at all). Scroll the whole page once, then back to the top, so they have
+    // all started before the page is judged steady.
+    await page.evaluate(async () => {
+      const step = Math.max(window.innerHeight / 2, 200);
+      for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
+        window.scrollTo(0, y);
+        await new Promise((resolve) => setTimeout(resolve, 200));
       }
-      throw new Error("the page keeps moving");
-    })
-    .catch((err) => {
-      throw new Error(`${scene.name}: ${err.message.split("\n")[0]}`);
+      window.scrollTo(0, 0);
     });
+
+    // Chart entrance animations are JS-driven, so reduced motion does not stop them, and a dismissed banner moves
+    // the page: wait until every element has held its box for 1.5 s.
+    await page
+      .evaluate(async () => {
+        const boxes = () =>
+          [...document.querySelectorAll("body *")]
+            .map((e) => {
+              const r = e.getBoundingClientRect();
+              return [r.x, r.y, r.width, r.height].map((n) => n.toFixed(2)).join(",");
+            })
+            .join("|");
+        let last = boxes();
+        let steady = 0;
+        for (let i = 0; i < 80; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 250));
+          const now = boxes();
+          steady = now === last ? steady + 1 : 0;
+          if (steady >= 6) return;
+          last = now;
+        }
+        throw new Error("the page keeps moving");
+      })
+      .catch((err) => {
+        throw new Error(`${scene.name}: ${err.message.split("\n")[0]}`);
+      });
+
+    if ((await dismiss.count()) === 0) break;
+    if (pass >= 2) throw new Error(`${scene.name}: a banner keeps appearing after it was dismissed`);
+  }
 
   // The charts are ECharts canvases, animated by the library itself: their drawing is invisible to the box check
   // above. Wait until every canvas has held the same pixels for 1.5 s.
