@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0-beta.20](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.0.0-beta.19...v3.0.0-beta.20) (2026-12-05)
+
+
+### Bug Fixes
+
+* **credentials:** rank siblings by their live bundle when judging a superseded failure ([#1443](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1443)) ([293d563](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/293d563da1876ff9fccd3c9a52056caafae9cab4))
+* **deps:** pin opentelemetry-api to 1.45.3 ([#1461](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1461)) ([cdfa164](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/cdfa16431cbb52daa09397c57eb204e492259875))
+* **webapp:** portal the provider account menu and merge Archive into Remove ([#1452](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1452)) ([88884ea](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/88884ea1ab07173db04d7d2dec996acd912b0cdf))
+
 ## [3.0.0-beta.19](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.0.0-beta.18...v3.0.0-beta.19) (2026-11-29)
 
 
