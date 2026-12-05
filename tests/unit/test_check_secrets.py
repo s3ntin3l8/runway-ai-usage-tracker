@@ -151,3 +151,26 @@ def test_drop_unbaselined_docs_matches_posix_keys_against_windows_names():
     names = ["docs\\collectors\\minimax.md", "docs\\other.md", "README.md"]
     kept = cs.drop_unbaselined_docs(names, DOCS_BASELINE)
     assert kept == ["docs\\collectors\\minimax.md", "README.md"]
+
+
+def test_baselined_doc_line_move_updates_the_baseline(tmp_path, monkeypatch):
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text(json.dumps(DOCS_BASELINE), encoding="utf-8")
+    monkeypatch.setattr(cs, "raise_exception_if_baseline_file_is_unstaged", lambda name: None)
+
+    def scan(command, **kwargs):
+        native = tmp_path.__class__(command[command.index("--baseline") + 1])
+        assert [n.replace("\\", "/") for n in command[command.index("--baseline") + 2 :]] == [
+            "docs/collectors/minimax.md"
+        ]
+        updated = json.loads(native.read_text(encoding="utf-8"))
+        for values in updated["results"].values():
+            values[0]["line_number"] = 544
+        native.write_text(json.dumps(updated), encoding="utf-8")
+        return SimpleNamespace(returncode=3)
+
+    monkeypatch.setattr(cs.subprocess, "run", scan)
+    names = ["docs/collectors/minimax.md", "docs/other.md"]
+    assert cs.run_hook(baseline, names, skip_unbaselined_docs=True) == 3
+    saved = json.loads(baseline.read_text(encoding="utf-8"))
+    assert saved["results"]["docs/collectors/minimax.md"][0]["line_number"] == 544

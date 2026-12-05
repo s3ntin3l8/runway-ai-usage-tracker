@@ -7,6 +7,9 @@ on a false positive, but a baselined doc is still rescanned, so a known secret t
 moved to another line updates the baseline locally, as CI's changed-files scan
 (which also rescans every baselined file) would demand.
 
+This is not full parity: an unbaselined doc is still skipped locally, while CI's
+changed-files scan covers it, so a new detection in such a doc surfaces only in CI.
+
 Manual invocations (``make secrets``, ``dev_checks.py``) omit the flag and scan
 every supplied filename, matching CI's full scan.
 """
