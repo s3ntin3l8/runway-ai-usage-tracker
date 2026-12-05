@@ -8,7 +8,7 @@
 // redeems the code. While a code is live we poll the sidecar list so the new
 // machine's arrival is confirmed in place.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, Copy, Link2, Terminal } from 'lucide-react';
 import { ApiError } from '@/api/client';
@@ -43,7 +43,8 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 export function PairSidecarPanel() {
   const [pairing, setPairing] = useState<PairingCode | null>(null);
   const [expired, setExpired] = useState(false);
-  const knownIds = useRef<Set<string> | null>(null);
+  // The fleet as it was when the current code was minted.
+  const [knownIds, setKnownIds] = useState<ReadonlySet<string>>(() => new Set());
 
   // Poll the fleet while a code is live so the new sidecar shows up here.
   const live = pairing !== null && !expired;
@@ -58,12 +59,12 @@ export function PairSidecarPanel() {
     mutationFn: () => createPairingCode(window.location.origin),
     onSuccess: (res) => {
       // Baseline = the fleet as it was when this code was minted.
-      knownIds.current = new Set(ids);
+      setKnownIds(new Set(ids));
       setPairing(res);
       setExpired(false);
     },
   });
-  const arrived = live ? ids.filter((id) => !knownIds.current?.has(id)) : [];
+  const arrived = live ? ids.filter((id) => !knownIds.has(id)) : [];
 
   useEffect(() => {
     if (!pairing) return;

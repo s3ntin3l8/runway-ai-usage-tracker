@@ -14,8 +14,8 @@ export default tseslint.config(
     // "unawaited promise" checks live, and it reports 276 findings today:
     // 57 `no-floating-promises` and 20 `no-misused-promises` in `src/`
     // alone, plus 199 more from the other type-aware rules. Turning it on
-    // is a refactor of the frontend rather than a lint fix, so the counts
-    // and the decision are recorded in #792.
+    // is a refactor of the frontend rather than a lint fix; the work is
+    // tracked in #1466 (the promise rules) and #1467 (the rest).
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     languageOptions: {
       ecmaVersion: 2022,
@@ -29,21 +29,17 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
 
-      // The React Compiler's rules. They flag patterns this codebase uses on
-      // purpose and documents, and turning them on properly is a refactor of
-      // a dozen components rather than a lint fix.
+      // One of the React Compiler's rules stays off: it flags a pattern this
+      // codebase uses on purpose and documents, and turning it on properly
+      // is a refactor of a dozen components rather than a lint fix.
       //
       // - `set-state-in-effect` (11 places): resetting state when a prop
       //   changes. The React Compiler wants it derived instead of stored;
       //   each of these is a deliberate "reset per open" or "reset when the
       //   selection changes", and the comment at the call says so.
-      // - `refs` (3 places) and `purity` (1): reading a ref, and calling
-      //   `Date.now()`, during render.
       //
-      // Track them in #792.
+      // Track it in #1465.
       'react-hooks/set-state-in-effect': 'off',
-      'react-hooks/refs': 'off',
-      'react-hooks/purity': 'off',
     },
   },
   {

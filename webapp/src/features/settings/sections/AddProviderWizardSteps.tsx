@@ -5,7 +5,7 @@ import { BILLING_TYPE_LABELS, BILLING_TYPE_SHORT_LABELS } from '@/lib/billingTyp
 import { providerFamilyId } from '@/lib/providerFamilies';
 import { ConsoleOrganizationPicker } from './ConsoleOrganizationPicker';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronRight, Search } from 'lucide-react';
 import { toast } from 'sonner';
@@ -320,14 +320,16 @@ export function Step2({
   }, [apiKey, cookie]);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inflightRef = useRef<AbortController | null>(null);
-  // Mirror `existingAccountIds` into a ref so the debounce effect can read
-  // the latest membership without putting the Set itself in the deps array
-  // (Set identity churns on every provider-configs refetch / focus, which
-  // would re-fire the effect for no reason — see `existingAccountIdsKey`
-  // below for the stable gate). Round 2 (Hermes): the Set was still in the
-  // deps array alongside the key, defeating the gate.
-  const existingAccountIdsRef = useRef(existingAccountIds);
-  existingAccountIdsRef.current = existingAccountIds;
+  // An effect event, so the debounce effect can read the latest
+  // `existingAccountIds` membership without putting the Set itself in the
+  // deps array (Set identity churns on every provider-configs refetch /
+  // focus, which would re-fire the effect for no reason — see
+  // `existingAccountIdsKey` below for the stable gate). Round 2 (Hermes):
+  // the Set was still in the deps array alongside the key, defeating the
+  // gate.
+  const accountExists = useEffectEvent((accountId: string) =>
+    existingAccountIds.has(accountId),
+  );
   // Credential-less providers (e.g. antigravity, which only reads a local
   // quota JSON file) can't supply an api_key or session_cookie. Skip the
   // input + debounce path entirely and use the canonical `default` identity
@@ -353,7 +355,7 @@ export function Step2({
   // (i.e. on every refetch / focus), which would re-fire this effect and
   // re-issue a preview request for no reason. Round 2 (Hermes): the Set
   // and the key were both in deps, so the churn was unchanged. Fix: read
-  // the latest membership via `existingAccountIdsRef` above; the key is
+  // the latest membership via `accountExists` above; the key is
   // now the sole dep that gates re-runs on membership changes.
   const existingAccountIdsKey = useMemo(
     () => [...existingAccountIds].sort().join('|'),
@@ -376,10 +378,10 @@ export function Step2({
         suggested_account_id: 'default',
         suggested_label: null,
         label_source: 'default',
-        already_exists: existingAccountIdsRef.current.has('default'),
+        already_exists: accountExists('default'),
       });
       setPreviewError(null);
-      setConflict(existingAccountIdsRef.current.has('default'));
+      setConflict(accountExists('default'));
       setIsPreviewing(false);
       return;
     }
@@ -416,7 +418,7 @@ export function Step2({
         // account with that identity is where it goes (#725) — including one a
         // sidecar reports that has no saved settings yet.
         const localCollision =
-          !provenIdentity && existingAccountIdsRef.current.has(data.suggested_account_id);
+          !provenIdentity && accountExists(data.suggested_account_id);
         setConflict((data.already_exists && !data.attach_to_existing) || localCollision);
         setPreviewError(null);
       } catch (err) {
