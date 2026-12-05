@@ -18,10 +18,10 @@
 // are where this PR reshaped the markup, and they are only in the DOM when
 // there is data and the queries have settled.
 //
-// Axe runs `color-contrast` by default, but in this jsdom setup even styled
-// text samples yield "incomplete" results. The app stylesheet is absent,
-// and jsdom provides no page layout. `src/styles/contrast.test.ts` checks
-// the contrast ratios directly from the token values in both themes.
+// Axe runs `color-contrast` by default. It reports "incomplete" even for
+// styled text because jsdom lacks the 2D canvas backend axe uses to detect
+// icon ligatures. jsdom also returns zero-size layout rectangles.
+// `src/styles/contrast.test.ts` checks the ratios from the tokens in both themes.
 
 import axe, { type AxeResults, type RunOptions } from 'axe-core';
 import { screen, waitFor, within } from '@testing-library/react';

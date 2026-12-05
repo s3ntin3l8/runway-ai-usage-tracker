@@ -1,8 +1,8 @@
 /// <reference types="node" />
 // Token-level WCAG contrast guard.
 //
-// The Vitest accessibility scans run without the app stylesheet or page
-// layout, and axe reports "incomplete" even for styled text in jsdom.
+// Axe reports "incomplete" even for styled text in jsdom, which lacks the
+// 2D canvas backend axe uses to detect icon ligatures and has no page layout.
 // This test computes the ratios from the token values themselves, so the
 // palette stays inside WCAG AA in both themes without needing a browser.
 //

@@ -34,7 +34,7 @@ function wrapper({ children }: { children: ReactNode }) {
 type Slice = { name: string; value: number; itemStyle?: { color: string } };
 type Series = { data: Slice[] }[];
 
-// Vitest does not load the app's token stylesheet into the document.
+// Vitest stubs CSS imports in this suite, so the app's token stylesheet is absent.
 // Set the palette explicitly so the test can check the resolved colours
 // passed to ECharts.
 const PALETTE = ['#c1', '#c2', '#c3', '#c4', '#c5', '#c6'];

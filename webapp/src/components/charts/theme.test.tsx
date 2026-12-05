@@ -23,7 +23,7 @@ describe('readChartTokens', () => {
     expect(t.heat).toHaveLength(5);
     expect(t.fontFamily).toContain('Inter');
     expect(t.monoFamily).toContain('JetBrains Mono');
-    // The test document has no token stylesheet, so these checks cover the token shape.
+    // Vitest stubs CSS imports, so these assertions check the token shape.
     expect(t).toHaveProperty('accent');
     expect(t).toHaveProperty('critical');
   });
