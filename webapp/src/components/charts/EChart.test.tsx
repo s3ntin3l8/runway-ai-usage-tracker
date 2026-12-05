@@ -1,3 +1,4 @@
+import { Activity } from 'react';
 import { render } from '@testing-library/react';
 
 const init = vi.fn();
@@ -85,6 +86,43 @@ describe('EChart', () => {
     render(<EChart option={{}} onReady={onReady} />);
     expect(onReady).toHaveBeenCalledOnce();
     expect(onReady.mock.calls[0][0]).toMatchObject({ setOption });
+  });
+
+  it('hands a re-created chart to the latest onReady, not the first one', () => {
+    // Hiding an Activity tears the init effect down and showing it runs it
+    // again, without a remount: the callback it reaches must be the one from
+    // the latest render.
+    const first = vi.fn();
+    const latest = vi.fn();
+    const { rerender } = render(
+      <Activity mode="visible">
+        <EChart option={{}} onReady={first} />
+      </Activity>,
+    );
+    expect(first).toHaveBeenCalledOnce();
+
+    rerender(
+      <Activity mode="visible">
+        <EChart option={{}} onReady={latest} />
+      </Activity>,
+    );
+    // A new callback alone does not re-initialise the chart.
+    expect(init).toHaveBeenCalledOnce();
+    expect(latest).not.toHaveBeenCalled();
+
+    rerender(
+      <Activity mode="hidden">
+        <EChart option={{}} onReady={latest} />
+      </Activity>,
+    );
+    rerender(
+      <Activity mode="visible">
+        <EChart option={{}} onReady={latest} />
+      </Activity>,
+    );
+    expect(init).toHaveBeenCalledTimes(2);
+    expect(latest).toHaveBeenCalledOnce();
+    expect(first).toHaveBeenCalledOnce();
   });
 
   it('disposes the chart on unmount', () => {

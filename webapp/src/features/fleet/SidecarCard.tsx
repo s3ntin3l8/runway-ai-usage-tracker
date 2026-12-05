@@ -17,6 +17,13 @@ import { SidecarSourceNotice } from './SidecarSources';
 import { useSidecarKeepAlive } from './SidecarSettingsDialog';
 import { SourceSyncNotice } from './SourceSyncNotice';
 
+// Whether `iso` lies more than `minutes` in the past. It reads the clock when
+// called, as `timeAgo` does, so the answer is re-evaluated whenever the card
+// renders, as it was before.
+function isOlderThan(iso: string, minutes: number): boolean {
+  return Date.parse(iso) < Date.now() - minutes * 60_000;
+}
+
 export function SidecarCard({
   sidecar,
   untaggedCount,
@@ -39,7 +46,7 @@ export function SidecarCard({
   const safariReportStale =
     safariAccess != null &&
     staleThreshold != null &&
-    Date.parse(safariAccess.checked_at) < Date.now() - staleThreshold * 60_000;
+    isOlderThan(safariAccess.checked_at, staleThreshold);
   const [showLogs, setShowLogs] = useState(false);
 
   const toggle = useMutation({

@@ -29,7 +29,7 @@ const STATUSES: QuotaStatus[] = ['critical', 'warning', 'ok', 'unlimited', 'unkn
 export function KitPage() {
   const { pref, setPref } = useTheme();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const inAnHour = useMemo(() => new Date(Date.now() + 3_723_000).toISOString(), []);
+  const [inAnHour] = useState(() => new Date(Date.now() + 3_723_000).toISOString());
 
   return (
     <TooltipProvider>

@@ -2,7 +2,7 @@
 // option updates, container resize, and dispose. Charts import only from
 // this module so the echarts manualChunk stays a single lazy bundle.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import * as echarts from 'echarts/core';
 import {
   BarChart,
@@ -71,15 +71,16 @@ function prefersReducedMotion(): boolean {
 export function EChart({ option, className, notMerge = true, onReady, ariaLabel }: EChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<ECharts | null>(null);
-  const onReadyRef = useRef(onReady);
-  onReadyRef.current = onReady;
+  // An effect event, so the init effect below calls the onReady of the
+  // render that commits it without re-initialising when the callback changes.
+  const notifyReady = useEffectEvent((chart: ECharts) => onReady?.(chart));
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const chart = echarts.init(el);
     chartRef.current = chart;
-    onReadyRef.current?.(chart);
+    notifyReady(chart);
 
     const observer = new ResizeObserver(() => chart.resize());
     observer.observe(el);
