@@ -93,7 +93,8 @@ token and timing numbers on any other page.
 `start_demo()` in `scripts/demo/instance.py` asserts the port is free, builds
 the SPA if `webapp/dist` is missing or stale, creates a locked scratch
 directory with the isolated environment, seeds it, starts the server and waits
-for HTTP. `make demo` then prints `DEMO_READY url=…`, the line visual-kit waits
+for HTTP, then for the server's first Data Health scan (up to 120 s; a failed
+scan stops the demo), so no page sees the report half-built. `make demo` then prints `DEMO_READY url=…`, the line visual-kit waits
 for. `Demo.stop()` terminates the server and deletes the scratch directory
 (`keep=True` keeps it for inspection).
 

@@ -93,7 +93,8 @@ export async function settle({ page, scene }) {
         throw new Error(`${scene.name}: API requests still in flight after 30s`);
       });
     for (const close of await dismiss.all()) {
-      await close.click().catch(() => {});
+      // A dismiss button that is disabled (its request still pending) would only sit out the action timeout.
+      if (await close.isEnabled().catch(() => false)) await close.click().catch(() => {});
     }
     await page.evaluate(() => document.fonts.ready);
 
@@ -136,7 +137,11 @@ export async function settle({ page, scene }) {
       });
 
     if ((await dismiss.count()) === 0) break;
-    if (pass >= 2) throw new Error(`${scene.name}: a banner keeps appearing after it was dismissed`);
+    if (pass >= 2) {
+      // Either a banner keeps appearing after it was dismissed, or one would not close (its button disabled, or
+      // the click failed).
+      throw new Error(`${scene.name}: a dismiss button is still present after 3 passes`);
+    }
   }
 
   // The charts are ECharts canvases, animated by the library itself: their drawing is invisible to the box check

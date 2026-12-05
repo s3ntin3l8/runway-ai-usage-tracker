@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import urllib.error
 from collections.abc import Iterator
 
 import pytest
@@ -16,13 +17,16 @@ import pytest
 from scripts.demo import instance
 
 
-def _serve(monkeypatch: pytest.MonkeyPatch, reports: list[dict]) -> list[str]:
-    answers: Iterator[dict] = iter(reports)
+def _serve(monkeypatch: pytest.MonkeyPatch, reports: list[dict | Exception]) -> list[str]:
+    answers: Iterator[dict | Exception] = iter(reports)
     asked: list[str] = []
 
     def fake_urlopen(url: str, timeout: float) -> io.BytesIO:
         asked.append(url)
-        return io.BytesIO(json.dumps(next(answers)).encode())
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return io.BytesIO(json.dumps(answer).encode())
 
     monkeypatch.setattr(instance.urllib.request, "urlopen", fake_urlopen)
     monkeypatch.setattr(instance.time, "sleep", lambda s: None)
@@ -77,3 +81,42 @@ def test_a_scan_that_never_finishes_times_out(monkeypatch: pytest.MonkeyPatch) -
 
     with pytest.raises(RuntimeError, match="timed out"):
         instance._wait_for_data_health("http://127.0.0.1:1", timeout=30)
+
+
+def test_a_failed_poll_is_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A 429 from the route's rate limiter, or a dropped connection, is not the end of the wait.
+    no_headers = None
+    too_many = urllib.error.HTTPError(
+        "http://127.0.0.1:1",
+        429,
+        "Too Many Requests",
+        no_headers,  # type: ignore[arg-type]
+        None,
+    )
+    asked = _serve(
+        monkeypatch,
+        [
+            too_many,
+            urllib.error.URLError("connection reset"),
+            {"scanning": False, "checks": [], "scan_error": None, "last_scanned_at": "t"},
+        ],
+    )
+
+    instance._wait_for_data_health("http://127.0.0.1:1")
+
+    assert len(asked) == 3
+
+
+def test_a_poll_that_keeps_failing_times_out_with_the_last_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _serve(monkeypatch, [urllib.error.URLError("refused")] * 100)
+    clock = iter(range(0, 1000, 10))
+    monkeypatch.setattr(instance.time, "monotonic", lambda: next(clock))
+
+    with pytest.raises(RuntimeError, match="timed out.*refused"):
+        instance._wait_for_data_health("http://127.0.0.1:1", timeout=30)
+
+
+def test_the_poll_stays_under_the_routes_rate_limit() -> None:
+    assert 60 / instance.DATA_HEALTH_POLL_SECONDS < 30
