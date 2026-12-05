@@ -24,8 +24,9 @@ describe('copyText', () => {
     expect(document.querySelector('textarea')).toBeNull(); // cleaned up
   });
 
-  it('reports failure when nothing can copy', async () => {
-    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+  it('reports failure when the clipboard rejects and the fallback cannot copy', async () => {
+    const writeText = vi.fn().mockRejectedValueOnce(new Error('Clipboard blocked'));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     document.execCommand = vi.fn().mockReturnValue(false);
     expect(await copyText('hello')).toBe(false);
   });

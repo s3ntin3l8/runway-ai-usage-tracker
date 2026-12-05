@@ -3,10 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { Toaster } from 'sonner';
 import { ApiError } from '@/api/client';
 import * as api from '@/api/endpoints';
+import { copyText } from '@/lib/clipboard';
 import { renderWithProviders } from '@/test/utils';
 import { PairSidecarPanel } from './PairSidecarPanel';
 
 vi.mock('@/api/endpoints');
+vi.mock('@/lib/clipboard');
 
 const PAIRING = {
   code: 'AB3DE-7XYZ9',
@@ -55,15 +57,16 @@ describe('PairSidecarPanel', () => {
     expect(screen.queryByText(/old-box connected/)).not.toBeInTheDocument();
   });
 
-  it('shows manual copy instructions when the clipboard rejects the pairing code', async () => {
+  it('shows manual copy instructions when the pairing code cannot be copied', async () => {
     const user = userEvent.setup();
-    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('Clipboard blocked'));
+    vi.mocked(copyText).mockResolvedValueOnce(false);
     vi.mocked(api.createPairingCode).mockResolvedValue(PAIRING);
     renderWithProviders(<><PairSidecarPanel /><Toaster /></>);
 
     await user.click(screen.getByRole('button', { name: /generate pairing link/i }));
     await user.click(await screen.findByRole('button', { name: 'Copy pairing code' }));
 
+    expect(copyText).toHaveBeenCalledWith(PAIRING.code);
     expect(await screen.findByText('Copy failed — select the text and copy it manually')).toBeVisible();
     expect(screen.getByLabelText('Pairing code')).toHaveTextContent(PAIRING.code);
   });

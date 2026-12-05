@@ -17,15 +17,15 @@ import { createPairingCode, fetchSidecars } from '@/api/endpoints';
 import type { PairingCode } from '@/api/types';
 import { Button, buttonVariants } from '@/components/ui/Button';
 import { Countdown } from '@/components/ui/Countdown';
+import { copyText } from '@/lib/clipboard';
 
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyText(text)) {
       setDone(true);
       setTimeout(() => setDone(false), 1500);
-    } catch {
+    } else {
       toast.error('Copy failed — select the text and copy it manually');
     }
   };
