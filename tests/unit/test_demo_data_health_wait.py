@@ -7,6 +7,7 @@ between visual-check runs.
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import urllib.error
@@ -79,8 +80,25 @@ def test_a_scan_that_never_finishes_times_out(monkeypatch: pytest.MonkeyPatch) -
     clock = iter(range(0, 1000, 10))
     monkeypatch.setattr(instance.time, "monotonic", lambda: next(clock))
 
-    with pytest.raises(RuntimeError, match="timed out"):
+    with pytest.raises(RuntimeError, match="timed out") as raised:
         instance._wait_for_data_health("http://127.0.0.1:1", timeout=30)
+    # No poll failed, so there is no error to report: the message ends at the URL.
+    assert str(raised.value).endswith("http://127.0.0.1:1")
+
+
+def test_a_truncated_answer_is_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = _serve(
+        monkeypatch,
+        [
+            json.JSONDecodeError("Expecting value", "", 0),
+            http.client.IncompleteRead(b"{"),
+            {"scanning": False, "checks": [], "scan_error": None, "last_scanned_at": "t"},
+        ],
+    )
+
+    instance._wait_for_data_health("http://127.0.0.1:1")
+
+    assert len(asked) == 3
 
 
 def test_a_failed_poll_is_retried(monkeypatch: pytest.MonkeyPatch) -> None:

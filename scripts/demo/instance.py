@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import http.client
 import json
 import os
 import shutil
@@ -104,9 +105,10 @@ def _wait_for_data_health(url: str, timeout: float = 120.0) -> None:
         try:
             with urllib.request.urlopen(url + DATA_HEALTH_REPORT, timeout=10) as res:  # noqa: S310 — loopback URL we built
                 report = json.load(res)
-        # OSError covers HTTPError (a 429 or 5xx) and a dropped connection: retry
-        # those until the deadline, like _wait_for_http does.
-        except OSError as e:
+        # OSError covers HTTPError (a 429 or 5xx) and a dropped connection, the
+        # other two a body cut short: retry those until the deadline, like
+        # _wait_for_http does.
+        except (OSError, http.client.HTTPException, json.JSONDecodeError) as e:
             last = e
         else:
             if report.get("scan_error"):
@@ -114,7 +116,8 @@ def _wait_for_data_health(url: str, timeout: float = 120.0) -> None:
             if not report.get("scanning") and report.get("last_scanned_at"):
                 return
         time.sleep(DATA_HEALTH_POLL_SECONDS)
-    raise RuntimeError(f"timed out waiting for the demo's Data Health scan at {url}: {last}")
+    detail = f": {last}" if last is not None else ""
+    raise RuntimeError(f"timed out waiting for the demo's Data Health scan at {url}{detail}")
 
 
 # Everything `npm run build` reads: a change to any of these makes dist stale.

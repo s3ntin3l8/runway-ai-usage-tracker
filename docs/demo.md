@@ -94,9 +94,10 @@ token and timing numbers on any other page.
 the SPA if `webapp/dist` is missing or stale, creates a locked scratch
 directory with the isolated environment, seeds it, starts the server and waits
 for HTTP, then for the server's first Data Health scan (up to 120 s; a failed
-scan stops the demo), so no page sees the report half-built. `make demo` then prints `DEMO_READY url=…`, the line visual-kit waits
-for. `Demo.stop()` terminates the server and deletes the scratch directory
-(`keep=True` keeps it for inspection).
+scan stops the demo), so no page sees the report half-built. `make demo` then
+prints `DEMO_READY url=…`, the line visual-kit waits for. `Demo.stop()`
+terminates the server and deletes the scratch directory (`keep=True` keeps it
+for inspection).
 
 With `DEMO_NOW` set (an ISO date-time such as `2026-10-15T10:00:00Z`; a bare
 date is refused), the seed and the server run through
