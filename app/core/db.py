@@ -725,12 +725,27 @@ def _backfill_pending_event_ids(conn: Any) -> int:
     re-reads the rows still NULL; no row is rewritten). The ``CASE``
     keeps ``json_type`` / ``json_extract`` off invalid JSON, which they
     would raise on. Returns the number of column values written.
+
+    On a SQLite build without the JSON functions the backfill is skipped
+    with a warning instead of failing ``init_db``: the columns stay NULL,
+    the app starts, and only the Fleet review is affected — the same state
+    ``_warn_once_about_sqlite_capabilities`` already reports.
     """
     from sqlalchemy import text
+    from sqlalchemy.exc import OperationalError
 
     total = 0
-    for statement in _PENDING_EVENT_ID_BACKFILLS:
-        total += conn.execute(text(statement)).rowcount or 0
+    try:
+        for statement in _PENDING_EVENT_ID_BACKFILLS:
+            total += conn.execute(text(statement)).rowcount or 0
+    except OperationalError as exc:
+        conn.rollback()
+        logger.warning(
+            "Skipped the pending_usage_events id backfill; this SQLite build "
+            "cannot run it (%s). Older pending events keep NULL session/model ids.",
+            exc.orig,
+        )
+        return 0
     conn.commit()
     if total:
         logger.info(

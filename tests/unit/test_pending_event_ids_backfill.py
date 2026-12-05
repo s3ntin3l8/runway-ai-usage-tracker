@@ -13,6 +13,7 @@ from sqlalchemy import text
 from sqlmodel import SQLModel, create_engine
 
 from app.core import db
+from app.models.db_usage import pending_payload_ids
 
 ROWS = [
     # event_id, payload_json, expected (session_id, model_id)
@@ -93,3 +94,81 @@ def test_backfill_leaves_ids_the_ingestor_already_wrote():
     with engine.connect() as conn:
         assert db._backfill_pending_event_ids(conn) == 0
     assert _read(engine) == {"e1": ("s", "m")}
+
+
+# The ORM write hook (pending_payload_ids) and the init_db backfill (SQL) are
+# two copies of one rule; rows ingested now and rows backfilled later must
+# land on the same group key, so both are run over the same payloads.
+PARITY_PAYLOADS = [
+    '{"session_id": "sess-1", "model_id": "grok-4"}',
+    '{"session_id": "", "model_id": ""}',
+    '{"session_id": " ", "model_id": "  m  "}',
+    '{"session_id": null, "model_id": null}',
+    '{"session_id": 4711, "model_id": 1.5}',
+    '{"session_id": true, "model_id": false}',
+    '{"session_id": ["a"], "model_id": {"b": 1}}',
+    '{"session_id": "s\u00e9ssion-\u2603", "model_id": "mod\u00e8le"}',
+    '{"model_id": "only-model"}',
+    '{"session_id": "only-session"}',
+    "{}",
+    '["session_id", "model_id"]',
+    '"sess-1"',
+    "42",
+    "null",
+    "not json at all",
+    "",
+]
+
+
+@pytest.mark.parametrize("payload", PARITY_PAYLOADS)
+def test_backfill_matches_the_orm_write_rule(payload):
+    engine = create_engine("sqlite://")
+    SQLModel.metadata.create_all(engine)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO pending_usage_events "
+                "(provider_id, event_id, sidecar_id, ts, reason, payload_json, "
+                " first_seen, last_seen) "
+                "VALUES ('xai', 'e1', 'host-a', '2026-09-01 10:00:00', "
+                "'account_unresolved', :payload, '2026-09-01 10:00:00', "
+                "'2026-09-01 10:00:00')"
+            ),
+            {"payload": payload},
+        )
+    with engine.connect() as conn:
+        db._backfill_pending_event_ids(conn)
+    assert _read(engine) == {"e1": pending_payload_ids(payload)}
+
+
+def test_init_db_survives_a_sqlite_without_json_functions(monkeypatch, caplog):
+    """A build the capability check only warns about must still start."""
+    engine = create_engine("sqlite://")
+    monkeypatch.setattr(db, "engine", engine)
+    monkeypatch.setattr(
+        db,
+        "_PENDING_EVENT_ID_BACKFILLS",
+        (
+            "UPDATE pending_usage_events "
+            "SET session_id = no_such_json_function(payload_json) "
+            "WHERE session_id IS NULL",
+        ),
+    )
+    SQLModel.metadata.create_all(engine)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO pending_usage_events "
+                "(provider_id, event_id, sidecar_id, ts, reason, payload_json, "
+                " first_seen, last_seen) "
+                "VALUES ('xai', 'e1', 'host-a', '2026-09-01 10:00:00', "
+                "'account_unresolved', '{\"session_id\": \"s\"}', "
+                "'2026-09-01 10:00:00', '2026-09-01 10:00:00')"
+            )
+        )
+
+    with caplog.at_level("WARNING", logger=db.logger.name):
+        db.init_db()
+
+    assert _read(engine) == {"e1": (None, None)}
+    assert "Skipped the pending_usage_events id backfill" in caplog.text
