@@ -148,7 +148,7 @@ function SortableProviderCard({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       onClick={() => {
-        if (!isDragging) navigate(providerPath(entry.provider_id, entry.account_id));
+        if (!isDragging) void navigate(providerPath(entry.provider_id, entry.account_id));
       }}
       className={
         'cursor-pointer touch-manipulation p-3.5 transition-colors duration-150 hover:border-edge-strong ' +
@@ -171,7 +171,7 @@ function SortableProviderCard({
           // so Enter has to activate it.
           if (e.key === 'Enter') {
             e.preventDefault();
-            navigate(providerPath(entry.provider_id, entry.account_id));
+            void navigate(providerPath(entry.provider_id, entry.account_id));
             return;
           }
           // Space is the keyboard drag key. The sensor's own handler has to see

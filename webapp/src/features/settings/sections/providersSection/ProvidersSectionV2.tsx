@@ -321,7 +321,7 @@ export function ProvidersSectionV2({
         onAccountDeleted={(providerId) => {
           if (detailProviderId === providerId) {
             // Refresh so the dialog's account list reflects the deletion.
-            configs.refetch();
+            void configs.refetch();
           }
         }}
         onAddAccount={(p) => setWizardScope(p)}
@@ -342,7 +342,7 @@ export function ProvidersSectionV2({
           existingAccountIdsByProvider={existingAccountIdsByProvider}
           onClose={() => {
             setWizardScope(undefined);
-            configs.refetch();
+            void configs.refetch();
           }}
         />
       ) : null}

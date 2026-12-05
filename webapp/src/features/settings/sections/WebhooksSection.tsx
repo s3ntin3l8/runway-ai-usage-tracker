@@ -78,7 +78,7 @@ export function WebhooksSection() {
       >
         <CreateWebhookForm
           onSaved={() => {
-            invalidate();
+            void invalidate();
             setCreating(false);
           }}
         />
@@ -93,7 +93,7 @@ function WebhookRow({
   providers,
 }: {
   webhook: Webhook;
-  onChanged: () => void;
+  onChanged: () => Promise<void>;
   providers: ProviderConfig[];
 }) {
   const providerAccounts =
@@ -119,7 +119,7 @@ function WebhookRow({
     onSuccess: (_resp, next) => {
       setScope(next);
       toast.success(next === ALL_ACCOUNTS ? 'Alert covers all accounts' : 'Account scope updated');
-      onChanged();
+      void onChanged();
     },
     onError: (err) => {
       setScope(serverScope);
@@ -135,7 +135,7 @@ function WebhookRow({
     mutationFn: () => deleteWebhook(webhook.id),
     onSuccess: () => {
       toast.success('Alert deleted');
-      onChanged();
+      void onChanged();
     },
     onError: (err) => toast.error(err.message),
   });

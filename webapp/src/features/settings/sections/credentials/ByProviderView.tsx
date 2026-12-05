@@ -62,7 +62,7 @@ function AccountBlock({
 
   const copyDiagnostics = async () => {
     const text = diagnosticsText(providerName, account);
-    if (await copyText(text)) toast.success('Diagnostics copied');
+    if (await copyText(text).catch(() => false)) toast.success('Diagnostics copied');
     else setFallbackText(text);
   };
   return (
@@ -94,7 +94,7 @@ function AccountBlock({
             variant="ghost"
             size="icon-sm"
             aria-label={`Copy diagnostics for ${accountName(account)}`}
-            onClick={copyDiagnostics}
+            onClick={() => void copyDiagnostics()}
           >
             <ClipboardCopy className="size-3.5" aria-hidden />
           </Button>

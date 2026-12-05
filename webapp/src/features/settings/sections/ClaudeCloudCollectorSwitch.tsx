@@ -41,8 +41,8 @@ export function ClaudeCloudCollectorSwitch() {
       toast.error(err.message);
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: APP_CONFIG_KEY });
-      queryClient.invalidateQueries({ queryKey: ['system', 'status'] });
+      void queryClient.invalidateQueries({ queryKey: APP_CONFIG_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['system', 'status'] });
     },
   });
 

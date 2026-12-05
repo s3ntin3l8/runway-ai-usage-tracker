@@ -25,7 +25,7 @@ export function ClaudeTelemetrySection({
       setSidecarSettings(sidecar.sidecar_id, { claude_telemetry }),
     onSuccess: () => {
       toast.success(`Claude Code telemetry saved — ${when}`);
-      queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
     },
     onError: (err) => toast.error(err.message),
   });

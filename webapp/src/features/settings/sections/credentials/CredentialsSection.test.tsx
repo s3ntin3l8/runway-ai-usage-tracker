@@ -1,11 +1,13 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as api from '@/api/endpoints';
+import { copyText } from '@/lib/clipboard';
 import { renderWithProviders } from '@/test/utils';
 import { CredentialsSection } from './CredentialsSection';
 import { inventory, multiMachineInventory } from './testData';
 
 vi.mock('@/api/endpoints');
+vi.mock('@/lib/clipboard', { spy: true });
 vi.mock('@/features/fleet/PendingUsageEventsCard', () => ({
   PendingUsageEventsCard: () => <div>Pending usage card</div>,
 }));
@@ -24,6 +26,20 @@ describe('CredentialsSection', () => {
     renderWithProviders(<CredentialsSection />);
     expect(await screen.findByRole('heading', { name: 'Gemini' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /by provider/i })).toHaveAttribute('data-state', 'active');
+  });
+
+  it('offers the diagnostics for manual copy when clipboard access rejects', async () => {
+    vi.mocked(api.fetchAppConfig).mockResolvedValueOnce({});
+    vi.mocked(api.fetchCredentialInventory).mockResolvedValue(multiMachineInventory());
+    vi.mocked(copyText).mockRejectedValueOnce(new Error('Clipboard blocked'));
+    renderWithProviders(<CredentialsSection />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Copy diagnostics for Work' }));
+
+    expect(await screen.findByText(/your browser blocked clipboard access/i)).toBeVisible();
+    const diagnostics = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Diagnostics' });
+    expect(diagnostics).toBeVisible();
+    expect(diagnostics.value).toContain('Runway credentials — Gemini');
   });
 
   it('switches views and keeps the choice in the URL', async () => {

@@ -1,5 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Toaster } from 'sonner';
 import { ApiError } from '@/api/client';
 import * as api from '@/api/endpoints';
 import { renderWithProviders } from '@/test/utils';
@@ -52,6 +53,19 @@ describe('PairSidecarPanel', () => {
     await queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
     expect(await screen.findByText(/laptop connected/)).toBeInTheDocument();
     expect(screen.queryByText(/old-box connected/)).not.toBeInTheDocument();
+  });
+
+  it('shows manual copy instructions when the clipboard rejects the pairing code', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('Clipboard blocked'));
+    vi.mocked(api.createPairingCode).mockResolvedValue(PAIRING);
+    renderWithProviders(<><PairSidecarPanel /><Toaster /></>);
+
+    await user.click(screen.getByRole('button', { name: /generate pairing link/i }));
+    await user.click(await screen.findByRole('button', { name: 'Copy pairing code' }));
+
+    expect(await screen.findByText('Copy failed — select the text and copy it manually')).toBeVisible();
+    expect(screen.getByLabelText('Pairing code')).toHaveTextContent(PAIRING.code);
   });
 
   it('explains the INGEST_API_KEY requirement on 503', async () => {

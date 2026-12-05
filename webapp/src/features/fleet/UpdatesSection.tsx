@@ -31,7 +31,7 @@ export function UpdatesSection({
     onSuccess: (_data, settings) => {
       const what = 'auto_update' in settings ? 'Auto-update' : 'Update channel';
       toast.success(`${what} saved — ${when}`);
-      queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
     },
     onError: (err) => toast.error(err.message),
   });

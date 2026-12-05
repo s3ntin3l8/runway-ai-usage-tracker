@@ -63,7 +63,7 @@ export function RawCapturePane({
         title="Capture failed"
         description={debug.error.message}
         action={
-          <Button size="sm" onClick={() => debug.refetch()}>
+          <Button size="sm" onClick={() => void debug.refetch()}>
             Retry
           </Button>
         }
@@ -78,7 +78,7 @@ export function RawCapturePane({
     <Card>
       <CardHeader>
         <CardTitle>Raw collector exchange</CardTitle>
-        <Button size="sm" variant="ghost" onClick={() => debug.refetch()} loading={debug.isFetching}>
+        <Button size="sm" variant="ghost" onClick={() => void debug.refetch()} loading={debug.isFetching}>
           Re-run
         </Button>
       </CardHeader>

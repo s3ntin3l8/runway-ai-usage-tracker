@@ -77,7 +77,7 @@ export function SystemSection() {
     onSuccess: () => {
       toast.success('System settings saved');
       setTzConfig({ user_timezone: timezone.trim() || null });
-      queryClient.invalidateQueries({ queryKey: ['system', 'app-config'] });
+      void queryClient.invalidateQueries({ queryKey: ['system', 'app-config'] });
     },
     onError: (err) => toast.error(err.message),
   });
@@ -98,7 +98,7 @@ export function SystemSection() {
     mutationFn: logout,
     onSuccess: () => {
       toast.success('Signed out');
-      queryClient.invalidateQueries();
+      void queryClient.invalidateQueries();
     },
     onError: (err) => toast.error(err.message),
   });
@@ -107,7 +107,7 @@ export function SystemSection() {
     mutationFn: revokeAllSessions,
     onSuccess: () => {
       toast.success('All sessions revoked');
-      queryClient.invalidateQueries();
+      void queryClient.invalidateQueries();
     },
     onError: (err) => toast.error(err.message),
   });

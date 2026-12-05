@@ -19,7 +19,7 @@ export function GeneralForm({ sidecar }: { sidecar: Sidecar }) {
     mutationFn: () => patchSidecar(sidecar.sidecar_id, { custom_name: name.trim(), tags: parseTags(tags) }),
     onSuccess: () => {
       toast.success('Sidecar updated');
-      queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
     },
     onError: (err) => toast.error(err.message),
   });

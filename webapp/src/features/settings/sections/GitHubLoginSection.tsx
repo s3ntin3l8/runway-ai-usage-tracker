@@ -53,7 +53,7 @@ export function GitHubLoginSection() {
   }, []);
 
   const invalidateAfterAuth = () => {
-    queryClient.invalidateQueries({ queryKey: ['github-oauth-status'] });
+    void queryClient.invalidateQueries({ queryKey: ['github-oauth-status'] });
     invalidateCredentialViews();
   };
 
@@ -85,10 +85,10 @@ export function GitHubLoginSection() {
         setFlow({ phase: 'error', message: 'Authorisation failed — try again' });
         return;
       }
-      if (!stopped) timeoutId = setTimeout(poll, pollMs);
+      if (!stopped) timeoutId = setTimeout(() => void poll(), pollMs);
     };
 
-    timeoutId = setTimeout(poll, pollMs);
+    timeoutId = setTimeout(() => void poll(), pollMs);
     pendingPollRef.current = {
       stop: () => {
         stopped = true;

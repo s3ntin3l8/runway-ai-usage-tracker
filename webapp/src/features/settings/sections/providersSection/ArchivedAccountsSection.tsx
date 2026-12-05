@@ -21,6 +21,15 @@ export function ArchivedAccountsSection({
   setPendingPermanentDeleteKey: (key: string | null) => void;
   configs: UseProvidersResult['configs'];
 }) {
+  const restore = async (providerId: string, accountId: string) => {
+    try {
+      await putProviderConfig(providerId, accountId, { archived: false });
+      await configs.refetch();
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not restore account'));
+    }
+  };
+
   return archivedOnly.length > 0 ? (
     <section className="mt-6 max-w-2xl" aria-label="Archived provider accounts">
       <h3 className="mb-2 text-sm font-semibold">Archived accounts ({archivedOnly.length})</h3>
@@ -36,14 +45,7 @@ export function ArchivedAccountsSection({
             <Button
               variant="secondary"
               size="sm"
-              onClick={async () => {
-                try {
-                  await putProviderConfig(provider.provider_id, account.account_id, { archived: false });
-                  await configs.refetch();
-                } catch (error) {
-                  toast.error(errorMessage(error, 'Could not restore account'));
-                }
-              }}
+              onClick={() => void restore(provider.provider_id, account.account_id)}
             >
               Restore
             </Button>
@@ -53,7 +55,7 @@ export function ArchivedAccountsSection({
                 accountId={account.account_id}
                 pendingKey={pendingPermanentDeleteKey}
                 setPendingKey={setPendingPermanentDeleteKey}
-                onDeleted={() => configs.refetch()}
+                onDeleted={() => void configs.refetch()}
               />
             ) : null}
           </Card>

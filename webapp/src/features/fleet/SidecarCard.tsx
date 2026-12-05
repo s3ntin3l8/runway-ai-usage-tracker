@@ -56,7 +56,7 @@ export function SidecarCard({
     mutationFn: () => setSidecarEnabled(sidecar.sidecar_id, paused),
     onSuccess: () => {
       toast.success(paused ? 'Sidecar resumed' : 'Sidecar paused');
-      queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
     },
     onError: (err) => toast.error(err.message),
   });

@@ -16,9 +16,9 @@ export function useForceCollect() {
       toast.success(
         `Collection triggered — ${result.cards} cards, ${result.sidecars_triggered} sidecars`,
       );
-      queryClient.invalidateQueries({ queryKey: ['usage'] });
-      queryClient.invalidateQueries({ queryKey: ['fleet'] });
-      queryClient.invalidateQueries({ queryKey: credentialInventoryKey });
+      void queryClient.invalidateQueries({ queryKey: ['usage'] });
+      void queryClient.invalidateQueries({ queryKey: ['fleet'] });
+      void queryClient.invalidateQueries({ queryKey: credentialInventoryKey });
     },
     onError: (err) => toast.error(`Collection failed: ${err.message}`),
   });

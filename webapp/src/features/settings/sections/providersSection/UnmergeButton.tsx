@@ -72,7 +72,7 @@ export function UnmergeButton({
 
   if (!open) {
     return (
-      <Button variant="secondary" size="sm" onClick={openPreview}>
+      <Button variant="secondary" size="sm" onClick={() => void openPreview()}>
         Unmerge
       </Button>
     );
@@ -117,7 +117,7 @@ export function UnmergeButton({
             size="sm"
             loading={busy}
             disabled={!plan || (blocked && !acknowledge)}
-            onClick={run}
+            onClick={() => void run()}
           >
             Unmerge
           </Button>

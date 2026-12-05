@@ -29,7 +29,7 @@ export function WorktreePatternsCard({ config }: { config: AppConfig | undefined
     mutationFn: () => putAppConfig({ worktree_patterns: patterns }),
     onSuccess: () => {
       toast.success('Worktree patterns saved');
-      queryClient.invalidateQueries({ queryKey: ['system', 'app-config'] });
+      void queryClient.invalidateQueries({ queryKey: ['system', 'app-config'] });
     },
     onError: (err) => toast.error(err.message),
   });

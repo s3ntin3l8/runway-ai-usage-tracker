@@ -29,7 +29,7 @@ export function useProviders(): UseProvidersResult {
     },
     onError: () => {
       toast.error('Could not save provider order');
-      queryClient.invalidateQueries({ queryKey: ['system', 'dashboard-layout'] });
+      void queryClient.invalidateQueries({ queryKey: ['system', 'dashboard-layout'] });
     },
   });
   return { configs, layout, saveOrder };

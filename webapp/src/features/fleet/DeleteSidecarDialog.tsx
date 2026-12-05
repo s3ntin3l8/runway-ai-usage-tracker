@@ -17,7 +17,7 @@ export function DeleteSidecarDialog({
     mutationFn: (id: string) => deleteSidecar(id),
     onSuccess: () => {
       toast.success('Sidecar removed');
-      queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
       onClose();
     },
     onError: (err) => toast.error(err.message),

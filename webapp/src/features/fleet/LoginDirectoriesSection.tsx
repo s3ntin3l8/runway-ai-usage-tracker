@@ -23,7 +23,7 @@ export function LoginDirectoriesSection({ sidecar, online, onUpdate }: {
     onSuccess: (_data, clear) => {
       if (clear) { setClaude(''); setCodex(''); }
       toast.success('Login directories saved — apply on next check-in');
-      queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
     },
     onError: err => toast.error(err.message),
   });

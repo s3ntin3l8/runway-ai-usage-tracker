@@ -43,8 +43,8 @@ export function AboutSection() {
   const check = useMutation({
     mutationFn: checkForUpdates,
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['system', 'settings'] });
-      queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void queryClient.invalidateQueries({ queryKey: ['system', 'settings'] });
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
       toast.success(
         res.update_available
           ? `Runway v${res.latest_version} is available`

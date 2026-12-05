@@ -399,7 +399,7 @@ export function Step2({
     inflightRef.current = ac;
     setIsPreviewing(true);
 
-    debounceRef.current = setTimeout(async () => {
+    const fetchPreview = async () => {
       try {
         const data = await previewAccount(
           {
@@ -442,7 +442,8 @@ export function Step2({
       } finally {
         if (!ac.signal.aborted) setIsPreviewing(false);
       }
-    }, PREVIEW_DEBOUNCE_MS);
+    };
+    debounceRef.current = setTimeout(() => void fetchPreview(), PREVIEW_DEBOUNCE_MS);
 
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -878,8 +879,8 @@ export function Step3({
     },
     onSuccess: (data) => {
       toast.success(`${provider.name} · ${label.trim() || maskedEffectiveAccountId} saved`);
-      queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
-      queryClient.invalidateQueries({ queryKey: ['usage'] });
+      void queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
+      void queryClient.invalidateQueries({ queryKey: ['usage'] });
       onSaved(data?.account_id ?? effectiveAccountId);
     },
     onError: (err) => toast.error(err.message),

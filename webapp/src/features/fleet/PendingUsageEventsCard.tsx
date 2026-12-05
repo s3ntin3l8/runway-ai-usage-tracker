@@ -87,9 +87,9 @@ export function PendingUsageEventsCard() {
         ),
       );
       setOffset(0);
-      queryClient.invalidateQueries({ queryKey: ['fleet', 'pending_usage_sessions'] });
-      queryClient.invalidateQueries({ queryKey: ['fleet', 'pending_usage_events'] });
-      queryClient.invalidateQueries({ queryKey: ['usage'] });
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'pending_usage_sessions'] });
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'pending_usage_events'] });
+      void queryClient.invalidateQueries({ queryKey: ['usage'] });
     },
     onError: (error) => toast.error(error.message),
   });
@@ -114,9 +114,9 @@ export function PendingUsageEventsCard() {
         ),
       );
       setOffset(0);
-      queryClient.invalidateQueries({ queryKey: ['fleet', 'pending_usage_sessions'] });
-      queryClient.invalidateQueries({ queryKey: ['fleet', 'pending_usage_events'] });
-      queryClient.invalidateQueries({ queryKey: ['usage'] });
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'pending_usage_sessions'] });
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'pending_usage_events'] });
+      void queryClient.invalidateQueries({ queryKey: ['usage'] });
       if (outcome.error !== undefined) {
         // The chunk that failed left its events pending, and the chunks
         // after it were never sent. They stay selected, so a retry assigns
@@ -420,7 +420,7 @@ export function PendingUsageEventsCard() {
               }
               return next;
             });
-            queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
+            void queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
             setWizardTarget(null);
           }}
         />

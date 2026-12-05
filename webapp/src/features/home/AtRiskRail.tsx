@@ -79,11 +79,11 @@ function AtRiskCard({ item, providerNames }: { item: RiskItem; providerNames: Ma
       role="button"
       tabIndex={0}
       aria-label={`${name}, ${accessibleHero}`}
-      onClick={() => navigate(providerPath(entry.provider_id, entry.account_id))}
+      onClick={() => void navigate(providerPath(entry.provider_id, entry.account_id))}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          navigate(providerPath(entry.provider_id, entry.account_id));
+          void navigate(providerPath(entry.provider_id, entry.account_id));
         }
       }}
       className="cursor-pointer p-4 transition-colors duration-150 hover:border-edge-strong active:scale-[0.99]"
