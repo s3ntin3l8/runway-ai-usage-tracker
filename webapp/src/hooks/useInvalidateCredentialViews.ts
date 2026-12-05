@@ -17,7 +17,7 @@ export function useInvalidateCredentialViews() {
       ['fleet'],
       ['usage'],
     ]) {
-      queryClient.invalidateQueries({ queryKey });
+      void queryClient.invalidateQueries({ queryKey });
     }
   };
 }

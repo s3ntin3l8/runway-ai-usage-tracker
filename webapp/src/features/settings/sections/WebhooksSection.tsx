@@ -64,7 +64,7 @@ export function WebhooksSection() {
           <WebhookRow
             key={w.id}
             webhook={w}
-            onChanged={invalidate}
+            onChanged={() => void invalidate()}
             providers={providers.data?.providers ?? []}
           />
         ))
@@ -78,7 +78,7 @@ export function WebhooksSection() {
       >
         <CreateWebhookForm
           onSaved={() => {
-            invalidate();
+            void invalidate();
             setCreating(false);
           }}
         />

@@ -156,7 +156,7 @@ export function ProviderPage() {
     mutationFn: () => collectProvider(providerId, accountId),
     onSuccess: () => {
       toast.success('Collection triggered');
-      queryClient.invalidateQueries({ queryKey: ['usage'] });
+      void queryClient.invalidateQueries({ queryKey: ['usage'] });
     },
     onError: (err) => toast.error(`Collect failed: ${err.message}`),
   });
@@ -165,7 +165,7 @@ export function ProviderPage() {
     mutationFn: () => resetProvider(providerId, accountId),
     onSuccess: () => {
       toast.success('Failure state cleared');
-      queryClient.invalidateQueries({ queryKey: ['usage'] });
+      void queryClient.invalidateQueries({ queryKey: ['usage'] });
     },
     onError: (err) => toast.error(`Reset failed: ${err.message}`),
   });
@@ -185,8 +185,8 @@ export function ProviderPage() {
     mutationFn: (archived: boolean) =>
       putProviderConfigForAccount(providerId, accountId, { archived }),
     onSuccess: (_data, archived) => {
-      queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
-      queryClient.invalidateQueries({ queryKey: ['usage'] });
+      void queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
+      void queryClient.invalidateQueries({ queryKey: ['usage'] });
       toast.success(archived ? 'Provider restored' : 'Provider archived', {
         action: {
           label: 'Undo',
@@ -291,7 +291,7 @@ export function ProviderPage() {
           // Goes Home, not back in history: on a bookmark, a deep link or a
           // refresh there is no in-app entry to go back to, and navigate(-1)
           // then leaves the dashboard entirely.
-          onClick={() => navigate('/')}
+          onClick={() => void navigate('/')}
           className="-ml-2 mb-3"
           aria-label="Back to Home"
         >
@@ -313,7 +313,7 @@ export function ProviderPage() {
             icon={CircleAlert}
             title="Could not load this provider"
             description={fleet.error.message}
-            action={<Button size="sm" onClick={() => fleet.refetch()}>Retry</Button>}
+            action={<Button size="sm" onClick={() => void fleet.refetch()}>Retry</Button>}
           />
         ) : !entry ? (
           mergedAway ? (
@@ -324,7 +324,7 @@ export function ProviderPage() {
                 <Button
                   size="sm"
                   onClick={() =>
-                    navigate(
+                    void navigate(
                       `/provider/${providerId}?account=${encodeURIComponent(mergedAway.destination_account_id)}`,
                     )
                   }

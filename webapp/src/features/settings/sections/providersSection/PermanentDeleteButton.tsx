@@ -24,6 +24,17 @@ export function PermanentDeleteButton({
   onDeleted: () => void;
 }) {
   const key = `${providerId}/${accountId}`;
+  const deleteAccount = async () => {
+    try {
+      await deleteProviderConfig(providerId, accountId, true);
+      setPendingKey(null);
+      onDeleted();
+      toast.success('Archived account permanently deleted');
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not delete account'));
+    }
+  };
+
   if (pendingKey === key) {
     return (
       <div className="flex w-full items-center justify-end gap-2 border-t border-border pt-2">
@@ -34,16 +45,7 @@ export function PermanentDeleteButton({
         <Button
           variant="danger"
           size="sm"
-          onClick={async () => {
-            try {
-              await deleteProviderConfig(providerId, accountId, true);
-              setPendingKey(null);
-              onDeleted();
-              toast.success('Archived account permanently deleted');
-            } catch (error) {
-              toast.error(errorMessage(error, 'Could not delete account'));
-            }
-          }}
+          onClick={() => void deleteAccount()}
         >
           Delete permanently
         </Button>

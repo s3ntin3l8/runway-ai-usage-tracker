@@ -103,8 +103,8 @@ export function FleetPage() {
   const check = useMutation({
     mutationFn: checkForUpdates,
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
-      queryClient.invalidateQueries({ queryKey: ['system', 'settings'] });
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void queryClient.invalidateQueries({ queryKey: ['system', 'settings'] });
       toast.success(
         res.update_available
           ? `Runway v${res.latest_version} is available`
@@ -125,7 +125,7 @@ export function FleetPage() {
       return { updated_count, failed_count: results.length - updated_count };
     },
     onSuccess: ({ updated_count, failed_count }) => {
-      queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
       if (failed_count === 0) {
         toast.success(`${updated_count} sidecar${updated_count === 1 ? '' : 's'} queued for update`);
       } else {
@@ -198,7 +198,7 @@ export function FleetPage() {
             icon={CircleAlert}
             title="Could not load the sidecars"
             description={sidecars.error.message}
-            action={<Button size="sm" onClick={() => sidecars.refetch()}>Retry</Button>}
+            action={<Button size="sm" onClick={() => void sidecars.refetch()}>Retry</Button>}
           />
         ) : (sidecars.data?.sidecars.length ?? 0) === 0 ? (
           <>

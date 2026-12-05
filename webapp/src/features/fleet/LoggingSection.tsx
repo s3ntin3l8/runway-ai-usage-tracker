@@ -27,7 +27,7 @@ export function LoggingSection({
       toast.success(
         level ? `Log level ${level} saved — ${when}` : `Log level back to the sidecar's own — ${when}`,
       );
-      queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
     },
     onError: (err) => toast.error(err.message),
   });

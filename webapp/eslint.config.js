@@ -8,14 +8,6 @@ export default tseslint.config(
   { ignores: ['dist', 'coverage', 'node_modules', 'playwright-report'] },
   {
     files: ['**/*.{ts,tsx}'],
-    // The *untyped* preset, and that is a decision rather than an
-    // oversight. The type-aware one
-    // (`tseslint.configs.recommendedTypeChecked`) is where #754's
-    // "unawaited promise" checks live, and it reports 276 findings today:
-    // 57 `no-floating-promises` and 20 `no-misused-promises` in `src/`
-    // alone, plus 199 more from the other type-aware rules. Turning it on
-    // is a refactor of the frontend rather than a lint fix; the work is
-    // tracked in #1466 (the promise rules) and #1467 (the rest).
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     languageOptions: {
       ecmaVersion: 2022,
@@ -40,6 +32,21 @@ export default tseslint.config(
       //
       // Track it in #1465.
       'react-hooks/set-state-in-effect': 'off',
+    },
+  },
+  {
+    // Enable typed linting for the promise rules in src. The remaining
+    // rules from recommendedTypeChecked are tracked in #1467.
+    files: ['src/**/*.{ts,tsx}'],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
     },
   },
   {

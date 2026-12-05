@@ -87,17 +87,21 @@ describe('ApiKeysSection', () => {
     expect(await screen.findByLabelText('Name')).toHaveValue('');
   });
 
-  it('reports a failed copy', async () => {
+  it.each(['unavailable', 'rejected'])('reports a failed copy when the clipboard is %s', async (failure) => {
     const user = userEvent.setup();
     vi.mocked(api.fetchApiKeys).mockResolvedValue({ api_keys: [] });
     vi.mocked(api.createApiKey).mockResolvedValue({ ...apiKey(), key: 'rwy_x' });
-    vi.mocked(clipboard.copyText).mockResolvedValue(false);
+    if (failure === 'unavailable') vi.mocked(clipboard.copyText).mockResolvedValueOnce(false);
+    else vi.mocked(clipboard.copyText).mockRejectedValueOnce(new Error('Clipboard blocked'));
     renderWithProviders(<ApiKeysSection />);
     await user.click(await screen.findByRole('button', { name: /new key/i }));
     await user.type(screen.getByLabelText('Name'), 'k');
     await user.click(screen.getByRole('button', { name: 'Create key' }));
     await user.click(await screen.findByRole('button', { name: /copy/i }));
-    expect(toast.error).toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      'Copy failed — select the key and copy it manually',
+    );
+    expect(screen.getByLabelText('New API key')).toHaveValue('rwy_x');
   });
 
   it('surfaces a create failure', async () => {

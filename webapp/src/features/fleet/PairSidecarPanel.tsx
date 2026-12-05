@@ -11,29 +11,30 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, Copy, Link2, Terminal } from 'lucide-react';
+import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { createPairingCode, fetchSidecars } from '@/api/endpoints';
 import type { PairingCode } from '@/api/types';
 import { Button, buttonVariants } from '@/components/ui/Button';
 import { Countdown } from '@/components/ui/Countdown';
+import { copyText } from '@/lib/clipboard';
 
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);
+  const copy = async () => {
+    if (await copyText(text)) {
+      setDone(true);
+      setTimeout(() => setDone(false), 1500);
+    } else {
+      toast.error('Copy failed — select the text and copy it manually');
+    }
+  };
   return (
     <Button
       size="icon-sm"
       variant="ghost"
       aria-label={label}
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          setDone(true);
-          setTimeout(() => setDone(false), 1500);
-        } catch {
-          // Clipboard blocked (insecure origin / permissions): the text is
-          // on screen and selectable anyway.
-        }
-      }}
+      onClick={() => void copy()}
     >
       {done ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
     </Button>

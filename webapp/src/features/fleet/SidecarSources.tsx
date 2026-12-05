@@ -41,7 +41,9 @@ export function SidecarSources({ sidecarId, osPlatform }: { sidecarId: string; o
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [revoking, setRevoking] = useState<FleetSourceStatus | null>(null);
 
-  const done = () => queryClient.invalidateQueries({ queryKey: ['fleet', 'sources', sidecarId] });
+  const done = () => {
+    void queryClient.invalidateQueries({ queryKey: ['fleet', 'sources', sidecarId] });
+  };
   const command = useMutation({
     mutationFn: ({ source, action }: { source: FleetSourceStatus; action: FleetSourceAction }) =>
       commandSidecarSource(sidecarId, source.source_id, action),

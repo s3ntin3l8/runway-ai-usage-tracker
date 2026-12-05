@@ -107,7 +107,7 @@ export function BootGate({ children }: { children: React.ReactNode }) {
         </p>
         <button
           type="button"
-          onClick={() => settings.refetch()}
+          onClick={() => void settings.refetch()}
           className="mt-4 h-9 cursor-pointer rounded-sm bg-accent px-4 text-sm font-medium text-accent-fg transition-colors duration-150 hover:bg-accent-hover"
         >
           Retry
@@ -153,7 +153,7 @@ function AuthScreen() {
       <p className="mt-3 text-sm text-fg-muted">
         This instance requires an admin key to continue.
       </p>
-      <form onSubmit={submit} className="mt-4 flex flex-col gap-3">
+      <form onSubmit={(event) => void submit(event)} className="mt-4 flex flex-col gap-3">
         <label htmlFor="admin-key" className="text-xs font-medium text-fg-muted">
           Admin key
         </label>

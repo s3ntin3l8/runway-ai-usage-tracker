@@ -25,7 +25,9 @@ export function KeepAliveSection({
   const keepAliveWhen = online
     ? "applies on the sidecar's next check-in"
     : 'applies when the sidecar reconnects';
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+  };
 
   const keepAlive = useMutation({
     mutationFn: (next: boolean) => setSidecarKeepAlive(sidecar.sidecar_id, next),

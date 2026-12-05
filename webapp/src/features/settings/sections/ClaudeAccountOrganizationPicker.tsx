@@ -59,7 +59,7 @@ export function ClaudeAccountOrganizationPicker({ accountId, value, onSelect }: 
           ))}
         </select>
       ) : (
-        <Button type="button" variant="secondary" size="sm" loading={loading} onClick={load}>
+        <Button type="button" variant="secondary" size="sm" loading={loading} onClick={() => void load()}>
           Load organizations
         </Button>
       )}

@@ -46,7 +46,7 @@ export function MergedSection() {
               key={`${m.provider_id}:${m.account_id}`}
               type="button"
               onClick={() =>
-                navigate(
+                void navigate(
                   `/provider/${m.provider_id}?account=${encodeURIComponent(m.destination_account_id)}`,
                 )
               }

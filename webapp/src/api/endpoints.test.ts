@@ -148,7 +148,7 @@ describe('endpoints', () => {
   });
 
   it('patchCredentialSources sends source order, toggles, and machine scope', async () => {
-    mockFetch().mockImplementation(() => Promise.resolve(jsonResponse({ status: 'ok' })));
+    vi.mocked(fetch).mockImplementation(() => Promise.resolve(jsonResponse({ status: 'ok' })));
     const source = { source_id: 'sidecar:browser', enabled: true, priority: 0 };
 
     await expect(patchCredentialSources('open/router', 'alice@example.com', [source], true)).resolves.toEqual({

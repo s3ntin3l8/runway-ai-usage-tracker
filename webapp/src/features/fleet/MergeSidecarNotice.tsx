@@ -76,7 +76,7 @@ export function MergeSidecarNotice({ sidecar }: { sidecar: Sidecar }) {
       const moved = isDevice ? pair?.other.name : sidecarDisplayName(sidecar);
       toast.success(`Merged ${moved ?? 'the old entry'} into the paired device`);
       setOpen(false);
-      queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
     },
     onError: (err) => toast.error(err.message),
   });

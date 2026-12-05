@@ -61,7 +61,7 @@ export function ConsoleOrganizationPicker({ cookie, value, onSelect }: {
   };
   return (
     <div className="flex flex-col gap-2">
-      <Button type="button" disabled={!cookie.trim() || loading} onClick={load}>
+      <Button type="button" disabled={!cookie.trim() || loading} onClick={() => void load()}>
         {loading ? 'Loading organizations…' : 'Load Console organizations'}
       </Button>
       {organizations.length > 0 ? (

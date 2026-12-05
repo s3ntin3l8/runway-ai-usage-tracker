@@ -26,7 +26,9 @@ export function ApiKeysSection() {
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<ApiKeyCreated | null>(null);
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+  };
   // Reset on open, not on close: clearing on close would swap the secret for the
   // empty form while the dialog is still animating out.
   const openCreate = () => {
@@ -175,6 +177,10 @@ function CreateApiKeyForm({ onCreated }: { onCreated: (k: ApiKeyCreated) => void
 }
 
 function CreatedKey({ created, onDone }: { created: ApiKeyCreated; onDone: () => void }) {
+  const copyKey = async () => {
+    if (await copyText(created.key).catch(() => false)) toast.success('Key copied');
+    else toast.error('Copy failed — select the key and copy it manually');
+  };
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
@@ -188,10 +194,7 @@ function CreatedKey({ created, onDone }: { created: ApiKeyCreated; onDone: () =>
         <Button
           size="sm"
           variant="secondary"
-          onClick={async () => {
-            if (await copyText(created.key)) toast.success('Key copied');
-            else toast.error('Copy failed — select the key and copy it manually');
-          }}
+          onClick={() => void copyKey()}
         >
           <Copy className="size-3.5" aria-hidden /> Copy
         </Button>

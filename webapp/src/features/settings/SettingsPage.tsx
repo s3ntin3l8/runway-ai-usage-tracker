@@ -150,7 +150,7 @@ export function SettingsPage() {
             <Button
               variant="ghost"
               size="icon-sm"
-              onClick={() => navigate('/settings')}
+              onClick={() => void navigate('/settings')}
               className="-ml-1"
               aria-label="Back to Settings"
             >

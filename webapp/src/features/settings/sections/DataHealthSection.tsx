@@ -88,7 +88,7 @@ export function DataHealthSection() {
           title="Could not load Data health"
           description={report.error.message}
           action={
-            <Button size="sm" onClick={() => report.refetch()}>
+            <Button size="sm" onClick={() => void report.refetch()}>
               Retry
             </Button>
           }

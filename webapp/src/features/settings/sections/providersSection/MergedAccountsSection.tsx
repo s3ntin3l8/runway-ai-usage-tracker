@@ -50,7 +50,7 @@ export function MergedAccountsSection({
             <UnmergeButton
               providerId={provider.provider_id}
               accountId={merged.account_id}
-              onUnmerged={() => configs.refetch()}
+              onUnmerged={() => void configs.refetch()}
             />
             {leftover?.archived && leftover.has_usage_events === false ? (
               <PermanentDeleteButton
@@ -58,7 +58,7 @@ export function MergedAccountsSection({
                 accountId={merged.account_id}
                 pendingKey={pendingPermanentDeleteKey}
                 setPendingKey={setPendingPermanentDeleteKey}
-                onDeleted={() => configs.refetch()}
+                onDeleted={() => void configs.refetch()}
               />
             ) : null}
           </Card>

@@ -18,7 +18,7 @@ export function CredentialFileMigrationNotice({
       client.setQueryData<CredentialInventory>(credentialInventoryKey, (current) =>
         current ? { ...current, credential_file_migration_notice: null } : current,
       );
-      client.invalidateQueries({ queryKey: credentialInventoryKey });
+      void client.invalidateQueries({ queryKey: credentialInventoryKey });
     },
     onError: (error: Error) => toast.error(`Could not dismiss notice: ${error.message}`),
   });

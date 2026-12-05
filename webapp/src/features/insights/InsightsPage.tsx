@@ -64,7 +64,7 @@ export function InsightsPage() {
             stats={globalStats.data}
             loading={globalStats.isPending}
             error={globalStats.isError ? globalStats.error : null}
-            onRetry={() => globalStats.refetch()}
+            onRetry={() => void globalStats.refetch()}
           />
         </section>
 

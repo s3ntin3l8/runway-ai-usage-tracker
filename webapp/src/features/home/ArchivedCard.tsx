@@ -26,11 +26,11 @@ export function ArchivedCard({
     <Card
       role="button"
       tabIndex={0}
-      onClick={() => navigate(`/provider/${item.provider_id}?account=${item.account_id}`)}
+      onClick={() => void navigate(`/provider/${item.provider_id}?account=${item.account_id}`)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          navigate(`/provider/${item.provider_id}?account=${item.account_id}`);
+          void navigate(`/provider/${item.provider_id}?account=${item.account_id}`);
         }
       }}
       className="flex min-h-36 cursor-pointer flex-col p-3.5 transition-colors duration-150 hover:border-edge-strong opacity-70 hover:opacity-100"

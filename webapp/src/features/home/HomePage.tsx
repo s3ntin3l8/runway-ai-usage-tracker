@@ -122,7 +122,7 @@ export function HomePage() {
     },
     onError: () => {
       toast.error('Could not save the layout');
-      queryClient.invalidateQueries({ queryKey: ['system', 'dashboard-layout'] });
+      void queryClient.invalidateQueries({ queryKey: ['system', 'dashboard-layout'] });
     },
   });
 
@@ -175,7 +175,7 @@ export function HomePage() {
             title="Could not load usage data"
             description={fleet.error.message}
             action={
-              <Button size="sm" onClick={() => fleet.refetch()}>
+              <Button size="sm" onClick={() => void fleet.refetch()}>
                 Retry
               </Button>
             }
@@ -186,8 +186,8 @@ export function HomePage() {
             sidecarCount={sidecarCount}
             collecting={collect.isPending}
             onCollect={() => collect.mutate()}
-            onAddProvider={() => navigate('/settings/providers')}
-            onOpenFleet={() => navigate('/fleet')}
+            onAddProvider={() => void navigate('/settings/providers')}
+            onOpenFleet={() => void navigate('/fleet')}
           />
         ) : (
           <>

@@ -60,5 +60,5 @@ setCatchHandler(async ({ request }) => {
 // generateSW wires skipWaiting/clientsClaim in for registerType:'autoUpdate'
 // automatically; injectManifest does not, so this is load-bearing — without
 // it, new deploys silently stop taking over open tabs.
-self.skipWaiting();
+void self.skipWaiting();
 clientsClaim();

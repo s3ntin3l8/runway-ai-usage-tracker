@@ -70,7 +70,7 @@ export function OverallChartCard({ range }: { range: DateRangeValue }) {
             icon={CircleAlert}
             title="Could not load this data"
             description={chart.error.message}
-            action={<Button size="sm" onClick={() => chart.refetch()}>Retry</Button>}
+            action={<Button size="sm" onClick={() => void chart.refetch()}>Retry</Button>}
           />
         ) : !hasData ? (
           <p className="py-16 text-center text-xs text-fg-subtle">No usage in this range.</p>

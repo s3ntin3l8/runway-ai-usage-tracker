@@ -95,7 +95,7 @@ export function FixDialog({ open, onOpenChange, checkId, group }: FixDialogProps
   useEffect(() => {
     if (job.data?.status === 'succeeded') {
       toast.success(job.data.result?.summary ?? 'Fix applied');
-      queryClient.invalidateQueries({ queryKey: dataHealthKey });
+      void queryClient.invalidateQueries({ queryKey: dataHealthKey });
     } else if (job.data?.status === 'failed') {
       // The server sends a plain-language reason; the clamp is a safety net
       // for any other message that ever reaches this path.
@@ -331,7 +331,7 @@ export function FixDialog({ open, onOpenChange, checkId, group }: FixDialogProps
             {job.isError && !jobDone && (
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[12px] text-critical">{job.error.message} Status is unknown.</p>
-                <Button size="sm" variant="secondary" onClick={() => job.refetch()}>Retry status</Button>
+                <Button size="sm" variant="secondary" onClick={() => void job.refetch()}>Retry status</Button>
               </div>
             )}
             {job.data?.status === 'succeeded' && job.data.result && (

@@ -134,7 +134,7 @@ export function HistoryPage() {
                 title="Could not load this data"
                 description={errorMessage(chart.error, 'Could not load the usage history')}
                 action={
-                  <Button size="sm" onClick={() => chart.refetch()}>
+                  <Button size="sm" onClick={() => void chart.refetch()}>
                     Retry
                   </Button>
                 }
@@ -201,7 +201,7 @@ export function HistoryPage() {
                 title="Could not load the quota windows"
                 description={errorMessage(windows.error, 'Could not load the quota windows')}
                 action={
-                  <Button size="sm" onClick={() => windows.refetch()}>
+                  <Button size="sm" onClick={() => void windows.refetch()}>
                     Retry
                   </Button>
                 }

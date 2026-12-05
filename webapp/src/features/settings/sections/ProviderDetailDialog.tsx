@@ -170,7 +170,7 @@ export function ProviderDetailDialog({
     // Refetch on success *and* failure so a mid-batch partial failure still
     // shows the true DB state instead of the pre-toggle snapshot.
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
+      void queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
     },
   });
 
@@ -184,8 +184,8 @@ export function ProviderDetailDialog({
       toast.success(
         `${provider?.name} · ${maskAccountId(account.account_id)} ${next ? 'resumed' : 'paused'}`,
       );
-      queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
-      queryClient.invalidateQueries({ queryKey: ['usage'] });
+      void queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
+      void queryClient.invalidateQueries({ queryKey: ['usage'] });
     },
     onError: (err) => toast.error(err.message),
   });
@@ -205,8 +205,8 @@ export function ProviderDetailDialog({
     },
     onSuccess: (_data, { account }) => {
       toast.success(`${provider?.name} · ${maskAccountId(account.account_id)} removed`);
-      queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
-      queryClient.invalidateQueries({ queryKey: ['usage'] });
+      void queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
+      void queryClient.invalidateQueries({ queryKey: ['usage'] });
       onAccountDeleted?.(provider?.provider_id ?? '', account.account_id);
       setPendingDelete(null);
       setMenuFor(null);
@@ -222,7 +222,7 @@ export function ProviderDetailDialog({
     },
     onSuccess: () => {
       toast.success('Account label saved');
-      queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
+      void queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
       setEditingDiscovered(null);
     },
     onError: (err) => toast.error(err.message),

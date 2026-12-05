@@ -7,10 +7,14 @@ describe('OfflineBanner', () => {
     const { container } = renderWithProviders(<OfflineBanner />);
     expect(container).toBeEmptyDOMElement();
 
-    act(() => window.dispatchEvent(new Event('offline')));
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
     expect(screen.getByText(/showing the last loaded data/i)).toBeInTheDocument();
 
-    act(() => window.dispatchEvent(new Event('online')));
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
     expect(container).toBeEmptyDOMElement();
   });
 });
