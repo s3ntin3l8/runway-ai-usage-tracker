@@ -1,7 +1,17 @@
 """Keep detect-secrets baselines portable while preserving its failure/update semantics.
 
-Pre-commit filters filenames using its hook exclusions before invoking this wrapper.
-Manual invocations scan the supplied filenames without that pre-commit filtering.
+Pre-commit filters filenames using its hook exclusions before invoking this wrapper,
+and the hook passes ``--skip-unbaselined-docs``: the wrapper then drops every
+``docs/`` file that ``.secrets.baseline`` does not list. Prose cannot trip the gate
+on a false positive, but a baselined doc is still rescanned, so a known secret that
+moved to another line updates the baseline locally, as CI's changed-files scan
+(which also rescans every baselined file) would demand.
+
+This is not full parity: an unbaselined doc is still skipped locally, while CI's
+changed-files scan covers it, so a new detection in such a doc surfaces only in CI.
+
+Manual invocations (``make secrets``, ``dev_checks.py``) omit the flag and scan
+every supplied filename, matching CI's full scan.
 """
 
 from __future__ import annotations
@@ -31,7 +41,24 @@ def baseline_paths(data: dict[str, Any], separator: str) -> dict[str, Any]:
     return result
 
 
-def run_hook(baseline: Path, filenames: list[str]) -> int:
+DOCS_PREFIX = "docs/"
+
+
+def _posix(name: str) -> str:
+    return name.replace("\\", "/")
+
+
+def drop_unbaselined_docs(filenames: list[str], baseline_data: dict[str, Any]) -> list[str]:
+    """Drop ``docs/`` files the baseline does not list; keep everything else."""
+    known = {_posix(name) for name in baseline_data.get("results", {})}
+    return [
+        name
+        for name in filenames
+        if not _posix(name).startswith(DOCS_PREFIX) or _posix(name) in known
+    ]
+
+
+def run_hook(baseline: Path, filenames: list[str], skip_unbaselined_docs: bool = False) -> int:
     # The temporary native copy must not bypass the original staged-baseline check.
     try:
         raise_exception_if_baseline_file_is_unstaged(str(baseline))
@@ -41,6 +68,10 @@ def run_hook(baseline: Path, filenames: list[str]) -> int:
     # detect-secrets normally excludes its own baseline; the native copy changes
     # that filename, so retain the exclusion for the canonical baseline too.
     filenames = [name for name in filenames if Path(name).resolve() != baseline.resolve()]
+    if skip_unbaselined_docs:
+        filenames = drop_unbaselined_docs(filenames, original)
+    if not filenames:
+        return 0
     with tempfile.TemporaryDirectory(prefix="runway-secrets-") as tmp:
         native = Path(tmp) / "baseline.json"
         native.write_text(json.dumps(baseline_paths(original, os.sep), indent=2), encoding="utf-8")
@@ -71,9 +102,14 @@ def run_hook(baseline: Path, filenames: list[str]) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", type=Path, required=True)
+    parser.add_argument(
+        "--skip-unbaselined-docs",
+        action="store_true",
+        help="drop docs/ files the baseline does not list (the pre-commit hook passes this)",
+    )
     parser.add_argument("filenames", nargs="*")
     args = parser.parse_args()
-    return run_hook(args.baseline, args.filenames)
+    return run_hook(args.baseline, args.filenames, args.skip_unbaselined_docs)
 
 
 if __name__ == "__main__":

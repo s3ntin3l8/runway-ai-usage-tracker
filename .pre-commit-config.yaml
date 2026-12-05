@@ -18,12 +18,15 @@ repos:
       - id: detect-secrets
         entry: python scripts/check_secrets.py
         require_serial: true
-        args: ['--baseline', '.secrets.baseline']
+        # docs/ is filtered in the wrapper, not here: --skip-unbaselined-docs
+        # drops a docs file unless .secrets.baseline lists it, so prose cannot
+        # trip a false positive while a baselined doc is still rescanned (CI
+        # rescans it too, and fails when its known secret moved line).
+        args: ['--baseline', '.secrets.baseline', '--skip-unbaselined-docs']
         exclude: |
           (?x)^(
               \.env\.example|
-              scripts/test_.*\.py|
-              docs/.*
+              scripts/test_.*\.py
           )$
 
   # Basic pre-commit checks
