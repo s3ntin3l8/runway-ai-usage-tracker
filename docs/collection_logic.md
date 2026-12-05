@@ -209,6 +209,10 @@ The sidecar resolves the repository of each event's `cwd` once per cycle
 `remote.origin.url`. Answers are kept in the sidecar's `git-identity.json`
 (successes only, bounded, oldest dropped first), so a directory resolved once
 keeps its name after the worktree is deleted or the sidecar restarts.
+On Windows the sidecar first rewrites each `cwd` to the folder's on-disk casing
+(`canonical_path_case`), so one folder logged as `D:\Projects\Repo` and
+`D:\projects\repo` gets one label. A junction, symlink, subst drive or 8.3 name
+keeps the spelling the client logged; POSIX paths are never touched.
 
 Events that cannot get one:
 

@@ -7,7 +7,9 @@ or the user's own checkout.
 
 from __future__ import annotations
 
+import os
 import subprocess
+import sys
 from typing import Any
 
 import pytest
@@ -509,6 +511,60 @@ class TestCanonicalPathCase:
         assert calls == ["D:\\projects\\repo"]
         assert all(event["cwd"] == "D:\\Projects\\Repo" for event in events)
 
+    def test_an_unresolved_directory_is_retried_next_cycle(self, monkeypatch):
+        answers = iter([None, "D:\\Projects\\Repo"])
+        calls = self._windows(monkeypatch, lambda path: next(answers))
+
+        first: list[dict[str, Any]] = [{"cwd": "D:\\projects\\repo"}]
+        git_identity.annotate_project_refs(first)
+        second: list[dict[str, Any]] = [{"cwd": "D:\\projects\\repo"}]
+        git_identity.annotate_project_refs(second)
+
+        assert first[0]["cwd"] == "D:\\projects\\repo"
+        assert second[0]["cwd"] == "D:\\Projects\\Repo"
+        assert len(calls) == 2
+
+    def test_a_trailing_separator_still_takes_the_on_disk_casing(self, monkeypatch):
+        self._windows(monkeypatch, lambda path: "D:\\Projects\\Repo")
+        events: list[dict[str, Any]] = [{"cwd": "d:\\projects\\repo\\"}]
+
+        git_identity.annotate_project_refs(events)
+
+        assert events[0]["cwd"] == "D:\\Projects\\Repo"
+
+    def test_a_drive_root_keeps_its_separator(self, monkeypatch):
+        self._windows(monkeypatch, lambda path: "\\\\?\\D:\\")
+        events: list[dict[str, Any]] = [{"cwd": "d:\\"}]
+
+        git_identity.annotate_project_refs(events)
+
+        assert events[0]["cwd"] == "D:\\"
+
     def test_the_real_resolver_skips_a_missing_directory(self, tmp_path):
         assert git_identity._on_disk_path(str(tmp_path / "missing")) is None
         assert git_identity._on_disk_path(str(tmp_path)) == str(tmp_path.resolve())
+
+
+@pytest.mark.windows
+@pytest.mark.skipif(sys.platform != "win32", reason="needs a real Windows filesystem")
+class TestCanonicalPathCaseOnWindows:
+    """The real resolver, on a real NTFS directory."""
+
+    def test_a_lower_cased_spelling_takes_the_on_disk_casing(self, tmp_path):
+        # realpath first: the temp directory itself may be an 8.3 short path.
+        base = os.path.realpath(tmp_path)
+        on_disk = os.path.join(base, "Mixed", "CaseRepo")
+        os.makedirs(on_disk)
+
+        assert git_identity.canonical_path_case(on_disk.lower()) == on_disk
+
+    def test_a_junction_keeps_its_own_spelling(self, tmp_path):
+        import _winapi  # type: ignore[import-not-found]  # Windows only
+
+        base = os.path.realpath(tmp_path)
+        target = os.path.join(base, "Target")
+        os.makedirs(target)
+        junction = os.path.join(base, "Junction")
+        _winapi.CreateJunction(target, junction)
+
+        assert git_identity.canonical_path_case(junction.lower()) == junction.lower()

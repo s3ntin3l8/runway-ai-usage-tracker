@@ -282,24 +282,35 @@ def _strip_extended_prefix(path: str) -> str:
     return path
 
 
-def _canonical_case_uncached(path: str) -> str:
-    """`canonical_path_case` without the cache."""
+def _drop_trailing_separator(path: str) -> str:
+    """`path` without one trailing separator, keeping a drive or share root."""
+    drive, rest = ntpath.splitdrive(path)
+    if len(rest) > 1 and rest[-1] in "\\/":
+        return drive + rest[:-1]
+    return path
+
+
+def _canonical_case_uncached(path: str) -> str | None:
+    """`canonical_path_case` without the cache; None when it could not resolve."""
     if not ntpath.isabs(path):
         return path
     try:
         resolved = _on_disk_path(path)
     except Exception:
-        return path
+        return None
     if not isinstance(resolved, str) or not resolved:
-        return path
+        return None
     resolved = _strip_extended_prefix(resolved)
     # One spelling for the drive letter, whichever the client logged.
     if len(resolved) >= 2 and resolved[1] == ":":
         resolved = resolved[0].upper() + resolved[1:]
     # Only the casing may change. A path that resolved somewhere else — through
     # a junction, a symlink, a subst drive or an 8.3 short name — keeps its own
-    # spelling, so an event never moves to a different project.
-    if ntpath.normcase(resolved) != ntpath.normcase(path):
+    # spelling, so an event never moves to a different project. A trailing
+    # separator is not a different location.
+    if ntpath.normcase(_drop_trailing_separator(resolved)) != ntpath.normcase(
+        _drop_trailing_separator(path)
+    ):
         return path
     return resolved
 
@@ -313,7 +324,9 @@ def canonical_path_case(path: str) -> str:
     are never touched: there, two casings really can be two directories.
 
     Best-effort: a relative or missing path, or any failure, returns the input.
-    Results are cached per input for the life of the process.
+    Answers are cached per input for the life of the process; a directory that
+    could not be resolved (missing, or a drive not yet mounted) is not, so the
+    next cycle tries again.
     """
     if sys.platform != "win32" or not path:
         return path
@@ -321,6 +334,8 @@ def canonical_path_case(path: str) -> str:
     if cached is not None:
         return cached
     canonical = _canonical_case_uncached(path)
+    if canonical is None:
+        return path
     if len(_case_cache) >= _CACHE_LIMIT:
         _case_cache.clear()
     _case_cache[path] = canonical
