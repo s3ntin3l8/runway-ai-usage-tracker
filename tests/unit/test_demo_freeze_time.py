@@ -35,14 +35,16 @@ def test_parse_demo_now_refuses_what_is_not_an_instant(value: str) -> None:
         parse_demo_now(value)
 
 
-def _run_frozen(tmp_path: Path, demo_now: str | None) -> str:
+def _run_frozen(tmp_path: Path, demo_now: str | None, *flags: str, body: str | None = None) -> str:
     script = tmp_path / "now.py"
-    script.write_text("from datetime import UTC, datetime\nprint(datetime.now(UTC).isoformat())\n")
+    script.write_text(
+        body or "from datetime import UTC, datetime\nprint(datetime.now(UTC).isoformat())\n"
+    )
     env = {"PATH": "/usr/bin:/bin", "PYTHONPATH": str(REPO)}
     if demo_now is not None:
         env["DEMO_NOW"] = demo_now
     done = subprocess.run(
-        [sys.executable, "-m", "scripts.demo.freeze_time", str(script)],
+        [sys.executable, "-m", "scripts.demo.freeze_time", *flags, str(script)],
         cwd=REPO,
         env=env,
         capture_output=True,
@@ -58,6 +60,27 @@ def test_the_target_runs_with_the_clock_at_demo_now(tmp_path: Path) -> None:
     assert 0 <= (ran - datetime(2026, 10, 15, 10, 0, tzinfo=UTC)).total_seconds() < 30
 
 
+def test_still_stops_the_clock_at_demo_now_but_not_the_monotonic_clock(tmp_path: Path) -> None:
+    # The server runs still: a quota forecast projects from "now", so a ticking clock would make it
+    # depend on when a page is rendered. asyncio's timers run on the monotonic clock, which keeps going.
+    body = (
+        "import time\n"
+        "from datetime import UTC, datetime\n"
+        "first, mono = datetime.now(UTC), time.monotonic()\n"
+        "time.sleep(0.2)\n"
+        "print(first.isoformat(), datetime.now(UTC).isoformat(), time.monotonic() - mono > 0.1)\n"
+    )
+    first, second, ticked = _run_frozen(tmp_path, NOW, "--still", body=body).split()
+    assert datetime.fromisoformat(first) == datetime(2026, 10, 15, 10, 0, tzinfo=UTC)
+    assert second == first
+    assert ticked == "True"
+
+
+def test_still_without_demo_now_runs_on_the_real_clock(tmp_path: Path) -> None:
+    ran = datetime.fromisoformat(_run_frozen(tmp_path, None, "--still"))
+    assert abs((datetime.now(UTC) - ran).total_seconds()) < 30
+
+
 def test_without_demo_now_the_target_runs_on_the_real_clock(tmp_path: Path) -> None:
     ran = datetime.fromisoformat(_run_frozen(tmp_path, None))
     assert abs((datetime.now(UTC) - ran).total_seconds()) < 30
@@ -70,6 +93,20 @@ def test_python_runs_through_freeze_time_only_when_the_clock_is_fixed() -> None:
     assert frozen[1:] == ["-m", "scripts.demo.freeze_time", "uvicorn", "app.main:app"]
     script = instance._python(["scripts/x.py"], frozen=True)
     assert script[1:] == ["-m", "scripts.demo.freeze_time", "scripts/x.py"]
+    still = instance._python(["-m", "uvicorn", "app.main:app"], frozen=True, still=True)
+    assert still[1:] == ["-m", "scripts.demo.freeze_time", "--still", "uvicorn", "app.main:app"]
+    # `still` only matters once the clock is fixed.
+    assert instance._python(["-m", "uvicorn"], frozen=False, still=True)[1:] == ["-m", "uvicorn"]
+
+
+def test_the_still_server_runs_without_the_rate_limiter() -> None:
+    # Its windows expire on the wall clock, which stands still in the server: they would never reset.
+    env = {"PATH": "/usr/bin"}
+    assert instance._server_env(env, frozen=True) == {
+        "PATH": "/usr/bin",
+        "RATELIMIT_ENABLED": "false",
+    }
+    assert instance._server_env(env, frozen=False) == env
 
 
 def test_an_invalid_demo_now_stops_the_demo_before_anything_starts(

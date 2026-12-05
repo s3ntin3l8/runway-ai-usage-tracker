@@ -132,7 +132,11 @@ procedure (`scripts/action_pins.json`) are in [`CONTRIBUTING.md`](CONTRIBUTING.m
   logic in `visual/hooks.mjs`, or give that one scene a `maxDiffPixels` with the reason;
   never raise the threshold for every scene). The PR description gets a **Visual check**
   section: routes, what changed and why, axe delta. A new page or state needs a scene in
-  `visual/scenes.json` (tags `check`, `audit`, `presentation`). After changing the demo or a
+  `visual/scenes.json` (tags `check`, `audit`, `presentation`). Scenes render three at a time
+  (`"workers": 3`) against one demo: a scene whose steps or hooks change state another scene could
+  see (a setting, a saved item, a server-side dismissal) needs `"serial": true`, and so does every
+  scene that reads it, or the reader renders before its writer (`REPEAT=2` cannot catch that; see
+  [`docs/demo.md`](docs/demo.md)). After changing the demo or a
   scene, run `make visual-check REPEAT=2` (the launcher recaptures the working tree
   itself): it must report no determinism failure. `baseHarness` renders the base with the
   head's `scripts/demo`, seed (`seed_demo.py`) included, and the merge base's app, `demo`

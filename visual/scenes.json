@@ -21,6 +21,7 @@
   ],
   "baseHarness": ["scripts/demo"],
   "clock": "2026-10-15T10:00:00Z",
+  "workers": 3,
   "scenes": [
     {
       "name": "dashboard",
@@ -51,8 +52,7 @@
     {
       "name": "history",
       "path": "/history",
-      "tags": ["presentation", "check", "audit"],
-      "maxDiffPixels": 50
+      "tags": ["presentation", "check", "audit"]
     },
     {
       "name": "fleet",

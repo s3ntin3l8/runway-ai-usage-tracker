@@ -101,9 +101,15 @@ for inspection).
 
 With `DEMO_NOW` set (an ISO date-time such as `2026-10-15T10:00:00Z`; a bare
 date is refused), the seed and the server run through
-`scripts/demo/freeze_time.py`, which starts their clock at that instant with
-`time-machine`. It keeps ticking from there, so timeouts and the rate limiter
-still behave, and relative times ("resets in 1h 25m") read the same on any day.
+`scripts/demo/freeze_time.py`, which sets their clock to that instant with
+`time-machine`, so relative times ("resets in 1h 25m") read the same on any day.
+The seed's clock keeps ticking from there, so the rows it writes keep their order.
+The server's stands still (`--still`): a quota forecast projects from "now" to the
+reset, so on a ticking clock it drifts with the server's uptime, and a page rendered
+a minute later (a slower start, or visual-kit rendering scenes in parallel) would show
+a different projection. The monotonic clock still runs, so asyncio timers and the
+response cache expire as usual; the rate limiter, which expires its windows on the
+wall clock, is switched off (`RATELIMIT_ENABLED=false`) for that server.
 
 ## Related Files
 
@@ -141,11 +147,16 @@ reason:
 - **Focus is dropped after a click**, so a clicked tab does not carry a focus
   ring a mouse user would not see.
 
+Scenes render three at a time (`"workers": 3` in `visual/scenes.json`) against the
+one demo. A scene whose steps or hooks change state another scene could see (a
+setting, a saved item, a server-side dismissal) needs `"serial": true`, and so does
+every scene that reads what it wrote: serial scenes run alone after the rest, and a
+reader left in the parallel batch would render before its writer. `REPEAT=2` cannot
+catch a missing mark, because both runs share the order. No scene writes today: the
+home banners' dismissals live in the browser context's `localStorage`.
+
 `make visual-check REPEAT=2` on an unchanged tree must report no determinism
-failure. The one known allowance is the history scene (`maxDiffPixels: 50`): its
-time axis starts at the server's `now − 7 days`, the server clock keeps ticking, so
-the first plotted sample flips every 15 minutes of uptime and moves the axis by a
-few pixels.
+failure.
 
 No check shots are committed: the merge base decides every verdict. The **visual
 check** runs on UI pull requests and posts its report as a comment, with the

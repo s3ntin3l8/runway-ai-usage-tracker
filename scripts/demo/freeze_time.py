@@ -1,14 +1,20 @@
 """Run a Python module or script with the clock fixed to DEMO_NOW.
 
     python -m scripts.demo.freeze_time scripts/demo/seed_demo.py
-    python -m scripts.demo.freeze_time uvicorn app.main:app --port 3965
+    python -m scripts.demo.freeze_time --still uvicorn app.main:app --port 3965
 
 The demo's relative times ("resets in 1h 25m", forecasts, windows, "last sample 5 min ago") are
 computed from the clock, so two runs on different days would render different text. With DEMO_NOW
-set, the seed and the server run under `time-machine` starting at that instant (it keeps ticking,
-so timeouts and ordering still behave). Nothing in the app is touched: every timestamp is produced
-in Python, so one patch covers it (the one SQL `datetime('now')` fallback in the heatmap query is
-fed the Python clock by its endpoint).
+set, the target runs under `time-machine` starting at that instant. Nothing in the app is touched:
+every timestamp is produced in Python, so one patch covers it (the one SQL `datetime('now')`
+fallback in the heatmap query is fed the Python clock by its endpoint).
+
+By default the clock keeps ticking from DEMO_NOW, which the seed needs: the rows it writes keep
+their order. `--still` stops it at DEMO_NOW, which the server needs: a quota forecast projects from
+"now" to the reset, so on a ticking clock its value drifts with the server's uptime, and a page
+rendered a minute later than on another run (by a slower start, or by visual-kit rendering several
+scenes at once) shows a different projection. `time.monotonic()` keeps running either way, so
+asyncio's timers and the response cache still expire.
 
 The browser needs the same instant: `clock` in `visual/scenes.json` (visual-kit installs it with
 `context.clock.setFixedTime`). Without DEMO_NOW this just runs the target.
@@ -43,12 +49,17 @@ def parse_demo_now(value: str) -> datetime:
 
 
 def main(argv: list[str]) -> None:
+    still = bool(argv) and argv[0] == "--still"
+    if still:
+        argv = argv[1:]
     if not argv:
-        raise SystemExit("usage: python -m scripts.demo.freeze_time <module|script.py> [args...]")
+        raise SystemExit(
+            "usage: python -m scripts.demo.freeze_time [--still] <module|script.py> [args...]"
+        )
     target, *rest = argv
     raw = os.environ.get("DEMO_NOW", "").strip()
     if raw:
-        time_machine.travel(parse_demo_now(raw), tick=True).start()
+        time_machine.travel(parse_demo_now(raw), tick=not still).start()
     sys.argv = [target, *rest]
     if target.endswith(".py"):
         runpy.run_path(target, run_name="__main__")
