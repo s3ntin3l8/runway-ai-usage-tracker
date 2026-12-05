@@ -229,7 +229,8 @@ def test_admin_key_still_works_on_usage_and_blank_name_is_rejected(client):
 
 
 def test_revoke_unknown_key_is_404(client):
-    assert client.delete("/api/v1/system/api-keys/999", headers=_admin()).status_code == 404
+    response = client.delete("/api/v1/system/api-keys/999", headers=_admin())
+    assert response.status_code == 404
 
 
 def test_create_rejects_unknown_scope(session):
