@@ -271,6 +271,14 @@ async def require_usage_read(
         raise HTTPException(status_code=403, detail="Invalid or missing admin key")
 
 
+def may_trigger_collection(request: Request) -> bool:
+    """False for a ``usage:read`` scoped key: it only reads, so it must not start
+    a collection cycle (network calls, token refreshes, auth-failure flags) as a
+    side effect, e.g. the empty-``LatestUsage`` bootstrap fallback (#997)."""
+    auth = getattr(request.state, "auth", None)
+    return getattr(auth, "actor_type", None) != "scoped-key"
+
+
 async def validate_ingest_auth(
     request: Request,
     x_signature: str | None = Header(default=None, alias="X-Signature"),

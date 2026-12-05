@@ -61,19 +61,34 @@ def test_read_key_fetches_limits(client):
     assert "limits" in response.json()
 
 
-def test_read_key_never_triggers_the_empty_table_collection(client, monkeypatch):
+@pytest.mark.parametrize("path", ["/api/v1/usage/limits", "/api/v1/usage/forecast"])
+def test_read_key_never_triggers_the_empty_table_collection(client, monkeypatch, path):
     from unittest.mock import AsyncMock
 
     collect = AsyncMock(return_value=[])
-    monkeypatch.setattr("app.api.endpoints.usage_overview.manager.collect_all", collect)
+    monkeypatch.setattr("app.services.collector_manager.manager.collect_all", collect)
     key = _mint(client)["key"]
-    response = client.get("/api/v1/usage/limits", headers={"X-Admin-Key": key})
+    response = client.get(path, headers={"X-Admin-Key": key})
     assert response.status_code == 200
-    assert response.json()["limits"] == []
     collect.assert_not_called()
-    # The admin path keeps its bootstrap fallback.
-    assert client.get("/api/v1/usage/limits", headers=_admin()).status_code == 200
+    # The admin path keeps its bootstrap fallback — not shadowed by a cached
+    # empty answer from the scoped request.
+    response = client.get(path, headers=_admin())
+    assert response.status_code == 200
     collect.assert_awaited_once()
+
+
+def test_every_usage_collection_fallback_is_gated():
+    """A new `manager.collect_all()` in a usage endpoint must check
+    `may_trigger_collection`, or a read key could start a collection."""
+    from pathlib import Path
+
+    endpoints = Path(__file__).resolve().parents[2] / "app" / "api" / "endpoints"
+    for source in sorted(endpoints.glob("usage_*.py")):
+        text = source.read_text(encoding="utf-8")
+        calls = text.count("manager.collect_all(")
+        guards = text.count("may_trigger_collection(request)")
+        assert guards >= calls, f"{source.name}: {calls} collect_all call(s), {guards} guard(s)"
 
 
 def test_read_key_is_refused_on_usage_mutations(client):
