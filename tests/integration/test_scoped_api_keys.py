@@ -61,6 +61,21 @@ def test_read_key_fetches_limits(client):
     assert "limits" in response.json()
 
 
+def test_read_key_never_triggers_the_empty_table_collection(client, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    collect = AsyncMock(return_value=[])
+    monkeypatch.setattr("app.api.endpoints.usage_overview.manager.collect_all", collect)
+    key = _mint(client)["key"]
+    response = client.get("/api/v1/usage/limits", headers={"X-Admin-Key": key})
+    assert response.status_code == 200
+    assert response.json()["limits"] == []
+    collect.assert_not_called()
+    # The admin path keeps its bootstrap fallback.
+    assert client.get("/api/v1/usage/limits", headers=_admin()).status_code == 200
+    collect.assert_awaited_once()
+
+
 def test_read_key_is_refused_on_usage_mutations(client):
     key = _mint(client)["key"]
     headers = {"X-Admin-Key": key}

@@ -83,6 +83,13 @@ async def get_usage_sources(
     return result
 
 
+def _may_trigger_collection(request: Request) -> bool:
+    """A usage:read scoped key (#997) only reads; it must not start a collection
+    cycle (network calls, token refreshes, auth-failure flags) as a side effect."""
+    auth = getattr(request.state, "auth", None)
+    return getattr(auth, "actor_type", None) != "scoped-key"
+
+
 @router.get("/limits")
 @limiter.limit("10/minute")
 async def fetch_all_limits(
@@ -99,7 +106,7 @@ async def fetch_all_limits(
         except (json.JSONDecodeError, TypeError):
             continue
 
-    if not results:
+    if not results and _may_trigger_collection(request):
         # Bootstrap fallback: table not yet populated
         results = await manager.collect_all()
 
