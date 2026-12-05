@@ -23,7 +23,7 @@ describe('readChartTokens', () => {
     expect(t.heat).toHaveLength(5);
     expect(t.fontFamily).toContain('Inter');
     expect(t.monoFamily).toContain('JetBrains Mono');
-    // jsdom resolves CSS vars to '' but the keys must exist.
+    // Vitest stubs CSS imports, so these assertions check the token shape.
     expect(t).toHaveProperty('accent');
     expect(t).toHaveProperty('critical');
   });

@@ -143,8 +143,9 @@ Both run inside the required frontend CI job, so the fixes cannot silently regre
     only ever rendered its "No data for this provider" empty state, so the tabs, the
     sessions table, the cost split and the dialogs were never scanned at all.
 
-  Colour contrast is excluded on purpose: jsdom has no CSS engine, so axe cannot judge
-  it — see the token-level check below.
+  Axe reports colour contrast as incomplete even for styled text in jsdom. The test
+  environment lacks the 2D canvas backend axe uses to detect icon ligatures and returns
+  zero-size layout rectangles. The token-level check below covers the contrast ratios.
 - **`webapp/src/styles/contrast.test.ts`** — computes the WCAG ratios from the token
   values themselves, in both themes, for every pair the UI actually renders (body,
   secondary and 11px label text, badge text on its tint, the primary and danger button
