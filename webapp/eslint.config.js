@@ -14,8 +14,8 @@ export default tseslint.config(
     // "unawaited promise" checks live, and it reports 276 findings today:
     // 57 `no-floating-promises` and 20 `no-misused-promises` in `src/`
     // alone, plus 199 more from the other type-aware rules. Turning it on
-    // is a refactor of the frontend rather than a lint fix, so the counts
-    // and the decision are recorded in #792.
+    // is a refactor of the frontend rather than a lint fix; the work is
+    // tracked in #1466 (the promise rules) and #1467 (the rest).
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     languageOptions: {
       ecmaVersion: 2022,

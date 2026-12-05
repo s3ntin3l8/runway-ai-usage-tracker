@@ -19,7 +19,10 @@ import { SourceSyncNotice } from './SourceSyncNotice';
 
 // Whether `iso` lies more than `minutes` in the past. It reads the clock when
 // called, as `timeAgo` does, so the answer is re-evaluated whenever the card
-// renders, as it was before.
+// renders, as it was before. The clock read stays per render by design; the
+// module-level helper only keeps it out of the component body that
+// `react-hooks/purity` inspects, so a green purity run does not mean render is
+// clock-free. Do not copy this as a way to silence the rule.
 function isOlderThan(iso: string, minutes: number): boolean {
   return Date.parse(iso) < Date.now() - minutes * 60_000;
 }
