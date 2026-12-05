@@ -23,7 +23,7 @@ from app.core.cache import cache_clear, cache_get, cache_set
 from app.core.date_utils import parse_iso8601_utc
 from app.core.db import get_session
 from app.core.rate_limit import limiter
-from app.core.security import require_admin_key
+from app.core.security import may_trigger_collection, require_admin_key
 from app.core.utils import is_error_card_dict, resolve_user_tz
 from app.models.schemas import (
     LimitCard,
@@ -99,7 +99,7 @@ async def fetch_all_limits(
         except (json.JSONDecodeError, TypeError):
             continue
 
-    if not results:
+    if not results and may_trigger_collection(request):
         # Bootstrap fallback: table not yet populated
         results = await manager.collect_all()
 

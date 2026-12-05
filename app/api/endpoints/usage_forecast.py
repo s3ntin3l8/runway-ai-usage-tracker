@@ -10,6 +10,7 @@ from app.api.endpoints.shared import FORECAST_CACHE_TTL, normalize_filter
 from app.core.cache import cache_get, cache_set
 from app.core.db import get_session
 from app.core.rate_limit import limiter
+from app.core.security import may_trigger_collection
 from app.models.schemas import (
     ForecastResponse,
     LimitCard,
@@ -79,13 +80,20 @@ async def get_usage_forecast(
 
     results = await asyncio.to_thread(_fetch_records)
 
+    bootstrap_skipped = False
     if not results:
         # Bootstrap fallback — only when the caller asked for everything.
         if not (provider_id or account_id or window_type):
-            results = await manager.collect_all()
+            if may_trigger_collection(request):
+                results = await manager.collect_all()
+            else:
+                bootstrap_skipped = True
 
     result = await asyncio.to_thread(_compute_forecast_response, results, session, include_series)
-    cache_set(cache_key, result, FORECAST_CACHE_TTL)
+    # A scoped key's empty answer must not be cached: it would stop the next
+    # admin request from running the bootstrap collection.
+    if not bootstrap_skipped:
+        cache_set(cache_key, result, FORECAST_CACHE_TTL)
     return result
 
 

@@ -23,14 +23,12 @@ import math
 import re
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from sqlmodel import Session
-
-from fastapi import Cookie, Header, HTTPException, Request
+from fastapi import Cookie, Depends, Header, HTTPException, Request
+from sqlmodel import Session
 
 from app.core.config import settings
+from app.core.db import get_session
 from app.core.net import LOOPBACK_HOSTS
 from app.core.replay import claim_signature
 from app.core.sessions import verify_session
@@ -59,6 +57,7 @@ _GROUP_SPLIT_RE = re.compile(r"[,|\s]+")
 
 # Legacy `actor` strings kept stable for audit-log readers; actor_types that
 # aren't listed here label themselves ("localhost", "session", "api-key").
+# A scoped key ("scoped-key") always carries its name as actor_id.
 _ACTOR_LABELS = {"none": "no-admin-key-configured"}
 
 
@@ -66,8 +65,9 @@ _ACTOR_LABELS = {"none": "no-admin-key-configured"}
 class AuthResult:
     """Outcome of an auth check.
 
-    actor_type ∈ {"localhost","proxy","session","api-key","none"}. actor_id
-    is the proxy-asserted user when known. actor_meta carries proxy extras
+    actor_type ∈ {"localhost","proxy","session","api-key","scoped-key","none"}.
+    actor_id is the proxy-asserted user, or ``api-key:<name>`` for a scoped
+    key (issue #997). actor_meta carries proxy extras
     (email, groups) destined for the audit log.
     """
 
@@ -237,6 +237,46 @@ async def require_admin_key(
     request.state.admin_actor = result.actor
     if not result.authenticated:
         raise HTTPException(status_code=403, detail="Invalid or missing admin key")
+
+
+# Methods a usage:read key may use. Enforced here, not by route choice, so a
+# future write route added to a usage router can't inherit read-key access.
+_READ_METHODS = frozenset({"GET", "HEAD"})
+
+
+async def require_usage_read(
+    request: Request,
+    x_admin_key: str = Header(default=None),
+    session_cookie: str = Cookie(default=None, alias=SESSION_COOKIE),
+    session: Session = Depends(get_session),
+) -> None:
+    """Gate ``/api/v1/usage/*``: full admin auth, or a ``usage:read`` scoped key.
+
+    The admin ladder (`resolve_auth`) runs first and is untouched — a scoped
+    key never satisfies `require_admin_key`, so it cannot mint a session
+    cookie (`POST /auth/session`) or reach ``/system/*``. A scoped key is
+    only consulted for GET/HEAD, and arrives in the same ``X-Admin-Key``
+    header so an existing client just swaps the value.
+    """
+    result = resolve_auth(request, x_admin_key=x_admin_key, session_cookie=session_cookie)
+    if not result.authenticated and request.method in _READ_METHODS:
+        from app.services import api_keys
+
+        key = api_keys.authenticate(session, x_admin_key, api_keys.USAGE_READ)
+        if key is not None:
+            result = AuthResult(True, "scoped-key", actor_id=f"api-key:{key.name}")
+    request.state.auth = result
+    request.state.admin_actor = result.actor
+    if not result.authenticated:
+        raise HTTPException(status_code=403, detail="Invalid or missing admin key")
+
+
+def may_trigger_collection(request: Request) -> bool:
+    """False for a ``usage:read`` scoped key: it only reads, so it must not start
+    a collection cycle (network calls, token refreshes, auth-failure flags) as a
+    side effect, e.g. the empty-``LatestUsage`` bootstrap fallback (#997)."""
+    auth = getattr(request.state, "auth", None)
+    return getattr(auth, "actor_type", None) != "scoped-key"
 
 
 async def validate_ingest_auth(
