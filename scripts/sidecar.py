@@ -1478,6 +1478,77 @@ def _pid_is_alive(pid: int) -> bool:
     return pid_is_alive(pid)
 
 
+def _process_start_token(pid: int) -> str | None:
+    """Start token of `pid` (see ``runtime_cleanup.process_start_token``)."""
+    from scripts.sidecar_pkg.runtime_cleanup import process_start_token
+
+    return process_start_token(pid)
+
+
+def _pid_id_path(pid_path: Path) -> Path:
+    """The companion of ``sidecar.pid`` holding the lock holder's start token."""
+    return pid_path.with_name(pid_path.name + ".id")
+
+
+def _unlink_quietly(path: Path) -> None:
+    try:
+        path.unlink()
+    except OSError:
+        pass
+
+
+def _write_pid_id_file(pid_path: Path) -> None:
+    """Record our PID and start token beside ``sidecar.pid``; best-effort.
+
+    The file is ``"<pid>\n<token>\n"``. It names the PID it belongs to so a
+    companion left behind by another lock holder is never matched against the
+    wrong process. It is written to a temporary file and renamed into place, so a
+    concurrent reader sees either the whole token or none of it; a truncated
+    token would otherwise compare as different and break a live lock. Without a
+    token (or on any I/O error) no companion is left, and the lock then behaves
+    as it always has: a live PID holds it.
+    """
+    id_path = _pid_id_path(pid_path)
+    pid = os.getpid()
+    token = _process_start_token(pid)
+    if not token:
+        _unlink_quietly(id_path)
+        return
+    tmp_path = id_path.with_name(f"{id_path.name}.{pid}.tmp")
+    try:
+        _unlink_quietly(tmp_path)
+        fd = os.open(str(tmp_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(f"{pid}\n{token}\n".encode())
+        os.replace(tmp_path, id_path)
+    except OSError:
+        logging.debug("Could not write %s", id_path, exc_info=True)
+        _unlink_quietly(tmp_path)
+        _unlink_quietly(id_path)
+
+
+def _pid_was_recycled(pid_path: Path, old_pid: int) -> bool:
+    """True only when the live `old_pid` provably is not the process that took the lock.
+
+    Every doubt (no companion, because an older sidecar wrote the lock; a
+    companion for another PID; an unreadable token; an I/O error) answers False,
+    which keeps the lock held: a false "recycled" would let two sidecars run.
+    """
+    try:
+        lines = _pid_id_path(pid_path).read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return False
+    if len(lines) != 2 or lines[0].strip() != str(old_pid):
+        return False
+    recorded = lines[1].strip()
+    if not recorded:
+        return False
+    current = _process_start_token(old_pid)
+    if not current:
+        return False
+    return current != recorded
+
+
 def write_pid_file() -> bool:
     """Write PID file atomically. Returns False if another sidecar holds it.
 
@@ -1511,19 +1582,27 @@ def write_pid_file() -> bool:
                     _pid_file_path.write_bytes(pid_bytes)
                 except OSError:
                     return False
+                _write_pid_id_file(_pid_file_path)
                 break
             if _pid_is_alive(old_pid):
-                logging.error(f"Sidecar already running (PID: {old_pid})")
-                return False
-            # Stale PID — unlink and retry exclusive create.
+                if not _pid_was_recycled(_pid_file_path, old_pid):
+                    logging.error(f"Sidecar already running (PID: {old_pid})")
+                    return False
+                logging.warning(
+                    f"Reclaimed a stale sidecar lock: PID {old_pid} was recycled "
+                    "by an unrelated process"
+                )
+            # Stale PID — unlink both files and retry exclusive create.
             try:
                 _pid_file_path.unlink()
             except OSError:
                 return False
+            _unlink_quietly(_pid_id_path(_pid_file_path))
             continue
         else:
             with os.fdopen(fd, "wb") as f:
                 f.write(pid_bytes)
+            _write_pid_id_file(_pid_file_path)
             break
 
     # Cache hostname after initialization
@@ -1534,6 +1613,10 @@ def write_pid_file() -> bool:
 def remove_pid_file() -> None:
     """Remove PID file on exit."""
     global _pid_file_path
+    if _pid_file_path:
+        # Companion first: a lock whose companion is gone still reads as held, while
+        # a companion without its lock is ignored by the next start either way.
+        _unlink_quietly(_pid_id_path(_pid_file_path))
     if _pid_file_path and _pid_file_path.exists():
         try:
             _pid_file_path.unlink()

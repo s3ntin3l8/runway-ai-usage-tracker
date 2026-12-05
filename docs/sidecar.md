@@ -155,7 +155,7 @@ python3 scripts/sidecar.py --run-once        # first run creates the config temp
 python3 scripts/sidecar.py --daemon          # or ./runway-sidecar-cli --daemon
 ```
 
-A PID file (`sidecar.pid` beside the config) prevents a second daemon. Stop with `kill $(cat ~/.config/runway/sidecar/sidecar.pid)`.
+A PID file (`sidecar.pid` beside the config) prevents a second daemon. It holds a bare PID; its companion `sidecar.pid.id` records that PID and the process's start token (not derived from the wall clock), so a stale lock whose PID was recycled by an unrelated process is reclaimed instead of blocking start-up. A lock without a readable companion, such as one an older sidecar wrote, still counts as held while its PID is alive. Stop with `kill $(cat ~/.config/runway/sidecar/sidecar.pid)`.
 
 ### Keychain helper signing and its golden CDHash
 
@@ -272,7 +272,7 @@ Everything lives in the sidecar config directory:
 - `queue/YYYY-MM-DD.jsonl`: the offline queue. When the server is unreachable, payloads are stored here (oldest files dropped past `queue_max_size_mb`) and replayed on reconnect.
 - `sidecar.log`: the log (not rotated).
 - `event-watermark.json`: last-pushed timestamps per provider and account. For Claude Code it also stores each transcript's account, byte offset, file stamp (device, inode, size, modification and change times), fingerprint of the committed bytes, one digest per 256 KiB chunk of them with the audit's progress, and initial scan cutoff. The sidecar resumes appends from the offset and uses the initial cutoff again when it needs to reread a rewritten transcript. The fingerprint covers the head and tail of the committed bytes on every scan; a rolling audit re-reads up to 8 MiB of committed chunks per scan, spread across transcripts, so a rewrite in the middle is found within a few scans. The audit's progress through an idle transcript stays in memory and is written with that transcript's next cursor, so an idle sidecar does not rewrite this file every cycle; a restart resumes from the last written point. It saves these positions after an accepted push.
-- `sidecar.pid` and, with pairing, the device key in an owner-only config.
+- `sidecar.pid` and `sidecar.pid.id` (the single-instance lock) and, with pairing, the device key in an owner-only config.
 
 What is forwarded and how the server treats it is described in [`fleet-protocol.md`](fleet-protocol.md). Which local sources a sidecar may read is governed by [source consent](source-consent.md).
 

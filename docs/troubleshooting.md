@@ -39,9 +39,12 @@ network disable verification. See
 
 ## The daemon will not start
 
-The PID file `sidecar.pid` beside the config prevents a second daemon. If the
-previous one crashed, make sure no sidecar process is running, then delete the
-PID file and start again.
+The PID file `sidecar.pid` beside the config prevents a second daemon. Its
+companion `sidecar.pid.id` records the holder's PID and process start token, so a stale
+lock whose PID was since reused by an unrelated process no longer blocks
+start-up: the sidecar logs a warning and reclaims it. If the daemon still
+reports "Sidecar already running" after a crash, make sure no sidecar process
+is running, then delete both files and start again.
 
 ## A self-update fails
 

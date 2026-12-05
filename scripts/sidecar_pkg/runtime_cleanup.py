@@ -16,6 +16,7 @@ import shutil
 import sys
 import tempfile
 import time
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +81,127 @@ def pid_is_alive(pid: int) -> bool:
     except OSError:
         return False
     return True
+
+
+def _linux_start_token(pid: int) -> str | None:
+    """``"<boot_id>:<starttime>"``: clock ticks since boot, never wall time."""
+    boot_id = pathlib.Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    stat = pathlib.Path(f"/proc/{pid}/stat").read_text()
+    # The command name (field 2) is wrapped in parentheses and may itself contain
+    # spaces or parentheses, so split after the *last* ``)``. What follows starts
+    # at field 3 (state); starttime is field 22.
+    _comm, sep, rest = stat.rpartition(")")
+    fields = rest.split()
+    if not boot_id or not sep or len(fields) < 20:
+        return None
+    starttime = fields[19]
+    if not starttime.isdigit():
+        return None
+    return f"{boot_id}:{starttime}"
+
+
+# sizeof(struct kinfo_proc) on 64-bit macOS. ``kp_proc.p_starttime`` (a struct
+# timeval: int64 tv_sec, int32 tv_usec) sits at offset 0, in the ``p_un`` union.
+_DARWIN_KINFO_PROC_SIZE = 648
+_DARWIN_CTL_KERN = 1
+_DARWIN_KERN_PROC = 14
+_DARWIN_KERN_PROC_PID = 1
+
+
+def _darwin_libc() -> object:
+    import ctypes
+    import ctypes.util
+
+    return ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+
+
+def _parse_darwin_kinfo(raw: bytes) -> str | None:
+    """``"tv_sec.tv_usec"`` of ``kp_proc.p_starttime``, set once at process start."""
+    import struct
+
+    if len(raw) != _DARWIN_KINFO_PROC_SIZE:
+        return None
+    tv_sec, tv_usec = struct.unpack_from("=qi", raw, 0)
+    if tv_sec <= 0 or not 0 <= tv_usec < 1_000_000:
+        return None
+    return f"{tv_sec}.{tv_usec:06d}"
+
+
+def _darwin_start_token(pid: int) -> str | None:
+    import ctypes
+
+    libc: Any = _darwin_libc()
+    libc.sysctl.argtypes = [
+        ctypes.POINTER(ctypes.c_int),
+        ctypes.c_uint,
+        ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_size_t),
+        ctypes.c_void_p,
+        ctypes.c_size_t,
+    ]
+    libc.sysctl.restype = ctypes.c_int
+    mib = (ctypes.c_int * 4)(_DARWIN_CTL_KERN, _DARWIN_KERN_PROC, _DARWIN_KERN_PROC_PID, pid)
+    buf = ctypes.create_string_buffer(_DARWIN_KINFO_PROC_SIZE)
+    size = ctypes.c_size_t(_DARWIN_KINFO_PROC_SIZE)
+    if libc.sysctl(mib, 4, buf, ctypes.byref(size), None, 0) != 0:
+        return None
+    # A PID that does not exist succeeds with size 0.
+    return _parse_darwin_kinfo(buf.raw[: size.value])
+
+
+def _windows_start_token(pid: int) -> str | None:
+    """The process creation FILETIME as an integer, fixed when the process starts."""
+    import ctypes
+
+    class FILETIME(ctypes.Structure):
+        _fields_ = [("dwLowDateTime", ctypes.c_uint32), ("dwHighDateTime", ctypes.c_uint32)]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    kernel32.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    kernel32.GetProcessTimes.argtypes = [ctypes.c_void_p] + [ctypes.POINTER(FILETIME)] * 4
+    kernel32.GetProcessTimes.restype = ctypes.c_int
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel32.CloseHandle.restype = ctypes.c_int
+
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    try:
+        creation, exit_, kernel, user = FILETIME(), FILETIME(), FILETIME(), FILETIME()
+        ok = kernel32.GetProcessTimes(
+            handle,
+            ctypes.byref(creation),
+            ctypes.byref(exit_),
+            ctypes.byref(kernel),
+            ctypes.byref(user),
+        )
+        if not ok:
+            return None
+        value = (int(creation.dwHighDateTime) << 32) | int(creation.dwLowDateTime)
+        return str(value) if value > 0 else None
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def process_start_token(pid: int) -> str | None:
+    """A token naming *this incarnation* of ``pid``, or None when it cannot be read.
+
+    Two processes that share a PID (one exited, the PID was recycled) get different
+    tokens; one process gets the same token on every call, including across a
+    self-update ``execve``. No reader depends on the wall clock, so an NTP step
+    cannot make a live process look recycled.
+    """
+    try:
+        if sys.platform == "win32":
+            return _windows_start_token(pid)
+        if sys.platform == "darwin":
+            return _darwin_start_token(pid)
+        if sys.platform.startswith("linux"):
+            return _linux_start_token(pid)
+    except Exception:
+        logger.debug("Could not read the start token of PID %s", pid, exc_info=True)
+    return None
 
 
 def own_runtime_dir() -> pathlib.Path | None:
