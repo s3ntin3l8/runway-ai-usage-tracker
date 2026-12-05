@@ -1,6 +1,8 @@
+import json
 from datetime import UTC, datetime
+from typing import Any
 
-from sqlalchemy import Index, UniqueConstraint
+from sqlalchemy import Index, UniqueConstraint, event
 from sqlmodel import Field, SQLModel
 
 from app.models.utc_datetime import UTCDateTime
@@ -338,6 +340,12 @@ class PendingUsageEvent(SQLModel, table=True):  # type: ignore[call-arg]
     __table_args__ = (
         UniqueConstraint("provider_id", "event_id", "sidecar_id", name="uq_pending_usage_event"),
         Index("ix_pending_usage_events_provider_ts", "provider_id", "ts"),
+        Index(
+            "ix_pending_usage_events_provider_sidecar_session",
+            "provider_id",
+            "sidecar_id",
+            "session_id",
+        ),
     )
 
     id: int | None = Field(default=None, primary_key=True)
@@ -347,5 +355,44 @@ class PendingUsageEvent(SQLModel, table=True):  # type: ignore[call-arg]
     ts: UTCDateTime = Field(index=True)
     reason: str = "account_unresolved"
     payload_json: str
+    # Copies of the payload's session and model ids, so the Fleet review
+    # table can group and search without parsing every payload. An empty
+    # string is stored as NULL; NULL means "no usable id".
+    session_id: str | None = None
+    model_id: str | None = None
     first_seen: UTCDateTime = Field(default_factory=lambda: datetime.now(UTC))
     last_seen: UTCDateTime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+def pending_payload_ids(payload_json: str | None) -> tuple[str | None, str | None]:
+    """Return a pending payload's usable ``(session_id, model_id)``.
+
+    A value is usable when the payload is a JSON object and the value is a
+    non-empty string; anything else (invalid JSON, a missing key, ``""``,
+    a number) is ``None``. This is the rule ``init_db``'s backfill applies
+    in SQL and the old ``json_extract`` grouping query applied.
+    """
+    try:
+        payload = json.loads(payload_json) if payload_json else None
+    except (TypeError, ValueError):
+        return None, None
+    if not isinstance(payload, dict):
+        return None, None
+
+    def usable(key: str) -> str | None:
+        value = payload.get(key)
+        return value if isinstance(value, str) and value else None
+
+    return usable("session_id"), usable("model_id")
+
+
+@event.listens_for(PendingUsageEvent, "before_insert")
+@event.listens_for(PendingUsageEvent, "before_update")
+def _sync_pending_payload_ids(_mapper: Any, _connection: Any, target: PendingUsageEvent) -> None:
+    """Keep the id columns in step with ``payload_json`` on every ORM write.
+
+    The Fleet review groups on the columns, so a row written with a payload
+    but without them (a test fixture, a maintenance script) must not lose
+    its session.
+    """
+    target.session_id, target.model_id = pending_payload_ids(target.payload_json)

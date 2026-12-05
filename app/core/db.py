@@ -15,6 +15,24 @@ logger = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=1)
+def _sqlite_json_functions_problem() -> str | None:
+    """Say why this SQLite build has no JSON functions, or None when it has them.
+
+    The JSON functions belong to the SQLite *library*, so probing an
+    in-memory connection tests exactly the library the file database is
+    opened with, and the answer cannot change while the process runs.
+    """
+    probe = sqlite3.connect(":memory:")
+    try:
+        probe.execute("SELECT json_valid('{}')")
+    except sqlite3.Error as exc:  # pragma: no cover - depends on the build
+        return f"this SQLite build has no JSON functions ({exc})"
+    finally:
+        probe.close()
+    return None
+
+
+@lru_cache(maxsize=1)
 def _warn_once_about_sqlite_capabilities() -> None:
     """Warn once per process when this SQLite build cannot serve the JSON query.
 
@@ -30,17 +48,11 @@ def _warn_once_about_sqlite_capabilities() -> None:
     belong to the SQLite *library*, so probing an in-memory connection
     tests exactly the library the file database is opened with.
     """
-    problem: str | None = None
+    problem: str | None
     if sqlite3.sqlite_version_info < (3, 38):
         problem = f"SQLite {sqlite3.sqlite_version} is older than 3.38"
     else:
-        probe = sqlite3.connect(":memory:")
-        try:
-            probe.execute("SELECT json_valid('{}')")
-        except sqlite3.Error as exc:  # pragma: no cover - depends on the build
-            problem = f"this SQLite build has no JSON functions ({exc})"
-        finally:
-            probe.close()
+        problem = _sqlite_json_functions_problem()
     if problem:
         logger.warning(
             "%s; the Fleet 'unassigned usage' view needs SQLite 3.38 or newer.",
@@ -196,6 +208,7 @@ def init_db() -> None:
         _rebuild_quota_snapshot_indexes(conn)
         _backfill_quota_snapshot_variant(conn)
         _backfill_source_app(conn)
+        _backfill_pending_event_ids(conn)
         _migrate_webhook_uniqueness(conn)
         _migrate_credential_tag_scoping(conn)
         _drop_redundant_credential_tag_indexes(conn)
@@ -387,6 +400,10 @@ _DEFERRED_COLUMNS: list[tuple[str, str, str]] = [
     ("pending_credential_tags", "quota_preview_json", "TEXT"),
     ("pending_credential_tags", "quota_preview_observed_at", "DATETIME"),
     ("pending_credential_tags", "claimed_account_id", "VARCHAR"),
+    # Group key and search field of the Fleet pending-events view, copied out
+    # of payload_json; filled for older rows by _backfill_pending_event_ids.
+    ("pending_usage_events", "session_id", "VARCHAR"),
+    ("pending_usage_events", "model_id", "VARCHAR"),
 ]
 
 
@@ -397,6 +414,11 @@ _DEFERRED_INDEXES: list[tuple[str, str, str]] = [
     ("ix_usage_events_project_ts", "usage_events", "project, ts"),
     ("ix_usage_events_kind_ts", "usage_events", "kind, ts"),
     ("ix_usage_events_source_app_ts", "usage_events", "source_app, ts"),
+    (
+        "ix_pending_usage_events_provider_sidecar_session",
+        "pending_usage_events",
+        "provider_id, sidecar_id, session_id",
+    ),
     # Covers the Sessions browser's per-session lookups (`session_id = :sid`
     # under a provider/account); first build on a large table takes seconds.
     (
@@ -671,6 +693,79 @@ def _backfill_source_app(conn: Any) -> None:
             "Migrated: backfilled %d usage_events rows (source_app <- provider_id)",
             result.rowcount,
         )
+
+
+# One literal UPDATE per column (see _backfill_pending_event_ids).
+_PENDING_EVENT_ID_BACKFILLS: tuple[str, ...] = (
+    """
+    UPDATE pending_usage_events
+    SET session_id = json_extract(payload_json, '$.session_id')
+    WHERE session_id IS NULL
+      AND CASE
+          WHEN json_valid(payload_json)
+              THEN json_type(payload_json, '$.session_id') = 'text'
+                   AND json_extract(payload_json, '$.session_id') <> ''
+          ELSE 0
+      END
+    """,
+    """
+    UPDATE pending_usage_events
+    SET model_id = json_extract(payload_json, '$.model_id')
+    WHERE model_id IS NULL
+      AND CASE
+          WHEN json_valid(payload_json)
+              THEN json_type(payload_json, '$.model_id') = 'text'
+                   AND json_extract(payload_json, '$.model_id') <> ''
+          ELSE 0
+      END
+    """,
+)
+
+
+def _backfill_pending_event_ids(conn: Any) -> int:
+    """Copy session and model ids out of older pending events' payloads.
+
+    ``pending_usage_events.session_id`` / ``model_id`` arrived after rows
+    were already parked, and the Fleet review query groups on them instead
+    of parsing every payload. A row is filled only where its column is NULL
+    and the payload is valid JSON holding a non-empty text value — the same
+    rule the ingestor applies when it writes the columns. Rows with invalid
+    JSON or no usable id keep NULL and stay a group of their own.
+
+    Idempotent: a filled row no longer matches ``IS NULL`` and a row with
+    no usable id never matches, so a second run writes nothing (it only
+    re-reads the rows still NULL; no row is rewritten). The ``CASE``
+    keeps ``json_type`` / ``json_extract`` off invalid JSON, which they
+    would raise on. Returns the number of column values written.
+
+    On a SQLite build without the JSON functions (the startup probe,
+    ``_sqlite_json_functions_problem``, says so) the backfill is skipped
+    with a warning instead of failing ``init_db``: the columns stay NULL,
+    the app starts, and only the Fleet review is affected — the same state
+    ``_warn_once_about_sqlite_capabilities`` already reports. Any other
+    failure (a lock, an I/O error) is not a capability gap and raises, like
+    every other ``init_db`` migration, rather than being reported as one.
+    """
+    from sqlalchemy import text
+
+    problem = _sqlite_json_functions_problem()
+    if problem:
+        logger.warning(
+            "Skipped the pending_usage_events id backfill: %s. "
+            "Older pending events keep NULL session/model ids.",
+            problem,
+        )
+        return 0
+    total = 0
+    for statement in _PENDING_EVENT_ID_BACKFILLS:
+        total += conn.execute(text(statement)).rowcount or 0
+    conn.commit()
+    if total:
+        logger.info(
+            "Migrated: backfilled %d pending_usage_events ids (session_id/model_id <- payload_json)",
+            total,
+        )
+    return total
 
 
 def _add_columns_if_missing(conn: Any) -> None:

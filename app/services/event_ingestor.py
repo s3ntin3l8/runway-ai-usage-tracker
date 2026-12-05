@@ -496,6 +496,11 @@ class EventIngestor:
             )
         ).first()
         payload = json.dumps(push.model_dump(mode="json"), separators=(",", ":"), sort_keys=True)
+        # The Fleet review groups and searches on these copies of the payload's
+        # ids; "" is no usable id, the same as a missing one, so it is NULL.
+        # (The model's write hook derives the same values from payload_json.)
+        session_id = push.session_id or None
+        model_id = push.model_id or None
         if row is None:
             self.session.add(
                 PendingUsageEvent(
@@ -504,6 +509,8 @@ class EventIngestor:
                     sidecar_id=sidecar,
                     ts=ts,
                     payload_json=payload,
+                    session_id=session_id,
+                    model_id=model_id,
                 )
             )
             result.events_inserted += 1
@@ -512,11 +519,15 @@ class EventIngestor:
                 stored = json.loads(row.payload_json)
                 if push.tokens_output <= stored.get("tokens_output", 0):
                     payload = row.payload_json
+                    # The stored payload stays, so its ids do too.
+                    session_id, model_id = row.session_id, row.model_id
                 else:
                     # The pending record will be promoted with
                     # its first timestamp when assigned.
                     payload = push.model_copy(update={"ts": stored["ts"]}).model_dump_json()
             row.payload_json = payload
+            row.session_id = session_id
+            row.model_id = model_id
             row.last_seen = datetime.now(UTC)
             self.session.add(row)
             result.events_duplicate += 1
