@@ -944,6 +944,40 @@ class TestNativeIdentityResolution:
         assert pending.event_id == push.event_id
         assert pending.sidecar_id == "host-a"
 
+    @pytest.mark.parametrize("archived", [False, True])
+    def test_shared_related_account_must_be_active_under_each_reporting_provider(self, archived):
+        s = _seeded_session()
+        account_id = "google@example.com"
+        related_providers = ("antigravity", "other-related-provider")
+        for provider_id in related_providers:
+            self._source(s, provider_id=provider_id, account_id=account_id)
+        s.add(
+            ProviderConfig(
+                provider_id="other-related-provider", account_id=account_id, archived=archived
+            )
+        )
+        s.commit()
+
+        push = self._push(provider_id="gemini")
+        with patch(
+            "app.services.event_ingestor.related_account_provider_ids",
+            return_value=related_providers,
+        ):
+            EventIngestor(s).ingest([push], sidecar_id="host-a")
+
+        if archived:
+            assert s.exec(select(UsageEvent)).all() == []
+            pending = s.exec(select(PendingUsageEvent)).one()
+            assert (pending.provider_id, pending.event_id) == ("gemini", push.event_id)
+        else:
+            row = s.exec(select(UsageEvent)).one()
+            assert (row.provider_id, row.account_id, row.attribution_source) == (
+                "gemini",
+                account_id,
+                "local",
+            )
+            assert s.exec(select(PendingUsageEvent)).all() == []
+
     @pytest.mark.parametrize("ambiguous", [False, True])
     def test_gemini_native_accounts_prevent_related_lookup(self, ambiguous):
         s = _seeded_session()
