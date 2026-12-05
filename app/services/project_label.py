@@ -157,6 +157,18 @@ def _is_drive_spec(segment: str) -> bool:
     return bool(_DRIVE_SPEC_RE.match(segment))
 
 
+def is_drive_path(path: str | None) -> bool:
+    """True when `path` starts with a Windows drive spec (`D:\\...`, `d:/...`).
+
+    The test is on the shape alone, never on the server's OS: a POSIX path, a
+    UNC share and a missing path all answer False. The drive spec must open the
+    string itself, so a POSIX path such as `/d:/x` is not mistaken for one.
+    """
+    if not path or not _is_drive_spec(path[:2]):
+        return False
+    return len(path) == 2 or path[2] in "/\\"
+
+
 def _depth(path: str) -> int:
     """How many directory levels the path has. The drive spec does not count."""
     segments = _segments(path)
