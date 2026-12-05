@@ -95,6 +95,7 @@ share a unit.
 | `webhook_configs` | Discord / Slack threshold alerts, with an opt-in `credential_alerts` flag. |
 | `webhook_credential_alerts` | Dedup and re-arm state for credential alerts (a `healthy_since` hysteresis). |
 | `audit_log` | Append-only record of admin mutations. Diagnostic, not legal-grade. |
+| `api_keys` | Named, revocable scoped API keys (`usage:read`); SHA-256 of the secret only. |
 
 ### Claude cloud
 

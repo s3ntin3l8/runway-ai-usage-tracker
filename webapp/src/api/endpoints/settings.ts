@@ -1,5 +1,7 @@
 import { api, qs } from '../client';
 import type {
+  ApiKey,
+  ApiKeyCreated,
   AppConfig,
   AuditEntry,
   CollectorStatus,
@@ -144,3 +146,16 @@ export const applyDataHealthFix = (
 
 export const fetchDataHealthJob = (jobId: string) =>
   api<DataHealthJob>(`/api/v1/system/data-health/jobs/${encodeURIComponent(jobId)}`);
+
+// --- Scoped API keys (#997) -------------------------------------------------
+
+export const fetchApiKeys = () => api<{ api_keys: ApiKey[] }>('/api/v1/system/api-keys');
+
+export const createApiKey = (name: string) =>
+  api<ApiKeyCreated>('/api/v1/system/api-keys', {
+    method: 'POST',
+    body: JSON.stringify({ name, scope: 'usage:read' }),
+  });
+
+export const revokeApiKey = (id: number) =>
+  api<ApiKey>(`/api/v1/system/api-keys/${id}`, { method: 'DELETE' });

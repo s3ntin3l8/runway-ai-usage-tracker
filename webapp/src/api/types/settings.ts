@@ -550,3 +550,18 @@ export interface ClaudeListBoundaryReport {
   live_acceptance_passed: false;
   provenance_verified: false;
 }
+
+// Scoped, revocable API key (issue #997). The secret is only on ApiKeyCreated.
+export interface ApiKey {
+  id: number;
+  name: string;
+  scope: 'usage:read';
+  prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface ApiKeyCreated extends ApiKey {
+  key: string;
+}

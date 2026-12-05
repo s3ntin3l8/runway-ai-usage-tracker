@@ -32,6 +32,7 @@ from app.models.db_sidecar import (
     SidecarSourceState,
 )
 from app.models.db_system import (
+    ApiKey,
     AuditLog,
     ProviderPricing,
     SessionName,
@@ -50,6 +51,7 @@ from app.models.db_usage import (
 )
 
 __all__ = [
+    "ApiKey",
     "AuditLog",
     "ClaudeCloudCollectorState",
     "ClaudeCloudSessionCheckpoint",

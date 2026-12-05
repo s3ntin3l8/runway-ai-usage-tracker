@@ -75,6 +75,20 @@
       "tags": ["presentation", "check", "audit"]
     },
     {
+      "name": "settings-api-keys",
+      "path": "/settings/api-keys",
+      "tags": ["check", "audit"]
+    },
+    {
+      "name": "settings-api-keys-create",
+      "path": "/settings/api-keys",
+      "tags": ["check", "audit"],
+      "steps": [
+        { "click": "role=button[name=\"New key\"] >> visible=true >> nth=0" },
+        { "wait": 600 }
+      ]
+    },
+    {
       "name": "settings-claude-account-later",
       "path": "/settings/providers",
       "tags": ["check", "audit"],

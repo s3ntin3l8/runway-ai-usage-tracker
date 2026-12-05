@@ -9,6 +9,7 @@ import {
   HeartPulse,
   Info,
   KeyRound,
+  KeySquare,
   Palette,
   Plug,
   Settings2,
@@ -20,6 +21,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/cn';
 import { AboutSection } from './sections/AboutSection';
+import { ApiKeysSection } from './sections/ApiKeysSection';
 import { AuditSection } from './sections/AuditSection';
 import { CredentialsSection } from './sections/credentials/CredentialsSection';
 import { DataHealthSection } from './sections/DataHealthSection';
@@ -50,6 +52,13 @@ const SECTIONS: Section[] = [
     description: 'Where each account\'s credentials and data come from',
     icon: KeyRound,
     element: <CredentialsSection />,
+  },
+  {
+    slug: 'api-keys',
+    label: 'API keys',
+    description: 'Read-only keys for scripts and schedulers',
+    icon: KeySquare,
+    element: <ApiKeysSection />,
   },
   {
     slug: 'webhooks',

@@ -175,11 +175,11 @@ class AuditLog(SQLModel, table=True):  # type: ignore[call-arg]
     id: int | None = Field(default=None, primary_key=True)
     ts: UTCDateTime = Field(default_factory=lambda: datetime.now(UTC), index=True)
     # Who attempted the action. Resolved by require_admin_key:
-    # "localhost", a proxy-asserted username, "api-key", or
-    # "no-admin-key-configured" when ADMIN_API_KEY is unset.
+    # "localhost", a proxy-asserted username, "api-key", "api-key:<name>"
+    # for a scoped key, or "no-admin-key-configured" when ADMIN_API_KEY is unset.
     actor: str = Field(index=True)
     # Structured attribution alongside the human-readable `actor` string.
-    # actor_type ∈ {"localhost","proxy","session","api-key","none"};
+    # actor_type ∈ {"localhost","proxy","session","api-key","scoped-key","none"};
     # actor_meta_json holds proxy-supplied extras (email, groups) when known.
     # Nullable so existing rows (and the localhost/api-key cases) degrade
     # gracefully. Resolved by app/core/security.py:resolve_auth.
@@ -214,3 +214,28 @@ class SessionName(SQLModel, table=True):  # type: ignore[call-arg]
     name: str
     kind: str
     updated_at: UTCDateTime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class ApiKey(SQLModel, table=True):  # type: ignore[call-arg]
+    """A named, revocable API key with a narrow scope (issue #997).
+
+    Lets a read-only consumer (e.g. a scheduler polling
+    ``GET /api/v1/usage/limits``) authenticate without the full
+    ``ADMIN_API_KEY``. Only the SHA-256 of the secret is stored; the
+    plaintext is shown once at creation. A revoked row is kept (not
+    deleted) so the audit trail and the list view still name it.
+    """
+
+    __tablename__ = "api_keys"
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str
+    # Only "usage:read" today; see app/services/api_keys.py::SCOPES.
+    scope: str
+    # Hex SHA-256 of the full secret — the lookup key, never the secret itself.
+    key_hash: str = Field(unique=True, index=True)
+    # First characters of the secret, so an operator can tell keys apart.
+    prefix: str
+    created_at: UTCDateTime = Field(default_factory=lambda: datetime.now(UTC))
+    last_used_at: UTCDateTime | None = None
+    revoked_at: UTCDateTime | None = None

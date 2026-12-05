@@ -14,6 +14,7 @@ every table names the scheme a route accepts.
 | Scheme | Applies to | Carried as |
 |--------|------------|-----------|
 | `Admin` | every route marked `Admin` | `X-Admin-Key` header, the `runway_session` cookie, or a trusted proxy's identity header |
+| `Usage read` | `GET` routes under `/api/v1/usage/*` | anything `Admin` accepts, or a `usage:read` [scoped API key](#scoped-api-keys) in `X-Admin-Key` |
 | `HMAC` | the sidecar-facing fleet routes | `X-Signature` + `X-Timestamp` |
 | `Device HMAC` | `POST /api/v1/fleet/source-sync` | the same headers, signed with an enrolled device key and carrying `X-Runway-Device-Id` |
 | `Optional HMAC` | `GET /api/v1/fleet/config` | the same headers; an unsigned caller gets the redacted view |
@@ -36,6 +37,21 @@ every table names the scheme a route accepts.
 
 Anything else is `403` ("Invalid or missing admin key"). See
 [SECURITY.md](SECURITY.md) and [forward-auth.md](forward-auth.md).
+
+### Scoped API keys
+
+A scoped key lets a script or scheduler read usage without holding
+`ADMIN_API_KEY`, which can also change settings and credentials. Create one in
+Settings → API keys or through `POST /api/v1/system/api-keys`; the response's
+`key` (`rwy_…`) is the only time the secret is shown, and the server stores
+only its SHA-256.
+
+The only scope is `usage:read`. Send the key as `X-Admin-Key`; it is accepted
+on `GET`/`HEAD` requests to `/api/v1/usage/*` and refused (`403`) everywhere
+else, including the usage write routes (`/usage/reset`, `/usage/collect`),
+`POST /auth/session` and every `/system/*` route. Revoking a key takes effect
+on its next request. Each key records `last_used_at` (to the minute), and a
+request it authenticates carries the actor `api-key:<name>`.
 
 ### Fleet ingest authentication
 
@@ -63,6 +79,7 @@ Every `/api/v1/usage/*` route, the fleet sidecar inventory and detail routes,
 the system state and provider configuration routes, and the GitHub OAuth
 status routes require administrator authentication in network mode. Localhost
 trust remains available with valid local `Host` and browser `Origin` headers.
+The `GET` usage routes also accept a `usage:read` [scoped API key](#scoped-api-keys).
 
 The public bootstrap endpoints are `/api/v1/system/settings`,
 `/api/v1/system/health` and `/api/v1/system/sidecar-downloads`; fleet
@@ -129,35 +146,35 @@ them. An older server ignores the field and an older sidecar omits it.
 
 | Method | Route | Auth | Description |
 |--------|-------|------|-------------|
-| `GET` | `/api/v1/usage/limits` | Admin | All current quota cards, read from the `LatestUsage` table (an empty table falls back to an in-memory collection) |
-| `GET` | `/api/v1/usage/sources` | Admin | Distinct sidecar IDs (`sidecar_ids`) and client apps (`source_apps`) with message usage events |
-| `GET` | `/api/v1/usage/fleet` | Admin | Fleet HUD: critical gauge + secondary limits per (provider, account), with `window_aggregations.longest` per-model/per-sidecar splits, plus `blocked_sources` (credential sources a machine could not read) and `merged_accounts` (the accounts that were merged away, and the account each of them became — a merged-away account holds no credential and has no quota card, so it is not an entry of its own) |
-| `GET` | `/api/v1/usage/cumulative` | Admin | Usage totals across sidecars (lifetime/year/month/day); `since`/`until` narrow to a window and optional `sidecar_id` scopes to one source |
-| `GET` | `/api/v1/usage/forecast` | Admin | Theil-Sen projection to reset; `include_series=true` returns drill-down points |
-| `GET` | `/api/v1/usage/history/windows` | Admin | Paginated closed quota windows |
-| `GET` | `/api/v1/usage/history/snapshots` | Admin | Paginated snapshot rows with per-series delta |
-| `GET` | `/api/v1/usage/history/chart` | Admin | Time-series data for percent/tokens/cost visualisations; optional `sidecar_id` scopes token/cost bars, while `group=provider` collapses bars to one segment per provider |
-| `GET` | `/api/v1/usage/history/window-detail` | Admin | Fill-up series + by-model breakdown for one window |
-| `GET` | `/api/v1/usage/history/deltas` | Admin | Event-sourced consumption deltas; optional `sidecar_id` scopes to one source |
-| `GET` | `/api/v1/usage/events` | Admin | Recent event tail for (provider, account) |
-| `GET` | `/api/v1/usage/events/range` | Admin | Earliest/latest event timestamps for (provider, account), optionally scoped by `sidecar_id` |
-| `GET` | `/api/v1/usage/window-history` | Admin | Closed-window history with per-model & per-sidecar splits; optional `series_model_id` and `series_variant` scope to a quota series and retain legacy unscoped rows; for scoped requests, an omitted/empty variant means `default` |
-| `GET` | `/api/v1/usage/heatmap` | Admin | 7×24 hour-of-day activity grid; optional `sidecar_id` and `exclude_cache` filters |
-| `GET` | `/api/v1/usage/sessions` | Admin | Top-N sessions (`sort_by=tokens` or `recent`), optionally scoped by `sidecar_id` |
-| `GET` | `/api/v1/usage/sessions/paginated` | Admin | Paginated session browser with server-side sort (`sort_by=recent\|tokens\|duration\|messages\|cost`, `sort_dir=asc\|desc`) and optional event-level filters that intersect: `project` (`__none__` selects events with no project label), `sidecar_id`, `model` (normalized model id), `branch` (git branch), `subagents=exclude` (drops subagent events from the totals and breakdowns). Totals, breakdowns and `total` all describe only the matching events |
-| `GET` | `/api/v1/usage/session-models` | Admin | Top models by event count for `provider_id` + `account_id` in the `since`/`until` window (optional `sidecar_id`, `project` to follow the active project filter, `q` substring search, `limit` 1-200, default 50); feeds the Sessions Model filter. Response `{"models": [...]}` |
-| `GET` | `/api/v1/usage/session-branches` | Admin | Same for git branches; response `{"branches": [...]}` |
-| `GET` | `/api/v1/usage/projects` | Admin | Distinct project names seen in events, optionally scoped by `sidecar_id` |
-| `GET` | `/api/v1/usage/top-projects` | Admin | Top projects ranked by `metric=tokens\|cost\|sessions`, optionally scoped by `sidecar_id` |
-| `GET` | `/api/v1/usage/top-tools` | Admin | Top tools by invocation volume, optionally scoped by `sidecar_id` |
-| `GET` | `/api/v1/usage/top-models` | Admin | Cross-provider Top Models ranked by `metric=tokens\|cost`, optionally scoped by `sidecar_id` |
-| `GET` | `/api/v1/usage/top-sessions` | Admin | Cross-provider Top Sessions ranked by `metric=tokens\|cost`, optionally scoped by `provider_id`/`sidecar_id` — the sessions behind a usage spike, across every provider |
-| `GET` | `/api/v1/usage/top-hosts` | Admin | Cross-provider Top Hosts ranked by `metric=tokens\|cost`, optionally scoped by `provider_id`/`sidecar_id` — the machines that pushed the events |
-| `GET` | `/api/v1/usage/source-apps` | Admin | Client apps that produced events, ranked by `metric=tokens\|cost`; several apps can share one provider, so this is what says which app spent the quota. Optionally scoped by `provider_id`/`account_id`/`sidecar_id` |
-| `GET` | `/api/v1/usage/global-stats` | Admin | Global cross-provider snapshot; optional `sidecar_id` and `exclude_cache` filters |
-| `GET` | `/api/v1/usage/cost-forecast` | Admin | MTD cost + 7-day burn extrapolated to EOM; optional `exclude_cache` |
-| `GET` | `/api/v1/usage/anomalies` | Admin | Z-score spike detection vs. historical mean; omitted/empty `sidecar_id` selects the all-source rollup, while a non-empty ID selects that source |
-| `GET` | `/api/v1/usage/archived-providers` | Admin | Lifetime stats for archived providers, kept out of the main fleet view |
+| `GET` | `/api/v1/usage/limits` | Usage read | All current quota cards, read from the `LatestUsage` table (an empty table falls back to an in-memory collection) |
+| `GET` | `/api/v1/usage/sources` | Usage read | Distinct sidecar IDs (`sidecar_ids`) and client apps (`source_apps`) with message usage events |
+| `GET` | `/api/v1/usage/fleet` | Usage read | Fleet HUD: critical gauge + secondary limits per (provider, account), with `window_aggregations.longest` per-model/per-sidecar splits, plus `blocked_sources` (credential sources a machine could not read) and `merged_accounts` (the accounts that were merged away, and the account each of them became — a merged-away account holds no credential and has no quota card, so it is not an entry of its own) |
+| `GET` | `/api/v1/usage/cumulative` | Usage read | Usage totals across sidecars (lifetime/year/month/day); `since`/`until` narrow to a window and optional `sidecar_id` scopes to one source |
+| `GET` | `/api/v1/usage/forecast` | Usage read | Theil-Sen projection to reset; `include_series=true` returns drill-down points |
+| `GET` | `/api/v1/usage/history/windows` | Usage read | Paginated closed quota windows |
+| `GET` | `/api/v1/usage/history/snapshots` | Usage read | Paginated snapshot rows with per-series delta |
+| `GET` | `/api/v1/usage/history/chart` | Usage read | Time-series data for percent/tokens/cost visualisations; optional `sidecar_id` scopes token/cost bars, while `group=provider` collapses bars to one segment per provider |
+| `GET` | `/api/v1/usage/history/window-detail` | Usage read | Fill-up series + by-model breakdown for one window |
+| `GET` | `/api/v1/usage/history/deltas` | Usage read | Event-sourced consumption deltas; optional `sidecar_id` scopes to one source |
+| `GET` | `/api/v1/usage/events` | Usage read | Recent event tail for (provider, account) |
+| `GET` | `/api/v1/usage/events/range` | Usage read | Earliest/latest event timestamps for (provider, account), optionally scoped by `sidecar_id` |
+| `GET` | `/api/v1/usage/window-history` | Usage read | Closed-window history with per-model & per-sidecar splits; optional `series_model_id` and `series_variant` scope to a quota series and retain legacy unscoped rows; for scoped requests, an omitted/empty variant means `default` |
+| `GET` | `/api/v1/usage/heatmap` | Usage read | 7×24 hour-of-day activity grid; optional `sidecar_id` and `exclude_cache` filters |
+| `GET` | `/api/v1/usage/sessions` | Usage read | Top-N sessions (`sort_by=tokens` or `recent`), optionally scoped by `sidecar_id` |
+| `GET` | `/api/v1/usage/sessions/paginated` | Usage read | Paginated session browser with server-side sort (`sort_by=recent\|tokens\|duration\|messages\|cost`, `sort_dir=asc\|desc`) and optional event-level filters that intersect: `project` (`__none__` selects events with no project label), `sidecar_id`, `model` (normalized model id), `branch` (git branch), `subagents=exclude` (drops subagent events from the totals and breakdowns). Totals, breakdowns and `total` all describe only the matching events |
+| `GET` | `/api/v1/usage/session-models` | Usage read | Top models by event count for `provider_id` + `account_id` in the `since`/`until` window (optional `sidecar_id`, `project` to follow the active project filter, `q` substring search, `limit` 1-200, default 50); feeds the Sessions Model filter. Response `{"models": [...]}` |
+| `GET` | `/api/v1/usage/session-branches` | Usage read | Same for git branches; response `{"branches": [...]}` |
+| `GET` | `/api/v1/usage/projects` | Usage read | Distinct project names seen in events, optionally scoped by `sidecar_id` |
+| `GET` | `/api/v1/usage/top-projects` | Usage read | Top projects ranked by `metric=tokens\|cost\|sessions`, optionally scoped by `sidecar_id` |
+| `GET` | `/api/v1/usage/top-tools` | Usage read | Top tools by invocation volume, optionally scoped by `sidecar_id` |
+| `GET` | `/api/v1/usage/top-models` | Usage read | Cross-provider Top Models ranked by `metric=tokens\|cost`, optionally scoped by `sidecar_id` |
+| `GET` | `/api/v1/usage/top-sessions` | Usage read | Cross-provider Top Sessions ranked by `metric=tokens\|cost`, optionally scoped by `provider_id`/`sidecar_id` — the sessions behind a usage spike, across every provider |
+| `GET` | `/api/v1/usage/top-hosts` | Usage read | Cross-provider Top Hosts ranked by `metric=tokens\|cost`, optionally scoped by `provider_id`/`sidecar_id` — the machines that pushed the events |
+| `GET` | `/api/v1/usage/source-apps` | Usage read | Client apps that produced events, ranked by `metric=tokens\|cost`; several apps can share one provider, so this is what says which app spent the quota. Optionally scoped by `provider_id`/`account_id`/`sidecar_id` |
+| `GET` | `/api/v1/usage/global-stats` | Usage read | Global cross-provider snapshot; optional `sidecar_id` and `exclude_cache` filters |
+| `GET` | `/api/v1/usage/cost-forecast` | Usage read | MTD cost + 7-day burn extrapolated to EOM; optional `exclude_cache` |
+| `GET` | `/api/v1/usage/anomalies` | Usage read | Z-score spike detection vs. historical mean; omitted/empty `sidecar_id` selects the all-source rollup, while a non-empty ID selects that source |
+| `GET` | `/api/v1/usage/archived-providers` | Usage read | Lifetime stats for archived providers, kept out of the main fleet view |
 | `POST` | `/api/v1/usage/reset/{provider}` | Admin | Clear terminal failure state for a provider |
 | `POST` | `/api/v1/usage/collect/{provider}` | Admin | Force immediate re-collection for one provider |
 
@@ -347,6 +364,17 @@ Webhook URLs must use the supported HTTPS endpoint hosts: Slack
 Webhook list entries include optional `validation_error` text for saved URLs
 blocked by the current destination policy. Configured encryption failures
 return HTTP 503 and refuse credential persistence.
+
+## System: API keys
+
+| Method | Route | Auth | Description |
+|--------|-------|------|-------------|
+| `GET` | `/api/v1/system/api-keys` | Admin | List scoped API keys (name, scope, display `prefix`, `created_at`, `last_used_at`, `revoked_at`); never the secret |
+| `POST` | `/api/v1/system/api-keys` | Admin | Create a key from `{"name": "...", "scope": "usage:read"}`; returns the row plus the one-time `key`. Rate-limited 10/min |
+| `DELETE` | `/api/v1/system/api-keys/{key_id}` | Admin | Revoke a key (idempotent; the row is kept for the list and the audit log). Rate-limited 10/min |
+
+Create and revoke are written to the audit log as `api_key.create` /
+`api_key.revoke` with the key's name and prefix. See [Scoped API keys](#scoped-api-keys).
 
 ## System: diagnostics
 

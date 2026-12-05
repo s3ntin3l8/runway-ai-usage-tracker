@@ -13,6 +13,7 @@ from app.api.endpoints.fleet_pending_events import router as fleet_pending_event
 from app.api.endpoints.fleet_sidecars import router as fleet_sidecars_router
 from app.api.endpoints.fleet_sources import router as fleet_sources_router
 from app.api.endpoints.system_account_merges import router as system_account_merges_router
+from app.api.endpoints.system_api_keys import router as system_api_keys_router
 from app.api.endpoints.system_app_config import router as system_app_config_router
 from app.api.endpoints.system_credentials import router as system_credentials_router
 from app.api.endpoints.system_health import router as system_health_router
@@ -25,7 +26,7 @@ from app.api.endpoints.usage_history import router as usage_history_router
 from app.api.endpoints.usage_overview import router as usage_overview_router
 from app.api.endpoints.usage_rankings import router as usage_rankings_router
 from app.api.endpoints.usage_sessions import router as usage_sessions_router
-from app.core.security import require_admin_key
+from app.core.security import require_usage_read
 
 router = APIRouter()
 
@@ -42,8 +43,10 @@ for _ur in (
     usage_sessions_router,
     usage_rankings_router,
 ):
+    # Reads accept a usage:read scoped key (#997); the write routes on these
+    # routers (reset/collect) additionally declare require_admin_key.
     v1_router.include_router(
-        _ur, prefix="/usage", tags=["usage"], dependencies=[Depends(require_admin_key)]
+        _ur, prefix="/usage", tags=["usage"], dependencies=[Depends(require_usage_read)]
     )
 for _fr in (
     fleet_ingest_router,
@@ -60,6 +63,7 @@ for _sr in (
     system_credentials_router,
     system_webhooks_router,
     system_account_merges_router,
+    system_api_keys_router,
     system_provider_config_router,
     system_app_config_router,
 ):

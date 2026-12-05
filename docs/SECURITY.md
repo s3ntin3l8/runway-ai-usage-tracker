@@ -88,6 +88,8 @@ Three paths gate every mutating endpoint, resolved by `resolve_auth` in `app/cor
 
 Runway deliberately has no built-in login, OIDC client or role model; multi-user identity is the proxy's job.
 
+**Scoped API keys.** A consumer that only reads usage (a scheduler polling `/api/v1/usage/limits`) should get a named `usage:read` key from Settings → API keys instead of the admin key. It is checked by a separate dependency, `require_usage_read`, only after the admin ladder above fails, and only for `GET`/`HEAD` on `/api/v1/usage/*`; `require_admin_key` never accepts it, so it cannot mint a session cookie, manage keys or reach `/system/*`. Keys are 256-bit random tokens stored as SHA-256 hashes and looked up on every request (no cache), so revocation is immediate. Rotate by creating a new key and revoking the old one.
+
 **Browser sessions.** `POST /api/v1/auth/session` validates the key once (10/min) and sets an `HttpOnly`, `SameSite=Strict` cookie (`runway_session`, `Secure` when `TLS_TERMINATED=1`) holding a Fernet token with only an expiry. It is signed with `SESSION_SECRET` (generated on first use, stored encrypted, separate from `DB_ENCRYPTION_KEY` and never derived from the admin key). Lifetime is `SESSION_LIFETIME_HOURS` (12), or `SESSION_REMEMBER_DAYS` (30) with "remember me". `POST /api/v1/auth/logout` clears one browser; `POST /api/v1/auth/revoke-all` rotates `SESSION_SECRET` and ends every session ("sign out everywhere", Settings → System → Session) without touching `DB_ENCRYPTION_KEY`.
 
 **Read access.** Private usage, event, fleet, provider-configuration and system reads need the same admin authentication as writes. `/system/settings`, `/system/health` and `/system/sidecar-downloads` stay public for bootstrap, and fleet config keeps its signed/redacted contract. A LAN proxy cannot grant local admin trust. Vite binds `127.0.0.1` by default; for remote development set `VITE_HOST` and use a network-mode backend with an admin key, CORS origins and TLS. `X-Runway-Dev-Remote` is an internal marker the dev proxy overwrites; it never grants authentication, and production proxies should strip it.
@@ -100,7 +102,7 @@ Every response carries a strict `Content-Security-Policy` (`default-src 'self'`;
 
 ## Audit log
 
-Every successful admin mutation (sidecar pause/resume/delete, webhook changes, provider-config writes, token-cache actions) is written to `audit_log` with actor, source IP, action, target and a JSON payload. Rows also carry `actor_type` (`localhost`, `proxy`, `session`, `api-key`, `none`) and, for the proxy path, the asserted identity, email and groups. Read it through `GET /api/v1/system/audit-log` (admin) or Settings → Audit log. It is a diagnostic trail, not a tamper-evident log: the table is append-only in the application, but anyone with database access can delete rows.
+Every successful admin mutation (sidecar pause/resume/delete, webhook changes, provider-config writes, token-cache actions) is written to `audit_log` with actor, source IP, action, target and a JSON payload. Rows also carry `actor_type` (`localhost`, `proxy`, `session`, `api-key`, `scoped-key`, `none`) and, for the proxy path, the asserted identity, email and groups. Read it through `GET /api/v1/system/audit-log` (admin) or Settings → Audit log. It is a diagnostic trail, not a tamper-evident log: the table is append-only in the application, but anyone with database access can delete rows.
 
 ## Debug captures
 
