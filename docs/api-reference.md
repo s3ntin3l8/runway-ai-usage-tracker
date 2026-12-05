@@ -370,7 +370,7 @@ return HTTP 503 and refuse credential persistence.
 | Method | Route | Auth | Description |
 |--------|-------|------|-------------|
 | `GET` | `/api/v1/system/api-keys` | Admin | List scoped API keys (name, scope, display `prefix`, `created_at`, `last_used_at`, `revoked_at`); never the secret |
-| `POST` | `/api/v1/system/api-keys` | Admin | Create a key from `{"name": "...", "scope": "usage:read"}`; returns the row plus the one-time `key`. Rate-limited 10/min |
+| `POST` | `/api/v1/system/api-keys` | Admin | Create a key from `{"name": "...", "scope": "usage:read"}`; returns the row plus the one-time `key`. `409` when an active key already has that name (a revoked key's name can be reused). Rate-limited 10/min |
 | `DELETE` | `/api/v1/system/api-keys/{key_id}` | Admin | Revoke a key (idempotent; the row is kept for the list and the audit log). Rate-limited 10/min |
 
 Create and revoke are written to the audit log as `api_key.create` /

@@ -58,7 +58,12 @@ async def create_api_key(
     name = body.name.strip()
     if not name:
         raise HTTPException(status_code=422, detail="name must not be blank")
-    row, secret = api_keys.create(session, name=name, scope=body.scope)
+    try:
+        row, secret = api_keys.create(session, name=name, scope=body.scope)
+    except api_keys.DuplicateKeyNameError:
+        raise HTTPException(
+            status_code=409, detail="An active API key with this name already exists"
+        ) from None
     audit_log.record(
         session,
         request,

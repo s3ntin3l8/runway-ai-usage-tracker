@@ -243,6 +243,14 @@ def test_admin_key_still_works_on_usage_and_blank_name_is_rejected(client):
     assert response.status_code == 422
 
 
+def test_active_key_names_are_unique_but_a_revoked_name_is_reusable(client):
+    created = _mint(client, "mullion")
+    response = client.post("/api/v1/system/api-keys", json={"name": "mullion"}, headers=_admin())
+    assert response.status_code == 409
+    client.delete(f"/api/v1/system/api-keys/{created['id']}", headers=_admin())
+    _mint(client, "mullion")
+
+
 def test_revoke_unknown_key_is_404(client):
     response = client.delete("/api/v1/system/api-keys/999", headers=_admin())
     assert response.status_code == 404

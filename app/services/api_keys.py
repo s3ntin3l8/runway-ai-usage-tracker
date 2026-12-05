@@ -40,10 +40,23 @@ def hash_key(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
+class DuplicateKeyNameError(ValueError):
+    """An active key already has this name, so ``api-key:<name>`` would be ambiguous."""
+
+
 def create(session: Session, *, name: str, scope: str) -> tuple[ApiKey, str]:
-    """Persist a new key and return ``(row, plaintext)``. The plaintext is not stored."""
+    """Persist a new key and return ``(row, plaintext)``. The plaintext is not stored.
+
+    Names are unique among active keys: the name is how a request is attributed.
+    A revoked key's name can be reused.
+    """
     if scope not in SCOPES:
         raise ValueError(f"unknown scope {scope!r}")
+    taken = session.exec(
+        select(ApiKey.id).where(ApiKey.name == name, col(ApiKey.revoked_at).is_(None))
+    ).first()
+    if taken is not None:
+        raise DuplicateKeyNameError(name)
     secret = KEY_PREFIX + secrets.token_urlsafe(32)
     row = ApiKey(name=name, scope=scope, key_hash=hash_key(secret), prefix=secret[:_DISPLAY_CHARS])
     session.add(row)
@@ -79,6 +92,9 @@ def authenticate(session: Session, secret: str | None, scope: str) -> ApiKey | N
         return None
     digest = hash_key(secret)
     row = session.exec(select(ApiKey).where(ApiKey.key_hash == digest)).first()
+    # The indexed lookup already matched on the digest, and a timing leak about a
+    # SHA-256 of a 256-bit secret reveals nothing usable; the constant-time compare
+    # is belt and braces, kept so verification never rests on `==` (#997).
     if row is None or not hmac.compare_digest(row.key_hash, digest):
         return None
     if row.revoked_at is not None or row.scope != scope:
