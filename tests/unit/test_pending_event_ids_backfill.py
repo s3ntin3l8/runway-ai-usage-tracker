@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 from sqlmodel import SQLModel, create_engine
 
 from app.core import db
@@ -141,19 +142,7 @@ def test_backfill_matches_the_orm_write_rule(payload):
     assert _read(engine) == {"e1": pending_payload_ids(payload)}
 
 
-def test_init_db_survives_a_sqlite_without_json_functions(monkeypatch, caplog):
-    """A build the capability check only warns about must still start."""
-    engine = create_engine("sqlite://")
-    monkeypatch.setattr(db, "engine", engine)
-    monkeypatch.setattr(
-        db,
-        "_PENDING_EVENT_ID_BACKFILLS",
-        (
-            "UPDATE pending_usage_events "
-            "SET session_id = no_such_json_function(payload_json) "
-            "WHERE session_id IS NULL",
-        ),
-    )
+def _seed_one(engine) -> None:
     SQLModel.metadata.create_all(engine)
     with engine.begin() as conn:
         conn.execute(
@@ -167,8 +156,37 @@ def test_init_db_survives_a_sqlite_without_json_functions(monkeypatch, caplog):
             )
         )
 
+
+def test_init_db_survives_a_sqlite_without_json_functions(monkeypatch, caplog):
+    """A build the capability check only warns about must still start."""
+    engine = create_engine("sqlite://")
+    monkeypatch.setattr(db, "engine", engine)
+    monkeypatch.setattr(
+        db, "_sqlite_json_functions_problem", lambda: "this SQLite build has no JSON functions"
+    )
+    _seed_one(engine)
+
     with caplog.at_level("WARNING", logger=db.logger.name):
         db.init_db()
 
     assert _read(engine) == {"e1": (None, None)}
     assert "Skipped the pending_usage_events id backfill" in caplog.text
+    assert "no JSON functions" in caplog.text
+
+
+def test_backfill_failure_on_a_capable_sqlite_is_not_reported_as_a_capability_gap(
+    monkeypatch, caplog
+):
+    """A lock or I/O error must raise, not log 'this SQLite build cannot run it'."""
+    engine = create_engine("sqlite://")
+    _seed_one(engine)
+    monkeypatch.setattr(db, "_sqlite_json_functions_problem", lambda: None)
+    monkeypatch.setattr(
+        db,
+        "_PENDING_EVENT_ID_BACKFILLS",
+        ("UPDATE pending_usage_events SET session_id = no_such_function(payload_json)",),
+    )
+
+    with engine.connect() as conn, pytest.raises(OperationalError):
+        db._backfill_pending_event_ids(conn)
+    assert "Skipped the pending_usage_events id backfill" not in caplog.text

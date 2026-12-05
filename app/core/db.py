@@ -15,6 +15,24 @@ logger = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=1)
+def _sqlite_json_functions_problem() -> str | None:
+    """Say why this SQLite build has no JSON functions, or None when it has them.
+
+    The JSON functions belong to the SQLite *library*, so probing an
+    in-memory connection tests exactly the library the file database is
+    opened with, and the answer cannot change while the process runs.
+    """
+    probe = sqlite3.connect(":memory:")
+    try:
+        probe.execute("SELECT json_valid('{}')")
+    except sqlite3.Error as exc:  # pragma: no cover - depends on the build
+        return f"this SQLite build has no JSON functions ({exc})"
+    finally:
+        probe.close()
+    return None
+
+
+@lru_cache(maxsize=1)
 def _warn_once_about_sqlite_capabilities() -> None:
     """Warn once per process when this SQLite build cannot serve the JSON query.
 
@@ -30,17 +48,11 @@ def _warn_once_about_sqlite_capabilities() -> None:
     belong to the SQLite *library*, so probing an in-memory connection
     tests exactly the library the file database is opened with.
     """
-    problem: str | None = None
+    problem: str | None
     if sqlite3.sqlite_version_info < (3, 38):
         problem = f"SQLite {sqlite3.sqlite_version} is older than 3.38"
     else:
-        probe = sqlite3.connect(":memory:")
-        try:
-            probe.execute("SELECT json_valid('{}')")
-        except sqlite3.Error as exc:  # pragma: no cover - depends on the build
-            problem = f"this SQLite build has no JSON functions ({exc})"
-        finally:
-            probe.close()
+        problem = _sqlite_json_functions_problem()
     if problem:
         logger.warning(
             "%s; the Fleet 'unassigned usage' view needs SQLite 3.38 or newer.",
@@ -726,26 +738,27 @@ def _backfill_pending_event_ids(conn: Any) -> int:
     keeps ``json_type`` / ``json_extract`` off invalid JSON, which they
     would raise on. Returns the number of column values written.
 
-    On a SQLite build without the JSON functions the backfill is skipped
+    On a SQLite build without the JSON functions (the startup probe,
+    ``_sqlite_json_functions_problem``, says so) the backfill is skipped
     with a warning instead of failing ``init_db``: the columns stay NULL,
     the app starts, and only the Fleet review is affected — the same state
-    ``_warn_once_about_sqlite_capabilities`` already reports.
+    ``_warn_once_about_sqlite_capabilities`` already reports. Any other
+    failure (a lock, an I/O error) is not a capability gap and raises, like
+    every other ``init_db`` migration, rather than being reported as one.
     """
     from sqlalchemy import text
-    from sqlalchemy.exc import OperationalError
 
-    total = 0
-    try:
-        for statement in _PENDING_EVENT_ID_BACKFILLS:
-            total += conn.execute(text(statement)).rowcount or 0
-    except OperationalError as exc:
-        conn.rollback()
+    problem = _sqlite_json_functions_problem()
+    if problem:
         logger.warning(
-            "Skipped the pending_usage_events id backfill; this SQLite build "
-            "cannot run it (%s). Older pending events keep NULL session/model ids.",
-            exc.orig,
+            "Skipped the pending_usage_events id backfill: %s. "
+            "Older pending events keep NULL session/model ids.",
+            problem,
         )
         return 0
+    total = 0
+    for statement in _PENDING_EVENT_ID_BACKFILLS:
+        total += conn.execute(text(statement)).rowcount or 0
     conn.commit()
     if total:
         logger.info(
