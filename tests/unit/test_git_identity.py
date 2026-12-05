@@ -7,7 +7,9 @@ or the user's own checkout.
 
 from __future__ import annotations
 
+import os
 import subprocess
+import sys
 from typing import Any
 
 import pytest
@@ -399,3 +401,170 @@ def test_a_collection_cycle_annotates_events_and_persists_the_cache(tmp_path, mo
 
     assert [e.get("project_ref") for e in result.events] == ["fake-repo"]
     assert (tmp_path / "config" / "sidecar" / "git-identity.json").exists()
+
+
+class TestCanonicalPathCase:
+    """Windows working directories are sent in their on-disk casing.
+
+    CI runs on Linux, so the platform and the filesystem resolver are mocked.
+    """
+
+    @staticmethod
+    def _windows(monkeypatch, resolver):
+        calls: list[str] = []
+
+        def fake(path: str) -> str | None:
+            calls.append(path)
+            return resolver(path)
+
+        monkeypatch.setattr(git_identity.sys, "platform", "win32")
+        monkeypatch.setattr(git_identity, "_on_disk_path", fake)
+        monkeypatch.setattr(git_identity, "resolve_repo_name", lambda cwd: None)
+        return calls
+
+    def test_a_differently_cased_directory_takes_its_on_disk_casing(self, monkeypatch):
+        self._windows(monkeypatch, lambda path: "\\\\?\\D:\\Projects\\Repo")
+        events: list[dict[str, Any]] = [{"cwd": "d:\\projects\\repo"}]
+
+        git_identity.annotate_project_refs(events)
+
+        assert events[0]["cwd"] == "D:\\Projects\\Repo"
+
+    def test_the_repository_lookup_sees_the_canonical_path(self, monkeypatch):
+        self._windows(monkeypatch, lambda path: "D:\\Projects\\Repo")
+        seen: list[str] = []
+        monkeypatch.setattr(
+            git_identity, "resolve_repo_name", lambda cwd: seen.append(cwd) or "Repo"
+        )
+        events: list[dict[str, Any]] = [{"cwd": "D:\\projects\\repo"}]
+
+        git_identity.annotate_project_refs(events)
+
+        assert seen == ["D:\\Projects\\Repo"]
+        assert events[0]["project_ref"] == "Repo"
+
+    def test_a_junction_to_another_location_keeps_the_original(self, monkeypatch):
+        self._windows(monkeypatch, lambda path: "E:\\Elsewhere\\Repo")
+        events: list[dict[str, Any]] = [{"cwd": "D:\\projects\\repo"}]
+
+        git_identity.annotate_project_refs(events)
+
+        assert events[0]["cwd"] == "D:\\projects\\repo"
+
+    def test_a_missing_directory_keeps_the_original(self, monkeypatch):
+        self._windows(monkeypatch, lambda path: None)
+        events: list[dict[str, Any]] = [{"cwd": "D:\\projects\\gone"}]
+
+        git_identity.annotate_project_refs(events)
+
+        assert events[0]["cwd"] == "D:\\projects\\gone"
+
+    def test_a_failing_resolver_keeps_the_original(self, monkeypatch):
+        def boom(path: str) -> str:
+            raise OSError("access denied")
+
+        self._windows(monkeypatch, boom)
+        events: list[dict[str, Any]] = [{"cwd": "D:\\projects\\repo"}]
+
+        git_identity.annotate_project_refs(events)
+
+        assert events[0]["cwd"] == "D:\\projects\\repo"
+
+    def test_a_relative_path_is_not_resolved(self, monkeypatch):
+        calls = self._windows(monkeypatch, lambda path: "C:\\Work\\Repo")
+        events: list[dict[str, Any]] = [{"cwd": "repo"}]
+
+        git_identity.annotate_project_refs(events)
+
+        assert events[0]["cwd"] == "repo"
+        assert calls == []
+
+    def test_a_unc_path_loses_only_the_extended_prefix(self, monkeypatch):
+        self._windows(monkeypatch, lambda path: "\\\\?\\UNC\\server\\Share\\Repo")
+        events: list[dict[str, Any]] = [{"cwd": "\\\\server\\share\\repo"}]
+
+        git_identity.annotate_project_refs(events)
+
+        assert events[0]["cwd"] == "\\\\server\\Share\\Repo"
+
+    def test_posix_hosts_are_never_touched(self, monkeypatch):
+        calls: list[str] = []
+        monkeypatch.setattr(git_identity.sys, "platform", "linux")
+        monkeypatch.setattr(
+            git_identity, "_on_disk_path", lambda path: calls.append(path) or "/home/u/Repo"
+        )
+        monkeypatch.setattr(git_identity, "resolve_repo_name", lambda cwd: None)
+        events: list[dict[str, Any]] = [{"cwd": "/home/u/repo"}]
+
+        git_identity.annotate_project_refs(events)
+
+        assert events[0]["cwd"] == "/home/u/repo"
+        assert calls == []
+
+    def test_each_input_is_resolved_once(self, monkeypatch):
+        calls = self._windows(monkeypatch, lambda path: "D:\\Projects\\Repo")
+        events: list[dict[str, Any]] = [{"cwd": "D:\\projects\\repo"} for _ in range(3)]
+
+        git_identity.annotate_project_refs(events)
+        git_identity.annotate_project_refs([{"cwd": "D:\\projects\\repo"}])
+
+        assert calls == ["D:\\projects\\repo"]
+        assert all(event["cwd"] == "D:\\Projects\\Repo" for event in events)
+
+    def test_an_unresolved_directory_is_retried_next_cycle(self, monkeypatch):
+        answers = iter([None, "D:\\Projects\\Repo"])
+        calls = self._windows(monkeypatch, lambda path: next(answers))
+
+        first: list[dict[str, Any]] = [{"cwd": "D:\\projects\\repo"}]
+        git_identity.annotate_project_refs(first)
+        second: list[dict[str, Any]] = [{"cwd": "D:\\projects\\repo"}]
+        git_identity.annotate_project_refs(second)
+
+        assert first[0]["cwd"] == "D:\\projects\\repo"
+        assert second[0]["cwd"] == "D:\\Projects\\Repo"
+        assert len(calls) == 2
+
+    def test_a_trailing_separator_still_takes_the_on_disk_casing(self, monkeypatch):
+        self._windows(monkeypatch, lambda path: "D:\\Projects\\Repo")
+        events: list[dict[str, Any]] = [{"cwd": "d:\\projects\\repo\\"}]
+
+        git_identity.annotate_project_refs(events)
+
+        assert events[0]["cwd"] == "D:\\Projects\\Repo"
+
+    def test_a_drive_root_keeps_its_separator(self, monkeypatch):
+        self._windows(monkeypatch, lambda path: "\\\\?\\D:\\")
+        events: list[dict[str, Any]] = [{"cwd": "d:\\"}]
+
+        git_identity.annotate_project_refs(events)
+
+        assert events[0]["cwd"] == "D:\\"
+
+    def test_the_real_resolver_skips_a_missing_directory(self, tmp_path):
+        assert git_identity._on_disk_path(str(tmp_path / "missing")) is None
+        assert git_identity._on_disk_path(str(tmp_path)) == str(tmp_path.resolve())
+
+
+@pytest.mark.windows
+@pytest.mark.skipif(sys.platform != "win32", reason="needs a real Windows filesystem")
+class TestCanonicalPathCaseOnWindows:
+    """The real resolver, on a real NTFS directory."""
+
+    def test_a_lower_cased_spelling_takes_the_on_disk_casing(self, tmp_path):
+        # realpath first: the temp directory itself may be an 8.3 short path.
+        base = os.path.realpath(tmp_path)
+        on_disk = os.path.join(base, "Mixed", "CaseRepo")
+        os.makedirs(on_disk)
+
+        assert git_identity.canonical_path_case(on_disk.lower()) == on_disk
+
+    def test_a_junction_keeps_its_own_spelling(self, tmp_path):
+        import _winapi  # type: ignore[import-not-found]  # Windows only
+
+        base = os.path.realpath(tmp_path)
+        target = os.path.join(base, "Target")
+        os.makedirs(target)
+        junction = os.path.join(base, "Junction")
+        _winapi.CreateJunction(target, junction)
+
+        assert git_identity.canonical_path_case(junction.lower()) == junction.lower()

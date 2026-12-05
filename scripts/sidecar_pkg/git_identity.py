@@ -20,11 +20,13 @@ from __future__ import annotations
 
 import json
 import logging
+import ntpath
 import os
 import secrets
 import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +48,10 @@ _PERSIST_LIMIT = 4096
 _STATE_VERSION = 1
 
 _cache: dict[str, str | None] = {}
+
+#: Working directory as logged -> the same directory in its on-disk casing
+#: (Windows only). A path's casing does not change while the sidecar runs.
+_case_cache: dict[str, str] = {}
 
 #: Directory -> repository name for every directory that resolved once, kept in
 #: the sidecar's state so a worktree that is deleted later keeps its name. Only
@@ -255,6 +261,87 @@ def save() -> None:
             logging.debug("git identity: temporary state file not removed")
 
 
+def _on_disk_path(path: str) -> str | None:
+    """`path` as the filesystem spells it, or None when it is not a directory.
+
+    On Windows, `os.path.realpath` resolves through `GetFinalPathNameByHandleW`,
+    which returns the on-disk casing — and also follows junctions and symlinks,
+    which `canonical_path_case` rejects afterwards.
+    """
+    if not os.path.isdir(path):
+        return None
+    return os.path.realpath(path, strict=True)
+
+
+def _strip_extended_prefix(path: str) -> str:
+    """Drop the `\\\\?\\` prefix `GetFinalPathNameByHandleW` can return."""
+    if path.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + path[len("\\\\?\\UNC\\") :]
+    if path.startswith("\\\\?\\"):
+        return path[len("\\\\?\\") :]
+    return path
+
+
+def _drop_trailing_separator(path: str) -> str:
+    """`path` without one trailing separator, keeping a drive or share root."""
+    drive, rest = ntpath.splitdrive(path)
+    if len(rest) > 1 and rest[-1] in "\\/":
+        return drive + rest[:-1]
+    return path
+
+
+def _canonical_case_uncached(path: str) -> str | None:
+    """`canonical_path_case` without the cache; None when it could not resolve."""
+    if not ntpath.isabs(path):
+        return path
+    try:
+        resolved = _on_disk_path(path)
+    except Exception:
+        return None
+    if not isinstance(resolved, str) or not resolved:
+        return None
+    resolved = _strip_extended_prefix(resolved)
+    # One spelling for the drive letter, whichever the client logged.
+    if len(resolved) >= 2 and resolved[1] == ":":
+        resolved = resolved[0].upper() + resolved[1:]
+    # Only the casing may change. A path that resolved somewhere else — through
+    # a junction, a symlink, a subst drive or an 8.3 short name — keeps its own
+    # spelling, so an event never moves to a different project. A trailing
+    # separator is not a different location.
+    if ntpath.normcase(_drop_trailing_separator(resolved)) != ntpath.normcase(
+        _drop_trailing_separator(path)
+    ):
+        return path
+    return resolved
+
+
+def canonical_path_case(path: str) -> str:
+    """A Windows directory in its on-disk casing; any other input unchanged.
+
+    Windows paths are case-insensitive, so one folder can arrive as
+    `D:\\Projects\\Repo` and `D:\\projects\\repo` and split into two
+    projects on the server. Only this host knows the real casing. POSIX paths
+    are never touched: there, two casings really can be two directories.
+
+    Best-effort: a relative or missing path, or any failure, returns the input.
+    Answers are cached per input for the life of the process; a directory that
+    could not be resolved (missing, or a drive not yet mounted) is not, so the
+    next cycle tries again.
+    """
+    if sys.platform != "win32" or not path:
+        return path
+    cached = _case_cache.get(path)
+    if cached is not None:
+        return cached
+    canonical = _canonical_case_uncached(path)
+    if canonical is None:
+        return path
+    if len(_case_cache) >= _CACHE_LIMIT:
+        _case_cache.clear()
+    _case_cache[path] = canonical
+    return canonical
+
+
 def annotate_project_refs(events: list[dict[str, Any]]) -> int:
     """Give every event the repository name of its working directory.
 
@@ -266,6 +353,10 @@ def annotate_project_refs(events: list[dict[str, Any]]) -> int:
         cwd = event.get("cwd")
         if not isinstance(cwd, str) or not cwd:
             continue
+        # Before the repository lookup, so it and its cache see one spelling.
+        canonical = canonical_path_case(cwd)
+        if canonical != cwd:
+            event["cwd"] = cwd = canonical
         name = resolve_repo_name(cwd)
         if name:
             event["project_ref"] = name
@@ -277,6 +368,7 @@ def annotate_project_refs(events: list[dict[str, Any]]) -> int:
 def clear_cache() -> None:
     """Forget the resolved repositories and the state file binding (used by the tests)."""
     _cache.clear()
+    _case_cache.clear()
     _persisted.clear()
     _State.path = None
     _State.dirty = False
