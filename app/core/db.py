@@ -147,12 +147,34 @@ def configure_sqlite_engine(engine_: Engine) -> None:
         conn.exec_driver_sql("BEGIN")
 
 
-engine = create_engine(
-    settings.DATABASE_URL,
-    echo=False,
-    connect_args=SQLITE_CONNECT_ARGS,
-)
-configure_sqlite_engine(engine)
+def create_sqlite_engine(url: str) -> Engine:
+    """The app's SQLite engine: WAL, pragmas and DEFERRED transactions (see
+    `configure_sqlite_engine`), and a pool a checkout never waits on.
+
+    Much of the server still runs synchronous queries on the event loop thread
+    (the token cache reads its source revision there on every access). With a
+    capped pool (SQLAlchemy's default is 5 + 10 overflow), a burst of requests
+    whose sessions hold every connection while they wait for the loop leaves the
+    loop thread waiting in checkout for a connection only the loop can release:
+    the whole server stalls until the 30 s pool timeout. `max_overflow=-1` lets a
+    checkout open a connection instead. SQLite in WAL mode takes concurrent
+    readers, writers still serialise on busy_timeout, and the number of
+    connections stays bounded by the threads that can hold one (the thread pools
+    and the loop). Overflow connections close when they are returned, so only
+    `pool_size` of them keep a page cache between bursts.
+    """
+    engine_ = create_engine(
+        url,
+        echo=False,
+        connect_args=SQLITE_CONNECT_ARGS,
+        pool_size=5,
+        max_overflow=-1,
+    )
+    configure_sqlite_engine(engine_)
+    return engine_
+
+
+engine = create_sqlite_engine(settings.DATABASE_URL)
 
 
 def init_db() -> None:
