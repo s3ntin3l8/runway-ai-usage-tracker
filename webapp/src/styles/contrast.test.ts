@@ -1,10 +1,10 @@
 /// <reference types="node" />
 // Token-level WCAG contrast guard.
 //
-// jsdom has no CSS engine, so axe cannot judge colour contrast there — it
-// reports the rule as "incomplete" rather than as a violation. This test
-// computes the ratios from the token values themselves, so the palette stays
-// inside WCAG AA in BOTH themes without needing a browser.
+// The Vitest accessibility scans run without the app stylesheet or page
+// layout, and axe reports "incomplete" even for styled text in jsdom.
+// This test computes the ratios from the token values themselves, so the
+// palette stays inside WCAG AA in both themes without needing a browser.
 //
 // The pairs below are the ones the UI actually renders:
 //  - --fg / --fg-muted / --fg-subtle as body, secondary and small (11-12px)

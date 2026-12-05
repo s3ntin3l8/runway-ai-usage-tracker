@@ -18,10 +18,10 @@
 // are where this PR reshaped the markup, and they are only in the DOM when
 // there is data and the queries have settled.
 //
-// Colour contrast is NOT covered here: jsdom has no CSS engine, so axe
-// cannot judge it (it reports the rule as "incomplete"). That check lives in
-// `src/styles/contrast.test.ts`, which computes the ratios from the token
-// values themselves in both themes.
+// Axe runs `color-contrast` by default, but in this jsdom setup even styled
+// text samples yield "incomplete" results. The app stylesheet is absent,
+// and jsdom provides no page layout. `src/styles/contrast.test.ts` checks
+// the contrast ratios directly from the token values in both themes.
 
 import axe, { type AxeResults, type RunOptions } from 'axe-core';
 import { screen, waitFor, within } from '@testing-library/react';
@@ -89,10 +89,11 @@ vi.mock('@/components/charts/EChart', () => ({
 const EXCEPTED_RULES: Record<string, string> = {
   // The desktop sidebar and the mobile bottom nav are the same five
   // destinations, but both stay in the DOM and CSS hides one of them per
-  // breakpoint (sidebar `hidden lg:flex`, bottom nav `lg:hidden`). jsdom
-  // applies no CSS, so both look like duplicate landmarks here; in a browser
-  // only one is in the accessibility tree.
-  'landmark-unique': 'desktop sidebar and mobile bottom nav are both in the DOM in jsdom',
+  // breakpoint (sidebar `hidden lg:flex`, bottom nav `lg:hidden`). The
+  // Tailwind stylesheet is absent in this suite, and jsdom does not
+  // switch the `lg:` styles when the viewport width changes. Axe sees
+  // both Primary landmarks as visible here.
+  'landmark-unique': 'desktop sidebar and mobile bottom nav are both visible to axe without Tailwind CSS',
 };
 
 const AXE_OPTIONS: RunOptions = {

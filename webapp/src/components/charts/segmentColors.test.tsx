@@ -28,7 +28,8 @@ function wrapper({ children }: { children: ReactNode }) {
   return <ThemeProvider>{children}</ThemeProvider>;
 }
 
-// jsdom resolves CSS custom properties to '' unless they are set.
+// Vitest does not load the app's token stylesheet into the document.
+// Set a distinct colour for each slot so the resolved donut colours identify it.
 const PALETTE = ['#c1', '#c2', '#c3', '#c4', '#c5', '#c6'];
 
 const TOKENS = {
