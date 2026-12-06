@@ -1,0 +1,32 @@
+# Coroutines that still run database work on the event loop thread (#1480): `file:function`.
+# The test guard fails on any other. Remove a line when its function is moved off the loop;
+# never add one for app/api (endpoints and their dependencies are clean).
+app/services/claude_chat_fixture.py:get
+app/services/claude_cloud_probe.py:get
+app/services/collector_failover.py:_collect_with_source_failover
+app/services/collector_manager.py:_collect_with_semaphore
+app/services/collector_manager.py:reconcile_token_cache_from_durable_tags
+app/services/collector_manager.py:sync_collectors
+app/services/collectors/anthropic_console.py:is_configured
+app/services/collectors/chatgpt_oauth.py:_get_auth_data
+app/services/collectors/deepseek.py:_get_api_key
+app/services/collectors/github.py:_get_token
+app/services/collectors/kimi_api.py:_get_current_key
+app/services/collectors/kimi_coding.py:_resolve_cli_token
+app/services/collectors/kimi_coding.py:_resolve_code_bearer
+app/services/collectors/kimi_coding.py:_resolve_cookie
+app/services/collectors/kimi_k2.py:_get_current_key
+app/services/collectors/minimax.py:_get_current_creds
+app/services/collectors/ollama.py:_get_api_key
+app/services/collectors/ollama.py:_get_cookie_header
+app/services/collectors/ollama.py:is_configured
+app/services/collectors/opencode.py:_get_opencode_web
+app/services/collectors/opencode.py:is_configured
+app/services/collectors/openrouter.py:_get_api_key
+app/services/collectors/zai.py:_get_api_key
+app/services/credential_alerts.py:check_credential_alerts
+app/services/credentials/inventory.py:build_inventory
+app/services/poller.py:poll_now
+app/services/token_auto_refresher.py:refresh_due
+app/services/token_health.py:get_health
+app/services/webhooks.py:check_and_fire

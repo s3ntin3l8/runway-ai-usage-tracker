@@ -306,19 +306,19 @@ async def apply_provider_account_merge(
         )
         journal.collisions_removed = collisions
         record_account_merge(session, body.provider_id, source_id, destination_id, journal)
+        # Read before the commit expires the rows: touching them afterwards would query on the loop.
+        moved_source_ids = [row.source_id for row in credential_sources]
         session.commit()
-        return collisions, credential_sources
+        return collisions, moved_source_ids
 
-    collisions, credential_sources = await asyncio.to_thread(_merge_rows)
+    collisions, moved_source_ids = await asyncio.to_thread(_merge_rows)
     # The credential follows the account into the destination; whatever is
     # left under the retired source id is stale and goes — the same rule the
     # archive write path follows. Evicted after the commit, like the DELETE
     # path: a failed commit must not leave a live account without its
     # credential.
-    for moved_source in credential_sources:
-        await token_cache.move_source(
-            body.provider_id, source_id, destination_id, moved_source.source_id
-        )
+    for moved_source_id in moved_source_ids:
+        await token_cache.move_source(body.provider_id, source_id, destination_id, moved_source_id)
     await token_cache.remove(body.provider_id, source_id)
     auth_failures.clear(body.provider_id, source_id)
     manager.last_sync_time = 0.0

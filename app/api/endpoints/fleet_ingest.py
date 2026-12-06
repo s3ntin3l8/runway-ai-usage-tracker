@@ -644,8 +644,8 @@ async def _store_credentials_locked(  # noqa: PLR0915
         # use, so the four can never disagree. A credential whose identity is
         # still pending belongs to no account at all, so the rule does not
         # apply to it.
-        retired_account = not identity_pending and parked.is_parked_account(
-            p_id, cache_account_id or ""
+        retired_account = not identity_pending and await asyncio.to_thread(
+            parked.is_parked_account, p_id, cache_account_id or ""
         )
         if p_id in ("anthropic", "anthropic_console") and not identity_pending:
             # A pending source is cache-keyed by its stable source_id. Retire

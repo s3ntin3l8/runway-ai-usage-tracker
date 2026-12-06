@@ -397,7 +397,9 @@ class TokenCacheStore:
         if current and current[1].get("durable_source") is True:
             from app.services.source_controls import promote_cached_source
 
-            promoted = promote_cached_source(provider, source_id, from_id, to_id, current[0])
+            promoted = await asyncio.to_thread(
+                promote_cached_source, provider, source_id, from_id, to_id, current[0]
+            )
             self._durable_revision = -1
             await self._reload_durable_unlocked()
             return promoted

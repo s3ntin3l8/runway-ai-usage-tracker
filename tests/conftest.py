@@ -297,6 +297,8 @@ def _no_database_work_on_the_event_loop(request):
     loop_db_guard.drain()
     yield
     found = loop_db_guard.drain()
+    if mode != "report":
+        found = {site: n for site, n in found.items() if not loop_db_guard.is_allowed(site)}
     if not found:
         return
     if mode == "report":
