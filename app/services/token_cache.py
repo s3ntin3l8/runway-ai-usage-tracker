@@ -143,7 +143,7 @@ class TokenCache(TokenCacheStore):
             List of dicts with: account_id, tokens, account_label, age
         """
         async with self._lock:
-            self._clear_expired_unlocked()
+            await self._clear_expired_unlocked()
 
             selection = active_source.get()
             if selection and selection[0] == provider:
@@ -181,7 +181,7 @@ class TokenCache(TokenCacheStore):
         """
         account_id = canonical_account_id(account_id) if account_id else None
         async with self._lock:
-            self._clear_expired_unlocked()
+            await self._clear_expired_unlocked()
 
             selection = active_source.get()
             if selection and selection[0] == provider:
@@ -230,7 +230,7 @@ class TokenCache(TokenCacheStore):
         """
         account_id = canonical_account_id(account_id) if account_id else None
         async with self._lock:
-            self._clear_expired_unlocked()
+            await self._clear_expired_unlocked()
 
             selection = active_source.get()
             if selection and selection[0] == provider:
@@ -420,7 +420,7 @@ class TokenCache(TokenCacheStore):
         """Return live source bundles in configured priority order."""
         account_id = canonical_account_id(account_id)
         async with self._lock:
-            self._clear_expired_unlocked()
+            await self._clear_expired_unlocked()
             rows = self._source_cache.get(provider, {}).get(account_id, {})
             candidates = [
                 {"source_id": source_id, "tokens": tokens, **metadata}
@@ -442,7 +442,7 @@ class TokenCache(TokenCacheStore):
         holds the bundle.
         """
         async with self._lock:
-            self._clear_expired_unlocked()
+            await self._clear_expired_unlocked()
             candidates = [
                 {"source_id": source_id, "tokens": tokens, "account_slot": slot, **metadata}
                 for slot, rows in self._source_cache.get(provider, {}).items()
@@ -462,7 +462,7 @@ class TokenCache(TokenCacheStore):
         verifier needs both.
         """
         async with self._lock:
-            self._clear_expired_unlocked()
+            await self._clear_expired_unlocked()
             pending = [
                 {"source_id": source_id, "tokens": tokens, "account_slot": slot, **metadata}
                 for slot, rows in self._source_cache.get(provider, {}).items()
@@ -474,7 +474,7 @@ class TokenCache(TokenCacheStore):
     async def get_all_source_descriptors(self, provider: str) -> list[dict[str, Any]]:
         """Return sidecar ownership metadata without exposing credential values."""
         async with self._lock:
-            self._clear_expired_unlocked()
+            await self._clear_expired_unlocked()
             candidates = [
                 {
                     "account_id": account_id,
@@ -566,7 +566,7 @@ class TokenCache(TokenCacheStore):
     async def get_all_stats(self) -> dict[str, Any]:
         """Get flattened stats for all cached providers and accounts."""
         async with self._lock:
-            self._clear_expired_unlocked()
+            await self._clear_expired_unlocked()
             now = time.time()
             stats = {}
             for provider, accounts in self._cache.items():
@@ -585,7 +585,7 @@ class TokenCache(TokenCacheStore):
     async def get_source_credentials(self, provider: str) -> list[dict[str, Any]]:
         """Internal Token Health helper; returned token values must never be exposed."""
         async with self._lock:
-            self._clear_expired_unlocked()
+            await self._clear_expired_unlocked()
             now = time.time()
             return [
                 {
@@ -605,7 +605,7 @@ class TokenCache(TokenCacheStore):
         Useful for CollectorManager discovery.
         """
         async with self._lock:
-            self._clear_expired_unlocked()
+            await self._clear_expired_unlocked()
             results = []
             for provider in self._cache.keys() | self._source_cache.keys():
                 for acc_id, (_, metadata, _) in self._account_entries(provider).items():

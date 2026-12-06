@@ -78,7 +78,7 @@ def _source_sync_fields(
 
 @router.get("/sidecars", dependencies=[Depends(require_admin_key)])
 @limiter.limit("30/minute")
-async def list_sidecars(
+def list_sidecars(
     request: Request,
     session: Session = Depends(get_session),
 ) -> dict[str, Any]:
@@ -107,7 +107,7 @@ async def list_sidecars(
 
 @router.get("/sidecars/{sidecar_id}", dependencies=[Depends(require_admin_key)])
 @limiter.limit("30/minute")
-async def get_sidecar(
+def get_sidecar(
     request: Request,
     sidecar_id: str,
     session: Session = Depends(get_session),
@@ -196,7 +196,7 @@ def _adopt_summary(value: AdoptPlan | AdoptResult) -> dict[str, Any]:
 
 @router.patch("/sidecars/{sidecar_id}")
 @limiter.limit("30/minute")
-async def update_sidecar(
+def update_sidecar(
     request: Request,
     sidecar_id: str,
     body: SidecarUpdateRequest,
@@ -222,7 +222,7 @@ async def update_sidecar(
 
 @router.delete("/sidecars/{sidecar_id}")
 @limiter.limit("30/minute")
-async def delete_sidecar(
+def delete_sidecar(
     request: Request,
     sidecar_id: str,
     session: Session = Depends(get_session),
@@ -279,7 +279,7 @@ class SidecarSettingsRequest(BaseModel):
 
 @router.put("/sidecars/{sidecar_id}/settings")
 @limiter.limit("10/minute")
-async def set_sidecar_settings(
+def set_sidecar_settings(
     request: Request,
     sidecar_id: str,
     body: SidecarSettingsRequest,
@@ -348,7 +348,7 @@ async def set_sidecar_settings(
 
 @router.put("/sidecars/{sidecar_id}/keep-alive")
 @limiter.limit("10/minute")
-async def set_sidecar_keep_alive(
+def set_sidecar_keep_alive(
     request: Request,
     sidecar_id: str,
     body: SidecarKeepAliveRequest,
@@ -394,7 +394,7 @@ async def set_sidecar_keep_alive(
 
 @router.post("/sidecars/{sidecar_id}/pause")
 @limiter.limit("10/minute")
-async def pause_sidecar(
+def pause_sidecar(
     request: Request,
     sidecar_id: str,
     session: Session = Depends(get_session),
@@ -409,7 +409,7 @@ async def pause_sidecar(
 
 @router.post("/sidecars/{sidecar_id}/resume")
 @limiter.limit("10/minute")
-async def resume_sidecar(
+def resume_sidecar(
     request: Request,
     sidecar_id: str,
     session: Session = Depends(get_session),
@@ -423,7 +423,7 @@ async def resume_sidecar(
 
 @router.post("/sidecars/{sidecar_id}/update")
 @limiter.limit("10/minute")
-async def update_sidecar_now(
+def update_sidecar_now(
     request: Request,
     sidecar_id: str,
     session: Session = Depends(get_session),
@@ -441,7 +441,7 @@ async def update_sidecar_now(
 
 @router.get("/config")
 @limiter.limit("60/minute")
-async def get_fleet_config(
+def get_fleet_config(
     request: Request,
     sidecar_id: str | None = Query(default=None),
     session: Session = Depends(get_session),

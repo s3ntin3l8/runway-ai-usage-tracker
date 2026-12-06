@@ -24,7 +24,7 @@ router = APIRouter()
 
 @router.get("/sessions")
 @limiter.limit("30/minute")
-async def get_usage_sessions(
+def get_usage_sessions(
     request: Request,
     provider_id: str = Query(...),
     account_id: str = Query(...),

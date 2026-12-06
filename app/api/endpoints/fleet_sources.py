@@ -86,7 +86,7 @@ def _device(session: Session, sidecar_id: str) -> SidecarDevice:
     dependencies=[Depends(require_admin_key)],
     response_model=FleetSourceResponse,
 )
-async def get_sources(sidecar_id: str, session: Session = Depends(get_session)) -> dict[str, Any]:
+def get_sources(sidecar_id: str, session: Session = Depends(get_session)) -> dict[str, Any]:
     device = _device(session, sidecar_id)
     rows = session.exec(
         select(SidecarSourceState).where(SidecarSourceState.device_id == device.device_id)
@@ -156,7 +156,7 @@ async def get_sources(sidecar_id: str, session: Session = Depends(get_session)) 
     "/sidecars/{sidecar_id}/sources/{source_id}/commands", dependencies=[Depends(require_admin_key)]
 )
 @limiter.limit("30/minute")
-async def command_source(
+def command_source(
     request: Request,
     sidecar_id: str,
     source_id: str,

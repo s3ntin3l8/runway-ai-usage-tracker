@@ -98,7 +98,7 @@ def _reject_merged_away_accounts(
 
 @router.post("/provider-account-merge/preview")
 @limiter.limit("20/minute")
-async def preview_provider_account_merge(
+def preview_provider_account_merge(
     request: Request,
     body: _AccountMergeRequest,
     session: Session = Depends(get_session),
@@ -371,7 +371,7 @@ def _unmerge_response(plan: UnmergePlan) -> dict[str, Any]:
 
 @router.post("/provider-account-unmerge/preview")
 @limiter.limit("20/minute")
-async def preview_provider_account_unmerge(
+def preview_provider_account_unmerge(
     request: Request,
     body: _AccountUnmergeRequest,
     session: Session = Depends(get_session),
@@ -467,7 +467,7 @@ class _DiscoveredAccountLabelUpdate(BaseModel):
 
 @router.put("/provider-account-label/{provider_id}/{account_id}")
 @limiter.limit("20/minute")
-async def put_discovered_account_label(
+def put_discovered_account_label(
     request: Request,
     provider_id: str,
     account_id: str,

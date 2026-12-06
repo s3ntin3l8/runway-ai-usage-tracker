@@ -63,7 +63,7 @@ async def get_credential_inventory(
 
 @router.post("/credentials/migration-notice/dismiss")
 @limiter.limit("30/minute")
-async def dismiss_credential_file_migration(
+def dismiss_credential_file_migration(
     request: Request,
     session: Session = Depends(get_session),
     _auth: None = Depends(require_admin_key),

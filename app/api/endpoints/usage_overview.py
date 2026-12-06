@@ -47,7 +47,7 @@ router = APIRouter()
 
 @router.get("/sources")
 @limiter.limit("30/minute")
-async def get_usage_sources(
+def get_usage_sources(
     request: Request,
     session: Session = Depends(get_session),
 ) -> dict[str, list[str]]:
@@ -454,7 +454,7 @@ _EPOCH = datetime(2020, 1, 1, tzinfo=UTC)
 
 @router.get("/archived-providers")
 @limiter.limit("30/minute")
-async def get_archived_providers(
+def get_archived_providers(
     request: Request, session: Session = Depends(get_session)
 ) -> dict[str, Any]:
     """Lifetime stats for archived providers — hidden from the main fleet view."""

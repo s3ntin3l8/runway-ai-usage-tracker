@@ -837,7 +837,7 @@ async def post_credential_tag(
 
 
 @router.get("/credentials/tags")
-async def list_credential_tags(
+def list_credential_tags(
     session: Session = Depends(get_session),
     _: None = Depends(require_admin_key),
 ) -> dict[str, Any]:
@@ -882,7 +882,7 @@ async def list_credential_tags(
 
 
 @router.delete("/credentials/tags")
-async def delete_credential_tag(
+def delete_credential_tag(
     request: Request,
     provider_id: str = Query(...),
     credential_origin: str = Query(...),
@@ -964,7 +964,7 @@ def _pending_organization_count(serialized: str | None) -> int:
 
 
 @router.get("/credentials/tags/pending")
-async def list_pending_credential_tags(
+def list_pending_credential_tags(
     sidecar_id: str | None = None,
     session: Session = Depends(get_session),
     _: None = Depends(require_admin_key),

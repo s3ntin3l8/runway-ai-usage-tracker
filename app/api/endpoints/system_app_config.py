@@ -53,7 +53,7 @@ class _DashboardLayout(BaseModel):
 
 @router.get("/app-config", dependencies=[Depends(require_admin_key)])
 @limiter.limit("30/minute")
-async def get_app_config(request: Request, session: Session = Depends(get_session)) -> dict:
+def get_app_config(request: Request, session: Session = Depends(get_session)) -> dict:
     """Return global application configuration."""
     cfg = session.exec(select(SystemConfig)).first()
     return {
@@ -171,7 +171,7 @@ async def upsert_app_config(
 
 @router.get("/dashboard-layout", dependencies=[Depends(require_admin_key)])
 @limiter.limit("30/minute")
-async def get_dashboard_layout(request: Request, session: Session = Depends(get_session)) -> dict:
+def get_dashboard_layout(request: Request, session: Session = Depends(get_session)) -> dict:
     """Return the persisted dashboard layout. Empty default if unset."""
     cfg = session.exec(select(SystemConfig)).first()
     raw = cfg.dashboard_layout_json if cfg else None
@@ -189,7 +189,7 @@ async def get_dashboard_layout(request: Request, session: Session = Depends(get_
 
 @router.put("/dashboard-layout", dependencies=[Depends(require_admin_key)])
 @limiter.limit("30/minute")
-async def put_dashboard_layout(
+def put_dashboard_layout(
     request: Request,
     body: _DashboardLayout,
     session: Session = Depends(get_session),

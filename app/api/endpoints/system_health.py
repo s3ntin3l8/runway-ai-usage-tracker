@@ -160,7 +160,7 @@ async def _debug_run_one_strategy(
 
 @router.get("/health")
 @limiter.limit("30/minute")
-async def health_check(request: Request) -> dict[str, Any]:
+def health_check(request: Request) -> dict[str, Any]:
     """Check system health and collector status."""
     return {
         "status": "healthy",
@@ -170,7 +170,7 @@ async def health_check(request: Request) -> dict[str, Any]:
 
 @router.get("/settings")
 @limiter.limit("30/minute")
-async def get_app_settings(request: Request) -> dict[str, Any]:
+def get_app_settings(request: Request) -> dict[str, Any]:
     """Return non-sensitive configuration plus an authentication probe.
 
     Kept reachable without auth so the UI can bootstrap its login flow; the
@@ -301,7 +301,7 @@ async def get_sidecar_downloads(
 
 @router.get("/audit-log")
 @limiter.limit("30/minute")
-async def get_audit_log(
+def get_audit_log(
     request: Request,
     limit: int = 200,
     session: Session = Depends(get_session),
@@ -464,7 +464,7 @@ async def cleanup_database(
 
 @router.post("/wake")
 @limiter.limit("10/minute")
-async def wake_poller(
+def wake_poller(
     request: Request,
     _auth: None = Depends(require_admin_key),
 ) -> dict[str, Any]:

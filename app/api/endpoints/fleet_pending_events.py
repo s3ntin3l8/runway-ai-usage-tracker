@@ -40,7 +40,7 @@ class PendingEventBatchAssignment(BaseModel):
 
 
 @router.get("/events/pending")
-async def list_pending_usage_events(
+def list_pending_usage_events(
     offset: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     session: Session = Depends(get_session),
@@ -83,7 +83,7 @@ async def list_pending_usage_events(
 
 
 @router.get("/events/pending/sessions")
-async def list_pending_usage_sessions(
+def list_pending_usage_sessions(
     offset: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     sidecar_id: str | None = Query(None),

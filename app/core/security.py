@@ -244,7 +244,7 @@ async def require_admin_key(
 _READ_METHODS = frozenset({"GET", "HEAD"})
 
 
-async def require_usage_read(
+def require_usage_read(
     request: Request,
     x_admin_key: str = Header(default=None),
     session_cookie: str = Cookie(default=None, alias=SESSION_COOKIE),

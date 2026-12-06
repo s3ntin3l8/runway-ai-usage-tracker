@@ -139,7 +139,7 @@ async def rescan(
 
 @router.post("/{check_id}/preview", response_model=DataHealthFixPlanResponse)
 @limiter.limit("20/minute")
-async def preview_fix(
+def preview_fix(
     check_id: str,
     body: DataHealthFixRequest,
     request: Request,
@@ -208,7 +208,7 @@ async def apply_fix(
 
 @router.get("/jobs/{job_id}", response_model=DataHealthJobStatusResponse)
 @limiter.limit("120/minute")
-async def get_job_status(
+def get_job_status(
     job_id: str,
     request: Request,
     _auth: None = Depends(require_admin_key),

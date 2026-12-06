@@ -50,7 +50,7 @@ def _set_session_cookie(response: Response, token: str, remember: bool) -> None:
 
 @router.post("/session")
 @limiter.limit("10/minute")
-async def create_session(
+def create_session(
     request: Request, response: Response, body: _SessionLoginRequest
 ) -> dict[str, bool]:
     """Validate the admin key and set an HttpOnly session cookie.
@@ -68,7 +68,7 @@ async def create_session(
 
 
 @router.post("/logout", status_code=204)
-async def logout() -> Response:
+def logout() -> Response:
     """Clear this browser's session cookie. Other sessions are unaffected."""
     # Set the deletion on the response we actually return — a separate injected
     # Response would be discarded along with its Set-Cookie header.
@@ -85,7 +85,7 @@ async def logout() -> Response:
 
 @router.post("/revoke-all", status_code=204)
 @limiter.limit("6/minute")
-async def revoke_all_sessions(
+def revoke_all_sessions(
     request: Request,
     session: Session = Depends(get_session),
     _auth: None = Depends(require_admin_key),

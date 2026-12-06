@@ -121,7 +121,7 @@ def _compute_forecast_response(
 
 @router.get("/cost-forecast")
 @limiter.limit("30/minute")
-async def get_cost_forecast(
+def get_cost_forecast(
     request: Request,
     provider_id: str | None = None,
     account_id: str | None = None,
