@@ -42,6 +42,7 @@ from app.services.fleet_registry import (
     effective_update_channel,
     fleet_registry,
 )
+from app.services.identity_lock import identity_lock
 from app.services.refresh_policy import parse_provider_flags
 from app.services.token_cache import token_cache
 
@@ -571,6 +572,14 @@ async def _classify_cards(ctx: _IngestContext) -> tuple[list[_TokenBundle], list
 
 
 async def _store_credentials(ctx: _IngestContext, tokens_to_store: list[_TokenBundle]) -> int:
+    """Store the credential bundles, serialised with identity verification."""
+    async with identity_lock():
+        return await _store_credentials_locked(ctx, tokens_to_store)
+
+
+async def _store_credentials_locked(  # noqa: PLR0915
+    ctx: _IngestContext, tokens_to_store: list[_TokenBundle]
+) -> int:
     """Store the resolved credential bundles in the token cache.
 
     Mutates the session (credential source rows) and the token cache; the
@@ -741,18 +750,28 @@ async def _store_credentials(ctx: _IngestContext, tokens_to_store: list[_TokenBu
         # any more — a source belongs to exactly one account, but an operator-moved
         # row on a live account is not ours to touch here.
         def _reconcile_rows() -> set[str]:
+            # Reload: the rows read earlier were committed away before the awaits, and the
+            # identity verifier can have moved or deleted them since.
+            current_sources = list(
+                session.exec(
+                    select(CredentialSource).where(
+                        CredentialSource.provider_id == p_id,
+                        CredentialSource.source_id == source_id,
+                    )
+                ).all()
+            )
             phantoms = (
                 _phantoms_for(p_id)
-                if any(row.account_id != actual_acc_id for row in prior_sources)
+                if any(row.account_id != actual_acc_id for row in current_sources)
                 else set()
             )
             replaceable = [
                 row
-                for row in prior_sources
+                for row in current_sources
                 if _can_reconcile_row(p_id, row.account_id, actual_acc_id, phantoms)
             ]
             old_accounts = {row.account_id for row in replaceable}
-            target_exists = any(row.account_id == actual_acc_id for row in prior_sources)
+            target_exists = any(row.account_id == actual_acc_id for row in current_sources)
             transferable = (
                 max(replaceable, key=lambda row: row.last_seen, default=None)
                 if not target_exists

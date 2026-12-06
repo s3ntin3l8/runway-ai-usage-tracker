@@ -1552,9 +1552,22 @@ async def test_console_cookie_fingerprint_rotation_preserves_source_and_contribu
             ) as async_client:
                 return await async_client.post(path, content=body, headers=headers)
 
+        async def ingest_while_promoting() -> httpx.Response:
+            # The race under test is an ingest arriving while the verifier promotes. Ingest now
+            # runs its database work in threads, so who reaches the identity lock first is no
+            # longer fixed by the event loop; start the ingest once the verifier holds it (or
+            # after a second, if this verification never promotes).
+            from app.services.identity_lock import identity_lock
+
+            for _ in range(100):
+                if identity_lock().locked():
+                    break
+                await asyncio.sleep(0.01)
+            return await async_post("/api/v1/fleet/ingest", "ingest", concurrent_ingest_body)
+
         cards2, concurrent_resp = await asyncio.gather(
             _verify("anthropic_console", console_upstream),
-            async_post("/api/v1/fleet/ingest", "ingest", concurrent_ingest_body),
+            ingest_while_promoting(),
         )
         assert cards2
         assert concurrent_resp.status_code == 200, concurrent_resp.text

@@ -488,7 +488,14 @@ class CollectorClaudeIdentity:
             session.commit()
         return True
 
-    async def promote_source_identity(
+    async def promote_source_identity(self, *args: Any, **kwargs: Any) -> bool:
+        """Commit a proved identity and move the credential, serialised with ingest."""
+        from app.services.identity_lock import identity_lock
+
+        async with identity_lock():
+            return await self._promote_source_identity(*args, **kwargs)
+
+    async def _promote_source_identity(
         self,
         provider_id: str,
         old_account_id: str,
