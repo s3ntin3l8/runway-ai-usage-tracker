@@ -50,6 +50,7 @@ from app.services.credential_sources import (
     is_server_source_id,
 )
 from app.services.credential_tags import CredentialTagRepo
+from app.services.source_controls_rev import reserve_source_writes
 from app.services.token_cache import OAUTH_TOKEN_VALUE_KEYS, token_cache
 
 logger = logging.getLogger(__name__)
@@ -1415,14 +1416,19 @@ def _update_credential_source_preferences(
 
 
 async def _store_manual_config_source(
-    session: Session, provider_id: str, account_id: str, tokens: dict[str, str]
+    session: Session,
+    provider_id: str,
+    account_id: str,
+    tokens: dict[str, str],
+    row: ProviderConfig,
 ) -> None:
     """Keep dashboard credentials in their durable and in-memory source bundle."""
     from app.services.credential_sources import touch_source
 
     source_id = f"config:{provider_id}:{account_id}"
-    source = await asyncio.to_thread(
-        lambda: touch_source(
+
+    def _touch() -> tuple[bool, int]:
+        source = touch_source(
             session,
             provider_id=provider_id,
             account_id=account_id,
@@ -1430,7 +1436,15 @@ async def _store_manual_config_source(
             source_type="config",
             source_label="Manual configuration",
         )
-    )
+        preference = (source.enabled, source.priority)
+        # No write transaction may stay open across the cache store below: it takes the cache
+        # lock, which another task can hold while it waits for SQLite's writer. The commit
+        # expires the row, so reload it here rather than on the loop.
+        session.commit()
+        session.refresh(row)
+        return preference
+
+    enabled, priority = await asyncio.to_thread(_touch)
     await token_cache.store(
         provider_id,
         tokens,
@@ -1440,8 +1454,8 @@ async def _store_manual_config_source(
         source_metadata={
             "source_type": "config",
             "source_label": "Manual configuration",
-            "enabled": source.enabled,
-            "priority": source.priority,
+            "enabled": enabled,
+            "priority": priority,
         },
     )
 
@@ -1753,6 +1767,8 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
     )
 
     def _load_row() -> ProviderConfig:
+        # Take SQLite's writer first: a read snapshot cannot be upgraded to a write later.
+        reserve_source_writes(session)
         found = session.exec(
             select(ProviderConfig).where(
                 ProviderConfig.provider_id == provider_id,
@@ -1879,11 +1895,11 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
             if provider_id == "opencode":
                 tokens["api_key"] = row.api_key
 
-            await _store_manual_config_source(session, provider_id, account_id, tokens)
+            await _store_manual_config_source(session, provider_id, account_id, tokens, row)
         elif row.api_key and provider_id == "xai":
             # A dashboard paste is an access bearer, not a refresh token.
             await _store_manual_config_source(
-                session, provider_id, account_id, {"xai_access": row.api_key}
+                session, provider_id, account_id, {"xai_access": row.api_key}, row
             )
     oai_sc_val: str | None = None  # may be extracted from pasted cookie string below
     if body.clear_session_cookie is True:
@@ -1981,7 +1997,7 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
             if provider_id == "chatgpt" and oai_sc_val:
                 tokens["cookie_oai-sc"] = oai_sc_val
 
-            await _store_manual_config_source(session, provider_id, account_id, tokens)
+            await _store_manual_config_source(session, provider_id, account_id, tokens, row)
 
     def _commit_row() -> None:
         if body.archived:

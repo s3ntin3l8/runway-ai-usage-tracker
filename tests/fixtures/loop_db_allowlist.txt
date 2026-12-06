@@ -1,6 +1,7 @@
 # Coroutines that still run database work on the event loop thread (#1480): `file:function`.
 # The test guard fails on any other. Remove a line when its function is moved off the loop;
-# never add one for app/api (endpoints and their dependencies are clean).
+# never add one for app/api (endpoints and their dependencies are clean). The whole list goes
+# when #1484 lands; do not add entries beyond it.
 app/services/claude_chat_fixture.py:get
 app/services/claude_cloud_probe.py:get
 app/services/collector_failover.py:_collect_with_source_failover
