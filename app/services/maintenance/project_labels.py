@@ -28,6 +28,12 @@ Four scopes, one implementation:
   host and sends its name; the rows collected before it did keep the folder's
   name, and this pass moves them onto the repository.
 
+A fifth pass stands apart from them: `plan_case_split_labels` merges labels
+that differ only in case (`Repo` and `repo`), and only where every row of them
+was logged from a Windows path — a case-insensitive file system, where the two
+spellings name the same folder. On POSIX they can be two repositories, so the
+server never case-folds a label in general.
+
 Both relabel a session as a whole: the canonical label is the repository name
 the session's newest row reported (`project_ref`, the same precedence the
 ingestor applies) and, for a session that reported none,
@@ -58,6 +64,7 @@ pure function of the session's cwd set, so a second run changes nothing.
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -73,6 +80,7 @@ from app.services.maintenance.chunked_sql import chunked_update
 from app.services.project_label import (
     WORKTREE_CONTAINERS,
     derive_project,
+    is_drive_path,
     is_inside_path,
     is_worktree_container_cwd,
     normalize_cwd,
@@ -270,6 +278,21 @@ def _canonical_label(cwds: list[str | None], patterns: Sequence[str]) -> str | N
     return derive_project(shallowest, patterns)
 
 
+def _session_target(
+    reported: str | None, cwds: list[str | None], patterns: Sequence[str]
+) -> str | None:
+    """The label the session relabels give a whole session.
+
+    The repository name the session's newest reporting row carried
+    (`project_ref`), else the label derived from all of its working
+    directories. `_plan` and the case-split guard both call it, so the guard
+    sees exactly the label the session relabels would write.
+    """
+    if reported is not None:
+        return reported
+    return _canonical_label(cwds, patterns)
+
+
 def _plan(
     session: Session,
     *,
@@ -339,11 +362,11 @@ def _plan(
         # keeps it. Deriving from the cwd alone would overwrite those labels and
         # undo `inconsistent_project_labels`, which moves rows onto them.
         reported = session_refs.get(session_id)
-        canonical: str | None
-        if reported is not None:
-            canonical = reported[2]
-        else:
-            canonical = _canonical_label([cwd for _, cwd, _ in entries], patterns)
+        canonical = _session_target(
+            reported[2] if reported is not None else None,
+            [cwd for _, cwd, _ in entries],
+            patterns,
+        )
         path_shaped_rows = sum(1 for _, _, project in entries if _is_path_shaped(project))
         if canonical is None:
             # No usable cwd anywhere in the session: no label can be derived, so
@@ -645,3 +668,294 @@ def apply_repo_relabels(session: Session, plan: RepoRelabelPlan) -> RepoRelabelR
                 batch_size=len(batch),
             )
     return RepoRelabelResult(relabeled=relabeled, directories=len(plan.relabels))
+
+
+@dataclass
+class CaseSplitLabel:
+    """One project stored under spellings that differ only in case.
+
+    On a Windows host the file system ignores case, so `D:\\x\\Repo` and
+    `D:\\x\\repo` are the same folder — but a client that logged its working
+    directory with different casing produced two labels for it.
+    """
+
+    #: The lowercased label, the key every spelling shares.
+    key: str
+    #: The spelling the newest event carries; the others move onto it.
+    canonical: str
+    #: `(spelling, rows)` for every spelling, the canonical one first.
+    spellings: list[tuple[str, int]] = field(default_factory=list)
+    #: The rows the apply would change: every row of a non-canonical spelling.
+    row_ids: list[int] = field(default_factory=list)
+
+
+@dataclass
+class CaseSplitLabelPlan:
+    """The projects split by case, and the spelling each should merge into."""
+
+    total: int = 0
+    candidates: list[CaseSplitLabel] = field(default_factory=list)
+
+
+@dataclass
+class CaseSplitLabelResult:
+    """What the repair changed."""
+
+    relabeled: int = 0
+    projects: int = 0
+
+
+#: ASCII-only case folding, the same `lower()` SQLite applies to the grouping
+#: key — a Python `.lower()` would fold more and could disagree with it.
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
+
+def _ascii_lower(text: str) -> str:
+    return text.translate(_ASCII_LOWER)
+
+
+def _case_folder(cwd: str, key: str) -> str | None:
+    """The folder a row's label names: its cwd cut after the last segment `key`.
+
+    Lowercased (ASCII, like the key) and joined with one separator, so
+    `D:\\x\\Repo\\deep`, `d:/x/repo` and `d:\\x\\repo\\.wt\\feat` all name
+    `d:\\x\\repo`. None when no segment of the cwd spells the label — the row
+    cannot show which folder it belongs to.
+    """
+    segments = [_ascii_lower(segment) for segment in re.split(r"[\\/]+", cwd) if segment]
+    for index in range(len(segments) - 1, -1, -1):
+        if segments[index] == key:
+            return "\\".join(segments[: index + 1])
+    return None
+
+
+def _session_relabel_conflicts(session: Session, canonical_by_key: dict[str, str]) -> set[str]:
+    """The candidates whose merge a session relabel would write back.
+
+    `path_shaped_projects` and `worktree_project_labels` relabel a whole session
+    in their scope to `_session_target` — for a session that reported no
+    repository, the basename of its shallowest cwd. When a client logged the
+    repository root in the old casing, that target is the old spelling, and a
+    merge onto the newer one would be undone by the next of those repairs (and
+    redone by this one). Only the sessions those two checks can touch are
+    looked at. The consolidation pass (`plan_session_relabels`, scope `all`, run
+    by `scripts/consolidate_session_projects.py`) relabels every session and is
+    deliberately not guarded here: every session that logged only the old
+    casing derives the old spelling, so guarding against it would refuse nearly
+    every real merge. That script runs before this repair, never after (see
+    docs/data-health.md).
+    """
+    if not canonical_by_key:
+        return set()
+    patterns = get_worktree_patterns(session)
+    lowered = func.lower(col(UsageEvent.project))
+    # Subqueries, not id lists: SQLite caps a statement's parameters.
+    candidate_sessions = (
+        select(col(UsageEvent.session_id))
+        .where(col(UsageEvent.session_id).is_not(None))
+        .where(lowered.in_(sorted(canonical_by_key)))
+        .distinct()
+    )
+    scoped_sessions = (
+        select(col(UsageEvent.session_id))
+        .where(or_(_path_shaped_filter(), _worktree_filter(patterns)))
+        .distinct()
+    )
+    rows = session.execute(
+        sa_select(
+            col(UsageEvent.id),
+            col(UsageEvent.session_id),
+            col(UsageEvent.cwd),
+            col(UsageEvent.project_ref),
+            col(UsageEvent.ts),
+        )
+        .where(col(UsageEvent.session_id).in_(candidate_sessions))
+        .where(col(UsageEvent.session_id).in_(scoped_sessions))
+    ).all()
+
+    cwds: dict[str, list[str | None]] = defaultdict(list)
+    refs: dict[str, tuple[Any, int, str]] = {}
+    for row_id, session_id, cwd, project_ref, ts in rows:
+        if row_id is None or session_id is None:
+            continue
+        cwds[session_id].append(cwd)
+        if project_ref:
+            known = refs.get(session_id)
+            if known is None or (ts, row_id) > (known[0], known[1]):
+                refs[session_id] = (ts, row_id, project_ref)
+
+    conflicts: set[str] = set()
+    for session_id, session_cwds in cwds.items():
+        reported = refs.get(session_id)
+        target = _session_target(
+            reported[2] if reported is not None else None, session_cwds, patterns
+        )
+        if target is None:
+            continue
+        key = _ascii_lower(target)
+        if key in canonical_by_key and target != canonical_by_key[key]:
+            conflicts.add(key)
+    return conflicts
+
+
+def plan_case_split_labels(session: Session) -> CaseSplitLabelPlan:
+    """The labels that differ only in case, where every row is a Windows path.
+
+    A candidate is a lowercased label with two or more distinct spellings. It is
+    merged **only** when every row of every spelling carries a working directory
+    that opens with a drive spec (`is_drive_path`): on POSIX, `/home/u/Repo` and
+    `/home/u/repo` can be two repositories, and a candidate with even one POSIX,
+    UNC or missing `cwd` is left alone. The gate looks at every row of the
+    candidate — nothing is prefiltered by `cwd` in SQL first, which would hide
+    exactly the rows it exists to see.
+
+    A drive path proves the file system ignores case, not that the spellings
+    name one folder: `D:\\a\\Repo` and `D:\\b\\repo` are two repositories, and
+    so are two folders on two hosts. So every row must also show its folder —
+    its cwd cut after the segment that spells the label, per host — and every
+    other spelling's folders must be among the canonical spelling's.
+
+    The canonical spelling is the one on the newest event (by timestamp, then the
+    row count, then the lexicographic order, so every run picks the same one):
+    since the sidecar sends the on-disk casing, that is the folder's real name.
+
+    A candidate is skipped when another repair would move its rows back:
+
+    - one of its rows reported a repository name (`project_ref`) other than the
+      canonical spelling — the session relabels follow that name;
+    - a session that `path_shaped_projects` or `worktree_project_labels` can
+      relabel derives another spelling from its cwds
+      (`_session_relabel_conflicts`). Such a candidate stays split: those
+      repairs derive the label from the session's shallowest cwd, so they keep
+      the old spelling as long as that row's cwd carries the old casing.
+
+    The grouping key is SQLite's `lower()`, selected rather than recomputed in
+    Python: SQLite folds ASCII only, so a split in a non-ASCII letter (`Ärepo`,
+    `ärepo`) is not detected, and the folder comparison folds the same way.
+    """
+    lowered = func.lower(col(UsageEvent.project))
+    candidate_keys = (
+        sa_select(lowered)
+        .where(col(UsageEvent.project).is_not(None))
+        .group_by(lowered)
+        .having(func.count(func.distinct(col(UsageEvent.project))) > 1)
+    )
+    rows = session.execute(
+        sa_select(
+            lowered.label("key"),
+            col(UsageEvent.project),
+            col(UsageEvent.cwd),
+            col(UsageEvent.project_ref),
+            col(UsageEvent.sidecar_id),
+            func.count().label("rows"),
+            func.max(col(UsageEvent.ts)).label("max_ts"),
+        )
+        .where(col(UsageEvent.project).is_not(None))
+        .where(lowered.in_(candidate_keys))
+        .group_by(
+            lowered,
+            col(UsageEvent.project),
+            col(UsageEvent.cwd),
+            col(UsageEvent.project_ref),
+            col(UsageEvent.sidecar_id),
+        )
+    ).all()
+
+    # key -> spelling -> (newest timestamp, rows)
+    spellings: dict[str, dict[str, tuple[float, int]]] = defaultdict(dict)
+    # key -> spelling -> the (host, folder) pairs its rows were logged in.
+    folders: dict[str, dict[str, set[tuple[str, str]]]] = defaultdict(lambda: defaultdict(set))
+    # The candidates a row rules out: not a Windows path, or no folder to show.
+    ruled_out: set[str] = set()
+    # key -> the repository names the candidate's rows reported.
+    reported: dict[str, set[str]] = defaultdict(set)
+    for key, project, cwd, project_ref, sidecar_id, count, max_ts in rows:
+        if project_ref:
+            reported[key].add(project_ref)
+        if not is_drive_path(cwd):
+            # One row that is not a Windows path rules the whole candidate out.
+            ruled_out.add(key)
+            continue
+        folder = _case_folder(cwd, key)
+        if folder is None:
+            ruled_out.add(key)
+            continue
+        folders[key][project].add((sidecar_id, folder))
+        stamp = max_ts.replace(tzinfo=UTC).timestamp() if isinstance(max_ts, datetime) else 0.0
+        known_stamp, known_rows = spellings[key].get(project, (0.0, 0))
+        spellings[key][project] = (max(known_stamp, stamp), known_rows + count)
+
+    # key -> the spellings, canonical first, of the candidates that pass the
+    # row gates.
+    passing: dict[str, list[str]] = {}
+    for key in sorted(spellings):
+        by_spelling = spellings[key]
+        if key in ruled_out or len(by_spelling) < 2:
+            continue
+        ordered = sorted(
+            by_spelling,
+            key=lambda spelling: (-by_spelling[spelling][0], -by_spelling[spelling][1], spelling),
+        )
+        canonical = ordered[0]
+        if any(ref != canonical for ref in reported[key]):
+            # A row that reported any repository name other than the canonical
+            # spelling keeps it: the session relabels follow `project_ref` and would move the
+            # row straight back, so the two repairs would undo each other.
+            continue
+        if any(not folders[key][spelling] <= folders[key][canonical] for spelling in ordered[1:]):
+            # A spelling logged in a folder (or on a host) the canonical one
+            # never was: the two may be different repositories.
+            continue
+        passing[key] = ordered
+
+    conflicts = _session_relabel_conflicts(
+        session, {key: ordered[0] for key, ordered in passing.items()}
+    )
+
+    plan = CaseSplitLabelPlan()
+    for key, ordered in passing.items():
+        if key in conflicts:
+            continue
+        by_spelling = spellings[key]
+        # Exact matches on the stored label (never `LIKE`, which ignores case):
+        # the filter carries the few spellings, not an id list, so the
+        # statement stays small however many rows the candidate holds.
+        row_ids = [
+            row_id
+            for (row_id,) in session.execute(
+                sa_select(col(UsageEvent.id)).where(col(UsageEvent.project).in_(ordered[1:]))
+            ).all()
+            if row_id is not None
+        ]
+        plan.candidates.append(
+            CaseSplitLabel(
+                key=key,
+                canonical=ordered[0],
+                spellings=[(spelling, by_spelling[spelling][1]) for spelling in ordered],
+                row_ids=row_ids,
+            )
+        )
+        plan.total += len(row_ids)
+    return plan
+
+
+def apply_case_split_labels(session: Session, plan: CaseSplitLabelPlan) -> CaseSplitLabelResult:
+    """Move the planned rows onto their candidate's canonical spelling.
+
+    Exactly like `apply_repo_relabels`: only `usage_events.project` is written,
+    by id and in batches. The raw working directory stays as it is and no rollup
+    is keyed by project, so no total moves and nothing derived needs a rebuild.
+    A second run finds a single spelling per candidate and changes nothing.
+    """
+    relabeled = 0
+    for candidate in plan.candidates:
+        for start in range(0, len(candidate.row_ids), _BATCH):
+            batch = candidate.row_ids[start : start + _BATCH]
+            relabeled += chunked_update(
+                session,
+                UsageEvent,
+                [col(UsageEvent.id).in_(batch)],
+                {"project": candidate.canonical},
+                batch_size=len(batch),
+            )
+    return CaseSplitLabelResult(relabeled=relabeled, projects=len(plan.candidates))

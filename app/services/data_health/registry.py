@@ -10,6 +10,9 @@ from __future__ import annotations
 
 from app.services.data_health.base import Check
 from app.services.data_health.checks.alert_channels import AlertChannelsCheck
+from app.services.data_health.checks.case_split_project_labels import (
+    CaseSplitProjectLabelsCheck,
+)
 from app.services.data_health.checks.cloud_coarse_events import CloudCoarseEventsCheck
 from app.services.data_health.checks.cloud_events_reset import CloudEventsResetCheck
 from app.services.data_health.checks.cloud_session_lead_repo import (
@@ -73,6 +76,7 @@ REGISTRY: list[Check] = [
     PathShapedProjectsCheck(),
     InconsistentProjectLabelsCheck(),
     WorktreeProjectLabelsCheck(),
+    CaseSplitProjectLabelsCheck(),
     CloudCoarseEventsCheck(),
     CloudEventsResetCheck(),
     CloudSessionLeadRepoCheck(),
