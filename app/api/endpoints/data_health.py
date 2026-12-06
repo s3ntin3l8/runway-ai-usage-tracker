@@ -7,6 +7,7 @@ request.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -196,7 +197,8 @@ async def apply_fix(
     except (CheckBlockedError, JobAlreadyRunningError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
-    audit_log.record(
+    await asyncio.to_thread(
+        audit_log.record,
         session,
         request,
         action="data_health.fix_requested",

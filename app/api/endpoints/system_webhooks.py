@@ -1,3 +1,4 @@
+import asyncio
 from typing import Literal
 
 import httpx
@@ -260,7 +261,7 @@ async def test_webhook(
     _auth: None = Depends(require_admin_key),
 ) -> dict:
     """Fire a test payload to the webhook URL immediately."""
-    config = session.get(WebhookConfig, webhook_id)
+    config = await asyncio.to_thread(session.get, WebhookConfig, webhook_id)
     if not config:
         raise HTTPException(status_code=404, detail="Webhook not found")
 

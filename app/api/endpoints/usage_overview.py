@@ -91,7 +91,7 @@ async def fetch_all_limits(
     """Fetch all AI service usage limits from the LatestUsage database table."""
     from app.models.db import LatestUsage
 
-    records = session.exec(select(LatestUsage)).all()
+    records = await asyncio.to_thread(lambda: session.exec(select(LatestUsage)).all())
     results = []
     for r in records:
         try:
@@ -103,7 +103,7 @@ async def fetch_all_limits(
         # Bootstrap fallback: table not yet populated
         results = await manager.collect_all()
 
-    apply_stale_reasons(session, results)
+    await asyncio.to_thread(apply_stale_reasons, session, results)
 
     # Validate and serialize with None values included
     limit_cards = [LimitCard(**item) for item in results]

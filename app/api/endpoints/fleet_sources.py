@@ -1,5 +1,6 @@
 """Authenticated source lifecycle; remote commands can only narrow local consent."""
 
+import asyncio
 import json
 from datetime import UTC, datetime
 from typing import Any
@@ -24,26 +25,10 @@ from scripts.sidecar_pkg.source_catalog import control_catalog as catalog
 router = APIRouter()
 
 
-@router.post("/source-sync")
-@limiter.limit("60/minute")
-async def sync_sources(
-    request: Request,
-    x_signature: str | None = Header(None),
-    x_timestamp: str | None = Header(None),
-    session: Session = Depends(get_session),
+def _apply_source_report(
+    session: Session, device_id: str, body: SourceSyncRequest
 ) -> dict[str, Any]:
-    raw = await validate_ingest_auth(
-        request, x_signature, x_timestamp, session=session, purpose="source-sync"
-    )
-    device_id = getattr(request.state, "sidecar_device_id", None)
-    if device_id is None:
-        raise HTTPException(403, "Source controls require enrolled device authentication")
-    try:
-        body = SourceSyncRequest.model_validate_json(raw)
-    except ValidationError:
-        raise HTTPException(422, "Invalid source report") from None
-    if len({row.source_id for row in body.sources}) != len(body.sources):
-        raise HTTPException(422, "Duplicate source report")
+    """Apply a device's source report and answer with what it must act on. Runs in a thread."""
     accepted, withdrawals = [], []
     try:
         for report in body.sources:
@@ -70,6 +55,29 @@ async def sync_sources(
         "commands": source_controls.pending_commands(session, device_id),
         "controls": source_controls.current_controls(session, device_id),
     }
+
+
+@router.post("/source-sync")
+@limiter.limit("60/minute")
+async def sync_sources(
+    request: Request,
+    x_signature: str | None = Header(None),
+    x_timestamp: str | None = Header(None),
+    session: Session = Depends(get_session),
+) -> dict[str, Any]:
+    raw = await validate_ingest_auth(
+        request, x_signature, x_timestamp, session=session, purpose="source-sync"
+    )
+    device_id = getattr(request.state, "sidecar_device_id", None)
+    if device_id is None:
+        raise HTTPException(403, "Source controls require enrolled device authentication")
+    try:
+        body = SourceSyncRequest.model_validate_json(raw)
+    except ValidationError:
+        raise HTTPException(422, "Invalid source report") from None
+    if len({row.source_id for row in body.sources}) != len(body.sources):
+        raise HTTPException(422, "Duplicate source report")
+    return await asyncio.to_thread(_apply_source_report, session, device_id, body)
 
 
 def _device(session: Session, sidecar_id: str) -> SidecarDevice:

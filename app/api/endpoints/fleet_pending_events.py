@@ -1,5 +1,6 @@
 """Usage events that arrived without an account, and their manual assignment."""
 
+import asyncio
 import json
 from datetime import datetime
 from typing import Any, cast
@@ -312,6 +313,25 @@ def _pending_usage_session_groups(
 async def _validate_pending_event_assignments(
     assignments: list[PendingEventAssignment], session: Session
 ) -> list[tuple[str, str, list[PendingUsageEvent]]]:
+    # Cheap shape checks first, then the token cache's accounts (async), then the database
+    # half in a thread.
+    event_ids = [event_id for assignment in assignments for event_id in assignment.event_ids]
+    if not assignments or not event_ids or len(event_ids) > 10_000:
+        raise HTTPException(status_code=422, detail="Select between 1 and 10000 events.")
+    active_account_keys = {
+        (provider_id, resolve_account_id("", account_id, None))
+        for provider_id, account_id, _label in await token_cache.get_all_active_accounts()
+    }
+    return await asyncio.to_thread(
+        _validate_pending_event_assignments_sync, assignments, session, active_account_keys
+    )
+
+
+def _validate_pending_event_assignments_sync(
+    assignments: list[PendingEventAssignment],
+    session: Session,
+    active_account_keys: set[tuple[str, str]],
+) -> list[tuple[str, str, list[PendingUsageEvent]]]:
     event_ids = [event_id for assignment in assignments for event_id in assignment.event_ids]
     if not assignments or not event_ids or len(event_ids) > 10_000:
         raise HTTPException(status_code=422, detail="Select between 1 and 10000 events.")
@@ -323,10 +343,6 @@ async def _validate_pending_event_assignments(
     # Discovered identities can be valid assignment targets even without a
     # provider_configs row (for example sidecar-managed Antigravity accounts).
     # Only accept those that are still known from the cache or latest_usage.
-    active_account_keys = {
-        (provider_id, resolve_account_id("", account_id, None))
-        for provider_id, account_id, _label in await token_cache.get_all_active_accounts()
-    }
     latest_account_keys = {
         (provider_id, resolve_account_id("", active_id, None))
         for provider_id, active_id in session.exec(
@@ -505,9 +521,13 @@ async def assign_pending_usage_events(
     if not body.event_ids or len(body.event_ids) > 1000:
         raise HTTPException(status_code=422, detail="Select between 1 and 1000 events.")
     validated = await _validate_pending_event_assignments([body], session)
+
     # One entry per config provider (events may span providers sharing a config).
-    for target_provider_id, account_id, rows in validated:
-        _promote_pending_event_rows(request, session, rows, target_provider_id, account_id)
+    def _promote() -> None:
+        for target_provider_id, account_id, rows in validated:
+            _promote_pending_event_rows(request, session, rows, target_provider_id, account_id)
+
+    await asyncio.to_thread(_promote)
     first_target, _first_account, first_rows = validated[0]
     result: dict[str, Any] = {
         "assigned": sum(len(rows) for _target, _account, rows in validated),
@@ -540,20 +560,24 @@ async def assign_pending_usage_events_batch(
     _: None = Depends(require_admin_key),
 ) -> dict[str, Any]:
     validated = await _validate_pending_event_assignments(body.assignments, session)
-    for target_provider_id, account_id, rows in validated:
-        _promote_pending_event_rows(
-            request,
-            session,
-            rows,
-            target_provider_id,
-            account_id,
-            clear_pending=False,
-            record_audit=False,
-        )
-    for _target, _account_id, rows in validated:
-        for row in rows:
-            session.delete(row)
-    session.commit()
+
+    def _promote_batch() -> None:
+        for target_provider_id, account_id, rows in validated:
+            _promote_pending_event_rows(
+                request,
+                session,
+                rows,
+                target_provider_id,
+                account_id,
+                clear_pending=False,
+                record_audit=False,
+            )
+        for _target, _account_id, rows in validated:
+            for row in rows:
+                session.delete(row)
+        session.commit()
+
+    await asyncio.to_thread(_promote_batch)
     assigned = sum(len(rows) for _target, _account_id, rows in validated)
     providers = sorted(
         {row.provider_id for _target, _account_id, rows in validated for row in rows}
@@ -565,7 +589,8 @@ async def assign_pending_usage_events_batch(
             for row in rows
         }
     )
-    audit_log.record(
+    await asyncio.to_thread(
+        audit_log.record,
         session,
         request,
         action="usage.pending_events_batch_assigned",

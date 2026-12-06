@@ -282,7 +282,8 @@ async def get_collector_status(
         await manager.sync_collectors()
     except Exception as e:
         logger.error(f"Failed to sync collectors for status: {e}")
-    return {**manager.get_collector_stats(), "claude_cloud": _claude_cloud_health(session)}
+    claude_cloud = await asyncio.to_thread(_claude_cloud_health, session)
+    return {**manager.get_collector_stats(), "claude_cloud": claude_cloud}
 
 
 @router.get("/sidecar-downloads", response_model=SidecarDownloadsResponse)
@@ -391,7 +392,9 @@ async def check_updates(
     the server-update verdict; sidecar badges refresh on the next fleet fetch.
     """
     latest = await sidecar_version_checker.check_now()
-    audit_log.record(session, request, action="system.check_updates", target_id=None)
+    await asyncio.to_thread(
+        audit_log.record, session, request, action="system.check_updates", target_id=None
+    )
     return {
         "current_version": __version__,
         "latest_version": latest,
@@ -418,27 +421,31 @@ async def cleanup_database(
     results = {}
 
     try:
-        # 1. Clear LatestUsage cache (Dashboard "ghost" cards)
-        if body.clear_cache:
-            res = session.exec(delete(LatestUsage))
-            results["cache_cleared"] = res.rowcount
 
-        # 2. UsageSnapshot table removed in event-sourced schema reset; prune is a no-op.
-        if body.prune_snapshots_days is not None:
-            results["snapshots_pruned"] = 0
+        def _cleanup_rows() -> None:
+            # 1. Clear LatestUsage cache (Dashboard "ghost" cards)
+            if body.clear_cache:
+                res = session.exec(delete(LatestUsage))
+                results["cache_cleared"] = res.rowcount
 
-        # 3. CumulativeUsage table removed in event-sourced schema reset; prune is a no-op.
-        if body.prune_cumulative_days is not None:
-            results["cumulative_pruned"] = 0
+            # 2. UsageSnapshot table removed in event-sourced schema reset; prune is a no-op.
+            if body.prune_snapshots_days is not None:
+                results["snapshots_pruned"] = 0
 
-        # 4. Remove inactive sidecars
-        if body.remove_inactive_sidecars_days is not None:
-            threshold = datetime.now(UTC) - timedelta(days=body.remove_inactive_sidecars_days)
-            res = session.exec(delete(SidecarRegistry).where(SidecarRegistry.last_seen < threshold))  # type: ignore[arg-type]
-            results["sidecars_removed"] = res.rowcount
+            # 3. CumulativeUsage table removed in event-sourced schema reset; prune is a no-op.
+            if body.prune_cumulative_days is not None:
+                results["cumulative_pruned"] = 0
 
-        session.commit()
+            # 4. Remove inactive sidecars
+            if body.remove_inactive_sidecars_days is not None:
+                threshold = datetime.now(UTC) - timedelta(days=body.remove_inactive_sidecars_days)
+                stale_sidecars = SidecarRegistry.last_seen < threshold
+                res = session.exec(delete(SidecarRegistry).where(stale_sidecars))  # type: ignore[arg-type]
+                results["sidecars_removed"] = res.rowcount
 
+            session.commit()
+
+        await asyncio.to_thread(_cleanup_rows)
         # Deleted LatestUsage rows / removed sidecars must not keep showing up
         # via a stale fleet/forecast/top-* response cache — clear it whenever
         # this endpoint actually mutated something.
@@ -458,7 +465,7 @@ async def cleanup_database(
         return {"ok": True, "results": results}
     except Exception as e:
         logger.error(f"Database cleanup failed: {e}")
-        session.rollback()
+        await asyncio.to_thread(session.rollback)
         raise HTTPException(status_code=500, detail=f"Cleanup failed: {str(e)}")
 
 
@@ -575,7 +582,9 @@ async def get_raw_provider_data(
         collector = isolated_collector(target_collectors[0])
         is_configured = await collector.is_configured()
 
-        creds = CredentialProvider.get_credentials(provider_id, account_id=account_id)
+        creds = await asyncio.to_thread(
+            CredentialProvider.get_credentials, provider_id, account_id=account_id
+        )
         _cred_key = next((k for k, v in creds.items() if v), None)
         credential_debug: dict[str, Any] = {
             "token_found": bool(_cred_key) or is_configured,

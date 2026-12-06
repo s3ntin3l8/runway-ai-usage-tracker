@@ -1,5 +1,6 @@
 """Credential sources, tags and pending identities reported by the sidecars."""
 
+import asyncio
 import json
 import logging
 from datetime import UTC, datetime
@@ -305,14 +306,18 @@ async def _retire_missing_claude_sources(
     from app.services.collector_manager import manager
     from app.services.credential_sources import retire_missing_claude_cookie_sources
 
-    retired_sources = retire_missing_claude_cookie_sources(
-        session,
-        sidecar_id=payload.sidecar_id,
-        completed_providers=payload.completed_providers,
-        keep_by_provider=_reported_manifest_origins(payload),
-    )
-    # No cache/preference eviction may escape a failed durable transaction.
-    session.commit()
+    def _retire() -> list[Any]:
+        retired = retire_missing_claude_cookie_sources(
+            session,
+            sidecar_id=payload.sidecar_id,
+            completed_providers=payload.completed_providers,
+            keep_by_provider=_reported_manifest_origins(payload),
+        )
+        # No cache/preference eviction may escape a failed durable transaction.
+        session.commit()
+        return retired
+
+    retired_sources = await asyncio.to_thread(_retire)
     for retired in retired_sources:
         await token_cache.remove_source(retired.provider_id, retired.account_id, retired.source_id)
         manager.drop_credential_source_preference(
@@ -323,7 +328,6 @@ async def _retire_missing_claude_sources(
 def _validate_device_manifest(
     request: Request, payload: CredentialManifestRequest, session: Session
 ) -> None:
-
     from app.services import sidecar_devices
 
     payload.sidecar_id = (
@@ -434,47 +438,13 @@ def _refresh_observed_sources(
 
 
 @router.post("/credentials/manifest")
-@limiter.limit("60/minute")
-async def post_credential_manifest(
-    request: Request,
-    x_signature: str = Header(None, alias="X-Signature"),
-    x_timestamp: str = Header(None, alias="X-Timestamp"),
-    session: Session = Depends(get_session),
-) -> dict[str, Any]:
-    """Sidecar-issued manifest of credential origins it found locally.
+def _record_manifest(
+    request: Request, payload: CredentialManifestRequest, session: Session
+) -> tuple[int, int, list[str]]:
+    """The manifest's database work: record the entries, prune the stale ones.
 
-    The body lists origins from this cycle and names providers whose
-    collection completed. The server upserts each into
-    ``pending_credential_tags`` and prunes missing origins only for those
-    completed providers. That keeps partial failures from hiding unresolved
-    credentials while letting a completed empty scan clear stale entries.
-    The response includes resolved origin → account_id hints for the next
-    ``/fleet/config`` round-trip.
-
-    Rate limit: 60/min — one call per sidecar per heartbeat (10-min default)
-    is the steady state, so 60/min is ~6× headroom for retries.
+    Returns `(entries_received, entries_pruned, candidate provider ids)`. Runs in a thread.
     """
-    body_bytes = await validate_ingest_auth(
-        request, x_signature, x_timestamp, session=session, purpose="manifest"
-    )
-    try:
-        payload = CredentialManifestRequest.model_validate_json(body_bytes)
-    except Exception as exc:
-        detail = validation_summary(exc)
-        logger.debug("manifest: invalid body: %s", detail)
-        raise HTTPException(status_code=400, detail=f"Invalid manifest: {detail}") from None
-
-    if not payload.sidecar_id:
-        raise HTTPException(status_code=400, detail="sidecar_id is required")
-
-    # Mirror /fleet/ingest: normalize the sidecar_id so a reporter that
-    # sends an FQDN doesn't get a pending row keyed on a string no
-    # card can surface in the per-sidecar badge query
-    # (?sidecar_id=<registry id>). Defensive — today's sidecar normalizes
-    # client-side, but a future reporter (custom integration, scripted
-    # curl) might not (PR #290 round-2 review, Hermes suggestion #7).
-    payload.sidecar_id = normalize_sidecar_id(payload.sidecar_id)
-
     _validate_device_manifest(request, payload, session)
 
     # A mapping onto an archived account is *parked*: it resolves the credential
@@ -601,8 +571,13 @@ async def post_credential_manifest(
         if prune_keep or existing_rows
         else 0
     )
-    await _retire_missing_claude_sources(session, payload)
+    return entries_received, removed, candidate_pids
 
+
+def _resolve_manifest_hints(
+    session: Session, payload: CredentialManifestRequest, candidate_pids: list[str]
+) -> dict[str, dict[str, Any]]:
+    """The answer for each candidate provider. Runs in a thread."""
     resolved = account_tag_hints_for_providers(
         session, candidate_pids, sidecar_id=payload.sidecar_id, include_parked=False
     )
@@ -614,6 +589,56 @@ async def post_credential_manifest(
     for pid in candidate_pids:
         resolved.setdefault(pid, {})
 
+    return resolved
+
+
+@limiter.limit("60/minute")
+async def post_credential_manifest(
+    request: Request,
+    x_signature: str = Header(None, alias="X-Signature"),
+    x_timestamp: str = Header(None, alias="X-Timestamp"),
+    session: Session = Depends(get_session),
+) -> dict[str, Any]:
+    """Sidecar-issued manifest of credential origins it found locally.
+
+    The body lists origins from this cycle and names providers whose
+    collection completed. The server upserts each into
+    ``pending_credential_tags`` and prunes missing origins only for those
+    completed providers. That keeps partial failures from hiding unresolved
+    credentials while letting a completed empty scan clear stale entries.
+    The response includes resolved origin → account_id hints for the next
+    ``/fleet/config`` round-trip.
+
+    Rate limit: 60/min — one call per sidecar per heartbeat (10-min default)
+    is the steady state, so 60/min is ~6× headroom for retries.
+    """
+    body_bytes = await validate_ingest_auth(
+        request, x_signature, x_timestamp, session=session, purpose="manifest"
+    )
+    try:
+        payload = CredentialManifestRequest.model_validate_json(body_bytes)
+    except Exception as exc:
+        detail = validation_summary(exc)
+        logger.debug("manifest: invalid body: %s", detail)
+        raise HTTPException(status_code=400, detail=f"Invalid manifest: {detail}") from None
+
+    if not payload.sidecar_id:
+        raise HTTPException(status_code=400, detail="sidecar_id is required")
+
+    # Mirror /fleet/ingest: normalize the sidecar_id so a reporter that
+    # sends an FQDN doesn't get a pending row keyed on a string no
+    # card can surface in the per-sidecar badge query
+    # (?sidecar_id=<registry id>). Defensive — today's sidecar normalizes
+    # client-side, but a future reporter (custom integration, scripted
+    # curl) might not (PR #290 round-2 review, Hermes suggestion #7).
+    payload.sidecar_id = normalize_sidecar_id(payload.sidecar_id)
+
+    entries_received, removed, candidate_pids = await asyncio.to_thread(
+        _record_manifest, request, payload, session
+    )
+    await _retire_missing_claude_sources(session, payload)
+
+    resolved = await asyncio.to_thread(_resolve_manifest_hints, session, payload, candidate_pids)
     return {
         "status": "ok",
         "sidecar_id": payload.sidecar_id,
@@ -683,12 +708,14 @@ async def post_credential_tag(
             detail="sidecar_id is required for a machine-scoped tag (scope='sidecar').",
         )
 
-    row = session.exec(
-        select(ProviderConfig).where(
-            ProviderConfig.provider_id == body.provider_id,
-            ProviderConfig.account_id == target_account_id,
-        )
-    ).first()
+    row = await asyncio.to_thread(
+        lambda: session.exec(
+            select(ProviderConfig).where(
+                ProviderConfig.provider_id == body.provider_id,
+                ProviderConfig.account_id == target_account_id,
+            )
+        ).first()
+    )
     discovered = False
     if row is None:
         # Discovered accounts intentionally have no ProviderConfig row. They
@@ -696,17 +723,18 @@ async def post_credential_tag(
         # evidence for that exact provider/account pair.
         from app.models.db import LatestUsage
 
-        discovered = (
-            any(
-                pid == body.provider_id and aid == target_account_id
-                for pid, aid, _label in await token_cache.get_all_active_accounts()
+        discovered = any(
+            pid == body.provider_id and aid == target_account_id
+            for pid, aid, _label in await token_cache.get_all_active_accounts()
+        ) or (
+            await asyncio.to_thread(
+                lambda: session.exec(
+                    select(LatestUsage.id).where(
+                        LatestUsage.provider_id == body.provider_id,
+                        LatestUsage.account_id == target_account_id,
+                    )
+                ).first()
             )
-            or session.exec(
-                select(LatestUsage.id).where(
-                    LatestUsage.provider_id == body.provider_id,
-                    LatestUsage.account_id == target_account_id,
-                )
-            ).first()
             is not None
         )
     if row is None and not discovered:
@@ -726,84 +754,88 @@ async def post_credential_tag(
     # restoring the account revives it automatically.
     target_archived = bool(row is not None and row.archived)
 
-    CredentialTagRepo.set_tag(
-        session,
-        provider_id=body.provider_id,
-        credential_origin=body.credential_origin,
-        account_id=target_account_id,
-        sidecar_id=sidecar_id if body.scope == "sidecar" else None,
-        set_by=getattr(request.state.auth, "actor", "operator")
-        if hasattr(request.state, "auth")
-        else "operator",
-    )
-    from app.models.db import CredentialSource
+    def _apply_tag() -> list[tuple[str, str, bool, int]]:
+        CredentialTagRepo.set_tag(
+            session,
+            provider_id=body.provider_id,
+            credential_origin=body.credential_origin,
+            account_id=target_account_id,
+            sidecar_id=sidecar_id if body.scope == "sidecar" else None,
+            set_by=getattr(request.state.auth, "actor", "operator")
+            if hasattr(request.state, "auth")
+            else "operator",
+        )
+        from app.models.db import CredentialSource
 
-    source_stmt = select(CredentialSource).where(
-        CredentialSource.provider_id == body.provider_id,
-        CredentialSource.credential_origin == body.credential_origin,
-    )
-    if body.scope == "sidecar":
-        source_stmt = source_stmt.where(CredentialSource.sidecar_id == sidecar_id)
-    source_rows = [] if target_archived else list(session.exec(source_stmt).all())
-    cache_moves: list[tuple[str, str, bool, int]] = []
-    for source_row in source_rows:
-        if source_row.account_id == target_account_id:
-            continue
-        previous_account_id = source_row.account_id
-        target_source = session.exec(
-            select(CredentialSource).where(
-                CredentialSource.provider_id == body.provider_id,
-                CredentialSource.account_id == target_account_id,
-                CredentialSource.source_id == source_row.source_id,
+        source_stmt = select(CredentialSource).where(
+            CredentialSource.provider_id == body.provider_id,
+            CredentialSource.credential_origin == body.credential_origin,
+        )
+        if body.scope == "sidecar":
+            source_stmt = source_stmt.where(CredentialSource.sidecar_id == sidecar_id)
+        source_rows = [] if target_archived else list(session.exec(source_stmt).all())
+        cache_moves: list[tuple[str, str, bool, int]] = []
+        for source_row in source_rows:
+            if source_row.account_id == target_account_id:
+                continue
+            previous_account_id = source_row.account_id
+            target_source = session.exec(
+                select(CredentialSource).where(
+                    CredentialSource.provider_id == body.provider_id,
+                    CredentialSource.account_id == target_account_id,
+                    CredentialSource.source_id == source_row.source_id,
+                )
+            ).first()
+            if target_source is None:
+                source_row.account_id = target_account_id
+                session.add(source_row)
+                preference_row = source_row
+            else:
+                target_source.source_type = source_row.source_type
+                target_source.source_label = source_row.source_label
+                target_source.credential_origin = source_row.credential_origin
+                target_source.sidecar_id = source_row.sidecar_id
+                target_source.last_seen = source_row.last_seen
+                merge_source_provenance(target_source, source_row)
+                session.add(target_source)
+                session.delete(source_row)
+                preference_row = target_source
+            cache_moves.append(
+                (
+                    previous_account_id,
+                    source_row.source_id,
+                    preference_row.enabled,
+                    preference_row.priority,
+                )
             )
-        ).first()
-        if target_source is None:
-            source_row.account_id = target_account_id
-            session.add(source_row)
-            preference_row = source_row
+        if body.scope == "deployment":
+            # "All machines" must actually win on every machine: drop any
+            # machine-scoped override for this origin, otherwise it keeps
+            # resolving first (scoped > deployment) and stays invisible.
+            CredentialTagRepo.delete_scoped_for_origin(
+                session,
+                provider_id=body.provider_id,
+                credential_origin=body.credential_origin,
+            )
+            PendingCredentialTagRepo.delete_by_origin(
+                session,
+                provider_id=body.provider_id,
+                credential_origin=body.credential_origin,
+            )
         else:
-            target_source.source_type = source_row.source_type
-            target_source.source_label = source_row.source_label
-            target_source.credential_origin = source_row.credential_origin
-            target_source.sidecar_id = source_row.sidecar_id
-            target_source.last_seen = source_row.last_seen
-            merge_source_provenance(target_source, source_row)
-            session.add(target_source)
-            session.delete(source_row)
-            preference_row = target_source
-        cache_moves.append(
-            (
-                previous_account_id,
-                source_row.source_id,
-                preference_row.enabled,
-                preference_row.priority,
+            PendingCredentialTagRepo.delete(
+                session,
+                sidecar_id=sidecar_id,
+                provider_id=body.provider_id,
+                credential_origin=body.credential_origin,
             )
-        )
-    if body.scope == "deployment":
-        # "All machines" must actually win on every machine: drop any
-        # machine-scoped override for this origin, otherwise it keeps
-        # resolving first (scoped > deployment) and stays invisible.
-        CredentialTagRepo.delete_scoped_for_origin(
-            session,
-            provider_id=body.provider_id,
-            credential_origin=body.credential_origin,
-        )
-        PendingCredentialTagRepo.delete_by_origin(
-            session,
-            provider_id=body.provider_id,
-            credential_origin=body.credential_origin,
-        )
-    else:
-        PendingCredentialTagRepo.delete(
-            session,
-            sidecar_id=sidecar_id,
-            provider_id=body.provider_id,
-            credential_origin=body.credential_origin,
-        )
-    # Commit the tag explicitly — ``audit_log.record`` swallows its own
-    # errors, so relying on its commit could drop the tag while still
-    # answering ``ok``.
-    session.commit()
+        # Commit the tag explicitly — ``audit_log.record`` swallows its own
+        # errors, so relying on its commit could drop the tag while still
+        # answering ``ok``.
+        session.commit()
+        return cache_moves
+
+    cache_moves = await asyncio.to_thread(_apply_tag)
 
     from app.services.collector_manager import manager
 
@@ -820,7 +852,8 @@ async def post_credential_tag(
             source_id
         ] = (enabled, priority)
 
-    audit_log.record(
+    await asyncio.to_thread(
+        audit_log.record,
         session,
         request,
         action="credential.tag_set",
@@ -1042,21 +1075,28 @@ async def _pending_claude_source(
 
     if provider_id not in ("anthropic", "anthropic_console"):
         raise HTTPException(status_code=422, detail="Unsupported Claude provider")
-    row = next(
-        (
-            r
-            for r in session.exec(
-                select(PendingCredentialTag).where(PendingCredentialTag.provider_id == provider_id)
-            ).all()
-            if sidecar_source_id(r.sidecar_id, r.credential_origin) == source_id
-        ),
-        None,
-    )
-    source = session.exec(
-        select(CredentialSource).where(
-            CredentialSource.provider_id == provider_id, CredentialSource.source_id == source_id
+
+    def _load() -> tuple[PendingCredentialTag | None, CredentialSource | None]:
+        found = next(
+            (
+                r
+                for r in session.exec(
+                    select(PendingCredentialTag).where(
+                        PendingCredentialTag.provider_id == provider_id
+                    )
+                ).all()
+                if sidecar_source_id(r.sidecar_id, r.credential_origin) == source_id
+            ),
+            None,
         )
-    ).first()
+        found_source = session.exec(
+            select(CredentialSource).where(
+                CredentialSource.provider_id == provider_id, CredentialSource.source_id == source_id
+            )
+        ).first()
+        return found, found_source
+
+    row, source = await asyncio.to_thread(_load)
     candidates = await token_cache.get_pending_sources(provider_id)
     candidate = next((c for c in candidates if c["source_id"] == source_id), None)
     if (
@@ -1069,15 +1109,14 @@ async def _pending_claude_source(
         or candidate.get("sidecar_id") != row.sidecar_id
     ):
         raise HTTPException(status_code=404, detail="Pending Claude source unavailable")
-    if (
-        CredentialTagRepo.get(
-            session,
-            provider_id=provider_id,
-            credential_origin=row.credential_origin,
-            sidecar_id=row.sidecar_id,
-        )
-        is not None
-    ):
+    existing_tag = await asyncio.to_thread(
+        CredentialTagRepo.get,
+        session,
+        provider_id=provider_id,
+        credential_origin=row.credential_origin,
+        sidecar_id=row.sidecar_id,
+    )
+    if existing_tag is not None:
         raise HTTPException(status_code=409, detail="Credential source already assigned")
     return row, candidate
 
