@@ -898,8 +898,8 @@ def plan_case_split_labels(session: Session) -> CaseSplitLabelPlan:
         )
         canonical = ordered[0]
         if any(ref != canonical for ref in reported[key]):
-            # A row that reported a repository name in another spelling keeps
-            # it: the session relabels follow `project_ref` and would move the
+            # A row that reported any repository name other than the canonical
+            # spelling keeps it: the session relabels follow `project_ref` and would move the
             # row straight back, so the two repairs would undo each other.
             continue
         if any(not folders[key][spelling] <= folders[key][canonical] for spelling in ordered[1:]):
