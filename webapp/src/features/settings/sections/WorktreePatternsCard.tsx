@@ -2,7 +2,7 @@
 // (.wt, .worktrees, ...). The server cuts a session's cwd at the first
 // matching directory so every worktree of a repository shares its label.
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { putAppConfig } from '@/api/endpoints';
@@ -17,13 +17,15 @@ export function WorktreePatternsCard({ config }: { config: AppConfig | undefined
   const queryClient = useQueryClient();
   const saved = config?.worktree_patterns;
   const builtin = config?.worktree_builtin_patterns ?? [];
-  const [patterns, setPatterns] = useState<string[]>([]);
+  const [previousSaved, setPreviousSaved] = useState(saved);
+  const [patterns, setPatterns] = useState<string[]>(() => saved ?? []);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  if (saved !== previousSaved) {
+    setPreviousSaved(saved);
     setPatterns(saved ?? []);
-  }, [saved]);
+  }
 
   const save = useMutation({
     mutationFn: () => putAppConfig({ worktree_patterns: patterns }),

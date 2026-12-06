@@ -53,6 +53,21 @@ describe('WorktreePatternsCard', () => {
     expect(api.putAppConfig).toHaveBeenCalledWith({ worktree_patterns: ['extra'] });
   });
 
+  it('resets the edited list on a saved patterns change and keeps the draft', async () => {
+    const { rerender } = renderWithProviders(<WorktreePatternsCard config={cfg()} />);
+    const draft = screen.getByLabelText(/extra worktree directories/i);
+    await userEvent.type(draft, 'extra{Enter}unfinished');
+    expect(screen.getByRole('button', { name: 'Remove extra' })).toBeInTheDocument();
+
+    rerender(<WorktreePatternsCard config={cfg({ worktree_patterns: ['new-*'] })} />);
+
+    expect(screen.queryByRole('button', { name: 'Remove extra' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove new-*' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /save patterns/i })).toBeDisabled();
+    expect(draft).toHaveValue('unfinished');
+    expect(draft).toHaveFocus();
+  });
+
   it('shows an inline error for an invalid entry and does not add it', async () => {
     renderWithProviders(<WorktreePatternsCard config={cfg()} />);
 

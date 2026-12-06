@@ -49,6 +49,22 @@ describe('TimeRangePicker', () => {
     expect(document.querySelectorAll('input[type="date"]')).toHaveLength(2);
   });
 
+  it('resets both dates on a range change while keeping the open picker focused', async () => {
+    const { rerender } = renderWithProviders(<TimeRangePicker value={value} onChange={onChange} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+    const from = screen.getByLabelText('From');
+    const to = screen.getByLabelText('To');
+    from.focus();
+    fireEvent.change(from, { target: { value: '2026-01-03' } });
+    fireEvent.change(to, { target: { value: '2026-01-10' } });
+
+    rerender(<TimeRangePicker value={{ since: '2026-02-01', until: '2026-02-12' }} onChange={onChange} />);
+
+    expect(screen.getByLabelText('From')).toHaveValue('2026-02-01');
+    expect(screen.getByLabelText('To')).toHaveValue('2026-02-12');
+    expect(from).toHaveFocus();
+  });
+
   it('marks the active quick range and applies a new one', async () => {
     renderWithProviders(<TimeRangePicker value={value} onChange={onChange} />);
     await userEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
