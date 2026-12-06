@@ -1161,7 +1161,7 @@ async def get_claude_source_organizations(
     row.claude_organizations_json = json.dumps(result.organizations)
     row.claude_organizations_complete = result.complete
     session.add(row)
-    session.commit()
+    await asyncio.to_thread(session.commit)
     return {
         "organizations": result.organizations,
         "complete": result.complete,

@@ -1421,13 +1421,15 @@ async def _store_manual_config_source(
     from app.services.credential_sources import touch_source
 
     source_id = f"config:{provider_id}:{account_id}"
-    source = touch_source(
-        session,
-        provider_id=provider_id,
-        account_id=account_id,
-        source_id=source_id,
-        source_type="config",
-        source_label="Manual configuration",
+    source = await asyncio.to_thread(
+        lambda: touch_source(
+            session,
+            provider_id=provider_id,
+            account_id=account_id,
+            source_id=source_id,
+            source_type="config",
+            source_label="Manual configuration",
+        )
     )
     await token_cache.store(
         provider_id,
@@ -1547,12 +1549,14 @@ async def list_claude_account_organizations(
     from app.services.claude_credential_proof import ClaudeProofError, prove_claude_credential
 
     account_id = canonical_account_id(account_id)
-    row = session.exec(
-        select(ProviderConfig).where(
-            ProviderConfig.provider_id == "anthropic",
-            ProviderConfig.account_id == account_id,
-        )
-    ).first()
+    row = await asyncio.to_thread(
+        lambda: session.exec(
+            select(ProviderConfig).where(
+                ProviderConfig.provider_id == "anthropic",
+                ProviderConfig.account_id == account_id,
+            )
+        ).first()
+    )
     if row is None:
         raise HTTPException(status_code=404, detail="Claude account not found")
     cookie = await _held_claude_session_cookie(row)
@@ -1747,20 +1751,25 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
         or bool(body.clear_api_key)
         or bool(body.clear_session_cookie)
     )
-    row = session.exec(
-        select(ProviderConfig).where(
-            ProviderConfig.provider_id == provider_id,
-            ProviderConfig.account_id == account_id,
-        )
-    ).first()
-    if row is None:
-        row = ProviderConfig(
-            provider_id=provider_id,
-            account_id=account_id,
-            enabled=body.enabled if body.enabled is not None else True,
-        )
-        session.add(row)
-        session.flush()
+
+    def _load_row() -> ProviderConfig:
+        found = session.exec(
+            select(ProviderConfig).where(
+                ProviderConfig.provider_id == provider_id,
+                ProviderConfig.account_id == account_id,
+            )
+        ).first()
+        if found is None:
+            found = ProviderConfig(
+                provider_id=provider_id,
+                account_id=account_id,
+                enabled=body.enabled if body.enabled is not None else True,
+            )
+            session.add(found)
+            session.flush()
+        return found
+
+    row = await asyncio.to_thread(_load_row)
 
     if body.enabled is not None:
         row.enabled = body.enabled
@@ -1974,15 +1983,18 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
 
             await _store_manual_config_source(session, provider_id, account_id, tokens)
 
-    if body.archived:
-        # Retire the secret the server still holds at rest for this account:
-        # an enrolled machine's credential lives in a durable contribution, and
-        # the cache reloads every durable bundle on the next revision change —
-        # so the retired account would get it back without this. Part of the
-        # archive transaction: a failed commit leaves the account and its
-        # credential alone.
-        source_controls.retire_contributions_for_account(session, provider_id, account_id)
-    session.commit()
+    def _commit_row() -> None:
+        if body.archived:
+            # Retire the secret the server still holds at rest for this account:
+            # an enrolled machine's credential lives in a durable contribution, and
+            # the cache reloads every durable bundle on the next revision change —
+            # so the retired account would get it back without this. Part of the
+            # archive transaction: a failed commit leaves the account and its
+            # credential alone.
+            source_controls.retire_contributions_for_account(session, provider_id, account_id)
+        session.commit()
+
+    await asyncio.to_thread(_commit_row)
     # A replaced/removed credential deserves a fresh verdict: drop any stale
     # "provider rejected it" flag so the next collection re-evaluates.
     if credential_changed:

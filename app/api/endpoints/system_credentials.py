@@ -208,7 +208,8 @@ async def delete_credential_source(
     if outcome == "not_found":
         raise HTTPException(status_code=404, detail="Credential source not found")
     await asyncio.to_thread(_clear_rejection_if_account_empty, session, provider, account_id)
-    audit_log.record(
+    await asyncio.to_thread(
+        audit_log.record,
         session,
         request,
         action="credential.source_delete",
@@ -248,7 +249,8 @@ async def remove_credential_sources(
             skipped.append({"source_id": source_id, "reason": outcome})
     if removed:  # a batch that removed nothing must not touch the account's rejection flag
         await asyncio.to_thread(_clear_rejection_if_account_empty, session, provider, account_id)
-        audit_log.record(
+        await asyncio.to_thread(
+            audit_log.record,
             session,
             request,
             action="credential.sources_remove",

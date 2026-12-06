@@ -271,13 +271,11 @@ def _fresh_token_cache_lock():
     while a background task holds it (the durable reload now awaits a thread under the lock) would
     leave it locked and bound to a closed loop for every later test.
     """
-    import asyncio
-
     from app.services.token_cache import token_cache
 
-    token_cache._lock = asyncio.Lock()
+    token_cache.reset_lock()
     yield
-    token_cache._lock = asyncio.Lock()
+    token_cache.reset_lock()
 
 
 @pytest.fixture(autouse=True)

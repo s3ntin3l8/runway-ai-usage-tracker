@@ -1,10 +1,9 @@
 """Catch database work on the event loop thread.
 
-A synchronous SQLAlchemy checkout on the thread that runs the event loop blocks every
-other request until the query is done (and, with a capped pool, can wait for a
-connection only the loop can release; see #1480). `install()` listens for pool
-checkouts on every engine and records the ones that happen on a thread with a running
-loop and have an application frame (`app/`) on the stack. Test code that touches its
+A synchronous SQLAlchemy statement on the thread that runs the event loop blocks every
+other request until it is done (and a checkout can wait for a connection only the loop can
+release; see #1480). `install()` listens for statements on every engine and records the ones
+that run on a thread with a running loop and have an application coroutine on the stack. Test code that touches its
 own engine from an async test has no such frame, so it is not counted.
 
 `RUNWAY_LOOP_DB_GUARD=report` writes each distinct call site to the file named by
@@ -23,14 +22,13 @@ from collections import Counter
 from pathlib import Path
 
 from sqlalchemy import event
-from sqlalchemy.pool import Pool
+from sqlalchemy.engine import Engine
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = str(ROOT / "app") + os.sep
 
 _violations: Counter[str] = Counter()
 _lock = threading.Lock()
-_installed = False
 
 
 def _on_loop_thread() -> bool:
@@ -63,9 +61,7 @@ def _call_site() -> str | None:
     return None
 
 
-def _on_checkout(
-    dbapi_connection: object, connection_record: object, connection_proxy: object
-) -> None:
+def _on_statement(*_args: object) -> None:
     if not _on_loop_thread():
         return
     site = _call_site()
@@ -75,10 +71,10 @@ def _on_checkout(
 
 
 def install() -> None:
-    global _installed
-    if not _installed:
-        event.listen(Pool, "checkout", _on_checkout)
-        _installed = True
+    """Listen for statements, not pool checkouts: a session whose connection a thread checked
+    out earlier runs its next statement without a new checkout."""
+    if not event.contains(Engine, "before_cursor_execute", _on_statement):
+        event.listen(Engine, "before_cursor_execute", _on_statement)
 
 
 def drain() -> dict[str, int]:

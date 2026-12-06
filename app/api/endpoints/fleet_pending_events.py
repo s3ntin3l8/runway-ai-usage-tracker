@@ -333,8 +333,6 @@ def _validate_pending_event_assignments_sync(
     active_account_keys: set[tuple[str, str]],
 ) -> list[tuple[str, str, list[PendingUsageEvent]]]:
     event_ids = [event_id for assignment in assignments for event_id in assignment.event_ids]
-    if not assignments or not event_ids or len(event_ids) > 10_000:
-        raise HTTPException(status_code=422, detail="Select between 1 and 10000 events.")
     if any(not assignment.event_ids for assignment in assignments):
         raise HTTPException(status_code=422, detail="Each account assignment must include events.")
     if len(event_ids) != len(set(event_ids)):

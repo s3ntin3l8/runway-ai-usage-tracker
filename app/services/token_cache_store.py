@@ -41,6 +41,10 @@ class TokenCacheStore:
     _ttl: int
     _lock: Any
 
+    def reset_lock(self) -> None:
+        """Replace the asyncio lock (tests: a lock binds to the first loop that contends for it)."""
+        self._lock = asyncio.Lock()
+
     def __getattr__(self, name: str) -> Any:
         """Read-side methods stay on ``TokenCache`` and are found there first."""
         raise AttributeError(name)

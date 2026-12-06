@@ -30,3 +30,4 @@ app/services/poller.py:poll_now
 app/services/token_auto_refresher.py:refresh_due
 app/services/token_health.py:get_health
 app/services/webhooks.py:check_and_fire
+app/services/collector_manager.py:_sync_manual_config_to_cache

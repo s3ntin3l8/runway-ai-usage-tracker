@@ -411,7 +411,7 @@ async def _classify_cards(ctx: _IngestContext) -> tuple[list[_TokenBundle], list
                     if (
                         verified_tag is not None
                         and verified_tag.set_by != "identity_claim"
-                        and not parked.is_parked(verified_tag)
+                        and not await asyncio.to_thread(parked.is_parked, verified_tag)
                     ):
                         acc_id = verified_tag.account_id
                         identity_pending = False
@@ -432,7 +432,7 @@ async def _classify_cards(ctx: _IngestContext) -> tuple[list[_TokenBundle], list
                     if (
                         tagged is not None
                         and tagged.set_by != "identity_claim"
-                        and not parked.is_parked(tagged)
+                        and not await asyncio.to_thread(parked.is_parked, tagged)
                     ):
                         # The tag may name an account that was merged away (the
                         # shared `default` identity keeps its tags through a
