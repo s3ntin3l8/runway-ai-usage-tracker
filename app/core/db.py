@@ -147,12 +147,44 @@ def configure_sqlite_engine(engine_: Engine) -> None:
         conn.exec_driver_sql("BEGIN")
 
 
-engine = create_engine(
-    settings.DATABASE_URL,
-    echo=False,
-    connect_args=SQLITE_CONNECT_ARGS,
-)
-configure_sqlite_engine(engine)
+# 5 kept + 95 overflow: well above the 40-token sync threadpool plus the loop, so the
+# loop thread never waits behind sessions parked on it, yet a finite ceiling on live
+# connections (each keeps its own page cache: `cache_size=-20000`, about 18 MB once warm).
+POOL_SIZE = 5
+POOL_MAX_OVERFLOW = 95
+
+
+def create_sqlite_engine(url: str) -> Engine:
+    """The app's SQLite engine for file databases: WAL, pragmas and DEFERRED
+    transactions (see `configure_sqlite_engine`), and a pool a checkout practically
+    never waits on. (`sqlite://` in memory uses another pool class that rejects the
+    overflow settings: build that engine by hand.)
+
+    Much of the server still runs synchronous queries on the event loop thread
+    (the token cache reads its source revision there on every access). With
+    SQLAlchemy's default pool (5 + 10 overflow), a burst of requests whose sessions
+    hold every connection while they wait for the loop leaves the loop thread waiting
+    in checkout for a connection only the loop can release: the whole server stalls
+    until the 30 s pool timeout (for good under a frozen clock). A ceiling of
+    `POOL_SIZE + POOL_MAX_OVERFLOW` lets a checkout open a connection instead; it is
+    finite because `async def` endpoints hold a session across an `await` and nothing
+    caps concurrent requests, so an unbounded pool would make memory unbounded too.
+    SQLite in WAL mode takes concurrent readers; writers serialise on busy_timeout.
+    Overflow connections close when they are returned, so only `POOL_SIZE` of them
+    keep a page cache between bursts.
+    """
+    engine_ = create_engine(
+        url,
+        echo=False,
+        connect_args=SQLITE_CONNECT_ARGS,
+        pool_size=POOL_SIZE,
+        max_overflow=POOL_MAX_OVERFLOW,
+    )
+    configure_sqlite_engine(engine_)
+    return engine_
+
+
+engine = create_sqlite_engine(settings.DATABASE_URL)
 
 
 def init_db() -> None:
