@@ -334,9 +334,10 @@ def clean_stale_scratch_dirs() -> None:
         shutil.rmtree(candidate, ignore_errors=True)
 
 
-def _python(args: list[str], *, frozen: bool) -> list[str]:
+def _python(args: list[str], *, frozen: bool, still: bool = False) -> list[str]:
     """`python <args>` (a `-m module ...` or a script), run through scripts.demo.freeze_time when
-    the clock is fixed, so the seed and the server agree on what "now" is."""
+    the clock is fixed, so the seed and the server agree on what "now" is. `still` stops the clock
+    at DEMO_NOW instead of letting it tick (see freeze_time)."""
     # This checkout's .venv, or in a worktree without one the main checkout's.
     from scripts.dev_checks import venv_python
 
@@ -344,7 +345,15 @@ def _python(args: list[str], *, frozen: bool) -> list[str]:
     if not frozen:
         return [python, *args]
     target = args[1:] if args[0] == "-m" else args
-    return [python, "-m", "scripts.demo.freeze_time", *target]
+    return [python, "-m", "scripts.demo.freeze_time", *(["--still"] if still else []), *target]
+
+
+def _server_env(env: dict[str, str], *, frozen: bool) -> dict[str, str]:
+    """The server's environment. With the clock fixed the server's clock stands still at DEMO_NOW
+    (see freeze_time), and the rate limiter expires its windows on that same wall clock: they would
+    never reset, and every limited route would refuse a visual run after its first 30-odd requests.
+    A throwaway demo on loopback has nothing to limit, so slowapi is switched off."""
+    return {**env, "RATELIMIT_ENABLED": "false"} if frozen else env
 
 
 def start_demo(*, keep: bool = False) -> Demo:
@@ -418,9 +427,10 @@ def start_demo(*, keep: bool = False) -> Demo:
                     "--no-proxy-headers",
                 ],
                 frozen=frozen,
+                still=True,
             ),
             cwd=run_dir,
-            env=env,
+            env=_server_env(env, frozen=frozen),
             # The server stays in the demo's own process group on purpose.
             # A supervisor that stops the demo -- Playwright's web server
             # runner kills the whole group with SIGKILL -- then takes the
