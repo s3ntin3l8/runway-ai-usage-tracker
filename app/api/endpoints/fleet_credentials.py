@@ -437,7 +437,6 @@ def _refresh_observed_sources(
         )
 
 
-@router.post("/credentials/manifest")
 def _record_manifest(
     request: Request, payload: CredentialManifestRequest, session: Session
 ) -> tuple[int, int, list[str]]:
@@ -592,6 +591,7 @@ def _resolve_manifest_hints(
     return resolved
 
 
+@router.post("/credentials/manifest")
 @limiter.limit("60/minute")
 async def post_credential_manifest(
     request: Request,
