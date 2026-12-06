@@ -133,35 +133,53 @@ async def list_provider_configs(request: Request, session: Session = Depends(get
     # to one (the multi-account hardening). The legacy top-level fields stay
     # byte-identical for single-row users by sourcing from the canonical row
     # (the `account_id="default"` row when present, else the first row).
-    db_rows = session.exec(select(ProviderConfig)).all()
-    rows_by_provider: dict[str, list[ProviderConfig]] = {}
-    for r in db_rows:
-        rows_by_provider.setdefault(r.provider_id, []).append(r)
-    archived_account_usage = _archived_account_usage_flags(
-        session, [row for row in db_rows if row.archived]
-    )
-
-    # The accounts that were merged away, and where each of them went. They
-    # hold no credential any more, so they are not among the accounts below —
-    # this is what tells the operator "alice was merged into bob" instead of
-    # letting alice disappear without a trace.
-    merged_by_provider: dict[str, list[dict[str, str]]] = {}
-    merged_into: dict[tuple[str, str], str] = {}
-    for merged in merged_accounts(session):
-        merged_by_provider.setdefault(merged.provider_id, []).append(
-            {
-                "account_id": merged.account_id,
-                "destination_account_id": merged.destination_account_id,
-                "merged_at": merged.merged_at,
-            }
+    def _load_rows() -> Any:
+        db_rows = session.exec(select(ProviderConfig)).all()
+        rows_by_provider: dict[str, list[ProviderConfig]] = {}
+        for r in db_rows:
+            rows_by_provider.setdefault(r.provider_id, []).append(r)
+        archived_account_usage = _archived_account_usage_flags(
+            session, [row for row in db_rows if row.archived]
         )
-        merged_into[(merged.provider_id, merged.account_id)] = merged.destination_account_id
 
-    credential_sources_by_account: dict[tuple[str, str], list[CredentialSource]] = {}
-    for source in session.exec(select(CredentialSource)).all():
-        credential_sources_by_account.setdefault(
-            (source.provider_id, source.account_id), []
-        ).append(source)
+        # The accounts that were merged away, and where each of them went. They
+        # hold no credential any more, so they are not among the accounts below —
+        # this is what tells the operator "alice was merged into bob" instead of
+        # letting alice disappear without a trace.
+        merged_by_provider: dict[str, list[dict[str, str]]] = {}
+        merged_into: dict[tuple[str, str], str] = {}
+        for merged in merged_accounts(session):
+            merged_by_provider.setdefault(merged.provider_id, []).append(
+                {
+                    "account_id": merged.account_id,
+                    "destination_account_id": merged.destination_account_id,
+                    "merged_at": merged.merged_at,
+                }
+            )
+            merged_into[(merged.provider_id, merged.account_id)] = merged.destination_account_id
+
+        credential_sources_by_account: dict[tuple[str, str], list[CredentialSource]] = {}
+        for source in session.exec(select(CredentialSource)).all():
+            credential_sources_by_account.setdefault(
+                (source.provider_id, source.account_id), []
+            ).append(source)
+        return (
+            db_rows,
+            rows_by_provider,
+            archived_account_usage,
+            merged_by_provider,
+            merged_into,
+            credential_sources_by_account,
+        )
+
+    (
+        db_rows,
+        rows_by_provider,
+        archived_account_usage,
+        merged_by_provider,
+        merged_into,
+        credential_sources_by_account,
+    ) = await asyncio.to_thread(_load_rows)
 
     async def _source_summaries(provider_id: str, account_id: str) -> list[dict[str, Any]]:
         candidates = await token_cache.get_source_candidates(provider_id, account_id)
@@ -240,26 +258,29 @@ async def list_provider_configs(request: Request, session: Session = Depends(get
     # live only in token_cache / latest_usage (no provider_configs row).
     from app.models.db import LatestUsage
 
-    live_keys: set[tuple[str, str]] = set()
-    live_rows = session.exec(
-        select(LatestUsage.provider_id, LatestUsage.account_id)
-        # Exclude rows that are already stale — staleness lives inside
-        # card_json as {"stale": true}. json_extract returns 1 (SQLite's
-        # true) for stale rows; NULL means the key is absent, which means
-        # not stale. coalesce(..., 0) != 1 treats absent and false as
-        # non-stale without requiring an explicit boolean comparison.
-        .where(func.coalesce(func.json_extract(LatestUsage.card_json, "$.stale"), 0) != 1)
-        .distinct()
-    ).all()
-    for provider_id, account_id in live_rows:
-        if account_id:
-            live_keys.add((provider_id, account_id))
+    def _load_live() -> Any:
+        live_keys: set[tuple[str, str]] = set()
+        live_rows = session.exec(
+            select(LatestUsage.provider_id, LatestUsage.account_id)
+            # Exclude rows that are already stale — staleness lives inside
+            # card_json as {"stale": true}. json_extract returns 1 (SQLite's
+            # true) for stale rows; NULL means the key is absent, which means
+            # not stale. coalesce(..., 0) != 1 treats absent and false as
+            # non-stale without requiring an explicit boolean comparison.
+            .where(func.coalesce(func.json_extract(LatestUsage.card_json, "$.stale"), 0) != 1)
+            .distinct()
+        ).all()
+        for provider_id, account_id in live_rows:
+            if account_id:
+                live_keys.add((provider_id, account_id))
 
-    account_label_overrides = {
-        (row.provider_id, row.account_id): row.account_label
-        for row in session.exec(select(ProviderAccountLabel)).all()
-    }
+        account_label_overrides = {
+            (row.provider_id, row.account_id): row.account_label
+            for row in session.exec(select(ProviderAccountLabel)).all()
+        }
+        return live_keys, account_label_overrides
 
+    live_keys, account_label_overrides = await asyncio.to_thread(_load_live)
     # Active in-memory credentials (sidecar-discovered / server-local).
     # Passive providers (antigravity, opencode-free, …) never get a
     # provider_configs row, so the v2 list must union these in or they
@@ -308,9 +329,12 @@ async def list_provider_configs(request: Request, session: Session = Depends(get
         return rows[0] if rows else None
 
     # Fetch global default interval
-    sys_cfg = session.exec(select(SystemConfig)).first()
-    global_poll_interval = sys_cfg.default_poll_interval_seconds if sys_cfg else None
+    def _load_poll_interval() -> Any:
+        sys_cfg = session.exec(select(SystemConfig)).first()
+        global_poll_interval = sys_cfg.default_poll_interval_seconds if sys_cfg else None
+        return global_poll_interval
 
+    global_poll_interval = await asyncio.to_thread(_load_poll_interval)
     results = []
     for p_id, (_, name, default_ttl) in manager.collector_registry.items():
         provider_def = registry.get_provider(p_id) or {}
@@ -616,7 +640,9 @@ async def upsert_provider_config_for_account(  # noqa: PLR0915 — known-debt: p
         else None
     )
     if claude_proof is not None:
-        resolved = _claude_account_for_proof(session, account_id, claude_proof)
+        resolved = await asyncio.to_thread(
+            _claude_account_for_proof, session, account_id, claude_proof
+        )
         if resolved != account_id:
             rewritten_from = original_account_id
             account_id = resolved
@@ -625,12 +651,14 @@ async def upsert_provider_config_for_account(  # noqa: PLR0915 — known-debt: p
     # API key accounts don't linger under opaque hashes. A proven Claude identity
     # already decided the account: a typed label never overrides it.
     elif body.account_label and EMAIL_RE.match(body.account_label.strip()):
-        existing = session.exec(
-            select(ProviderConfig).where(
-                ProviderConfig.provider_id == provider_id,
-                ProviderConfig.account_id == account_id,
-            )
-        ).first()
+        existing = await asyncio.to_thread(
+            lambda: session.exec(
+                select(ProviderConfig).where(
+                    ProviderConfig.provider_id == provider_id,
+                    ProviderConfig.account_id == account_id,
+                )
+            ).first()
+        )
         if existing is None and (account_id == "default" or bool(HASH_RE.match(account_id))):
             rewritten_from = original_account_id
             account_id = canonical_account_id(body.account_label)
@@ -645,7 +673,7 @@ async def upsert_provider_config_for_account(  # noqa: PLR0915 — known-debt: p
     # account. Any write that would make it one again — restoring it, creating
     # the row, or giving it a credential — is refused; only an explicit
     # archive is allowed, because that keeps the account inert.
-    merged_destination = is_merged_away(session, provider_id, account_id)
+    merged_destination = await asyncio.to_thread(is_merged_away, session, provider_id, account_id)
     if merged_destination:
         writes_a_credential = (
             body.api_key is not None
@@ -666,7 +694,7 @@ async def upsert_provider_config_for_account(  # noqa: PLR0915 — known-debt: p
         provider_id == "anthropic"
         and claude_proof is None
         and not (body.api_key or body.session_cookie)
-        and not _row_exists(session, provider_id, account_id)
+        and not await asyncio.to_thread(_row_exists, session, provider_id, account_id)
         and not _provable_claude_account(provider_id, account_id)
     ):
         # An account set up before its credential is found again only by the identity a
@@ -681,12 +709,14 @@ async def upsert_provider_config_for_account(  # noqa: PLR0915 — known-debt: p
             account_id = str(UUID(account_id))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="Select a Console organization") from exc
-        existing_console = session.exec(
-            select(ProviderConfig).where(
-                ProviderConfig.provider_id == provider_id,
-                ProviderConfig.account_id == account_id,
-            )
-        ).first()
+        existing_console = await asyncio.to_thread(
+            lambda: session.exec(
+                select(ProviderConfig).where(
+                    ProviderConfig.provider_id == provider_id,
+                    ProviderConfig.account_id == account_id,
+                )
+            ).first()
+        )
         console_billing_type: BillingType | None = None
         if (
             body.session_cookie
@@ -714,12 +744,14 @@ async def upsert_provider_config_for_account(  # noqa: PLR0915 — known-debt: p
             detected_billing_type = console_billing_type
 
     if claude_proof is not None:
-        row = session.exec(
-            select(ProviderConfig).where(
-                ProviderConfig.provider_id == provider_id,
-                ProviderConfig.account_id == account_id,
-            )
-        ).first()
+        row = await asyncio.to_thread(
+            lambda: session.exec(
+                select(ProviderConfig).where(
+                    ProviderConfig.provider_id == provider_id,
+                    ProviderConfig.account_id == account_id,
+                )
+            ).first()
+        )
         # An account is named and priced after what the credential proved, unless
         # someone already did: a new account, or one set up before its credential
         # (#725) that was left unnamed or unpriced. A choice is never overwritten.
@@ -736,8 +768,12 @@ async def upsert_provider_config_for_account(  # noqa: PLR0915 — known-debt: p
         detected_billing_type=detected_billing_type,
     )
     if claude_proof is not None and claude_proof.organization_id:
-        _bind_proven_claude_organization(
-            session, provider_id, account_id, claude_proof.organization_id
+        await asyncio.to_thread(
+            _bind_proven_claude_organization,
+            session,
+            provider_id,
+            account_id,
+            claude_proof.organization_id,
         )
     response_data: dict[str, str] = {
         "status": "saved",
@@ -763,10 +799,15 @@ async def update_credential_sources(
     if provider_id not in manager.collector_registry:
         raise HTTPException(status_code=404, detail=f"Unknown provider: {provider_id}")
     account_id = canonical_account_id(account_id)
-    source_preferences = await _update_credential_source_preferences(
-        session, provider_id, account_id, body.sources, all_machines=body.all_machines
-    )
-    session.commit()
+
+    def _save() -> Any:
+        saved = _update_credential_source_preferences(
+            session, provider_id, account_id, body.sources, all_machines=body.all_machines
+        )
+        session.commit()
+        return saved
+
+    source_preferences = await asyncio.to_thread(_save)
     manager.set_credential_source_preferences(provider_id, account_id, source_preferences)
     manager.last_sync_time = 0.0
     try:
@@ -778,7 +819,8 @@ async def update_credential_sources(
             scrub_log(account_id),
         )
     # audit_log.record commits its row in its own savepoint transaction.
-    audit_log.record(
+    await asyncio.to_thread(
+        audit_log.record,
         session,
         request,
         action="credential.sources_update",
@@ -821,98 +863,103 @@ async def delete_provider_config_for_account(
     if provider_id not in manager.collector_registry:
         raise HTTPException(status_code=404, detail=f"Unknown provider: {provider_id}")
 
-    row = session.exec(
-        select(ProviderConfig).where(
-            ProviderConfig.provider_id == provider_id,
-            ProviderConfig.account_id == account_id,
-        )
-    ).first()
-    if row is None and canonical_account_id(account_id) != account_id:
-        # Accept a non-canonical spelling of a canonical row (PUT stores
-        # canonical ids); exact match above still wins for legacy rows.
-        account_id = canonical_account_id(account_id)
+    def _delete_rows() -> Any:
+        nonlocal account_id
+
         row = session.exec(
             select(ProviderConfig).where(
                 ProviderConfig.provider_id == provider_id,
                 ProviderConfig.account_id == account_id,
             )
         ).first()
-    if row is None:
-        raise HTTPException(
-            status_code=404,
-            detail=f"No provider_config for {provider_id}/{account_id}",
-        )
+        if row is None and canonical_account_id(account_id) != account_id:
+            # Accept a non-canonical spelling of a canonical row (PUT stores
+            # canonical ids); exact match above still wins for legacy rows.
+            account_id = canonical_account_id(account_id)
+            row = session.exec(
+                select(ProviderConfig).where(
+                    ProviderConfig.provider_id == provider_id,
+                    ProviderConfig.account_id == account_id,
+                )
+            ).first()
+        if row is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No provider_config for {provider_id}/{account_id}",
+            )
 
-    if permanent and not row.archived:
-        raise HTTPException(
-            status_code=409,
-            detail="Only archived accounts can be permanently deleted.",
-        )
-    if permanent:
-        if _has_account_usage(provider_id, account_id, session):
+        if permanent and not row.archived:
             raise HTTPException(
                 status_code=409,
-                detail="Accounts with usage history cannot be permanently deleted.",
+                detail="Only archived accounts can be permanently deleted.",
             )
+        if permanent:
+            if _has_account_usage(provider_id, account_id, session):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Accounts with usage history cannot be permanently deleted.",
+                )
 
-    # Evict matching LatestUsage rows so the dashboard doesn't show ghost cards
-    # for an account the operator just removed. usage_events / rollups are
-    # intentionally left in place — they're event-sourced history and stay
-    # readable via /usage/cumulative even without a live card.
-    session.exec(
-        delete(LatestUsage).where(
-            col(LatestUsage.provider_id) == provider_id,
-            col(LatestUsage.account_id) == account_id,
-        )
-    )
-
-    # Drop every credential_tags row tied to this account_id. Otherwise
-    # list_pending_payload (app/services/credential_tags.py:124) keeps
-    # shipping the hint to sidecars and the /fleet/ingest path stamps
-    # every new event with the now-removed account — effectively
-    # resurrecting the pair on the dashboard via the synthetic loop.
-
-    tags_cleared = CredentialTagRepo.delete_by_account(
-        session, provider_id=provider_id, account_id=account_id
-    )
-
-    if permanent:
-        # Configured credential-source metadata is scoped to this account as
-        # well. Remove it with the final row so a deleted account cannot be
-        # offered stale source preferences if it is later recreated.
+        # Evict matching LatestUsage rows so the dashboard doesn't show ghost cards
+        # for an account the operator just removed. usage_events / rollups are
+        # intentionally left in place — they're event-sourced history and stay
+        # readable via /usage/cumulative even without a live card.
         session.exec(
-            delete(LatestUsageContribution).where(
-                col(LatestUsageContribution.provider_id) == provider_id,
-                col(LatestUsageContribution.account_id) == account_id,
+            delete(LatestUsage).where(
+                col(LatestUsage.provider_id) == provider_id,
+                col(LatestUsage.account_id) == account_id,
             )
         )
-        session.exec(
-            delete(CredentialSource).where(
-                col(CredentialSource.provider_id) == provider_id,
-                col(CredentialSource.account_id) == account_id,
-            )
-        )
-        # A legacy row that was archived before this path retired the secret
-        # still has it at rest — and the cache would reload it. A deleted
-        # account holds no credential either.
-        source_controls.retire_contributions_for_account(session, provider_id, account_id)
-        session.delete(row)
-    else:
-        # Soft-archive instead of hard-delete (see docstring). Remove is
-        # destructive to credentials, but keeps the row for easy restoration.
-        row.archived = True
-        row.enabled = False
-        row.api_key = None
-        row.session_cookie = None
-        row.oai_sc_cookie = None
-        session.add(row)
-        # A retired account holds no credential: retire the secret this
-        # account still holds at rest for it (the cache reloads every durable
-        # bundle on the next revision change, so the retired account would get
-        # it back without this).
-        source_controls.retire_contributions_for_account(session, provider_id, account_id)
-    session.commit()
 
+        # Drop every credential_tags row tied to this account_id. Otherwise
+        # list_pending_payload (app/services/credential_tags.py:124) keeps
+        # shipping the hint to sidecars and the /fleet/ingest path stamps
+        # every new event with the now-removed account — effectively
+        # resurrecting the pair on the dashboard via the synthetic loop.
+
+        tags_cleared = CredentialTagRepo.delete_by_account(
+            session, provider_id=provider_id, account_id=account_id
+        )
+
+        if permanent:
+            # Configured credential-source metadata is scoped to this account as
+            # well. Remove it with the final row so a deleted account cannot be
+            # offered stale source preferences if it is later recreated.
+            session.exec(
+                delete(LatestUsageContribution).where(
+                    col(LatestUsageContribution.provider_id) == provider_id,
+                    col(LatestUsageContribution.account_id) == account_id,
+                )
+            )
+            session.exec(
+                delete(CredentialSource).where(
+                    col(CredentialSource.provider_id) == provider_id,
+                    col(CredentialSource.account_id) == account_id,
+                )
+            )
+            # A legacy row that was archived before this path retired the secret
+            # still has it at rest — and the cache would reload it. A deleted
+            # account holds no credential either.
+            source_controls.retire_contributions_for_account(session, provider_id, account_id)
+            session.delete(row)
+        else:
+            # Soft-archive instead of hard-delete (see docstring). Remove is
+            # destructive to credentials, but keeps the row for easy restoration.
+            row.archived = True
+            row.enabled = False
+            row.api_key = None
+            row.session_cookie = None
+            row.oai_sc_cookie = None
+            session.add(row)
+            # A retired account holds no credential: retire the secret this
+            # account still holds at rest for it (the cache reloads every durable
+            # bundle on the next revision change, so the retired account would get
+            # it back without this).
+            source_controls.retire_contributions_for_account(session, provider_id, account_id)
+        session.commit()
+        return row, tags_cleared
+
+    row, tags_cleared = await asyncio.to_thread(_delete_rows)
     # Drop the in-memory token cache entry. The async lock is held inside
     # ``remove()``; safe to call from an async endpoint because FastAPI runs
     # the handler on a loop and the cache uses asyncio.Lock.
@@ -921,7 +968,8 @@ async def delete_provider_config_for_account(
     if permanent:
         manager.clear_credential_source_preferences(provider_id, account_id)
 
-    audit_log.record(
+    await asyncio.to_thread(
+        audit_log.record,
         session,
         request,
         action="provider_config.purge" if permanent else "provider_config.delete",
@@ -1152,7 +1200,9 @@ async def preview_account_identity(
             "suggested_label": label,
             "label_source": "organization",
             "suggested_billing_type": console_billing_type,
-            **_attach_target_state(session, body.provider_id, organization_id),
+            **await asyncio.to_thread(
+                _attach_target_state, session, body.provider_id, organization_id
+            ),
         }
 
     # The operator asks for the billing model explicitly ("Detect billing
@@ -1184,7 +1234,9 @@ async def preview_account_identity(
             "suggested_label": None,
             "label_source": "default",
             "suggested_billing_type": None,
-            "already_exists": _row_exists(session, body.provider_id, "default"),
+            "already_exists": await asyncio.to_thread(
+                _row_exists, session, body.provider_id, "default"
+            ),
         }
 
     if body.provider_id == "anthropic":
@@ -1219,7 +1271,9 @@ async def preview_account_identity(
             # A session that reaches several organizations is bound to the one the
             # operator picks from these (#1427); until then nothing is collected.
             **_claude_organization_state(proof),
-            **_attach_target_state(session, body.provider_id, proof.identity),
+            **await asyncio.to_thread(
+                _attach_target_state, session, body.provider_id, proof.identity
+            ),
         }
 
     email_pattern = r"^[^@\s]+@[^@\s]+\.[a-zA-Z]{2,}$"
@@ -1231,7 +1285,9 @@ async def preview_account_identity(
         email_candidate = credential_hint.lower()
 
     if email_candidate:
-        already_exists = _row_exists(session, body.provider_id, email_candidate)
+        already_exists = await asyncio.to_thread(
+            _row_exists, session, body.provider_id, email_candidate
+        )
         if already_exists:
             raise HTTPException(
                 status_code=409,
@@ -1264,7 +1320,9 @@ async def preview_account_identity(
     if suggested_account_id == "default":
         label_source = "default"
 
-    already_exists = _row_exists(session, body.provider_id, suggested_account_id)
+    already_exists = await asyncio.to_thread(
+        _row_exists, session, body.provider_id, suggested_account_id
+    )
     if already_exists:
         raise HTTPException(
             status_code=409,
@@ -1304,7 +1362,7 @@ def _row_exists(session: Session, provider_id: str, account_id: str) -> bool:
     return session.exec(stmt).one() > 0
 
 
-async def _update_credential_source_preferences(
+def _update_credential_source_preferences(
     session: Session,
     provider_id: str,
     account_id: str,
@@ -1411,12 +1469,14 @@ async def _prove_pasted_claude_credential(
         prove_claude_credential,
     )
 
-    row = session.exec(
-        select(ProviderConfig).where(
-            ProviderConfig.provider_id == "anthropic",
-            ProviderConfig.account_id == account_id,
-        )
-    ).first()
+    row = await asyncio.to_thread(
+        lambda: session.exec(
+            select(ProviderConfig).where(
+                ProviderConfig.provider_id == "anthropic",
+                ProviderConfig.account_id == account_id,
+            )
+        ).first()
+    )
     cookie: str | None = None
     oauth_token: str | None = None
     if body.api_key and not body.clear_api_key:
