@@ -42,16 +42,21 @@ export function SessionsBrowser({
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   // Reset to the first page whenever the scope, a filter, or the sort changes — the
   // old offset is meaningless against a reordered or differently-sized result.
+  const pageScope = JSON.stringify([scope.key, sidecarId, project, model, branch, hideSubagents, sortBy, sortDir]);
+  const [previousScope, setPreviousScope] = useState(pageScope);
+  if (pageScope !== previousScope) {
+    setPreviousScope(pageScope);
+    setPage(0);
+  }
+
   // A project only exists within one source, so switching source clears it —
   // but not on mount, or a reload would drop the project from the URL.
   const previousSidecar = useRef(sidecarId);
   useEffect(() => {
     if (previousSidecar.current === sidecarId) return;
     previousSidecar.current = sidecarId;
-    setPage(0);
     setProject(undefined);
   }, [sidecarId, setProject]);
-  useEffect(() => setPage(0), [scope.key, project, model, branch, hideSubagents, sortBy, sortDir]);
 
   // Toggle direction when re-clicking the active column; otherwise switch
   // column and start descending (largest-first, the common intent).

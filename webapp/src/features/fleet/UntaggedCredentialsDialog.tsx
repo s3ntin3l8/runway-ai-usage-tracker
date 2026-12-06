@@ -24,7 +24,7 @@
 // account already known to the server. Empty dropdown state links to the
 // provider-config form so an account can be established before tagging.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
@@ -91,7 +91,23 @@ export function UntaggedCredentialsDialog({
   open,
   onClose,
 }: UntaggedCredentialsDialogProps) {
+  const rowKey = JSON.stringify([singleEntry?.sidecar_id, singleEntry?.provider_id, singleEntry?.credential_origin]);
+  const [previousSelection, setPreviousSelection] = useState({ open: false, rowKey });
   const [state, setState] = useState<DialogState>(INITIAL);
+
+  // Reset the staged tag each time the dialog reopens or the row changes.
+  if (open !== previousSelection.open || rowKey !== previousSelection.rowKey) {
+    setPreviousSelection({ open, rowKey });
+    if (open) {
+      setState(singleEntry ? {
+        sidecar_id: singleEntry.sidecar_id,
+        provider_id: singleEntry.provider_id,
+        credential_origin: singleEntry.credential_origin,
+        account_id: '',
+        all_machines: false,
+      } : INITIAL);
+    }
+  }
 
   const untagged = useQuery({
     queryKey: ['fleet', 'untagged_credentials', sidecarId ?? 'all'],
@@ -104,22 +120,6 @@ export function UntaggedCredentialsDialog({
     queryFn: fetchProviderConfigs,
     enabled: open,
   });
-
-  // Reset the staged tag each time the dialog reopens or the row changes.
-  useEffect(() => {
-    if (!open) return;
-    if (singleEntry) {
-      setState({
-        sidecar_id: singleEntry.sidecar_id,
-        provider_id: singleEntry.provider_id,
-        credential_origin: singleEntry.credential_origin,
-        account_id: '',
-        all_machines: false,
-      });
-    } else {
-      setState(INITIAL);
-    }
-  }, [open, singleEntry?.sidecar_id, singleEntry?.provider_id, singleEntry?.credential_origin]);
 
   const entries = untagged.data?.items ?? [];
   // Three entry points use this list: the Fleet banner shows all entries,

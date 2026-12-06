@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {
   FleetEntry,
@@ -168,6 +168,27 @@ describe('HistoryPage', () => {
     vi.mocked(api.fetchHistoryWindows).mockResolvedValue({ windows: [] });
     renderWithProviders(<HistoryPage />);
     expect(await screen.findByText(/no windows in this range/i)).toBeInTheDocument();
+  });
+
+  it('forgets a removed account even if it later returns', async () => {
+    const first = fleetEntry();
+    const second = fleetEntry({ account_id: 'second', critical_gauge: card({ account_label: 'second' }) });
+    vi.mocked(api.fetchFleetUsage).mockResolvedValue(fleetResponse([first, second]));
+    const { client } = renderWithProviders(<HistoryPage />);
+    const account = screen.getByRole('combobox', { name: 'Account' });
+
+    await waitFor(() => expect(account).toHaveTextContent('Claude — me'));
+    await userEvent.click(account);
+    await userEvent.click(screen.getByRole('option', { name: 'Claude — second' }));
+    expect(account).toHaveTextContent('Claude — second');
+
+    act(() => { client.setQueryData(['usage', 'fleet'], fleetResponse([first])); });
+    await waitFor(() => expect(account).toHaveTextContent('Claude — me'));
+
+    act(() => { client.setQueryData(['usage', 'fleet'], fleetResponse([first, second])); });
+    await userEvent.click(account);
+    expect(screen.getByRole('option', { name: 'Claude — second' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Claude — me' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('switches the time range, refetching the chart for the new window', async () => {

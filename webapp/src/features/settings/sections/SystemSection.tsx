@@ -1,7 +1,7 @@
 // System: global app config (timezone, default poll interval, browser
 // preference) and the maintenance actions (force-collect, wake, cleanup).
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -45,22 +45,25 @@ export function SystemSection() {
   const [claudeTelemetryDefault, setClaudeTelemetryDefault] = useState(false);
   const [cleanupOpen, setCleanupOpen] = useState(false);
 
-  useEffect(() => {
-    if (!appConfig.data) return;
-    setTimezone(appConfig.data.user_timezone ?? '');
-    setPollInterval(
-      appConfig.data.default_poll_interval_seconds != null
-        ? String(appConfig.data.default_poll_interval_seconds)
-        : '',
-    );
-    setBrowserPref(appConfig.data.browser_preference ?? '');
-    setChannel(appConfig.data.sidecar_update_channel === 'beta' || appConfig.data.sidecar_update_channel === 'edge'
-      ? appConfig.data.sidecar_update_channel
-      : 'stable');
-    setAutoUpdate(appConfig.data.sidecar_auto_update === true);
-    setKeepAliveDefault(appConfig.data.sidecar_keep_alive_default === true);
-    setClaudeTelemetryDefault(appConfig.data.sidecar_claude_telemetry_default === true);
-  }, [appConfig.data]);
+  const [previousConfig, setPreviousConfig] = useState<typeof appConfig.data>(undefined);
+  if (appConfig.data !== previousConfig) {
+    setPreviousConfig(appConfig.data);
+    if (appConfig.data) {
+      setTimezone(appConfig.data.user_timezone ?? '');
+      setPollInterval(
+        appConfig.data.default_poll_interval_seconds != null
+          ? String(appConfig.data.default_poll_interval_seconds)
+          : '',
+      );
+      setBrowserPref(appConfig.data.browser_preference ?? '');
+      setChannel(appConfig.data.sidecar_update_channel === 'beta' || appConfig.data.sidecar_update_channel === 'edge'
+        ? appConfig.data.sidecar_update_channel
+        : 'stable');
+      setAutoUpdate(appConfig.data.sidecar_auto_update === true);
+      setKeepAliveDefault(appConfig.data.sidecar_keep_alive_default === true);
+      setClaudeTelemetryDefault(appConfig.data.sidecar_claude_telemetry_default === true);
+    }
+  }
 
   const save = useMutation({
     mutationFn: () =>

@@ -64,9 +64,15 @@ export function FixDialog({ open, onOpenChange, checkId, group }: FixDialogProps
   const apply = useApplyDataHealthFix();
   const job = useDataHealthJob(jobId);
 
-  // Reset per-open, so a dialog reused for a different group never carries
-  // over another group's stale preview/confirmation state.
-  useEffect(() => {
+  // Reset per-open or when another group is shown. Keep tracking a running
+  // job while closed, until the next open starts a fresh fix.
+  const [previousDialog, setPreviousDialog] = useState({
+    open: false,
+    groupKey: group.key,
+    discardedJobId: null as string | null,
+  });
+  if (open !== previousDialog.open || group.key !== previousDialog.groupKey) {
+    setPreviousDialog({ open, groupKey: group.key, discardedJobId: open ? jobId : null });
     if (open) {
       const initialValues: Record<string, string> = {};
       const suggestedAccountId = group.detail.suggested_new_account_id;
@@ -78,19 +84,22 @@ export function FixDialog({ open, onOpenChange, checkId, group }: FixDialogProps
       setValues(initialValues);
       setPreviewedValues(null);
       setConfirmed(false);
-      // Defense in depth: setJobId(null) alone already disables the job
-      // query, but drop its cache entry too so a future refactor that
-      // keeps jobId across reopens can't refire a stale succeeded/failed
-      // toast from an old job's cached data.
-      if (jobId !== null) {
-        queryClient.removeQueries({ queryKey: ['system', 'data-health', 'job', jobId] });
-      }
       setJobId(null);
-      preview.reset();
-      apply.reset();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, group.key]);
+  }
+
+  const { reset: resetPreview } = preview;
+  const { reset: resetApply } = apply;
+  useEffect(() => {
+    if (!previousDialog.open) return;
+    if (previousDialog.discardedJobId !== null) {
+      queryClient.removeQueries({
+        queryKey: ['system', 'data-health', 'job', previousDialog.discardedJobId],
+      });
+    }
+    resetPreview();
+    resetApply();
+  }, [previousDialog, queryClient, resetPreview, resetApply]);
 
   useEffect(() => {
     if (job.data?.status === 'succeeded') {

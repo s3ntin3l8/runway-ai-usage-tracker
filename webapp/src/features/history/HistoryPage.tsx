@@ -1,7 +1,7 @@
 // History: fill curves / token / cost chart for one account, range deltas,
 // the window archive (open + closed), and anomaly diagnostics.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { CircleAlert } from 'lucide-react';
 import type { HistoryWindowRow } from '@/api/types';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -59,13 +59,14 @@ export function HistoryPage() {
     }));
   }, [fleet.data, providerConfigs.data]);
 
-  const selected = accounts.find((a) => a.key === accountKey) ?? accounts[0] ?? null;
+  const matchingAccount = accounts.find((a) => a.key === accountKey);
+  const selected = matchingAccount ?? accounts[0] ?? null;
 
-  useEffect(() => {
-    if (accounts.length > 0 && !accounts.find((a) => a.key === accountKey)) {
-      setAccountKey(null);
-    }
-  }, [accounts, accountKey]);
+  // An empty fleet may be temporary. Forget the choice once a nonempty
+  // account list confirms it is gone.
+  if (accountKey !== null && accounts.length > 0 && !matchingAccount) {
+    setAccountKey(null);
+  }
   const chart = useHistoryChart(
     selected?.providerId ?? null,
     selected?.accountId ?? null,

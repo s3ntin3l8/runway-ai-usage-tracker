@@ -92,6 +92,25 @@ it('discards stale discovery results when the cookie changes', async () => {
   expect(onSelect).toHaveBeenCalledExactlyOnceWith('');
 });
 
+it('clears loaded organizations when the cookie changes', async () => {
+  vi.mocked(api.discoverConsoleOrganizations).mockResolvedValue({
+    organizations: [{ id: orgId, name: 'Previous organization' }],
+  });
+  const onSelect = vi.fn();
+  const { rerender } = renderWithProviders(
+    <ConsoleOrganizationPicker cookie="old-session" value={orgId} onSelect={onSelect} />,
+  );
+  const load = screen.getByRole('button', { name: 'Load Console organizations' });
+  await userEvent.click(load);
+  await screen.findByRole('option', { name: 'Previous organization' });
+
+  rerender(<ConsoleOrganizationPicker cookie="new-session" value={orgId} onSelect={onSelect} />);
+
+  expect(screen.queryByLabelText('API organization')).not.toBeInTheDocument();
+  expect(onSelect).toHaveBeenLastCalledWith('');
+  expect(load).toHaveFocus();
+});
+
 it('does not report an error for a request it aborted', async () => {
   let reject: (reason: unknown) => void = () => {};
   vi.mocked(api.discoverConsoleOrganizations)

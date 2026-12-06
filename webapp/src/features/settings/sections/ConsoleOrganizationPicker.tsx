@@ -24,16 +24,21 @@ export function ConsoleOrganizationPicker({ cookie, value, onSelect }: {
   useEffect(() => {
     selection.current = { value, onSelect };
   });
-  const previousCookie = useRef(cookie);
-  useEffect(() => {
-    if (previousCookie.current !== cookie) {
-      previousCookie.current = cookie;
-      selection.current.onSelect('');
-    }
+  const [previousCookie, setPreviousCookie] = useState(cookie);
+  if (previousCookie !== cookie) {
+    setPreviousCookie(cookie);
     setOrganizations([]);
     setSelectionRemoved(false);
     setError(null);
     setLoading(false);
+  }
+
+  const committedCookie = useRef(cookie);
+  useEffect(() => {
+    if (committedCookie.current !== cookie) {
+      committedCookie.current = cookie;
+      selection.current.onSelect('');
+    }
     return () => inflight.current?.abort();
   }, [cookie]);
 

@@ -5,7 +5,7 @@
 // Provider tabs; the selected value lives in the `?range=` URL param (see
 // useRangeParam).
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { CalendarDays, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Popover } from '@/components/ui/Popover';
@@ -50,18 +50,16 @@ export function TimeRangePicker({ value, onChange, earliest, className }: TimeRa
   const since = value.since;
   const until = value.until;
   const days = isRolling(value) ? value.days : undefined;
-  const [from, setFrom] = useState(() => since ?? daysAgo(days ?? 30));
-  const [to, setTo] = useState(() => until ?? todayISODate());
+  const [previousRange, setPreviousRange] = useState({ since, until, days });
+  const [from, setFrom] = useState(() => since || daysAgo(days ?? 30));
+  const [to, setTo] = useState(() => (since ? until : undefined) ?? todayISODate());
 
-  useEffect(() => {
-    if (since) {
-      setFrom(since);
-      setTo(until ?? todayISODate());
-    } else {
-      setFrom(daysAgo(days ?? 30));
-      setTo(todayISODate());
-    }
-  }, [since, until, days]);
+  // Reset the dates in place so the popover and the focused field stay open.
+  if (since !== previousRange.since || until !== previousRange.until || !Object.is(days, previousRange.days)) {
+    setPreviousRange({ since, until, days });
+    setFrom(since || daysAgo(days ?? 30));
+    setTo((since ? until : undefined) ?? todayISODate());
+  }
 
   const earliestDate = earliest ? isoDateOfInstant(earliest) : undefined;
 

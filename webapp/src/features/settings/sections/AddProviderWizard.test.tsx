@@ -1333,6 +1333,33 @@ describe('AddProviderWizard — the organization of a claude.ai session (#1427)'
     expect(screen.getByRole('button', { name: /next/i })).toBeDisabled();
   });
 
+  it('clears the previous preview and organization when the credential is removed', async () => {
+    vi.mocked(api.previewAccount).mockImplementation(async (request) => ({
+      suggested_account_id: 'multi@example.com',
+      suggested_label: 'multi@example.com',
+      label_source: 'email',
+      already_exists: false,
+      organizations,
+      organization_id: request.organization_id ?? null,
+      organization_required: !request.organization_id,
+    }));
+    renderPreScopedWizard();
+
+    const key = screen.getByLabelText(/API key/i);
+    await userEvent.type(key, 'first-credential');
+    await userEvent.selectOptions(await screen.findByLabelText(/claude organization/i), TEAM);
+    const next = screen.getByRole('button', { name: /next/i });
+    await waitFor(() => expect(next).toBeEnabled());
+
+    await userEvent.clear(key);
+    expect(screen.queryByLabelText(/claude organization/i)).not.toBeInTheDocument();
+    expect(next).toBeDisabled();
+
+    await userEvent.type(key, 'replacement-credential');
+    expect(await screen.findByLabelText(/claude organization/i)).toHaveValue('');
+    expect(next).toBeDisabled();
+  });
+
   it('sends no organization for a session of one', async () => {
     vi.mocked(api.previewAccount).mockResolvedValue({
       suggested_account_id: 'one@example.com',

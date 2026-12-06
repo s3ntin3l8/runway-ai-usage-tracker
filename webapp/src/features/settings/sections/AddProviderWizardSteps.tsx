@@ -5,7 +5,7 @@ import { BILLING_TYPE_LABELS, BILLING_TYPE_SHORT_LABELS } from '@/lib/billingTyp
 import { providerFamilyId } from '@/lib/providerFamilies';
 import { ConsoleOrganizationPicker } from './ConsoleOrganizationPicker';
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronRight, Search } from 'lucide-react';
 import { toast } from 'sonner';
@@ -233,10 +233,6 @@ export function Step2({
   const [organizationId, setOrganizationId] = useState('');
   // claude.ai (#1427): the organization picked when the session reaches several.
   const [claudeOrganizationId, setClaudeOrganizationId] = useState('');
-  const [preview, setPreview] = useState<AccountPreviewResponse | null>(null);
-  const [previewError, setPreviewError] = useState<string | null>(null);
-  const [isPreviewing, setIsPreviewing] = useState(false);
-  const [conflict, setConflict] = useState(false);
   // Set the account up now and connect its credential later (#725).
   const provenIdentity = CLAUDE_ACCOUNT_PROVIDERS.has(provider.provider_id);
   const [later, setLater] = useState(false);
@@ -258,10 +254,6 @@ export function Step2({
   // happens once, when the button is pressed.
   const [detectedBillingType, setDetectedBillingType] = useState<BillingType | undefined>();
   const [detectError, setDetectError] = useState<string | null>(null);
-  // The credential a detection was asked about. An answer — or a failure —
-  // that arrives after the credential moved describes a credential Claude was
-  // never asked about, and is dropped instead of shown.
-  const askedRef = useRef<{ apiKey: string; cookie: string } | null>(null);
   const previewOrganization =
     provider.provider_id === 'anthropic_console'
       ? organizationId
@@ -269,28 +261,24 @@ export function Step2({
         ? claudeOrganizationId || undefined
         : undefined;
   const detectBilling = useMutation({
-    mutationFn: async () => {
-      const asked = { apiKey: apiKey.trim(), cookie: cookie.trim() };
-      askedRef.current = asked;
-      return await previewAccount({
-        provider_id: provider.provider_id,
-        organization_id: previewOrganization,
-        api_key: asked.apiKey || undefined,
-        session_cookie: asked.cookie || undefined,
-        detect_billing: true,
-      });
-    },
+    mutationFn: () => previewAccount({
+      provider_id: provider.provider_id,
+      organization_id: previewOrganization,
+      api_key: apiKey.trim() || undefined,
+      session_cookie: cookie.trim() || undefined,
+      detect_billing: true,
+    }),
+  });
+  // These callbacks belong to the observed request. Editing the credential
+  // detaches the observer, so a late proof cannot repopulate the form.
+  const detect = () => detectBilling.mutate(undefined, {
     onSuccess: (data) => {
-      const asked = askedRef.current;
-      if (!asked || asked.apiKey !== apiKey.trim() || asked.cookie !== cookie.trim()) return;
       // An inconclusive proof is not a decision: the server proved nothing,
       // so nobody chose a model and the server's own proof decides.
       setDetectedBillingType(data.suggested_billing_type ?? undefined);
       setDetectError(null);
     },
     onError: (err) => {
-      const asked = askedRef.current;
-      if (!asked || asked.apiKey !== apiKey.trim() || asked.cookie !== cookie.trim()) return;
       // The account already exists. The server prices the credential before
       // it checks that, so the conflict body still carries the model it
       // proved — keep it, and say what happened in words. The body is a
@@ -311,15 +299,14 @@ export function Step2({
   // proof is stale — clear it, so the wizard never saves one account's model
   // onto another, and never reports an answer about a credential Claude was
   // never asked about.
-  useEffect(() => {
+  const resetCredentialProof = () => {
     setDetectedBillingType(undefined);
     setDetectError(null);
     detectBilling.reset();
     // An organization belongs to the session it was picked for.
     setClaudeOrganizationId('');
-  }, [apiKey, cookie]);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const inflightRef = useRef<AbortController | null>(null);
+  };
+
   // An effect event, so the debounce effect can read the latest
   // `existingAccountIds` membership without putting the Set itself in the
   // deps array (Set identity churns on every provider-configs refetch /
@@ -340,86 +327,73 @@ export function Step2({
   const credentialless =
     !provider.supports_api_key && !provider.supports_session_cookie;
 
-  // Debounced preview. Aborts any in-flight request when a new debounce
-  // fires so the LAST credential wins.
-  //
-  // Phase 4 (PR #295): credential-less providers (e.g. antigravity) skip
-  // the credential + debounce path entirely — there's nothing to type, so
-  // the preview would never settle and Next would stay disabled forever.
-  // Synchronously seed the default-sentinel preview below; the conflict
-  // check + Next-button state fall through from there.
-  //
-  // Phase 5 S2: depend on a stable per-provider key for the existing
-  // accounts set (`existingAccountIdsKey`) instead of the raw `Set` — the
-  // set identity changes every time `ProvidersSection`'s memo recomputes
-  // (i.e. on every refetch / focus), which would re-fire this effect and
-  // re-issue a preview request for no reason. Round 2 (Hermes): the Set
-  // and the key were both in deps, so the churn was unchanged. Fix: read
-  // the latest membership via `accountExists` above; the key is
-  // now the sole dep that gates re-runs on membership changes.
+  // Refetch when account membership changes, without refetching for every
+  // new Set instance from a provider-configs refresh.
   const existingAccountIdsKey = useMemo(
     () => [...existingAccountIds].sort().join('|'),
     [existingAccountIds],
   );
-  useEffect(() => {
-    if (provider.provider_id === 'anthropic_console' && !organizationId) {
-      setPreview(null);
-      setPreviewError(null);
-      setIsPreviewing(false);
-      setConflict(false);
-      return;
-    }
-    if (credentialless) {
-      // Backend returns the default sentinel when the preview endpoint is
-      // called with no credential — same response we synthesize here. We
-      // avoid the round-trip so the wizard is instant for the
-      // no-credentials path.
-      setPreview({
+  const needsConsoleOrganization = provider.provider_id === 'anthropic_console' && !organizationId;
+  const request = useMemo(() => {
+    if (needsConsoleOrganization || credentialless || !(apiKey.trim() || cookie.trim())) return null;
+    return {
+      params: {
+        provider_id: provider.provider_id,
+        organization_id: previewOrganization,
+        api_key: apiKey.trim() || undefined,
+        session_cookie: cookie.trim() || undefined,
+      },
+      existingAccountIdsKey,
+      provenIdentity,
+    };
+  }, [
+    needsConsoleOrganization, credentialless, apiKey, cookie, provider.provider_id,
+    previewOrganization, existingAccountIdsKey, provenIdentity,
+  ]);
+
+  const [settledRequest, setSettledRequest] = useState<typeof request>(null);
+  const [fetchedPreview, setFetchedPreview] = useState<AccountPreviewResponse | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [fetchConflict, setFetchConflict] = useState(false);
+  if (!request && settledRequest) {
+    setSettledRequest(null);
+    setFetchedPreview(null);
+    setPreviewError(null);
+    setFetchConflict(false);
+  }
+
+  // Credential-less providers use the backend's default sentinel without a
+  // round trip. Console still needs an organization before it can preview.
+  const defaultPreview: AccountPreviewResponse | null = credentialless && !needsConsoleOrganization
+    ? {
         suggested_account_id: 'default',
         suggested_label: null,
         label_source: 'default',
-        already_exists: accountExists('default'),
-      });
-      setPreviewError(null);
-      setConflict(accountExists('default'));
-      setIsPreviewing(false);
-      return;
-    }
-    const hint = apiKey.trim() || cookie.trim();
-    if (!hint) {
-      setPreview(null);
-      setPreviewError(null);
-      setConflict(false);
-      return;
-    }
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (inflightRef.current) inflightRef.current.abort();
+        already_exists: existingAccountIds.has('default'),
+      }
+    : null;
+  const preview = request ? fetchedPreview : defaultPreview;
+  const conflict = request ? fetchConflict : (defaultPreview?.already_exists ?? false);
+  const isPreviewing = request !== null && request !== settledRequest;
 
+  // Cleanup cancels both the debounce and any in-flight request.
+  useEffect(() => {
+    if (!request) return;
     const ac = new AbortController();
-    inflightRef.current = ac;
-    setIsPreviewing(true);
 
     const fetchPreview = async () => {
       try {
-        const data = await previewAccount(
-          {
-            provider_id: provider.provider_id,
-            organization_id: previewOrganization,
-            api_key: apiKey.trim() || undefined,
-            session_cookie: cookie.trim() || undefined,
-          },
-          ac.signal,
-        );
+        const data = await previewAccount(request.params, ac.signal);
         if (ac.signal.aborted) return;
-        setPreview(data);
+        setFetchedPreview(data);
         // Defense-in-depth: even if the API somehow misses a collision
         // (race with another writer), our local snapshot catches it. Not for a
         // Claude credential: the server proved whose it is, and an existing
         // account with that identity is where it goes (#725) — including one a
         // sidecar reports that has no saved settings yet.
         const localCollision =
-          !provenIdentity && accountExists(data.suggested_account_id);
-        setConflict((data.already_exists && !data.attach_to_existing) || localCollision);
+          !request.provenIdentity && accountExists(data.suggested_account_id);
+        setFetchConflict((data.already_exists && !data.attach_to_existing) || localCollision);
         setPreviewError(null);
       } catch (err) {
         if (ac.signal.aborted) return;
@@ -428,37 +402,28 @@ export function Step2({
         // `detail`, which yields "[object Object]" when FastAPI returns a
         // structured detail object. Status is the only reliable signal.
         if (err instanceof ApiError && err.status === 409) {
-          setConflict(true);
+          setFetchConflict(true);
           setPreviewError(
             'An account with this identity already exists for this provider.',
           );
         } else if (err instanceof ApiError) {
           setPreviewError(err.message);
-          setConflict(false);
+          setFetchConflict(false);
         } else {
           setPreviewError(errorMessage(err, 'Preview failed'));
-          setConflict(false);
+          setFetchConflict(false);
         }
       } finally {
-        if (!ac.signal.aborted) setIsPreviewing(false);
+        if (!ac.signal.aborted) setSettledRequest(request);
       }
     };
-    debounceRef.current = setTimeout(() => void fetchPreview(), PREVIEW_DEBOUNCE_MS);
+    const timeout = setTimeout(() => void fetchPreview(), PREVIEW_DEBOUNCE_MS);
 
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      clearTimeout(timeout);
       ac.abort();
     };
-  }, [
-    apiKey,
-    cookie,
-    provider.provider_id,
-    existingAccountIdsKey,
-    credentialless,
-    organizationId,
-    provenIdentity,
-    previewOrganization,
-  ]);
+  }, [request]);
 
   const shownPreview = later ? laterPreview : preview;
   const shownConflict = later ? !!laterPreview?.already_exists : conflict;
@@ -530,7 +495,10 @@ export function Step2({
             type="password"
             autoComplete="off"
             value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
+            onChange={(e) => {
+              setApiKey(e.target.value);
+              resetCredentialProof();
+            }}
             placeholder="sk-…"
           />
           {provider.api_key_help ? <HelperText>{provider.api_key_help}</HelperText> : null}
@@ -545,7 +513,11 @@ export function Step2({
             type="password"
             autoComplete="off"
             value={cookie}
-            onChange={(e) => { setCookie(e.target.value); setOrganizationId(''); }}
+            onChange={(e) => {
+              setCookie(e.target.value);
+              setOrganizationId('');
+              resetCredentialProof();
+            }}
             placeholder="cookie value…"
           />
           {provider.session_cookie_help ? (
@@ -568,7 +540,7 @@ export function Step2({
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => detectBilling.mutate()}
+              onClick={detect}
               loading={detectBilling.isPending}
               disabled={cookie.trim() === '' && apiKey.trim() === ''}
             >

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AppConfig } from '@/api/types';
 import { renderWithProviders } from '@/test/utils';
@@ -33,6 +33,22 @@ describe('SystemSection', () => {
     expect(await screen.findByLabelText(/timezone/i)).toHaveValue('Europe/Berlin');
     expect(screen.getByLabelText(/default poll interval/i)).toHaveValue(120);
     expect(screen.getByLabelText(/browser preference/i)).toHaveValue('firefox');
+  });
+
+  it('resets the edited form fields when the server config changes', async () => {
+    vi.mocked(api.fetchAppConfig).mockResolvedValue(appConfig());
+    const { client } = renderWithProviders(<SystemSection />);
+    const timezone = await screen.findByLabelText(/timezone/i);
+    await userEvent.clear(timezone);
+    await userEvent.type(timezone, 'America/New_York');
+
+    act(() => {
+      client.setQueryData(['system', 'app-config'], appConfig({ default_poll_interval_seconds: 300 }));
+    });
+
+    await waitFor(() => expect(timezone).toHaveValue('Europe/Berlin'));
+    expect(screen.getByLabelText(/default poll interval/i)).toHaveValue(300);
+    expect(timezone).toHaveFocus();
   });
 
   it('saves edited config via putAppConfig', async () => {

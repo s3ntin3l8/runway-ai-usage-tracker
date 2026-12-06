@@ -2,7 +2,7 @@
 // selected month (defaults to the current month) and paged. Promoted out of the
 // Activity tab so the "what did I actually do?" data is a first-class view.
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -34,7 +34,12 @@ export function EventsTab({
   const sidecarNames = useSidecarNames();
   // Reset to the first page whenever the selected scope changes — the old
   // offset is meaningless against a different window's total.
-  useEffect(() => setPage(0), [scope.key, sidecarId]);
+  const pageScope = JSON.stringify([scope.key, sidecarId]);
+  const [previousScope, setPreviousScope] = useState(pageScope);
+  if (pageScope !== previousScope) {
+    setPreviousScope(pageScope);
+    setPage(0);
+  }
   const q = useProviderEventsPage(providerId, accountId, {
     page,
     pageSize: PAGE_SIZE,

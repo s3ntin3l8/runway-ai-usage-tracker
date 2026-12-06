@@ -51,6 +51,7 @@ export function NeedsMappingView({ pendingUsageEvents }: { pendingUsageEvents: n
     // A cached list can predate the credential: keep the link until fresh data says it is
     // really gone.
     if (!match && (untagged.isFetching || !untagged.isSuccess)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Consume the router deep link in the same effect that opens its dialog.
     if (match) setResolving(match);
     const copy = new URLSearchParams(params);
     ['sidecar', 'provider', 'origin'].forEach((key) => copy.delete(key));

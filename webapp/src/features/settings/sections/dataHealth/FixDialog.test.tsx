@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import * as api from '@/api/endpoints';
@@ -70,6 +70,39 @@ describe('FixDialog', () => {
     await userEvent.click(screen.getByRole('option', { name: /archive default config/i }));
 
     expect(screen.queryByText('Previewed fix')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /apply fix/i })).toBeDisabled();
+  });
+
+  it('restores suggestions and clears preview and confirmation on reopen', async () => {
+    vi.mocked(api.previewDataHealthFix).mockResolvedValue({
+      check_id: 'config_default_keyed',
+      group_key: 'minimax',
+      summary: 'Previewed fix',
+      counts: {},
+      samples: [],
+    });
+    const finding = group({
+      params: [{ name: 'new_account_id', label: 'New account id', required: true }],
+      detail: { suggested_new_account_id: 'alice@example.com' },
+    });
+    const onOpenChange = vi.fn();
+    const dialog = (open: boolean) => (
+      <FixDialog open={open} onOpenChange={onOpenChange} checkId="config_default_keyed" group={finding} />
+    );
+    const { rerender } = renderWithProviders(dialog(true));
+    const account = screen.getByLabelText(/new account id/i);
+    await userEvent.clear(account);
+    await userEvent.type(account, 'bob@example.com');
+    await userEvent.click(screen.getByRole('button', { name: /preview/i }));
+    await screen.findByText('Previewed fix');
+    await userEvent.click(screen.getByRole('switch'));
+    expect(screen.getByRole('button', { name: /apply fix/i })).toBeEnabled();
+
+    rerender(dialog(false));
+    rerender(dialog(true));
+
+    expect(screen.getByLabelText(/new account id/i)).toHaveValue('alice@example.com');
+    await waitFor(() => expect(screen.queryByText('Previewed fix')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: /apply fix/i })).toBeDisabled();
   });
 

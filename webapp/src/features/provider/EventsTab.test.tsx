@@ -55,6 +55,23 @@ describe('EventsTab', () => {
     );
   });
 
+  it('returns to the first page when the selected month changes', async () => {
+    vi.mocked(api.fetchEvents).mockResolvedValue(eventsResponse(25, 60));
+    const { rerender } = renderWithProviders(
+      <EventsTab providerId="anthropic" accountId="me@example.com" scope={currentPeriod()} active />,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: /next page/i }));
+    expect(await screen.findByText(/showing 26–50 of 60/i)).toBeInTheDocument();
+
+    const month = pastPeriod('2026-01');
+    rerender(<EventsTab providerId="anthropic" accountId="me@example.com" scope={month} active />);
+
+    expect(await screen.findByText(/showing 1–25 of 60/i)).toBeInTheDocument();
+    expect(api.fetchEvents).toHaveBeenLastCalledWith(
+      expect.objectContaining({ since: month.range.since, offset: 0 }),
+    );
+  });
+
   it('scopes the query to the selected month with since and until', async () => {
     vi.mocked(api.fetchEvents).mockResolvedValue(emptyEvents());
     const period = pastPeriod('2026-01');

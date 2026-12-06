@@ -20,18 +20,6 @@ export default tseslint.config(
     rules: {
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
-
-      // One of the React Compiler's rules stays off: it flags a pattern this
-      // codebase uses on purpose and documents, and turning it on properly
-      // is a refactor of a dozen components rather than a lint fix.
-      //
-      // - `set-state-in-effect` (11 places): resetting state when a prop
-      //   changes. The React Compiler wants it derived instead of stored;
-      //   each of these is a deliberate "reset per open" or "reset when the
-      //   selection changes", and the comment at the call says so.
-      //
-      // Track it in #1465.
-      'react-hooks/set-state-in-effect': 'off',
     },
   },
   {

@@ -356,6 +356,22 @@ describe('NeedsMappingView deep link', () => {
     expect(within(dialog).queryByText(/chatgpt/)).not.toBeInTheDocument();
   });
 
+  it('consumes the deep link so closing the dialog stays closed', async () => {
+    vi.mocked(api.fetchUntaggedCredentials).mockResolvedValue({
+      items: [entry],
+      counts_by_sidecar: { 'host-a': 1 },
+    });
+    const { client } = renderWithProviders(<NeedsMappingView pendingUsageEvents={0} />, {
+      route:
+        '/settings/credentials?view=mapping&sidecar=host-a&provider=deepseek&origin=env%3ADEEPSEEK_API_KEY',
+    });
+
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await client.invalidateQueries({ queryKey: ['fleet', 'untagged_credentials', 'all'] });
+    await waitFor(() => expect(screen.queryByRole('dialog')?.getAttribute('data-state')).not.toBe('open'));
+  });
+
   it('matches a fingerprinted origin by the link\'s plain one', async () => {
     vi.mocked(api.fetchUntaggedCredentials).mockResolvedValue({
       items: [{ ...entry, credential_origin: 'env:DEEPSEEK_API_KEY#86e40eb64385' }],
