@@ -51,7 +51,7 @@ export function TimeRangePicker({ value, onChange, earliest, className }: TimeRa
   const until = value.until;
   const days = isRolling(value) ? value.days : undefined;
   const [previousRange, setPreviousRange] = useState({ since, until, days });
-  const [from, setFrom] = useState(() => since || daysAgo(days ?? 30));
+  const [from, setFrom] = useState(() => since ?? daysAgo(days ?? 30));
   const [to, setTo] = useState(() => (since ? until : undefined) ?? todayISODate());
 
   // Reset the dates in place so the popover and the focused field stay open.
