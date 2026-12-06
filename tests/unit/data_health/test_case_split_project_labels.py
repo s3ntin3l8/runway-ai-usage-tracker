@@ -258,3 +258,98 @@ def test_the_merge_does_not_fight_the_worktree_relabel(session):
 
     assert WorktreeProjectLabelsCheck().detect(session).groups == []
     assert _check().detect(session).groups == []
+
+
+def _session_event(
+    session, event_id: str, *, session_id: str, project: str, cwd: str, minutes: int
+):
+    make_event(
+        session,
+        event_id=event_id,
+        session_id=session_id,
+        cwd=cwd,
+        project=project,
+        ts=_T0 + timedelta(minutes=minutes),
+    )
+
+
+def test_a_session_whose_root_derives_the_old_spelling_is_left_to_the_session_relabel(session):
+    """The worktree relabel derives `repo` from the old-cased root: merging onto
+    `Repo` would be written straight back, so the candidate is not offered."""
+    _session_event(session, "1", session_id="s1", project="repo", cwd=r"d:\x\repo", minutes=0)
+    _session_event(
+        session, "2", session_id="s1", project="repo", cwd=r"d:\x\repo\.wt\feat", minutes=1
+    )
+    _session_event(session, "3", session_id="s1", project="Repo", cwd=r"D:\x\Repo\deep", minutes=2)
+
+    assert _check().detect(session).groups == []
+    result, _hooks = _check().apply(session, "repo", {})
+    assert result.counts["rows_relabeled"] == 0
+
+    # The worktree relabel settles the session on one label, and the two
+    # checks then agree.
+    WorktreeProjectLabelsCheck().apply(
+        session, WorktreeProjectLabelsCheck().detect(session).groups[0].key, {}
+    )
+    assert set(_projects(session).values()) == {"repo"}
+    assert WorktreeProjectLabelsCheck().detect(session).groups == []
+    assert _check().detect(session).groups == []
+
+
+def test_a_session_outside_the_session_relabels_scope_does_not_block_the_merge(session):
+    """No worktree cwd and no path-shaped label: no session relabel touches it."""
+    _session_event(session, "1", session_id="s1", project="repo", cwd=r"d:\x\repo", minutes=0)
+    _session_event(session, "2", session_id="s1", project="Repo", cwd=r"D:\x\Repo\deep", minutes=1)
+
+    _check().apply(session, "repo", {})
+
+    assert set(_projects(session).values()) == {"Repo"}
+
+
+def test_spellings_from_two_folders_are_not_merged(session):
+    _event(session, "1", project="Repo", cwd=r"D:\a\Repo", minutes=1)
+    _event(session, "2", project="repo", cwd=r"D:\b\repo", minutes=0)
+
+    assert _check().detect(session).groups == []
+
+
+def test_spellings_from_two_hosts_are_not_merged(session):
+    make_event(
+        session,
+        event_id="1",
+        session_id="s1",
+        sidecar_id="hostA",
+        cwd=r"E:\work\Repo",
+        project="Repo",
+        ts=_T0 + timedelta(minutes=1),
+    )
+    make_event(
+        session,
+        event_id="2",
+        session_id="s2",
+        sidecar_id="hostB",
+        cwd=r"E:\work\repo",
+        project="repo",
+        ts=_T0,
+    )
+
+    assert _check().detect(session).groups == []
+
+
+def test_a_spelling_with_an_extra_folder_rules_the_candidate_out(session):
+    """One shared folder is not enough: every folder must be the canonical's."""
+    _seed_windows_split(session)
+    _event(session, "elsewhere", project="repo", cwd=r"D:\Other\repo", minutes=-1)
+
+    assert _check().detect(session).groups == []
+
+
+def test_a_path_shaped_pair_is_not_offered(session):
+    _event(session, "1", project=r"d:\x\repo", cwd=r"d:\x\repo", minutes=0)
+    _event(session, "2", project=r"D:\x\Repo", cwd=r"D:\x\Repo", minutes=1)
+
+    assert _check().detect(session).groups == []
+
+
+def test_path_shaped_projects_goes_first():
+    assert "path_shaped_projects" in _check().blocked_by

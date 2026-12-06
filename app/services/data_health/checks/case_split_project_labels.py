@@ -10,7 +10,10 @@ the events stored before it keep their split labels.
 The server never case-folds a label in general: on POSIX, `/home/u/Repo` and
 `/home/u/repo` can be two repositories. So a candidate is offered only when
 **every** row of every spelling carries a Windows-shaped working directory; one
-POSIX or missing `cwd` and it is left alone.
+POSIX or missing `cwd` and it is left alone. Every spelling must also have been
+logged in the same folder on the same host as the canonical one, and a candidate
+that `path_shaped_projects` or `worktree_project_labels` would relabel back is
+skipped, so the repairs never undo each other.
 
 One finding group per candidate, keyed by the lowercased label, so each merge
 can be reviewed and applied on its own.
@@ -96,6 +99,11 @@ class CaseSplitProjectLabelsCheck(Check):
         "working directory is kept, so no total moves."
     )
     severity = Severity.WARN
+    # A path-shaped label pair (`d:\x\repo`, `D:\X\Repo`) is also a case
+    # split, and `path_shaped_projects` relabels it to a name. The folder gate
+    # already refuses such a pair (no cwd segment spells a path); the dependency
+    # keeps the order explicit, so the path is turned into a name first.
+    blocked_by = ("path_shaped_projects",)
 
     def detect(self, session: Session) -> CheckReport:
         # The detection reuses the repair's own query, so the check and the fix
