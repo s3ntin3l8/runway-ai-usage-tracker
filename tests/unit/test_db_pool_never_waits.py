@@ -51,7 +51,10 @@ def test_the_pool_has_a_finite_ceiling(tmp_path: Path) -> None:
     # Unbounded would let memory grow with concurrent requests (a page cache per connection).
     engine = create_sqlite_engine(f"sqlite:///{tmp_path / 'pool.db'}")
     try:
-        assert cast(QueuePool, engine.pool).size() == POOL_SIZE
+        pool = cast(QueuePool, engine.pool)
+        assert pool.size() == POOL_SIZE
+        # No public accessor; `overflow()` counts opened connections and is 1 for -1 too.
+        assert pool._max_overflow == POOL_MAX_OVERFLOW
         assert 0 < POOL_MAX_OVERFLOW < 1000
         assert POOL_SIZE + POOL_MAX_OVERFLOW > 40 + 1  # the sync threadpool plus the loop
     finally:
