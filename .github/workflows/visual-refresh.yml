@@ -10,9 +10,6 @@ name: Visual refresh
 # leading space or different case is ignored. `issue_comment` runs the workflow from the default branch, so a change
 # to the trigger takes effect only once merged. The PR carries the command in its description (`footer`), since the
 # body is rewritten on every refresh.
-#
-# `max-diff-pixels: 50` (the default is 20): the history chart's time axis moves by a few pixels with the demo
-# server's clock, which keeps ticking from DEMO_NOW; that scene carries the same allowance in visual/scenes.json.
 on:
   schedule:
     - cron: "43 5 * * 1"
@@ -36,7 +33,6 @@ jobs:
       node-version: "24"
       target: screenshots
       paths: "docs/screenshots webapp/public/screenshots"
-      max-diff-pixels: 50
       branch: bot/refresh-visuals
       title: "chore(uiux): refresh screenshots"
       command: /refresh-visuals

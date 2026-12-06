@@ -4,9 +4,11 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from scripts import dev_checks
 from scripts.demo import instance
 from scripts.demo.freeze_time import parse_demo_now
 
@@ -121,3 +123,46 @@ def test_an_invalid_demo_now_stops_the_demo_before_anything_starts(
     monkeypatch.setattr(instance, "ensure_spa_built", boom)
     with pytest.raises(SystemExit):
         instance.start_demo()
+
+
+class _StartedServer:
+    """Stands in for the server `start_demo` spawns; it has already stopped."""
+
+    def poll(self) -> int:
+        return 0
+
+
+def test_start_demo_runs_the_server_on_a_still_clock_without_the_rate_limiter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # `_python` and `_server_env` are tested alone; this pins that `start_demo` uses them for the
+    # server (and not for the seed): dropping `still=True` or the server env would leave those green.
+    monkeypatch.setenv("DEMO_NOW", "2026-10-15T10:00:00Z")
+    monkeypatch.setattr(instance.tempfile, "gettempdir", lambda: str(tmp_path))
+    monkeypatch.setattr(instance, "assert_ports_free", lambda ports: None)
+    monkeypatch.setattr(instance, "ensure_spa_built", lambda: None)
+    monkeypatch.setattr(dev_checks, "venv_python", lambda: Path("/venv/bin/python"))
+    seed: dict[str, Any] = {}
+    server: dict[str, Any] = {}
+
+    def fake_run(argv, **kwargs):
+        seed.update(argv=argv, env=kwargs["env"])
+
+    def fake_popen(argv, **kwargs):
+        server.update(argv=argv, env=kwargs["env"])
+        return _StartedServer()
+
+    monkeypatch.setattr(instance.subprocess, "run", fake_run)
+    monkeypatch.setattr(instance.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(instance, "_wait_for_http", lambda url: None)
+    monkeypatch.setattr(instance, "_wait_for_data_health", lambda url: None)
+
+    demo = instance.start_demo()
+    try:
+        assert "--still" in server["argv"]
+        assert server["env"]["RATELIMIT_ENABLED"] == "false"
+        # The seed keeps a ticking clock (its rows need an order) and the default limiter.
+        assert "--still" not in seed["argv"]
+        assert "RATELIMIT_ENABLED" not in seed["env"]
+    finally:
+        demo.stop()
