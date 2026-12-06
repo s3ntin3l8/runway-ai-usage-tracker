@@ -14,6 +14,7 @@ own engine from an async test has no such frame, so it is not counted.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import os
 import sys
 import threading
@@ -40,17 +41,24 @@ def _on_loop_thread() -> bool:
 
 
 def _call_site() -> str | None:
-    """`file:function <- caller` for the innermost app frames, or None if no app frame."""
-    frames: list[str] = []
+    """`file:line:function` of the coroutine that made the blocking call, then the leaf.
+
+    The innermost coroutine frame in `app/` is the one that called synchronous code on the
+    loop: its current line is the call to move off the loop (`asyncio.to_thread`).
+    """
+    leaf: str | None = None
     frame = sys._getframe(2)
     while frame is not None:
-        filename = frame.f_code.co_filename
+        code = frame.f_code
+        filename = code.co_filename
         if filename.startswith(APP) and not filename.endswith("http_security.py"):
-            frames.append(f"{os.path.relpath(filename, ROOT)}:{frame.f_code.co_name}")
+            rel = os.path.relpath(filename, ROOT)
+            if leaf is None:
+                leaf = f"{rel}:{code.co_name}"
+            if code.co_flags & inspect.CO_COROUTINE:
+                return f"{rel}:{frame.f_lineno}:{code.co_name} -> {leaf}"
         frame = frame.f_back
-    if not frames:
-        return None
-    return " <- ".join(frames[:1] + frames[-1:]) if len(frames) > 1 else frames[0]
+    return None if leaf is None else f"(no coroutine) {leaf}"
 
 
 def _on_checkout(
