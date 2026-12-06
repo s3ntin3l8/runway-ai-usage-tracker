@@ -344,6 +344,10 @@ def _normalize_ingest_context(
             if isinstance(pid, str) and pid
         ],
     )
+    # End the transaction before the caller awaits: the proofs above took SQLite's writer, and a
+    # request must never hold it across an await (the token cache lock may be held by a task
+    # waiting for that same writer).
+    session.commit()
     return enrolled_device, source_proofs, parked
 
 
@@ -619,6 +623,7 @@ async def _store_credentials(ctx: _IngestContext, tokens_to_store: list[_TokenBu
                 ).all()
             )
         )
+        await asyncio.to_thread(session.commit)  # no transaction open across the awaits below
         # Claude OAuth sources from older sidecars may still be keyed by the
         # token-derived placeholder identity; use a stable host+origin key while
         # identity is pending so token rotations do not create orphan entries.
@@ -682,6 +687,7 @@ async def _store_credentials(ctx: _IngestContext, tokens_to_store: list[_TokenBu
                 except ValueError:
                     session.rollback()
                     raise HTTPException(409, "Source contribution not authorized") from None
+                session.commit()
 
             await asyncio.to_thread(_save_contribution)
         else:
@@ -708,20 +714,25 @@ async def _store_credentials(ctx: _IngestContext, tokens_to_store: list[_TokenBu
             # different credential now, so it is retried at once instead of at its old backoff.
             from app.services.collector_manager import manager as _collector_manager
 
-            await asyncio.to_thread(
-                reset_source_retry, session, provider_id=p_id, source_id=source_id
-            )
+            def _reset_retry() -> None:
+                reset_source_retry(session, provider_id=p_id, source_id=source_id)
+                session.commit()
+
+            await asyncio.to_thread(_reset_retry)
             _collector_manager.clear_source_retry(p_id, source_id)
         if secret_changed and origin:
             # A re-login (or first sighting): the identity verifier retries it next cycle
             # instead of waiting out the backoff earned by the previous secret.
-            await asyncio.to_thread(
-                PendingCredentialTagRepo.reset_verification,
-                session,
-                sidecar_id=sidecar_id,
-                provider_id=p_id,
-                credential_origin=origin,
-            )
+            def _reset_verification() -> None:
+                PendingCredentialTagRepo.reset_verification(
+                    session,
+                    sidecar_id=sidecar_id,
+                    provider_id=p_id,
+                    credential_origin=origin,
+                )
+                session.commit()
+
+            await asyncio.to_thread(_reset_verification)
 
         # Anthropic reconciles every other account this source was filed under
         # (token-derived placeholder identities). Other providers only retire the
@@ -764,6 +775,7 @@ async def _store_credentials(ctx: _IngestContext, tokens_to_store: list[_TokenBu
                 credential_origin=origin,
                 sidecar_id=payload.sidecar_id,
             )
+            session.commit()
             return old_accounts
 
         old_accounts = await asyncio.to_thread(_reconcile_rows)
@@ -819,6 +831,7 @@ async def _retire_superseded_origins(
         rows += retire_superseded_keyed_origins(
             session, provider_id=p_id, sidecar_id=sidecar_id, origin=origin
         )
+        session.commit()
         return rows
 
     retired_rows = await asyncio.to_thread(_retire)
@@ -852,6 +865,7 @@ async def _retire_superseded_origins(
                     found.enabled = inherited.enabled
                     found.priority = inherited.priority
                     session.add(found)
+                    session.commit()
                 return found
 
             successor = await asyncio.to_thread(_find_successor)
@@ -1149,6 +1163,7 @@ async def ingest_metrics(
     )
 
     tokens_to_store, local_cards = await _classify_cards(ctx)
+    await asyncio.to_thread(session.commit)
 
     # Register/update sidecar in persistent fleet registry (non-fatal)
     if payload.sidecar_id:
@@ -1177,6 +1192,8 @@ async def ingest_metrics(
             )
         except Exception as _e:
             logger.warning(f"Fleet registry upsert failed for '{payload.sidecar_id}': {_e}")
+            # A failed flush leaves the session unusable until it is rolled back.
+            await asyncio.to_thread(session.rollback)
 
     tokens_received_count = await _store_credentials(ctx, tokens_to_store)
     if tokens_to_store:
