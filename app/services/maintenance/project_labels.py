@@ -737,8 +737,13 @@ def _session_relabel_conflicts(session: Session, canonical_by_key: dict[str, str
     repository, the basename of its shallowest cwd. When a client logged the
     repository root in the old casing, that target is the old spelling, and a
     merge onto the newer one would be undone by the next of those repairs (and
-    redone by this one). Only the sessions those repairs can touch are looked
-    at: one outside their scope is never relabelled, so it cannot fight back.
+    redone by this one). Only the sessions those two checks can touch are
+    looked at. The consolidation pass (`plan_session_relabels`, scope `all`, run
+    by `scripts/consolidate_session_projects.py`) relabels every session and is
+    deliberately not guarded here: every session that logged only the old
+    casing derives the old spelling, so guarding against it would refuse nearly
+    every real merge. That script runs before this repair, never after (see
+    docs/data-health.md).
     """
     if not canonical_by_key:
         return set()
@@ -820,8 +825,9 @@ def plan_case_split_labels(session: Session) -> CaseSplitLabelPlan:
       canonical spelling — the session relabels follow that name;
     - a session that `path_shaped_projects` or `worktree_project_labels` can
       relabel derives another spelling from its cwds
-      (`_session_relabel_conflicts`). Such a candidate stays split until those
-      repairs derive the on-disk casing too.
+      (`_session_relabel_conflicts`). Such a candidate stays split: those
+      repairs derive the label from the session's shallowest cwd, so they keep
+      the old spelling as long as that row's cwd carries the old casing.
 
     The grouping key is SQLite's `lower()`, selected rather than recomputed in
     Python: SQLite folds ASCII only, so a split in a non-ASCII letter (`Ärepo`,

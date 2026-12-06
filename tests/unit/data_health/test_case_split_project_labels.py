@@ -11,6 +11,7 @@ from app.models.db import UsageEvent
 from app.services.data_health.checks.case_split_project_labels import (
     CaseSplitProjectLabelsCheck,
 )
+from app.services.data_health.checks.path_shaped_projects import PathShapedProjectsCheck
 from app.services.data_health.checks.worktree_project_labels import (
     WorktreeProjectLabelsCheck,
 )
@@ -351,5 +352,24 @@ def test_a_path_shaped_pair_is_not_offered(session):
     assert _check().detect(session).groups == []
 
 
-def test_path_shaped_projects_goes_first():
-    assert "path_shaped_projects" in _check().blocked_by
+def test_an_unfixable_path_shaped_row_does_not_block_the_merge(session):
+    """A path-shaped label with no cwd never clears its own check, so the merge
+    must not wait for it (the dependency `_scan_sync` computes stays empty)."""
+    _event(session, "1", project=r"d:\x\other", cwd=None, minutes=0)
+    _event(session, "2", project="repo", cwd=r"D:\x\repo", minutes=1)
+    _event(session, "3", project="Repo", cwd=r"D:\x\Repo", minutes=2)
+
+    path_shaped = PathShapedProjectsCheck()
+    assert path_shaped.detect(session).total_count > 0
+    for group in path_shaped.detect(session).groups:
+        path_shaped.apply(session, group.key, {})
+    assert path_shaped.detect(session).total_count > 0
+
+    reports = {"path_shaped_projects": path_shaped.detect(session)}
+    blocked = [
+        dep for dep in _check().blocked_by if reports.get(dep) and reports[dep].total_count > 0
+    ]
+    assert blocked == []
+
+    _check().apply(session, "repo", {})
+    assert set(_projects(session).values()) == {r"d:\x\other", "Repo"}

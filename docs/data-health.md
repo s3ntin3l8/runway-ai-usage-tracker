@@ -69,7 +69,7 @@ applied until it's fixed — the dependency order below reflects that.
 | `path_shaped_projects` · Warn | A project label is a path | A project label that is a directory path. | Relabel with the directory name. |
 | `inconsistent_project_labels` · Warn | A project label does not follow the reported repository | One repository split across folder-named and repo-named projects. | Move rows onto the reported repository name. |
 | `worktree_project_labels` · Warn | A project label is named after a worktree | Labels named after a worktree directory. | Relabel with the repository name. |
-| `case_split_project_labels` · Warn | A Windows project is split by the case of its name | Labels that differ only in case (`Repo`, `repo`) where every event's `cwd` is a Windows drive path; a candidate with any POSIX, UNC or missing `cwd` is never offered, since POSIX paths are case-sensitive. Every other spelling must have been logged in a folder (and on a host) the newest spelling was, so `D:\a\Repo` and `D:\b\repo` stay apart. Nor is one offered whose events reported a repository name (`project_ref`) in another spelling, or whose session `path_shaped_projects`/`worktree_project_labels` would relabel to another spelling (a session that logged the repository root in the old casing); those stay split. Grouping folds ASCII only, so a split in a non-ASCII letter (`Ärepo`, `ärepo`) is not detected. One group per project. | Move the rows onto the spelling of the newest event (the on-disk casing). |
+| `case_split_project_labels` · Warn | A Windows project is split by the case of its name | Labels that differ only in case (`Repo`, `repo`) where every event's `cwd` is a Windows drive path; a candidate with any POSIX, UNC or missing `cwd` is never offered, since POSIX paths are case-sensitive. Every row's `cwd` must contain a segment that spells the label (that segment ends the row's folder), so a repository checked out under a folder of another name (`project=Repo`, `cwd=D:\src\app`) is never offered. Every other spelling must have been logged in a folder (and on a host) the newest spelling was, so `D:\a\Repo` and `D:\b\repo` stay apart; the newest spelling itself may span more folders. Nor is one offered whose events reported a repository name (`project_ref`) in another spelling, or whose session `path_shaped_projects`/`worktree_project_labels` would relabel to another spelling (a session that logged the repository root in the old casing); those stay split. `consolidate_session_projects.py` relabels every session from its cwds and can write the old spelling back, so run it before this repair, never after. Grouping folds ASCII only, so a split in a non-ASCII letter (`Ärepo`, `ärepo`) is not detected. One group per project. | Move the rows onto the spelling of the newest event (the on-disk casing). |
 | `cloud_coarse_events` · Warn | Claude cloud usage from the first collector | Coarse summary rows from the first cloud collector. | Remove them and rebuild rollups; the replacement collector re-reads history. |
 | `cloud_events_reset` · Warn | Claude cloud usage with outdated labels | Cloud events stored under an outdated source id. | Remove events and checkpoints; the collector re-reads with current labels. |
 | `cloud_session_lead_repo` · Warn | A cloud session's events carry no project label | A multi-repository cloud session with unlabelled events. | Label them with the repository its labelled events name most often. |
@@ -81,8 +81,7 @@ Dependencies are declared per check (`blocked_by`): `config_default_keyed` block
 `lone_default_events`, `orphan_credential_tags`, `orphan_credential_sources` and
 `openrouter_model_events`; `legacy_provider_ids` blocks `openrouter_model_events`,
 `unpriced_models`, `stale_priced_models`, `fallback_priced_events` and
-`rollup_drift`; `cloud_events_reset` blocks `cloud_session_lead_repo`;
-`path_shaped_projects` blocks `case_split_project_labels`; and
+`rollup_drift`; `cloud_events_reset` blocks `cloud_session_lead_repo`; and
 `superseded_default_cards` also blocks `lone_default_events`, whose fixer merges
 `default` quota cards onto the live account, so the stale cards are deleted first. A
 **Blocked** badge names the prerequisite.
@@ -138,7 +137,7 @@ scan passes. To restore one, stop the server, remove any `runway.db-wal` /
 | `backfill_claude_billing_type.py` | Price Claude accounts created before billing detection. |
 | `backfill_claude_dimensions.py` | Backfill Claude Code per-message dimensions. |
 | `backfill_opencode_effort.py` | Backfill the OpenCode `variant` into `usage_events.effort`. |
-| `consolidate_session_projects.py` | Relabel each session's events to its root project (the `worktree_project_labels` check). |
+| `consolidate_session_projects.py` | Relabel each session's events to its root project (the `worktree_project_labels` check). Run it before the `case_split_project_labels` repair, never after: it re-derives the old spelling from old-cased cwds. |
 | `label_cloud_session_lead_repo.py` | The `cloud_session_lead_repo` repair. |
 | `link_minimax_background_sessions.py` | The `minimax_background_sessions` repair; run it on the host that ran MiniMax Code. |
 | `remove_cloud_coarse_events.py` | The `cloud_coarse_events` repair. |

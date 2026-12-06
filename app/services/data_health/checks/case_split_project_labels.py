@@ -13,7 +13,9 @@ The server never case-folds a label in general: on POSIX, `/home/u/Repo` and
 POSIX or missing `cwd` and it is left alone. Every spelling must also have been
 logged in the same folder on the same host as the canonical one, and a candidate
 that `path_shaped_projects` or `worktree_project_labels` would relabel back is
-skipped, so the repairs never undo each other.
+skipped, so those repairs never undo each other. The consolidation script
+(`scripts/consolidate_session_projects.py`) relabels every session from its
+cwds and can write the old spelling back: run it before this repair, not after.
 
 One finding group per candidate, keyed by the lowercased label, so each merge
 can be reviewed and applied on its own.
@@ -99,11 +101,10 @@ class CaseSplitProjectLabelsCheck(Check):
         "working directory is kept, so no total moves."
     )
     severity = Severity.WARN
-    # A path-shaped label pair (`d:\x\repo`, `D:\X\Repo`) is also a case
-    # split, and `path_shaped_projects` relabels it to a name. The folder gate
-    # already refuses such a pair (no cwd segment spells a path); the dependency
-    # keeps the order explicit, so the path is turned into a name first.
-    blocked_by = ("path_shaped_projects",)
+    # No `blocked_by = ("path_shaped_projects",)`: a path-shaped label pair is
+    # already refused by the folder gate (no cwd segment spells a path), and a
+    # path-shaped row with no usable cwd never clears that check, so the
+    # dependency would block this repair for good on such an install.
 
     def detect(self, session: Session) -> CheckReport:
         # The detection reuses the repair's own query, so the check and the fix
