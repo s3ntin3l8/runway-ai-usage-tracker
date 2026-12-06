@@ -264,6 +264,23 @@ from tests.windows_socketpair import install_windows_socketpair
 
 
 @pytest.fixture(autouse=True)
+def _fresh_token_cache_lock():
+    """Give every test its own token-cache lock.
+
+    The cache's `asyncio.Lock` binds to the first loop that contends for it, and a test that ends
+    while a background task holds it (the durable reload now awaits a thread under the lock) would
+    leave it locked and bound to a closed loop for every later test.
+    """
+    import asyncio
+
+    from app.services.token_cache import token_cache
+
+    token_cache._lock = asyncio.Lock()
+    yield
+    token_cache._lock = asyncio.Lock()
+
+
+@pytest.fixture(autouse=True)
 def _no_database_work_on_the_event_loop(request):
     """Fail a test whose app code ran a database checkout on the event loop thread (#1480).
 

@@ -349,9 +349,9 @@ class TokenCacheStore:
         expected_generation: str,
         commit: Callable[[], bool],
     ) -> bool:
-        """Compare the proved bundle, commit its durable binding, and move it without yielding.
+        """Compare the proved bundle, commit its durable binding, and move it under the cache lock.
 
-        The synchronous callback owns the DB transaction. Holding the existing cache lock
+        The synchronous callback owns the DB transaction and runs in a thread. Holding the existing cache lock
         prevents ingest/removal/reconciliation from replacing the bundle around that commit.
         """
         from_id = canonical_account_id(from_account_id)
@@ -361,7 +361,7 @@ class TokenCacheStore:
             entry = self._source_cache.get(provider, {}).get(from_id, {}).get(source_id)
             if entry is None or self.credential_generation(entry[0]) != expected_generation:
                 return False
-            if not commit():
+            if not await asyncio.to_thread(commit):
                 return False
             return await self._move_source_unlocked(provider, from_id, to_id, source_id)
 
