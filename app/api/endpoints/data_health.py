@@ -180,6 +180,17 @@ async def apply_fix(
     actor = audit_log.resolve_actor(request)
     actor_ip = audit_log.resolve_source_ip(request)
 
+    async def _audit(job_id: str) -> None:
+        # Before the job's task exists: its own writes must not overlap this one.
+        await asyncio.to_thread(
+            audit_log.record,
+            session,
+            request,
+            action="data_health.fix_requested",
+            target_id=f"{check_id}:{body.group_key}",
+            payload={"params": body.params, "job_id": job_id},
+        )
+
     try:
         job_id = await jobs.start_apply(
             check_id=check_id,
@@ -187,6 +198,7 @@ async def apply_fix(
             params=body.params,
             actor=actor,
             actor_ip=actor_ip,
+            before_start=_audit,
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -197,14 +209,6 @@ async def apply_fix(
     except (CheckBlockedError, JobAlreadyRunningError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
-    await asyncio.to_thread(
-        audit_log.record,
-        session,
-        request,
-        action="data_health.fix_requested",
-        target_id=f"{check_id}:{body.group_key}",
-        payload={"params": body.params, "job_id": job_id},
-    )
     return DataHealthJobStartedResponse(job_id=job_id)
 
 
