@@ -11,7 +11,7 @@
 #
 # These are the versions a fresh install resolves to today. To move one, let
 # Dependabot propose it, or edit the pin and run `make install`.
-fastapi==0.165.0
+fastapi==0.165.1
 uvicorn[standard]==0.55.0
 httpx==0.29.0
 # `httpx` requires `certifi`, but only with a floor -- so without this the
@@ -26,7 +26,7 @@ opentelemetry-api==1.45.3
 python-dotenv==1.2.4
 aiosqlite==0.22.1
 pydantic==2.14.4
-pydantic-settings==2.16.3
+pydantic-settings==2.16.4
 keyring==25.7.0
 cryptography==50.0.2
 secretstorage==3.5.0
