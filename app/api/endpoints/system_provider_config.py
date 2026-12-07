@@ -1773,7 +1773,7 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
             lambda: _store_manual_config_cache(provider_id, account_id, tokens, preference)
         )
 
-    def _load_row() -> ProviderConfig:
+    def _load_row() -> tuple[ProviderConfig, bool]:
         # Take SQLite's writer first: a read snapshot cannot be upgraded to a write later.
         reserve_source_writes(session)
         found = session.exec(
@@ -1783,18 +1783,23 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
             )
         ).first()
         if found is None:
+            # A new account is only added in the commit step: a request that fails must not
+            # leave an enabled account behind.
             found = ProviderConfig(
                 provider_id=provider_id,
                 account_id=account_id,
                 enabled=body.enabled if body.enabled is not None else True,
             )
-            session.add(found)
+            is_new = True
+        else:
+            is_new = False
         # Short transaction: the writer is not held while the request mutates the row.
         session.commit()
-        session.refresh(found)
-        return found
+        if not is_new:
+            session.refresh(found)
+        return found, is_new
 
-    row = await asyncio.to_thread(_load_row)
+    row, row_is_new = await asyncio.to_thread(_load_row)
 
     if body.enabled is not None:
         row.enabled = body.enabled
@@ -2001,6 +2006,8 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
         # Take the writer first: the row's changes flush into this transaction, so a read
         # snapshot is never upgraded. One transaction covers the row, its source and the
         # archive's retire step.
+        if row_is_new:
+            session.add(row)
         reserve_source_writes(session)
         for step in sql_steps:
             step()
