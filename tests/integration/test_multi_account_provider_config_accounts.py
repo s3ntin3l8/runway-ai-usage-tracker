@@ -422,7 +422,7 @@ def test_account_merge_moves_redirect_tags_by_effective_provider(
         "/api/v1/system/provider-account-merge/apply", json=body, headers=_admin_headers()
     )
     assert applied.status_code == 200, applied.text
-    session.expire_all()
+    session.rollback()  # the app shares this session: drop what it left uncommitted
     assert session.exec(select(CredentialTag)).one().account_id == "target@example.com"
 
 
@@ -561,3 +561,41 @@ def test_preview_account_does_not_fail_on_a_corrupt_quota(client, monkeypatch, c
     )
     assert r.status_code == 200, r.text
     assert r.json()["suggested_billing_type"] is None
+
+
+def test_archiving_with_a_credential_is_one_transaction(
+    client: TestClient, session: Session, monkeypatch
+):
+    """The archive flag, the manual-config source and the retire step commit together: when
+    the retire step fails, the account is not left archived with its contribution intact."""
+    from app.models.db import CredentialSource, ProviderConfig
+    from app.services import source_controls
+
+    path = "/api/v1/system/provider-config/xai/archive-me"
+    headers = _admin_headers()
+    assert client.put(path, json={"api_key": "xai-first-key"}, headers=headers).status_code == 200
+
+    def failing_retire(*_args, **_kwargs):
+        raise RuntimeError("retire failed")
+
+    monkeypatch.setattr(source_controls, "retire_contributions_for_account", failing_retire)
+    try:
+        response = client.put(
+            path, json={"archived": True, "api_key": "xai-second-key"}, headers=headers
+        )
+    except RuntimeError:
+        response = None  # the test client re-raises server errors
+    assert response is None or response.status_code >= 500
+
+    session.rollback()  # the app shares this session: drop what it left uncommitted
+    row = session.exec(
+        select(ProviderConfig).where(
+            ProviderConfig.provider_id == "xai", ProviderConfig.account_id == "archive-me"
+        )
+    ).one()
+    assert row.archived is False
+    # The manual-config source row belongs to the same transaction, so it did not move either.
+    sources = session.exec(
+        select(CredentialSource).where(CredentialSource.provider_id == "xai")
+    ).all()
+    assert all(source.account_id == "archive-me" for source in sources)

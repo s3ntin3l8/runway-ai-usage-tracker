@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any, Literal
 from uuid import UUID
 
@@ -1415,47 +1415,38 @@ def _update_credential_source_preferences(
     return {source_id: (item.enabled, item.priority) for source_id, item in by_id.items()}
 
 
-async def _store_manual_config_source(
-    session: Session,
-    provider_id: str,
-    account_id: str,
-    tokens: dict[str, str],
-    row: ProviderConfig,
-) -> None:
-    """Keep dashboard credentials in their durable and in-memory source bundle."""
+def _touch_manual_config_source(
+    session: Session, provider_id: str, account_id: str
+) -> dict[str, Any]:
+    """The durable half of keeping dashboard credentials as a source bundle (runs in a thread)."""
     from app.services.credential_sources import touch_source
 
-    source_id = f"config:{provider_id}:{account_id}"
+    source = touch_source(
+        session,
+        provider_id=provider_id,
+        account_id=account_id,
+        source_id=f"config:{provider_id}:{account_id}",
+        source_type="config",
+        source_label="Manual configuration",
+    )
+    return {"enabled": source.enabled, "priority": source.priority}
 
-    def _touch() -> tuple[bool, int]:
-        source = touch_source(
-            session,
-            provider_id=provider_id,
-            account_id=account_id,
-            source_id=source_id,
-            source_type="config",
-            source_label="Manual configuration",
-        )
-        preference = (source.enabled, source.priority)
-        # No write transaction may stay open across the cache store below: it takes the cache
-        # lock, which another task can hold while it waits for SQLite's writer. The commit
-        # expires the row, so reload it here rather than on the loop.
-        session.commit()
-        session.refresh(row)
-        return preference
 
-    enabled, priority = await asyncio.to_thread(_touch)
+async def _store_manual_config_cache(
+    provider_id: str, account_id: str, tokens: dict[str, str], preference: dict[str, Any]
+) -> None:
+    """The in-memory half: runs after the durable half has committed."""
     await token_cache.store(
         provider_id,
         tokens,
         account_id=account_id,
         source="config",
-        source_id=source_id,
+        source_id=f"config:{provider_id}:{account_id}",
         source_metadata={
             "source_type": "config",
             "source_label": "Manual configuration",
-            "enabled": enabled,
-            "priority": priority,
+            "enabled": preference["enabled"],
+            "priority": preference["priority"],
         },
     )
 
@@ -1766,6 +1757,22 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
         or bool(body.clear_session_cookie)
     )
 
+    # The token cache takes a lock that another task can hold while it waits for SQLite's
+    # writer, so no cache call may run while this request has a write transaction open. The
+    # cache calls are collected here and run after the one commit; the durable steps that
+    # need the row's transaction run inside it.
+    cache_actions: list[Callable[[], Awaitable[None]]] = []
+    sql_steps: list[Callable[[], None]] = []
+
+    def _defer_manual_config_source(tokens: dict[str, str]) -> None:
+        preference: dict[str, Any] = {}
+        sql_steps.append(
+            lambda: preference.update(_touch_manual_config_source(session, provider_id, account_id))
+        )
+        cache_actions.append(
+            lambda: _store_manual_config_cache(provider_id, account_id, tokens, preference)
+        )
+
     def _load_row() -> ProviderConfig:
         # Take SQLite's writer first: a read snapshot cannot be upgraded to a write later.
         reserve_source_writes(session)
@@ -1782,7 +1789,9 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
                 enabled=body.enabled if body.enabled is not None else True,
             )
             session.add(found)
-            session.flush()
+        # Short transaction: the writer is not held while the request mutates the row.
+        session.commit()
+        session.refresh(found)
         return found
 
     row = await asyncio.to_thread(_load_row)
@@ -1841,7 +1850,7 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
         # blob and invalidate the token-cache entry so stale creds don't linger
         # in collectors that hot-path from cache (PR #287).
         row.api_key = None
-        await _drop_pasted_key_from_cache(provider_id, account_id)
+        cache_actions.append(lambda: _drop_pasted_key_from_cache(provider_id, account_id))
     if body.api_key is not None and body.clear_api_key is not True:
         # Empty string = clear the stored key; non-empty = encrypt and store
         val = _normalize_pasted_api_key(body.api_key)
@@ -1852,7 +1861,7 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
             # sends clear_api_key) must invalidate the cache mirror too, or
             # collectors keep using the removed key until its TTL expires.
             # Same shape as the clear_api_key branch above (PR #287).
-            await _drop_pasted_key_from_cache(provider_id, account_id)
+            cache_actions.append(lambda: _drop_pasted_key_from_cache(provider_id, account_id))
 
         # Propagate to token_cache if this is also mapped as an OAuth token.
         # Stamp under the resolved account_id (no longer hard-coded "default")
@@ -1895,42 +1904,31 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
             if provider_id == "opencode":
                 tokens["api_key"] = row.api_key
 
-            await _store_manual_config_source(session, provider_id, account_id, tokens, row)
+            _defer_manual_config_source(tokens)
         elif row.api_key and provider_id == "xai":
             # A dashboard paste is an access bearer, not a refresh token.
-            await _store_manual_config_source(
-                session, provider_id, account_id, {"xai_access": row.api_key}, row
-            )
+            _defer_manual_config_source({"xai_access": row.api_key})
     oai_sc_val: str | None = None  # may be extracted from pasted cookie string below
     if body.clear_session_cookie is True:
         # Mirror of the clear_api_key path above — wipe both session_cookie
         # and the oai-sc companion (ChatGPT-only) and invalidate cache.
         row.session_cookie = None
         row.oai_sc_cookie = None
-        await token_cache.remove_tokens(
-            provider_id,
-            account_id,
-            {
-                "session_cookie",
-                "cookie_session",
-                "cookie_sessionKey",
-                "cookie___Secure-next-auth.session-token",
-                "console_session",
-                "cookie_oai-sc",
-            },
+        session_token_keys = {
+            "session_cookie",
+            "cookie_session",
+            "cookie_sessionKey",
+            "cookie___Secure-next-auth.session-token",
+            "console_session",
+            "cookie_oai-sc",
+        }
+        cache_actions.append(
+            lambda: token_cache.remove_tokens(provider_id, account_id, session_token_keys)
         )
-        await token_cache.remove_source_tokens(
-            provider_id,
-            account_id,
-            f"config:{provider_id}:{account_id}",
-            {
-                "session_cookie",
-                "cookie_session",
-                "cookie_sessionKey",
-                "cookie___Secure-next-auth.session-token",
-                "console_session",
-                "cookie_oai-sc",
-            },
+        cache_actions.append(
+            lambda: token_cache.remove_source_tokens(
+                provider_id, account_id, f"config:{provider_id}:{account_id}", session_token_keys
+            )
         )
     if body.session_cookie is not None and body.clear_session_cookie is not True:
         val = body.session_cookie
@@ -1997,9 +1995,15 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
             if provider_id == "chatgpt" and oai_sc_val:
                 tokens["cookie_oai-sc"] = oai_sc_val
 
-            await _store_manual_config_source(session, provider_id, account_id, tokens, row)
+            _defer_manual_config_source(tokens)
 
     def _commit_row() -> None:
+        # Take the writer first: the row's changes flush into this transaction, so a read
+        # snapshot is never upgraded. One transaction covers the row, its source and the
+        # archive's retire step.
+        reserve_source_writes(session)
+        for step in sql_steps:
+            step()
         if body.archived:
             # Retire the secret the server still holds at rest for this account:
             # an enrolled machine's credential lives in a durable contribution, and
@@ -2011,6 +2015,8 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
         session.commit()
 
     await asyncio.to_thread(_commit_row)
+    for cache_action in cache_actions:
+        await cache_action()
     # A replaced/removed credential deserves a fresh verdict: drop any stale
     # "provider rejected it" flag so the next collection re-evaluates.
     if credential_changed:
@@ -2065,7 +2071,6 @@ __all__ = [
     "_drop_pasted_key_from_cache",
     "_has_account_usage",
     "_row_exists",
-    "_store_manual_config_source",
     "_supported_saved_strategies",
     "_update_credential_source_preferences",
     "_validate_console_connection",

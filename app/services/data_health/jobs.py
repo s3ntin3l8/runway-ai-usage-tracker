@@ -255,6 +255,7 @@ class DataHealthJobs:
         self._jobs[job_id] = record
 
         if before_start is not None:
+            # `_job_tasks` has no entry yet on purpose: there is no task to cancel until it starts.
             try:
                 await before_start(job_id)
             except BaseException:
