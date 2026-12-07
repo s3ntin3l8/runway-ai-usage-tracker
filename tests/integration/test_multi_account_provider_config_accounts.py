@@ -588,7 +588,8 @@ def test_archiving_with_a_credential_is_one_transaction(
     from app.models.db import CredentialSource, ProviderConfig
 
     path = "/api/v1/system/provider-config/xai/archive-me"
-    first = client.put(path, json={"api_key": "xai-first-key"}, headers=_admin_headers())
+    first_key = "xai-first-key"  # pragma: allowlist secret
+    first = client.put(path, json={"api_key": first_key}, headers=_admin_headers())
     assert first.status_code == 200
     sources_before = sorted(
         (source.source_id, source.priority)
@@ -598,7 +599,8 @@ def test_archiving_with_a_credential_is_one_transaction(
     )
 
     _failing_retire(monkeypatch)
-    _put_expecting_failure(client, path, {"archived": True, "api_key": "xai-second-key"})
+    second_key = "xai-second-key"  # pragma: allowlist secret
+    _put_expecting_failure(client, path, {"archived": True, "api_key": second_key})
 
     session.rollback()  # the app shares this session: drop what it left uncommitted
     row = session.exec(
@@ -607,7 +609,7 @@ def test_archiving_with_a_credential_is_one_transaction(
         )
     ).one()
     assert row.archived is False
-    assert row.api_key == "xai-first-key"  # the second key was part of the failed transaction
+    assert row.api_key == first_key  # the second key was part of the failed transaction
     sources_after = sorted(
         (source.source_id, source.priority)
         for source in session.exec(
