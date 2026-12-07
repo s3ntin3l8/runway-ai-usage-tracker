@@ -458,7 +458,7 @@ async def get_top_tools(
 
 @router.get("/projects")
 @limiter.limit("30/minute")
-async def get_projects(
+def get_projects(
     request: Request,
     provider_id: str | None = Query(default=None),
     since: str | None = Query(default=None),
@@ -480,7 +480,7 @@ async def get_projects(
 
 @router.get("/anomalies")
 @limiter.limit("30/minute")
-async def get_anomalies(
+def get_anomalies(
     request: Request,
     provider_id: str | None = None,
     account_id: str | None = None,

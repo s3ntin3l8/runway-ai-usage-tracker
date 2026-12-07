@@ -1249,7 +1249,10 @@ async def test_retiring_a_dead_copy_keeps_the_oauth_token_another_source_still_h
 
 @pytest.mark.asyncio
 async def test_legacy_default_keeps_precedence_without_hiding_pending_device(cache, monkeypatch):
-    monkeypatch.setattr(cache, "_reload_durable_unlocked", lambda: None)
+    async def no_reload() -> None:
+        return None
+
+    monkeypatch.setattr(cache, "_reload_durable_unlocked", no_reload)
     cache._cache.setdefault("github", {})["default"] = (
         {"api_key": "synthetic-manual"},
         {"source": "manual"},

@@ -1,4 +1,6 @@
+import asyncio
 import json
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -53,7 +55,7 @@ class _DashboardLayout(BaseModel):
 
 @router.get("/app-config", dependencies=[Depends(require_admin_key)])
 @limiter.limit("30/minute")
-async def get_app_config(request: Request, session: Session = Depends(get_session)) -> dict:
+def get_app_config(request: Request, session: Session = Depends(get_session)) -> dict:
     """Return global application configuration."""
     cfg = session.exec(select(SystemConfig)).first()
     return {
@@ -87,74 +89,81 @@ async def upsert_app_config(
     _auth: None = Depends(require_admin_key),
 ) -> dict:
     """Update global application configuration."""
-    cfg = session.exec(select(SystemConfig)).first()
-    if cfg is None:
-        cfg = SystemConfig()
-        session.add(cfg)
-    if body.browser_preference is not None:
-        cfg.browser_preference = body.browser_preference or None
-    if body.default_poll_interval_seconds is not None:
-        cfg.default_poll_interval_seconds = (
-            body.default_poll_interval_seconds if body.default_poll_interval_seconds > 0 else None
-        )
-    if body.user_timezone is not None:
-        if body.user_timezone == "":
-            cfg.user_timezone = None
-        else:
-            from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-            try:
-                ZoneInfo(body.user_timezone)
-            except (ZoneInfoNotFoundError, ValueError) as e:
+    def _save_config() -> Any:
+        cfg = session.exec(select(SystemConfig)).first()
+        if cfg is None:
+            cfg = SystemConfig()
+            session.add(cfg)
+        if body.browser_preference is not None:
+            cfg.browser_preference = body.browser_preference or None
+        if body.default_poll_interval_seconds is not None:
+            cfg.default_poll_interval_seconds = (
+                body.default_poll_interval_seconds
+                if body.default_poll_interval_seconds > 0
+                else None
+            )
+        if body.user_timezone is not None:
+            if body.user_timezone == "":
+                cfg.user_timezone = None
+            else:
+                from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+                try:
+                    ZoneInfo(body.user_timezone)
+                except (ZoneInfoNotFoundError, ValueError) as e:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Invalid IANA timezone: {body.user_timezone!r}",
+                    ) from e
+                cfg.user_timezone = body.user_timezone
+            # resolve_user_tz() and every period-boundary-dependent response
+            # (/fleet, /global-stats, /top-*, /forecast) cache their output — a
+            # tz change must take effect immediately, not wait out the TTL.
+            from app.core.cache import cache_clear
+
+            cache_clear()
+        if body.sidecar_update_channel is not None:
+            channel = body.sidecar_update_channel.strip().lower()
+            if channel in ("", "stable"):
+                cfg.sidecar_update_channel = None
+            elif channel == "edge":
+                cfg.sidecar_update_channel = "edge"
+            elif channel == "beta":
+                cfg.sidecar_update_channel = "beta"
+            else:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"Invalid IANA timezone: {body.user_timezone!r}",
-                ) from e
-            cfg.user_timezone = body.user_timezone
-        # resolve_user_tz() and every period-boundary-dependent response
-        # (/fleet, /global-stats, /top-*, /forecast) cache their output — a
-        # tz change must take effect immediately, not wait out the TTL.
-        from app.core.cache import cache_clear
+                    detail=f"Invalid update channel: {body.sidecar_update_channel!r} (expected 'stable', 'beta', or 'edge')",
+                )
+        if body.sidecar_auto_update is not None:
+            cfg.sidecar_auto_update = bool(body.sidecar_auto_update)
+        if body.sidecar_keep_alive_default is not None:
+            cfg.sidecar_keep_alive_default = bool(body.sidecar_keep_alive_default)
+        if body.sidecar_claude_telemetry_default is not None:
+            cfg.sidecar_claude_telemetry_default = bool(body.sidecar_claude_telemetry_default)
+        cloud_changed = False
+        if body.claude_cloud_collector_enabled is not None:
+            cfg.claude_cloud_collector_enabled = bool(body.claude_cloud_collector_enabled)
+            cloud_changed = True
+        patterns_changed = False
+        if body.worktree_patterns is not None:
+            try:
+                patterns = clean_worktree_patterns(body.worktree_patterns)
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=f"Invalid worktree pattern: {e}") from e
+            cfg.worktree_patterns_json = json.dumps(patterns) if patterns else None
+            patterns_changed = True
+        session.commit()
+        return cloud_changed, patterns_changed
 
-        cache_clear()
-    if body.sidecar_update_channel is not None:
-        channel = body.sidecar_update_channel.strip().lower()
-        if channel in ("", "stable"):
-            cfg.sidecar_update_channel = None
-        elif channel == "edge":
-            cfg.sidecar_update_channel = "edge"
-        elif channel == "beta":
-            cfg.sidecar_update_channel = "beta"
-        else:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Invalid update channel: {body.sidecar_update_channel!r} (expected 'stable', 'beta', or 'edge')",
-            )
-    if body.sidecar_auto_update is not None:
-        cfg.sidecar_auto_update = bool(body.sidecar_auto_update)
-    if body.sidecar_keep_alive_default is not None:
-        cfg.sidecar_keep_alive_default = bool(body.sidecar_keep_alive_default)
-    if body.sidecar_claude_telemetry_default is not None:
-        cfg.sidecar_claude_telemetry_default = bool(body.sidecar_claude_telemetry_default)
-    cloud_changed = False
-    if body.claude_cloud_collector_enabled is not None:
-        cfg.claude_cloud_collector_enabled = bool(body.claude_cloud_collector_enabled)
-        cloud_changed = True
-    patterns_changed = False
-    if body.worktree_patterns is not None:
-        try:
-            patterns = clean_worktree_patterns(body.worktree_patterns)
-        except ValueError as e:
-            raise HTTPException(status_code=400, detail=f"Invalid worktree pattern: {e}") from e
-        cfg.worktree_patterns_json = json.dumps(patterns) if patterns else None
-        patterns_changed = True
-    session.commit()
+    cloud_changed, patterns_changed = await asyncio.to_thread(_save_config)
     if cloud_changed:
         # Apply the switch to the running collector; no restart. A cycle in flight is
         # cancelled by stop(); events and checkpoints stay.
         await apply_claude_cloud_collector_setting(
             getattr(request.app.state, "claude_cloud_collector", None),
-            claude_cloud_collector_enabled(session),
+            await asyncio.to_thread(claude_cloud_collector_enabled, session),
         )
     if patterns_changed:
         # Ingest labels events through the cached patterns; drop them so the
@@ -171,7 +180,7 @@ async def upsert_app_config(
 
 @router.get("/dashboard-layout", dependencies=[Depends(require_admin_key)])
 @limiter.limit("30/minute")
-async def get_dashboard_layout(request: Request, session: Session = Depends(get_session)) -> dict:
+def get_dashboard_layout(request: Request, session: Session = Depends(get_session)) -> dict:
     """Return the persisted dashboard layout. Empty default if unset."""
     cfg = session.exec(select(SystemConfig)).first()
     raw = cfg.dashboard_layout_json if cfg else None
@@ -189,7 +198,7 @@ async def get_dashboard_layout(request: Request, session: Session = Depends(get_
 
 @router.put("/dashboard-layout", dependencies=[Depends(require_admin_key)])
 @limiter.limit("30/minute")
-async def put_dashboard_layout(
+def put_dashboard_layout(
     request: Request,
     body: _DashboardLayout,
     session: Session = Depends(get_session),

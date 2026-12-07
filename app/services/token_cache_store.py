@@ -4,6 +4,7 @@
 over this module's globals rather than ``token_cache``'s.
 """
 
+import asyncio
 import logging
 import time
 from collections.abc import Callable
@@ -39,6 +40,10 @@ class TokenCacheStore:
     _durable_bundles: dict[str, Any]
     _ttl: int
     _lock: Any
+
+    def reset_lock(self) -> None:
+        """Replace the asyncio lock (tests: a lock binds to the first loop that contends for it)."""
+        self._lock = asyncio.Lock()
 
     def __getattr__(self, name: str) -> Any:
         """Read-side methods stay on ``TokenCache`` and are found there first."""
@@ -97,7 +102,7 @@ class TokenCacheStore:
         # cache below is preserved until all existing callers migrate to the
         # source-aware read path.
         async with self._lock:
-            self._clear_expired_unlocked()
+            await self._clear_expired_unlocked()
             if source_id:
                 previous = self._source_cache.get(provider, {}).get(account_id, {}).get(source_id)
                 if previous and previous[1].get("durable_source") is True:
@@ -109,7 +114,7 @@ class TokenCacheStore:
                             provider, source_id, account_id, previous[0], replacement
                         )
                     self._durable_revision = -1
-                    self._reload_durable_unlocked()
+                    await self._reload_durable_unlocked()
                     return account_id
                 if source_id in self._durable_source_ids:
                     return account_id
@@ -206,10 +211,14 @@ class TokenCacheStore:
             )
             return account_id
 
-    def _reload_durable_unlocked(self) -> None:
+    async def _reload_durable_unlocked(self) -> None:
         from app.services.source_controls import read_snapshot
 
-        snapshot = read_snapshot(self._durable_revision, self._durable_bundles)
+        # The revision check runs on every cache access: a database read, so off the loop. The lock
+        # the caller holds keeps the in-memory cache stable while the thread reads.
+        snapshot = await asyncio.to_thread(
+            read_snapshot, self._durable_revision, self._durable_bundles
+        )
         if snapshot is None:
             return
         revision, rows = snapshot
@@ -344,21 +353,21 @@ class TokenCacheStore:
         expected_generation: str,
         commit: Callable[[], bool],
     ) -> bool:
-        """Compare the proved bundle, commit its durable binding, and move it without yielding.
+        """Compare the proved bundle, commit its durable binding, and move it under the cache lock.
 
-        The synchronous callback owns the DB transaction. Holding the existing cache lock
+        The synchronous callback owns the DB transaction and runs in a thread. Holding the existing cache lock
         prevents ingest/removal/reconciliation from replacing the bundle around that commit.
         """
         from_id = canonical_account_id(from_account_id)
         to_id = canonical_account_id(to_account_id)
         async with self._lock:
-            self._clear_expired_unlocked()
+            await self._clear_expired_unlocked()
             entry = self._source_cache.get(provider, {}).get(from_id, {}).get(source_id)
             if entry is None or self.credential_generation(entry[0]) != expected_generation:
                 return False
-            if not commit():
+            if not await asyncio.to_thread(commit):
                 return False
-            return self._move_source_unlocked(provider, from_id, to_id, source_id)
+            return await self._move_source_unlocked(provider, from_id, to_id, source_id)
 
     async def move_source(
         self,
@@ -382,9 +391,9 @@ class TokenCacheStore:
                 entry is None or self.credential_generation(entry[0]) != expected_generation
             ):
                 return False
-            return self._move_source_unlocked(provider, from_id, to_id, source_id)
+            return await self._move_source_unlocked(provider, from_id, to_id, source_id)
 
-    def _move_source_unlocked(
+    async def _move_source_unlocked(
         self, provider: str, from_id: str, to_id: str, source_id: str
     ) -> bool:
         source_accounts = self._source_cache.get(provider, {}).get(from_id, {})
@@ -392,9 +401,11 @@ class TokenCacheStore:
         if current and current[1].get("durable_source") is True:
             from app.services.source_controls import promote_cached_source
 
-            promoted = promote_cached_source(provider, source_id, from_id, to_id, current[0])
+            promoted = await asyncio.to_thread(
+                promote_cached_source, provider, source_id, from_id, to_id, current[0]
+            )
             self._durable_revision = -1
-            self._reload_durable_unlocked()
+            await self._reload_durable_unlocked()
             return promoted
         entry = source_accounts.pop(source_id, None)
         if entry is None:
@@ -508,9 +519,9 @@ class TokenCacheStore:
             else:
                 sources.pop(source_id, None)
 
-    def _clear_expired_unlocked(self) -> None:
+    async def _clear_expired_unlocked(self) -> None:
         """Reload durable contributions and expire only legacy heartbeat entries."""
-        self._reload_durable_unlocked()
+        await self._reload_durable_unlocked()
         now = time.time()
         for provider in list(self._source_cache):
             for account_id in list(self._source_cache[provider]):

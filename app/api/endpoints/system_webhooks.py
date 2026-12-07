@@ -1,3 +1,4 @@
+import asyncio
 from typing import Literal
 
 import httpx
@@ -104,7 +105,7 @@ def _webhook_destination_warning(url: str) -> str | None:
 
 
 @router.get("/webhooks")
-async def list_webhooks(
+def list_webhooks(
     account_id: str | None = None,
     session: Session = Depends(get_session),
     _auth: None = Depends(require_admin_key),
@@ -140,7 +141,7 @@ async def list_webhooks(
 
 @router.post("/webhooks", status_code=201)
 @limiter.limit("10/minute")
-async def create_webhook(
+def create_webhook(
     request: Request,
     body: _WebhookCreate,
     session: Session = Depends(get_session),
@@ -174,7 +175,7 @@ async def create_webhook(
 
 @router.patch("/webhooks/{webhook_id}")
 @limiter.limit("10/minute")
-async def update_webhook(
+def update_webhook(
     request: Request,
     webhook_id: int,
     body: _WebhookUpdate,
@@ -233,7 +234,7 @@ async def update_webhook(
 
 @router.delete("/webhooks/{webhook_id}", status_code=204)
 @limiter.limit("10/minute")
-async def delete_webhook(
+def delete_webhook(
     request: Request,
     webhook_id: int,
     session: Session = Depends(get_session),
@@ -260,7 +261,7 @@ async def test_webhook(
     _auth: None = Depends(require_admin_key),
 ) -> dict:
     """Fire a test payload to the webhook URL immediately."""
-    config = session.get(WebhookConfig, webhook_id)
+    config = await asyncio.to_thread(session.get, WebhookConfig, webhook_id)
     if not config:
         raise HTTPException(status_code=404, detail="Webhook not found")
 

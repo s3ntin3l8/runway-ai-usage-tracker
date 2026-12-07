@@ -38,7 +38,7 @@ def _serialize(row: ApiKey) -> dict[str, Any]:
 
 
 @router.get("/api-keys")
-async def list_api_keys(
+def list_api_keys(
     session: Session = Depends(get_session),
     _auth: None = Depends(require_admin_key),
 ) -> dict[str, Any]:
@@ -48,7 +48,7 @@ async def list_api_keys(
 
 @router.post("/api-keys", status_code=201)
 @limiter.limit("10/minute")
-async def create_api_key(
+def create_api_key(
     request: Request,
     body: _ApiKeyCreate,
     session: Session = Depends(get_session),
@@ -76,7 +76,7 @@ async def create_api_key(
 
 @router.delete("/api-keys/{key_id}")
 @limiter.limit("10/minute")
-async def revoke_api_key(
+def revoke_api_key(
     request: Request,
     key_id: int,
     session: Session = Depends(get_session),

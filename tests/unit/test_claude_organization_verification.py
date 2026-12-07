@@ -645,7 +645,7 @@ async def test_pending_organization_metadata_is_robust_and_not_returned(claude_d
             )
         )
         session.commit()
-        result = await list_pending_credential_tags(None, session, None)
+        result = list_pending_credential_tags(None, session, None)
     assert len(result["items"]) == 1
     assert result["items"][0]["organization_count"] == count
     assert result["items"][0]["selection_required"] is (count > 1)

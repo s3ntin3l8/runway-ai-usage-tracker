@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from typing import Any, Literal
 
@@ -42,28 +43,32 @@ async def get_credential_inventory(
     from app.services.blocked_sources import source_block_rows, source_blocks
 
     inventory = await build_credential_inventory()
-    # "Unmapped" means what the Untagged list shows: rows that already have an effective
-    # hint are not waiting for anyone, so they neither count nor warn.
-    visible = visible_pending_rows(session)
-    per_machine: dict[str, int] = {}
-    for row in visible:
-        per_machine[row.sidecar_id] = per_machine.get(row.sidecar_id, 0) + 1
-    inventory.unmapped_count = len(visible)
-    for machine in inventory.machines:
-        machine.unmapped_count = per_machine.get(machine.machine_id, 0)
-    inventory.blocked_collection = blocked_collection(session, visible)
-    # Credential sources a machine found but could not read (a locked or app-bound
-    # browser cookie store). They are not "unmapped": there is no credential to map.
-    inventory.blocked_sources = source_blocks(session, source_block_rows(session))
-    from app.services.credential_file_migration import get_file_migration_notice
 
-    inventory.credential_file_migration_notice = get_file_migration_notice(session)
+    def _annotate_inventory() -> None:
+        # "Unmapped" means what the Untagged list shows: rows that already have an effective
+        # hint are not waiting for anyone, so they neither count nor warn.
+        visible = visible_pending_rows(session)
+        per_machine: dict[str, int] = {}
+        for row in visible:
+            per_machine[row.sidecar_id] = per_machine.get(row.sidecar_id, 0) + 1
+        inventory.unmapped_count = len(visible)
+        for machine in inventory.machines:
+            machine.unmapped_count = per_machine.get(machine.machine_id, 0)
+        inventory.blocked_collection = blocked_collection(session, visible)
+        # Credential sources a machine found but could not read (a locked or app-bound
+        # browser cookie store). They are not "unmapped": there is no credential to map.
+        inventory.blocked_sources = source_blocks(session, source_block_rows(session))
+        from app.services.credential_file_migration import get_file_migration_notice
+
+        inventory.credential_file_migration_notice = get_file_migration_notice(session)
+
+    await asyncio.to_thread(_annotate_inventory)
     return inventory
 
 
 @router.post("/credentials/migration-notice/dismiss")
 @limiter.limit("30/minute")
-async def dismiss_credential_file_migration(
+def dismiss_credential_file_migration(
     request: Request,
     session: Session = Depends(get_session),
     _auth: None = Depends(require_admin_key),
@@ -122,7 +127,8 @@ async def refresh_credential_source(
             f"Source refresh failed for {scrub_log(provider)}/{scrub_log(account_id)}: {e}"
         )
         raise HTTPException(status_code=502, detail="Upstream token refresh failed")
-    audit_log.record(
+    await asyncio.to_thread(
+        audit_log.record,
         session,
         request,
         action="credential.source_refresh",
@@ -142,13 +148,15 @@ async def _forget_source(
     session: Session, provider: str, account_id: str, source_id: str
 ) -> Literal["removed", "managed_elsewhere", "not_found"]:
     """Drop one machine-reported credential's live bundle and durable row."""
-    row = session.exec(
-        select(CredentialSource).where(
-            CredentialSource.provider_id == provider,
-            CredentialSource.account_id == canonical_account_id(account_id),
-            CredentialSource.source_id == source_id,
-        )
-    ).first()
+    row = await asyncio.to_thread(
+        lambda: session.exec(
+            select(CredentialSource).where(
+                CredentialSource.provider_id == provider,
+                CredentialSource.account_id == canonical_account_id(account_id),
+                CredentialSource.source_id == source_id,
+            )
+        ).first()
+    )
     managed_elsewhere = is_server_source_id(source_id) or source_id.startswith("config:")
     if managed_elsewhere or (row is not None and row.sidecar_id is None):
         return "managed_elsewhere"
@@ -158,8 +166,12 @@ async def _forget_source(
     if row is None and not removed:
         return "not_found"
     if row is not None:
-        session.delete(row)
-        session.commit()
+
+        def _delete_row() -> None:
+            session.delete(row)
+            session.commit()
+
+        await asyncio.to_thread(_delete_row)
     return "removed"
 
 
@@ -195,8 +207,9 @@ async def delete_credential_source(
         raise HTTPException(status_code=409, detail=_MANAGED_ELSEWHERE)
     if outcome == "not_found":
         raise HTTPException(status_code=404, detail="Credential source not found")
-    _clear_rejection_if_account_empty(session, provider, account_id)
-    audit_log.record(
+    await asyncio.to_thread(_clear_rejection_if_account_empty, session, provider, account_id)
+    await asyncio.to_thread(
+        audit_log.record,
         session,
         request,
         action="credential.source_delete",
@@ -235,8 +248,9 @@ async def remove_credential_sources(
         else:
             skipped.append({"source_id": source_id, "reason": outcome})
     if removed:  # a batch that removed nothing must not touch the account's rejection flag
-        _clear_rejection_if_account_empty(session, provider, account_id)
-        audit_log.record(
+        await asyncio.to_thread(_clear_rejection_if_account_empty, session, provider, account_id)
+        await asyncio.to_thread(
+            audit_log.record,
             session,
             request,
             action="credential.sources_remove",

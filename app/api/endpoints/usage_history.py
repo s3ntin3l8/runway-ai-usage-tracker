@@ -22,7 +22,7 @@ router = APIRouter()
 
 @router.get("/history/windows")
 @limiter.limit("60/minute")
-async def get_history_windows(
+def get_history_windows(
     request: Request,
     provider_id: str | None = None,
     account_id: str | None = None,
@@ -57,7 +57,7 @@ async def get_history_windows(
 
 @router.get("/history/snapshots")
 @limiter.limit("60/minute")
-async def get_history_snapshots(
+def get_history_snapshots(
     request: Request,
     provider_id: str | None = None,
     account_id: str | None = None,
@@ -89,7 +89,7 @@ async def get_history_snapshots(
 
 @router.get("/history/chart")
 @limiter.limit("30/minute")
-async def get_history_chart(
+def get_history_chart(
     request: Request,
     provider_id: str | None = None,
     account_id: str | None = None,
@@ -123,7 +123,7 @@ async def get_history_chart(
 
 @router.get("/history/window-detail")
 @limiter.limit("30/minute")
-async def get_history_window_detail(
+def get_history_window_detail(
     request: Request,
     provider_id: str,
     account_id: str,
@@ -154,7 +154,7 @@ async def get_history_window_detail(
 
 @router.get("/history/deltas")
 @limiter.limit("30/minute")
-async def get_usage_history_deltas(
+def get_usage_history_deltas(
     request: Request,
     provider_id: str | None = None,
     account_id: str | None = None,

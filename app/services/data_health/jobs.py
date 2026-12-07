@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -219,9 +220,12 @@ class DataHealthJobs:
         params: dict[str, Any],
         actor: str,
         actor_ip: str | None,
+        before_start: Callable[[str], Awaitable[None]] | None = None,
     ) -> str:
         """Validates against the cached report, then starts the apply as a
-        background task and returns its job id immediately. Raises
+        background task and returns its job id immediately. `before_start`, if given, is
+        awaited with the job id before the task exists, so a database write it makes cannot
+        overlap the job's own writes. Raises
         `NoScanYetError`, `CheckBlockedError`, or `JobAlreadyRunningError`
         without starting anything.
         """
@@ -250,6 +254,14 @@ class DataHealthJobs:
         record = JobRecord(id=job_id, check_id=check_id, group_key=group_key, params=params)
         self._jobs[job_id] = record
 
+        if before_start is not None:
+            # `_job_tasks` has no entry yet on purpose: there is no task to cancel until it starts.
+            try:
+                await before_start(job_id)
+            except BaseException:
+                self._jobs.pop(job_id, None)
+                self._apply_lock.release()
+                raise
         self._job_tasks[job_id] = asyncio.create_task(
             self._run_apply(record, check, actor, actor_ip)
         )

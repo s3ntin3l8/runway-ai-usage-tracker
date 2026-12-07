@@ -25,7 +25,7 @@ router = APIRouter()
 
 @router.get("/events")
 @limiter.limit("30/minute")
-async def get_usage_events(  # noqa: PLR0913, PLR0917 — known-debt: 12 query filters; collapse into a Pydantic params model in a follow-up
+def get_usage_events(  # noqa: PLR0913, PLR0917 — known-debt: 12 query filters; collapse into a Pydantic params model in a follow-up
     request: Request,
     provider_id: str = Query(...),
     account_id: str = Query(...),
@@ -93,7 +93,7 @@ async def get_usage_events(  # noqa: PLR0913, PLR0917 — known-debt: 12 query f
 
 @router.get("/events/range")
 @limiter.limit("30/minute")
-async def get_usage_events_range(
+def get_usage_events_range(
     request: Request,
     provider_id: str = Query(...),
     account_id: str = Query(...),
@@ -113,7 +113,7 @@ async def get_usage_events_range(
 
 @router.get("/window-history")
 @limiter.limit("30/minute")
-async def get_window_history(
+def get_window_history(
     request: Request,
     provider_id: str = Query(...),
     account_id: str = Query(...),
@@ -146,7 +146,7 @@ async def get_window_history(
 
 @router.get("/heatmap")
 @limiter.limit("30/minute")
-async def get_usage_heatmap(
+def get_usage_heatmap(
     request: Request,
     provider_id: str = Query(...),
     account_id: str = Query(...),

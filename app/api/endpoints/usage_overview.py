@@ -47,7 +47,7 @@ router = APIRouter()
 
 @router.get("/sources")
 @limiter.limit("30/minute")
-async def get_usage_sources(
+def get_usage_sources(
     request: Request,
     session: Session = Depends(get_session),
 ) -> dict[str, list[str]]:
@@ -91,7 +91,7 @@ async def fetch_all_limits(
     """Fetch all AI service usage limits from the LatestUsage database table."""
     from app.models.db import LatestUsage
 
-    records = session.exec(select(LatestUsage)).all()
+    records = await asyncio.to_thread(lambda: session.exec(select(LatestUsage)).all())
     results = []
     for r in records:
         try:
@@ -103,7 +103,7 @@ async def fetch_all_limits(
         # Bootstrap fallback: table not yet populated
         results = await manager.collect_all()
 
-    apply_stale_reasons(session, results)
+    await asyncio.to_thread(apply_stale_reasons, session, results)
 
     # Validate and serialize with None values included
     limit_cards = [LimitCard(**item) for item in results]
@@ -454,7 +454,7 @@ _EPOCH = datetime(2020, 1, 1, tzinfo=UTC)
 
 @router.get("/archived-providers")
 @limiter.limit("30/minute")
-async def get_archived_providers(
+def get_archived_providers(
     request: Request, session: Session = Depends(get_session)
 ) -> dict[str, Any]:
     """Lifetime stats for archived providers — hidden from the main fleet view."""

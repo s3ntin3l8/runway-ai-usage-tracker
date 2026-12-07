@@ -16,6 +16,7 @@ diverge between the two endpoints.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import logging
@@ -244,7 +245,7 @@ async def require_admin_key(
 _READ_METHODS = frozenset({"GET", "HEAD"})
 
 
-async def require_usage_read(
+def require_usage_read(
     request: Request,
     x_admin_key: str = Header(default=None),
     session_cookie: str = Cookie(default=None, alias=SESSION_COOKIE),
@@ -386,7 +387,9 @@ async def validate_ingest_auth(
     if device_id is not None:
         from app.services import sidecar_devices
 
-        device_key = sidecar_devices.request_authentication_key(session, device_id)
+        device_key = await asyncio.to_thread(
+            sidecar_devices.request_authentication_key, session, device_id
+        )
         if device_key is None:
             raise HTTPException(status_code=401, detail="Invalid sidecar device credentials")
         key = device_key
@@ -396,7 +399,7 @@ async def validate_ingest_auth(
         logger.warning("Sidecar HMAC mismatch")
         raise HTTPException(status_code=401, detail="Invalid HMAC signature")
 
-    claim_signature(key, x_signature)
+    await asyncio.to_thread(claim_signature, key, x_signature)
     if device_id is not None:
         request.state.sidecar_device_id = device_id
     return body_bytes

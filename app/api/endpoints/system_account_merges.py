@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import Sequence
 from typing import Any
@@ -98,7 +99,7 @@ def _reject_merged_away_accounts(
 
 @router.post("/provider-account-merge/preview")
 @limiter.limit("20/minute")
-async def preview_provider_account_merge(
+def preview_provider_account_merge(
     request: Request,
     body: _AccountMergeRequest,
     session: Session = Depends(get_session),
@@ -184,132 +185,140 @@ async def apply_provider_account_merge(
     )
     if source_id == destination_id:
         raise HTTPException(status_code=400, detail="Source and destination must differ")
-    _reject_merged_away_accounts(session, body.provider_id, source_id, destination_id)
-    if (source_id == "default" or destination_id == "default") and not body.confirm_shared_default:
-        raise HTTPException(
-            status_code=409,
-            detail="Merging with the shared default identity can affect unattributed usage; preview and explicitly confirm.",
-        )
-    tables = _account_merge_rows(session, body.provider_id, source_id, destination_id)
-    credential_sources = session.exec(
-        select(CredentialSource).where(
-            CredentialSource.provider_id == body.provider_id,
-            CredentialSource.account_id == source_id,
-        )
-    ).all()
-    destination_source_ids = {
-        row.source_id
-        for row in session.exec(
+
+    def _merge_rows() -> Any:
+        _reject_merged_away_accounts(session, body.provider_id, source_id, destination_id)
+        if (
+            source_id == "default" or destination_id == "default"
+        ) and not body.confirm_shared_default:
+            raise HTTPException(
+                status_code=409,
+                detail="Merging with the shared default identity can affect unattributed usage; preview and explicitly confirm.",
+            )
+        tables = _account_merge_rows(session, body.provider_id, source_id, destination_id)
+        credential_sources = session.exec(
             select(CredentialSource).where(
                 CredentialSource.provider_id == body.provider_id,
-                CredentialSource.account_id == destination_id,
+                CredentialSource.account_id == source_id,
             )
         ).all()
-    }
-    collisions = sum(len(dupes) for _, _, dupes in tables) + sum(
-        row.source_id in destination_source_ids for row in credential_sources
-    )
-    if collisions and not body.confirm_collisions:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "message": "Merge has duplicate history; preview and explicitly confirm collision removal.",
-                "collisions": collisions,
-            },
+        destination_source_ids = {
+            row.source_id
+            for row in session.exec(
+                select(CredentialSource).where(
+                    CredentialSource.provider_id == body.provider_id,
+                    CredentialSource.account_id == destination_id,
+                )
+            ).all()
+        }
+        collisions = sum(len(dupes) for _, _, dupes in tables) + sum(
+            row.source_id in destination_source_ids for row in credential_sources
         )
-    # The journal of what this merge moves, so it can be reversed. The rows
-    # are recorded by id: once a row sits under the destination it cannot be
-    # told apart from the destination's own row.
-    journal = MergeJournal()
-    for model, rows, dupes in tables:
-        duplicate_ids = {row.id for row in dupes}
-        moved_ids: list[int] = []
-        for row in rows:
-            if row.id in duplicate_ids:
+        if collisions and not body.confirm_collisions:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "message": "Merge has duplicate history; preview and explicitly confirm collision removal.",
+                    "collisions": collisions,
+                },
+            )
+        # The journal of what this merge moves, so it can be reversed. The rows
+        # are recorded by id: once a row sits under the destination it cannot be
+        # told apart from the destination's own row.
+        journal = MergeJournal()
+        for model, rows, dupes in tables:
+            duplicate_ids = {row.id for row in dupes}
+            moved_ids: list[int] = []
+            for row in rows:
+                if row.id in duplicate_ids:
+                    session.delete(row)
+                else:
+                    row.account_id = destination_id
+                    if row.id is not None:
+                        moved_ids.append(row.id)
+            journal.rows[model.__tablename__] = moved_ids
+        # Rollups are derived from UsageEvent. Rebuild both account views after
+        # moving/deduplicating authoritative events instead of editing rollups.
+        from app.services.period_rollups import rebuild_rollups_for_pairs
+
+        rebuild_rollups_for_pairs(
+            session, {(body.provider_id, source_id), (body.provider_id, destination_id)}
+        )
+        # Keep destination credential settings authoritative. Re-home nonconflicting
+        # source metadata. Shared default identity tags are deliberately not globalized.
+        for row in credential_sources:
+            if row.source_id in destination_source_ids:
                 session.delete(row)
             else:
                 row.account_id = destination_id
-                if row.id is not None:
-                    moved_ids.append(row.id)
-        journal.rows[model.__tablename__] = moved_ids
-    # Rollups are derived from UsageEvent. Rebuild both account views after
-    # moving/deduplicating authoritative events instead of editing rollups.
-    from app.services.period_rollups import rebuild_rollups_for_pairs
-
-    rebuild_rollups_for_pairs(
-        session, {(body.provider_id, source_id), (body.provider_id, destination_id)}
-    )
-    # Keep destination credential settings authoritative. Re-home nonconflicting
-    # source metadata. Shared default identity tags are deliberately not globalized.
-    for row in credential_sources:
-        if row.source_id in destination_source_ids:
-            session.delete(row)
-        else:
-            row.account_id = destination_id
-            journal.credential_sources.append(row.source_id)
-    if source_id != "default":
-        for row in CredentialTagRepo.list_for_account_provider(
-            session, provider_id=body.provider_id
-        ):
-            if row.account_id == source_id:
-                row.account_id = destination_id
-                if row.id is not None:
-                    journal.credential_tags.append(row.id)
-    src = session.exec(
-        select(ProviderConfig).where(
-            ProviderConfig.provider_id == body.provider_id, ProviderConfig.account_id == source_id
-        )
-    ).first()
-    if src:
-        destination_config = session.exec(
+                journal.credential_sources.append(row.source_id)
+        if source_id != "default":
+            for row in CredentialTagRepo.list_for_account_provider(
+                session, provider_id=body.provider_id
+            ):
+                if row.account_id == source_id:
+                    row.account_id = destination_id
+                    if row.id is not None:
+                        journal.credential_tags.append(row.id)
+        src = session.exec(
             select(ProviderConfig).where(
                 ProviderConfig.provider_id == body.provider_id,
-                ProviderConfig.account_id == destination_id,
+                ProviderConfig.account_id == source_id,
             )
         ).first()
-        # The flags before the merge: the un-merge restores them. Both of
-        # them — the merge's own archive must not be confused with an archive
-        # the operator did earlier.
-        journal.config_row_id = src.id
-        journal.config_enabled = src.enabled
-        journal.config_archived = src.archived
-        if destination_config is None:
-            src.account_id = destination_id
-            journal.config_outcome = "renamed"
-        else:
-            src.enabled = False
-            src.archived = True
-            # Whether the account held a secret at all: the merge wipes the
-            # secret either way, but "wiped a secret there was" and "wiped
-            # nothing" are not the same loss, and the un-merge's preview must
-            # only claim what is true.
-            journal.had_credential = bool(src.api_key_encrypted or src.session_cookie_encrypted)
-            src.api_key_encrypted = None
-            src.session_cookie_encrypted = None
-            journal.config_outcome = "archived"
-    # The merge moves the account, so the credential that belonged to it
-    # follows: the durable contribution is re-filed under the destination (the
-    # cache reloads every durable bundle on the next revision change, so the
-    # re-filing is what moves the bundle), and the record tells the ingest to
-    # resolve the machine's claim of the source id to the destination — without
-    # it the source account comes back on the next push, with a live
-    # credential. Part of the merge transaction: a failed commit leaves the
-    # source account and its credential alone.
-    journal.contributions = source_controls.move_contributions_for_account(
-        session, body.provider_id, source_id, destination_id
-    )
-    journal.collisions_removed = collisions
-    record_account_merge(session, body.provider_id, source_id, destination_id, journal)
-    session.commit()
+        if src:
+            destination_config = session.exec(
+                select(ProviderConfig).where(
+                    ProviderConfig.provider_id == body.provider_id,
+                    ProviderConfig.account_id == destination_id,
+                )
+            ).first()
+            # The flags before the merge: the un-merge restores them. Both of
+            # them — the merge's own archive must not be confused with an archive
+            # the operator did earlier.
+            journal.config_row_id = src.id
+            journal.config_enabled = src.enabled
+            journal.config_archived = src.archived
+            if destination_config is None:
+                src.account_id = destination_id
+                journal.config_outcome = "renamed"
+            else:
+                src.enabled = False
+                src.archived = True
+                # Whether the account held a secret at all: the merge wipes the
+                # secret either way, but "wiped a secret there was" and "wiped
+                # nothing" are not the same loss, and the un-merge's preview must
+                # only claim what is true.
+                journal.had_credential = bool(src.api_key_encrypted or src.session_cookie_encrypted)
+                src.api_key_encrypted = None
+                src.session_cookie_encrypted = None
+                journal.config_outcome = "archived"
+        # The merge moves the account, so the credential that belonged to it
+        # follows: the durable contribution is re-filed under the destination (the
+        # cache reloads every durable bundle on the next revision change, so the
+        # re-filing is what moves the bundle), and the record tells the ingest to
+        # resolve the machine's claim of the source id to the destination — without
+        # it the source account comes back on the next push, with a live
+        # credential. Part of the merge transaction: a failed commit leaves the
+        # source account and its credential alone.
+        journal.contributions = source_controls.move_contributions_for_account(
+            session, body.provider_id, source_id, destination_id
+        )
+        journal.collisions_removed = collisions
+        record_account_merge(session, body.provider_id, source_id, destination_id, journal)
+        # Read before the commit expires the rows: touching them afterwards would query on the loop.
+        moved_source_ids = [row.source_id for row in credential_sources]
+        session.commit()
+        return collisions, moved_source_ids
+
+    collisions, moved_source_ids = await asyncio.to_thread(_merge_rows)
     # The credential follows the account into the destination; whatever is
     # left under the retired source id is stale and goes — the same rule the
     # archive write path follows. Evicted after the commit, like the DELETE
     # path: a failed commit must not leave a live account without its
     # credential.
-    for moved_source in credential_sources:
-        await token_cache.move_source(
-            body.provider_id, source_id, destination_id, moved_source.source_id
-        )
+    for moved_source_id in moved_source_ids:
+        await token_cache.move_source(body.provider_id, source_id, destination_id, moved_source_id)
     await token_cache.remove(body.provider_id, source_id)
     auth_failures.clear(body.provider_id, source_id)
     manager.last_sync_time = 0.0
@@ -327,7 +336,8 @@ async def apply_provider_account_merge(
 
     cache_clear()
     poller.wake()
-    audit_log.record(
+    await asyncio.to_thread(
+        audit_log.record,
         session,
         request,
         action="provider.account_merge",
@@ -371,7 +381,7 @@ def _unmerge_response(plan: UnmergePlan) -> dict[str, Any]:
 
 @router.post("/provider-account-unmerge/preview")
 @limiter.limit("20/minute")
-async def preview_provider_account_unmerge(
+def preview_provider_account_unmerge(
     request: Request,
     body: _AccountUnmergeRequest,
     session: Session = Depends(get_session),
@@ -409,17 +419,22 @@ async def apply_provider_account_unmerge(
     """
     if body.provider_id not in manager.collector_registry:
         raise HTTPException(status_code=404, detail="Unknown provider")
-    try:
-        plan = unmerge_account(
-            session,
-            body.provider_id,
-            body.source_account_id,
-            confirm_collisions=body.confirm_collisions,
-            previewed_collisions=body.previewed_collisions,
-        )
-    except UnmergeRefusedError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
-    session.commit()
+
+    def _unmerge() -> Any:
+        try:
+            plan = unmerge_account(
+                session,
+                body.provider_id,
+                body.source_account_id,
+                confirm_collisions=body.confirm_collisions,
+                previewed_collisions=body.previewed_collisions,
+            )
+        except UnmergeRefusedError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+        session.commit()
+        return plan
+
+    plan = await asyncio.to_thread(_unmerge)
     # The cached bundle goes back with the credential: the durable
     # contribution has been re-filed already, and the cache reloads every
     # durable bundle on the next revision change.
@@ -446,7 +461,8 @@ async def apply_provider_account_unmerge(
 
     cache_clear()
     poller.wake()
-    audit_log.record(
+    await asyncio.to_thread(
+        audit_log.record,
         session,
         request,
         action="provider.account_unmerge",
@@ -467,7 +483,7 @@ class _DiscoveredAccountLabelUpdate(BaseModel):
 
 @router.put("/provider-account-label/{provider_id}/{account_id}")
 @limiter.limit("20/minute")
-async def put_discovered_account_label(
+def put_discovered_account_label(
     request: Request,
     provider_id: str,
     account_id: str,

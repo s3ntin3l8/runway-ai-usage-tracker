@@ -263,6 +263,57 @@ from tests.fixtures.worker_death import (
 from tests.windows_socketpair import install_windows_socketpair
 
 
+@pytest.fixture(autouse=True)
+def _fresh_token_cache_lock():
+    """Give every test its own token-cache lock.
+
+    The cache's `asyncio.Lock` binds to the first loop that contends for it, and a test that ends
+    while a background task holds it (the durable reload now awaits a thread under the lock) would
+    leave it locked and bound to a closed loop for every later test.
+    """
+    from app.services.token_cache import token_cache
+
+    token_cache.reset_lock()
+    yield
+    token_cache.reset_lock()
+
+
+@pytest.fixture(autouse=True)
+def _no_database_work_on_the_event_loop(request):
+    """Fail a test whose app code ran a database checkout on the event loop thread (#1480).
+
+    `RUNWAY_LOOP_DB_GUARD=report` appends the call sites to `RUNWAY_LOOP_DB_GUARD_FILE`
+    and fails nothing; `off` skips the guard.
+    """
+    from tests.fixtures import loop_db_guard
+
+    mode = os.environ.get("RUNWAY_LOOP_DB_GUARD", "fail")
+    if mode == "off":
+        yield
+        return
+    loop_db_guard.install()
+    loop_db_guard.drain()
+    yield
+    found = loop_db_guard.drain()
+    if mode != "report":
+        found = {site: n for site, n in found.items() if not loop_db_guard.is_allowed(site)}
+    if not found:
+        return
+    if mode == "report":
+        out = loop_db_guard.report_file()
+        if out is not None:
+            with out.open("a") as fh:
+                for site, count in sorted(found.items()):
+                    fh.write(f"{count}\t{site}\t{request.node.nodeid}\n")
+        return
+    lines = "\n".join(f"  {count}x {site}" for site, count in sorted(found.items()))
+    pytest.fail(
+        "database work ran on the event loop thread (blocks every other request; see #1480):\n"
+        + lines,
+        pytrace=False,
+    )
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _guard_real_home_is_isolated():
     """Fail the whole run if it could still reach the operator's real home.
@@ -959,7 +1010,7 @@ def forbid_native_keychain_access(monkeypatch):
 
     def guarded_run(command, *args, **kwargs):
         if (
-            isinstance(command, (list, tuple))
+            isinstance(command, list | tuple)
             and command
             and Path(str(command[0])).name == "security"
         ):

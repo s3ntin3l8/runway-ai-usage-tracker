@@ -488,7 +488,14 @@ class CollectorClaudeIdentity:
             session.commit()
         return True
 
-    async def promote_source_identity(
+    async def promote_source_identity(self, *args: Any, **kwargs: Any) -> bool:
+        """Commit a proved identity and move the credential, serialised with ingest."""
+        from app.services.identity_lock import identity_lock
+
+        async with identity_lock():
+            return await self._promote_source_identity(*args, **kwargs)
+
+    async def _promote_source_identity(
         self,
         provider_id: str,
         old_account_id: str,
@@ -526,7 +533,7 @@ class CollectorClaudeIdentity:
                 expected_generation,
                 commit,
             )
-        if not commit():
+        if not await asyncio.to_thread(commit):
             return False
         moved = await self.reconcile_token_cache_from_durable_tags(
             provider_id=provider_id, source_id=source_id
@@ -562,7 +569,12 @@ class CollectorClaudeIdentity:
         target = canonical_account_id(account_id)
         if not target or target == "default":
             return False
+        from app.services.source_controls_rev import reserve_source_writes
+
         with Session(engine) as session:
+            # Take SQLite's writer first: ingest now runs off the loop, so a read snapshot
+            # taken here could not be upgraded to a write while it commits.
+            reserve_source_writes(session)
             # The durable row sits under the account the bundle was filed under: ``default``,
             # or (Anthropic) the source id itself while the identity is pending.
             filed_under = {old_account_id}

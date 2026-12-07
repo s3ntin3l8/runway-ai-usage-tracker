@@ -561,3 +561,76 @@ def test_preview_account_does_not_fail_on_a_corrupt_quota(client, monkeypatch, c
     )
     assert r.status_code == 200, r.text
     assert r.json()["suggested_billing_type"] is None
+
+
+def _failing_retire(monkeypatch) -> None:
+    from app.services import source_controls
+
+    def failing_retire(*_args, **_kwargs):
+        raise RuntimeError("retire failed")
+
+    monkeypatch.setattr(source_controls, "retire_contributions_for_account", failing_retire)
+
+
+def _put_expecting_failure(client: TestClient, path: str, body: dict) -> None:
+    try:
+        response = client.put(path, json=body, headers=_admin_headers())
+    except RuntimeError:
+        return  # the test client re-raises server errors
+    assert response.status_code >= 500
+
+
+def test_archiving_with_a_credential_is_one_transaction(
+    client: TestClient, session: Session, monkeypatch
+):
+    """The archive flag, the manual-config source and the retire step commit together: when
+    the retire step fails, the account is not left archived with its contribution intact."""
+    from app.models.db import CredentialSource, ProviderConfig
+
+    path = "/api/v1/system/provider-config/xai/archive-me"
+    first_key = "xai-first-key"  # pragma: allowlist secret
+    first = client.put(path, json={"api_key": first_key}, headers=_admin_headers())
+    assert first.status_code == 200
+    sources_before = sorted(
+        (source.source_id, source.priority)
+        for source in session.exec(
+            select(CredentialSource).where(CredentialSource.provider_id == "xai")
+        ).all()
+    )
+
+    _failing_retire(monkeypatch)
+    second_key = "xai-second-key"  # pragma: allowlist secret
+    _put_expecting_failure(client, path, {"archived": True, "api_key": second_key})
+
+    session.rollback()  # the app shares this session: drop what it left uncommitted
+    row = session.exec(
+        select(ProviderConfig).where(
+            ProviderConfig.provider_id == "xai", ProviderConfig.account_id == "archive-me"
+        )
+    ).one()
+    assert row.archived is False
+    assert row.api_key == first_key  # the second key was part of the failed transaction
+    sources_after = sorted(
+        (source.source_id, source.priority)
+        for source in session.exec(
+            select(CredentialSource).where(CredentialSource.provider_id == "xai")
+        ).all()
+    )
+    assert sources_after == sources_before
+
+
+def test_a_failed_update_does_not_leave_a_new_account_behind(
+    client: TestClient, session: Session, monkeypatch
+):
+    from app.models.db import ProviderConfig
+
+    _failing_retire(monkeypatch)
+    _put_expecting_failure(
+        client, "/api/v1/system/provider-config/xai/never-existed", {"archived": True}
+    )
+
+    session.rollback()
+    leftover = session.exec(
+        select(ProviderConfig).where(ProviderConfig.account_id == "never-existed")
+    ).first()
+    assert leftover is None

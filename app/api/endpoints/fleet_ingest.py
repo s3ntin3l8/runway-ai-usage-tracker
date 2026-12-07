@@ -1,5 +1,6 @@
 """Sidecar ingest: the HMAC-authenticated push endpoint and its helpers."""
 
+import asyncio
 import json
 import logging
 from dataclasses import dataclass
@@ -41,6 +42,7 @@ from app.services.fleet_registry import (
     effective_update_channel,
     fleet_registry,
 )
+from app.services.identity_lock import identity_lock
 from app.services.refresh_policy import parse_provider_flags
 from app.services.token_cache import token_cache
 
@@ -343,6 +345,10 @@ def _normalize_ingest_context(
             if isinstance(pid, str) and pid
         ],
     )
+    # End the transaction before the caller awaits: the proofs above took SQLite's writer, and a
+    # request must never hold it across an await (the token cache lock may be held by a task
+    # waiting for that same writer).
+    session.commit()
     return enrolled_device, source_proofs, parked
 
 
@@ -377,7 +383,9 @@ async def _classify_cards(ctx: _IngestContext) -> tuple[list[_TokenBundle], list
                 # belongs to the merge's destination. A machine that still
                 # claims the old id must not bring that account back.
                 if acc_id:
-                    acc_id = resolve_merged_account(session, provider_id, acc_id)
+                    acc_id = await asyncio.to_thread(
+                        resolve_merged_account, session, provider_id, acc_id
+                    )
                 acc_label = card.account_label or (
                     card.metadata.get("account_label") if card.metadata else None
                 )
@@ -393,7 +401,8 @@ async def _classify_cards(ctx: _IngestContext) -> tuple[list[_TokenBundle], list
                     # A verified identity can race one more heartbeat with
                     # stale pending metadata. Trust only the durable tag for
                     # this exact origin and reporting machine.
-                    verified_tag = CredentialTagRepo.get(
+                    verified_tag = await asyncio.to_thread(
+                        CredentialTagRepo.get,
                         session,
                         provider_id=provider_id,
                         credential_origin=credential_origin,
@@ -402,7 +411,7 @@ async def _classify_cards(ctx: _IngestContext) -> tuple[list[_TokenBundle], list
                     if (
                         verified_tag is not None
                         and verified_tag.set_by != "identity_claim"
-                        and not parked.is_parked(verified_tag)
+                        and not await asyncio.to_thread(parked.is_parked, verified_tag)
                     ):
                         acc_id = verified_tag.account_id
                         identity_pending = False
@@ -413,7 +422,8 @@ async def _classify_cards(ctx: _IngestContext) -> tuple[list[_TokenBundle], list
                     # the token. Otherwise keep it source-pinned for assignment.
                     tagged = verified_tag
                     if tagged is None:
-                        tagged = CredentialTagRepo.get(
+                        tagged = await asyncio.to_thread(
+                            CredentialTagRepo.get,
                             session,
                             provider_id=provider_id,
                             credential_origin=credential_origin,
@@ -422,23 +432,27 @@ async def _classify_cards(ctx: _IngestContext) -> tuple[list[_TokenBundle], list
                     if (
                         tagged is not None
                         and tagged.set_by != "identity_claim"
-                        and not parked.is_parked(tagged)
+                        and not await asyncio.to_thread(parked.is_parked, tagged)
                     ):
                         # The tag may name an account that was merged away (the
                         # shared `default` identity keeps its tags through a
                         # merge): resolve it the same way as a claim.
-                        acc_id = resolve_merged_account(session, provider_id, tagged.account_id)
+                        acc_id = await asyncio.to_thread(
+                            resolve_merged_account, session, provider_id, tagged.account_id
+                        )
                         identity_pending = False
                     elif card.unit == "oauth":
                         claimed_id = canonical_account_id(acc_id)
                         matched_account = (
-                            session.exec(
-                                select(ProviderConfig.id).where(
-                                    ProviderConfig.provider_id == provider_id,
-                                    ProviderConfig.account_id == claimed_id,
-                                    ProviderConfig.enabled == True,  # noqa: E712
-                                )
-                            ).first()
+                            await asyncio.to_thread(
+                                lambda: session.exec(
+                                    select(ProviderConfig.id).where(
+                                        ProviderConfig.provider_id == provider_id,
+                                        ProviderConfig.account_id == claimed_id,
+                                        ProviderConfig.enabled == True,  # noqa: E712
+                                    )
+                                ).first()
+                            )
                             is not None
                             if claimed_id != "default"
                             else False
@@ -558,6 +572,14 @@ async def _classify_cards(ctx: _IngestContext) -> tuple[list[_TokenBundle], list
 
 
 async def _store_credentials(ctx: _IngestContext, tokens_to_store: list[_TokenBundle]) -> int:
+    """Store the credential bundles, serialised with identity verification."""
+    async with identity_lock():
+        return await _store_credentials_locked(ctx, tokens_to_store)
+
+
+async def _store_credentials_locked(  # noqa: PLR0915
+    ctx: _IngestContext, tokens_to_store: list[_TokenBundle]
+) -> int:
     """Store the resolved credential bundles in the token cache.
 
     Mutates the session (credential source rows) and the token cache; the
@@ -600,14 +622,17 @@ async def _store_credentials(ctx: _IngestContext, tokens_to_store: list[_TokenBu
         source_id = sidecar_source_id(sidecar_id, origin)
         # Every account this source is currently filed under (needed to know whether
         # the resolved account already has its row).
-        prior_sources = list(
-            session.exec(
-                select(CredentialSource).where(
-                    CredentialSource.provider_id == p_id,
-                    CredentialSource.source_id == source_id,
-                )
-            ).all()
+        prior_sources = await asyncio.to_thread(
+            lambda: list(
+                session.exec(
+                    select(CredentialSource).where(
+                        CredentialSource.provider_id == p_id,
+                        CredentialSource.source_id == source_id,
+                    )
+                ).all()
+            )
         )
+        await asyncio.to_thread(session.commit)  # no transaction open across the awaits below
         # Claude OAuth sources from older sidecars may still be keyed by the
         # token-derived placeholder identity; use a stable host+origin key while
         # identity is pending so token rotations do not create orphan entries.
@@ -619,8 +644,8 @@ async def _store_credentials(ctx: _IngestContext, tokens_to_store: list[_TokenBu
         # use, so the four can never disagree. A credential whose identity is
         # still pending belongs to no account at all, so the rule does not
         # apply to it.
-        retired_account = not identity_pending and parked.is_parked_account(
-            p_id, cache_account_id or ""
+        retired_account = not identity_pending and await asyncio.to_thread(
+            parked.is_parked_account, p_id, cache_account_id or ""
         )
         if p_id in ("anthropic", "anthropic_console") and not identity_pending:
             # A pending source is cache-keyed by its stable source_id. Retire
@@ -647,28 +672,33 @@ async def _store_credentials(ctx: _IngestContext, tokens_to_store: list[_TokenBu
             ):
                 p_tokens = {key: value for key, value in p_tokens.items() if key != "refresh_token"}
                 p_tokens["oauth_read_only"] = "1"
-            try:
-                source_controls.save_contribution(
-                    session,
-                    enrolled_device,
-                    source_proofs[(p_id, origin or "")],
-                    provider_id=p_id,
-                    origin=origin or "",
-                    account_id=actual_acc_id,
-                    tokens=p_tokens,
-                    metadata={
-                        "source_type": source_type,
-                        "source_label": source_label,
-                        "credential_origin": origin,
-                        "sidecar_id": payload.sidecar_id,
-                        "account_label": a_name,
-                        "identity_pending": identity_pending,
-                        "identity_hint": a_name if identity_pending else None,
-                    },
-                )
-            except ValueError:
-                session.rollback()
-                raise HTTPException(409, "Source contribution not authorized") from None
+
+            def _save_contribution() -> None:
+                try:
+                    source_controls.save_contribution(
+                        session,
+                        enrolled_device,
+                        source_proofs[(p_id, origin or "")],
+                        provider_id=p_id,
+                        origin=origin or "",
+                        account_id=actual_acc_id,
+                        tokens=p_tokens,
+                        metadata={
+                            "source_type": source_type,
+                            "source_label": source_label,
+                            "credential_origin": origin,
+                            "sidecar_id": payload.sidecar_id,
+                            "account_label": a_name,
+                            "identity_pending": identity_pending,
+                            "identity_hint": a_name if identity_pending else None,
+                        },
+                    )
+                except ValueError:
+                    session.rollback()
+                    raise HTTPException(409, "Source contribution not authorized") from None
+                session.commit()
+
+            await asyncio.to_thread(_save_contribution)
         else:
             actual_acc_id = await token_cache.store(
                 p_id,
@@ -693,57 +723,81 @@ async def _store_credentials(ctx: _IngestContext, tokens_to_store: list[_TokenBu
             # different credential now, so it is retried at once instead of at its old backoff.
             from app.services.collector_manager import manager as _collector_manager
 
-            reset_source_retry(session, provider_id=p_id, source_id=source_id)
+            def _reset_retry() -> None:
+                reset_source_retry(session, provider_id=p_id, source_id=source_id)
+                session.commit()
+
+            await asyncio.to_thread(_reset_retry)
             _collector_manager.clear_source_retry(p_id, source_id)
         if secret_changed and origin:
             # A re-login (or first sighting): the identity verifier retries it next cycle
             # instead of waiting out the backoff earned by the previous secret.
-            PendingCredentialTagRepo.reset_verification(
-                session,
-                sidecar_id=sidecar_id,
-                provider_id=p_id,
-                credential_origin=origin,
-            )
+            def _reset_verification() -> None:
+                PendingCredentialTagRepo.reset_verification(
+                    session,
+                    sidecar_id=sidecar_id,
+                    provider_id=p_id,
+                    credential_origin=origin,
+                )
+                session.commit()
+
+            await asyncio.to_thread(_reset_verification)
+
         # Anthropic reconciles every other account this source was filed under
         # (token-derived placeholder identities). Other providers only retire the
         # ``default`` placeholder the manifest may have created before ingest
         # resolved the real identity, and rows on an account nothing collects for
         # any more — a source belongs to exactly one account, but an operator-moved
         # row on a live account is not ours to touch here.
-        phantoms = (
-            _phantoms_for(p_id)
-            if any(row.account_id != actual_acc_id for row in prior_sources)
-            else set()
-        )
-        replaceable = [
-            row
-            for row in prior_sources
-            if _can_reconcile_row(p_id, row.account_id, actual_acc_id, phantoms)
-        ]
-        old_accounts = {row.account_id for row in replaceable}
-        target_exists = any(row.account_id == actual_acc_id for row in prior_sources)
-        transferable = (
-            max(replaceable, key=lambda row: row.last_seen, default=None)
-            if not target_exists
-            else None
-        )
-        for row in replaceable:
-            if row is transferable:
-                row.account_id = actual_acc_id
-                session.add(row)
-            else:
-                session.delete(row)
-        session.flush()
-        touch_source(
-            session,
-            provider_id=p_id,
-            account_id=actual_acc_id,
-            source_id=source_id,
-            source_type=source_type,
-            source_label=source_label,
-            credential_origin=origin,
-            sidecar_id=payload.sidecar_id,
-        )
+        def _reconcile_rows() -> set[str]:
+            # Reload: the rows read earlier were committed away before the awaits, and the
+            # identity verifier can have moved or deleted them since.
+            current_sources = list(
+                session.exec(
+                    select(CredentialSource).where(
+                        CredentialSource.provider_id == p_id,
+                        CredentialSource.source_id == source_id,
+                    )
+                ).all()
+            )
+            phantoms = (
+                _phantoms_for(p_id)
+                if any(row.account_id != actual_acc_id for row in current_sources)
+                else set()
+            )
+            replaceable = [
+                row
+                for row in current_sources
+                if _can_reconcile_row(p_id, row.account_id, actual_acc_id, phantoms)
+            ]
+            old_accounts = {row.account_id for row in replaceable}
+            target_exists = any(row.account_id == actual_acc_id for row in current_sources)
+            transferable = (
+                max(replaceable, key=lambda row: row.last_seen, default=None)
+                if not target_exists
+                else None
+            )
+            for row in replaceable:
+                if row is transferable:
+                    row.account_id = actual_acc_id
+                    session.add(row)
+                else:
+                    session.delete(row)
+            session.flush()
+            touch_source(
+                session,
+                provider_id=p_id,
+                account_id=actual_acc_id,
+                source_id=source_id,
+                source_type=source_type,
+                source_label=source_label,
+                credential_origin=origin,
+                sidecar_id=payload.sidecar_id,
+            )
+            session.commit()
+            return old_accounts
+
+        old_accounts = await asyncio.to_thread(_reconcile_rows)
         for old_account in old_accounts:
             await token_cache.remove_source(
                 p_id, old_account, source_id, retire_matching_oauth=True
@@ -788,13 +842,18 @@ async def _retire_superseded_origins(
 
     # A key-scoped origin supersedes the plain one the same credential used to
     # be reported under; drop that stale row (and its cached bundle).
-    retired_rows = retire_unkeyed_origin(
-        session, provider_id=p_id, sidecar_id=sidecar_id, origin=origin
-    )
-    # xAI re-keys on every refresh: earlier ``base#<old fp>`` rows are dead too (#523).
-    retired_rows += retire_superseded_keyed_origins(
-        session, provider_id=p_id, sidecar_id=sidecar_id, origin=origin
-    )
+    def _retire() -> list[CredentialSource]:
+        rows = retire_unkeyed_origin(
+            session, provider_id=p_id, sidecar_id=sidecar_id, origin=origin
+        )
+        # xAI re-keys on every refresh: earlier ``base#<old fp>`` rows are dead too (#523).
+        rows += retire_superseded_keyed_origins(
+            session, provider_id=p_id, sidecar_id=sidecar_id, origin=origin
+        )
+        session.commit()
+        return rows
+
+    retired_rows = await asyncio.to_thread(_retire)
     # Several stale rows can pile up there; the newest one carries the operator's
     # current choices, so it is the one the successor inherits from.
     retired_rows.sort(key=lambda row: row.last_seen, reverse=True)
@@ -812,17 +871,24 @@ async def _retire_superseded_origins(
                 (row for row in retired_rows if row.account_id == actual_acc_id),
                 retired_rows[0],
             )
-            successor = session.exec(
-                select(CredentialSource).where(
-                    CredentialSource.provider_id == p_id,
-                    CredentialSource.source_id == source_id,
-                    CredentialSource.account_id == actual_acc_id,
-                )
-            ).first()
+
+            def _find_successor() -> CredentialSource | None:
+                found = session.exec(
+                    select(CredentialSource).where(
+                        CredentialSource.provider_id == p_id,
+                        CredentialSource.source_id == source_id,
+                        CredentialSource.account_id == actual_acc_id,
+                    )
+                ).first()
+                if found is not None:
+                    found.enabled = inherited.enabled
+                    found.priority = inherited.priority
+                    session.add(found)
+                    session.commit()
+                return found
+
+            successor = await asyncio.to_thread(_find_successor)
             if successor is not None:
-                successor.enabled = inherited.enabled
-                successor.priority = inherited.priority
-                session.add(successor)
                 manager.set_credential_source_preference(
                     p_id, actual_acc_id, source_id, inherited.enabled, inherited.priority
                 )
@@ -831,10 +897,8 @@ async def _retire_superseded_origins(
             manager.drop_credential_source_preference(p_id, retired.account_id, retired.source_id)
 
 
-async def _write_local_cards(
-    ctx: _IngestContext, local_cards: list[LimitCard], tokens_to_store: list[_TokenBundle]
-) -> None:
-    """Write the data cards into the latest-usage rollup and wake the poller."""
+def _write_local_cards_sync(ctx: _IngestContext, local_cards: list[LimitCard]) -> None:
+    """The database half of `_write_local_cards` (runs in a thread)."""
     session = ctx.session
     payload = ctx.payload
     # Store local data cards directly into LatestUsage (unified with server-scraped cards)
@@ -890,6 +954,13 @@ async def _write_local_cards(
             f"Stored {len(local_cards)} local cards into LatestUsage from {payload.provider}"
             + (f" (pruned {pruned} ghost row(s))" if pruned else "")
         )
+
+
+async def _write_local_cards(
+    ctx: _IngestContext, local_cards: list[LimitCard], tokens_to_store: list[_TokenBundle]
+) -> None:
+    """Write the data cards into the latest-usage rollup and wake the poller."""
+    await asyncio.to_thread(_write_local_cards_sync, ctx, local_cards)
     # Wake the poller whenever the sidecar pushes anything actionable —
     # tokens or local cards. Without this, token-only payloads (the common
     # case) leave the poller asleep until its 15-min interval, so the
@@ -1099,7 +1170,9 @@ async def ingest_metrics(
     # Counted before the accepted-card filter rewrites ``payload.metrics``.
     original_card_count = len(payload.metrics)
 
-    enrolled_device, source_proofs, parked = _normalize_ingest_context(request, payload, session)
+    enrolled_device, source_proofs, parked = await asyncio.to_thread(
+        _normalize_ingest_context, request, payload, session
+    )
     ctx = _IngestContext(
         session=session,
         payload=payload,
@@ -1109,12 +1182,14 @@ async def ingest_metrics(
     )
 
     tokens_to_store, local_cards = await _classify_cards(ctx)
+    await asyncio.to_thread(session.commit)
 
     # Register/update sidecar in persistent fleet registry (non-fatal)
     if payload.sidecar_id:
         source_ip = request.client.host if request.client else "unknown"
         try:
-            fleet_registry.upsert_sidecar(
+            await asyncio.to_thread(
+                fleet_registry.upsert_sidecar,
                 payload.sidecar_id,
                 source_ip,
                 session,
@@ -1136,23 +1211,30 @@ async def ingest_metrics(
             )
         except Exception as _e:
             logger.warning(f"Fleet registry upsert failed for '{payload.sidecar_id}': {_e}")
+            # A failed flush leaves the session unusable until it is rolled back.
+            await asyncio.to_thread(session.rollback)
 
     tokens_received_count = await _store_credentials(ctx, tokens_to_store)
     if tokens_to_store:
-        session.commit()
+        await asyncio.to_thread(session.commit)
 
     await _write_local_cards(ctx, local_cards, tokens_to_store)
 
-    ingest_result, events_error, names_upserted, names_error = _ingest_events(ctx)
+    ingest_result, events_error, names_upserted, names_error = await asyncio.to_thread(
+        _ingest_events, ctx
+    )
 
-    poll = _poll_instructions(ctx)
+    poll = await asyncio.to_thread(_poll_instructions, ctx)
 
     # One-shot admin "Update now" push: consumed once so the sidecar self-updates
     # on this heartbeat (independent of the auto-update toggle / pause state).
     update_now = (
-        fleet_registry.consume_pending_update(payload.sidecar_id, session)
+        await asyncio.to_thread(fleet_registry.consume_pending_update, payload.sidecar_id, session)
         if payload.sidecar_id
         else False
+    )
+    identities, reset_anchors = await asyncio.to_thread(
+        lambda: (_get_active_identities(session), _reset_anchors_for_sidecar(session))
     )
 
     return {
@@ -1182,10 +1264,8 @@ async def ingest_metrics(
         "keep_alive_desired": poll.keep_alive_desired,
         # Per-login overrides on top of it ({provider_id: bool}); only overridden logins appear.
         "keep_alive_desired_providers": poll.keep_alive_desired_providers,
-        "identities": _get_active_identities(
-            session
-        ),  # For sidecar identity propagation (legacy single-value)
-        "reset_anchors": _reset_anchors_for_sidecar(session),  # Phase 6
+        "identities": identities,  # For sidecar identity propagation (legacy single-value)
+        "reset_anchors": reset_anchors,  # Phase 6
         # Update channel the sidecar should track for its "update available"
         # check ("stable" | "beta" | "edge"). The dashboard owns this setting.
         # The sidecar's own override, else the fleet's.

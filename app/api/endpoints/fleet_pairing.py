@@ -63,7 +63,7 @@ def _ingest_disabled() -> bool:
 
 @router.post("/pairing-codes", response_model=PairingCodeResponse)
 @limiter.limit("10/minute")
-async def create_pairing_code(
+def create_pairing_code(
     request: Request,
     body: PairingCodeRequest | None = None,
     session: Session = Depends(get_session),
@@ -107,7 +107,7 @@ async def create_pairing_code(
 
 @router.post("/pair", response_model=PairResponse, response_model_exclude_none=True)
 @limiter.limit("10/minute")
-async def redeem_pairing_code(
+def redeem_pairing_code(
     request: Request,
     body: PairRequest,
     session: Session = Depends(get_session),

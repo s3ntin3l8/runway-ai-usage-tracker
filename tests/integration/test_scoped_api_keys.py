@@ -213,7 +213,7 @@ async def test_scoped_request_is_attributed_to_the_key_name(client, session):
     request = Request(
         {"type": "http", "method": "GET", "path": "/", "headers": [], "client": ("203.0.113.7", 1)}
     )
-    await require_usage_read(request, x_admin_key=key, session_cookie=None, session=session)
+    require_usage_read(request, x_admin_key=key, session_cookie=None, session=session)
     assert request.state.auth.actor_type == "scoped-key"
     assert request.state.auth.actor == "api-key:mullion"
     assert request.state.admin_actor == "api-key:mullion"
