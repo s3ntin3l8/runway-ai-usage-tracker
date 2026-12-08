@@ -191,11 +191,11 @@ class TokenHealthService:
         claude_sources = pending_claude_sources(
             await token_cache.get_source_credentials("anthropic")
         )
-        sidecar_names, durable_sources = _load_sidecar_context()
+        sidecar_names, durable_sources = await asyncio.to_thread(_load_sidecar_context)
         # Two readers, one query: the retired accounts (a retired account holds
         # no live credential — see #895) and the dashboard-saved credentials
         # further down.
-        configs = _load_provider_configs()
+        configs = await asyncio.to_thread(_load_provider_configs)
         # A retired account holds no live credential: its source record stays
         # visible in the credential inventory, but nothing live is held for it,
         # so Token Health has nothing to report about it.

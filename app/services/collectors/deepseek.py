@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Any
@@ -44,8 +45,10 @@ class DeepSeekCollector(BaseCollector):
         """
         credential_account_id = getattr(self, "credential_account_id", None) or self.account_id
         if credential_account_id:
-            db_key = credential_provider.get_provider_api_key(
-                "deepseek", account_id=credential_account_id
+            db_key = await asyncio.to_thread(
+                credential_provider.get_provider_api_key,
+                "deepseek",
+                account_id=credential_account_id,
             )
             if db_key:
                 self.current_input_source = "config"
@@ -77,7 +80,9 @@ class DeepSeekCollector(BaseCollector):
         # account_id is None or "default". The scoped read above already
         # covered "default"; None still needs the default row.
         if credential_account_id is None:
-            db_key = credential_provider.get_provider_api_key("deepseek", account_id="default")
+            db_key = await asyncio.to_thread(
+                credential_provider.get_provider_api_key, "deepseek", account_id="default"
+            )
             if db_key:
                 self.current_input_source = "config"
                 return db_key

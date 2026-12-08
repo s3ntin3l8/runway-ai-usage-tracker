@@ -20,6 +20,7 @@ Key Validation:
 - Checks that key length >= 10 (minimum valid key length)
 """
 
+import asyncio
 from datetime import UTC, datetime
 from typing import Any
 
@@ -48,7 +49,9 @@ class KimiK2Collector(BaseCollector):
     async def _get_current_key(self) -> str | None:
         """Async key retrieval with cache metadata support."""
         account_id = getattr(self, "credential_account_id", None) or self.account_id or "default"
-        db_key = credential_provider.get_provider_api_key("kimi_k2", account_id=account_id)
+        db_key = await asyncio.to_thread(
+            credential_provider.get_provider_api_key, "kimi_k2", account_id=account_id
+        )
         if db_key:
             self.current_input_source = "config"
             return db_key

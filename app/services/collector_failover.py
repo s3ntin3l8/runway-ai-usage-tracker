@@ -311,8 +311,8 @@ class CollectorFailover:
                     cache_account_id=cache_slot,
                     **self._source_proof_kwargs(collector),
                 ) and (
-                    rejection_reason := self._promotion_rejection_reason(
-                        provider_id, candidate, collector
+                    rejection_reason := await asyncio.to_thread(
+                        self._promotion_rejection_reason, provider_id, candidate, collector
                     )
                 ):
                     successful_result = self._discard_stale_source_result(smart, rejection_reason)

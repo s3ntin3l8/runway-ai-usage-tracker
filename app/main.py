@@ -61,8 +61,10 @@ def _expire_pending_quota_previews() -> None:
 
     from app.core.db import engine
     from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.source_controls_rev import reserve_source_writes
 
     with Session(engine) as session:
+        reserve_source_writes(session)  # reads, then writes: see reserve_source_writes
         PendingCredentialTagRepo.expire_quota_previews(session)
         session.commit()
 
@@ -79,7 +81,7 @@ async def _pending_quota_preview_cleanup_loop(
     while True:
         try:
             await sleep(cleanup_interval)
-            cleanup()
+            await asyncio.to_thread(cleanup)
         except asyncio.CancelledError:
             raise
         except Exception as e:
@@ -91,8 +93,8 @@ def _pending_quota_preview_cleanup_interval_seconds(max_age_seconds: int) -> int
     return min(max_age_seconds, 86400)
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
+def _startup_database_tasks() -> None:
+    """Schema and one-time cleanups, before serving; runs in a thread."""
     # Startup: Initialize DB
     init_db()
     from app.services import source_controls
@@ -140,6 +142,11 @@ async def lifespan(app: FastAPI):
         # Not fatal, but loud: until it succeeds the stale ``server:*:file:*`` rows stay.
         logger.exception("Startup server file-source sweep failed")
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await asyncio.to_thread(_startup_database_tasks)
+
     # Pre-populate in-memory registry so the first /limits request is instant
     try:
         logger.info("Pre-populating card registry on startup (timeout 15s)...")
@@ -177,8 +184,12 @@ async def lifespan(app: FastAPI):
 
     claude_cloud_collector = ClaudeCloudCollector(settings.CLAUDE_CLOUD_COLLECTOR_INTERVAL_SECONDS)
     app.state.claude_cloud_collector = claude_cloud_collector
-    with _CloudSession(_cloud_engine) as _cloud_session:
-        cloud_enabled = claude_cloud_collector_enabled(_cloud_session)
+
+    def _cloud_enabled() -> bool:
+        with _CloudSession(_cloud_engine) as session:
+            return claude_cloud_collector_enabled(session)
+
+    cloud_enabled = await asyncio.to_thread(_cloud_enabled)
     if cloud_enabled:
         claude_cloud_collector.start()
 

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Any
@@ -32,7 +33,9 @@ class OpenRouterCollector(BaseCollector):
     async def _get_api_key(self) -> str | None:
         """Discover API key: DB (UI-set) → token cache → env var."""
         account_id = getattr(self, "credential_account_id", None) or self.account_id or "default"
-        db_key = credential_provider.get_provider_api_key("openrouter", account_id=account_id)
+        db_key = await asyncio.to_thread(
+            credential_provider.get_provider_api_key, "openrouter", account_id=account_id
+        )
         if db_key:
             self.current_input_source = "config"
             return db_key

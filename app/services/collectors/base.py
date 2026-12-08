@@ -335,7 +335,7 @@ class BaseCollector(ABC):
                         update_best_error(results)
                     except Exception as e:
                         logger.warning(f"Strategy {s_id} failed: {e}")
-                        self._record_strategy_error(e)
+                        await asyncio.to_thread(self._record_strategy_error, e)
 
                 # If no strategy succeeded, try the error handler
                 if self._is_error_result(results):

@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import httpx
 import pytest
-from sqlalchemy.pool import StaticPool
-from sqlmodel import Session, SQLModel, create_engine, select
+from sqlmodel import Session, SQLModel, select
 
+from app.core.db import create_sqlite_engine
 from app.models.db import CredentialSource, ProviderConfig
 from app.services import claude_server_sources
 from app.services.claude_server_sources import ENV_VARIABLE, env_source_id
@@ -38,16 +38,17 @@ def _claude_ai(request: httpx.Request) -> httpx.Response:
 
 
 @pytest.fixture
-def engine(monkeypatch):
+def engine(monkeypatch, tmp_path):
     # The suite-wide ``mock_db_session`` fixture replaces ``sqlmodel.Session``; the
     # services import it at call time, so put the real class back for this test.
     monkeypatch.setattr("sqlmodel.Session", Session)
-    engine = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
+    # A file database: each thread gets its own connection, as in the app. One shared
+    # connection lets a thread closing its session roll back another thread's transaction.
+    engine = create_sqlite_engine(f"sqlite:///{tmp_path / 'env.db'}")
     SQLModel.metadata.create_all(engine)
     monkeypatch.setattr("app.core.db.engine", engine)
-    return engine
+    yield engine
+    engine.dispose()
 
 
 @pytest.mark.asyncio

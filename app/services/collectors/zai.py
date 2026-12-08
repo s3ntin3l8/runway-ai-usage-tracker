@@ -16,6 +16,7 @@ Environment overrides:
 - ZAI_QUOTA_URL: Override full quota URL
 """
 
+import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Any
@@ -49,7 +50,9 @@ class ZaiCollector(BaseCollector):
     async def _get_api_key(self) -> str | None:
         """DB (UI-set via provider_id='zai') → env var."""
         account_id = getattr(self, "credential_account_id", None) or self.account_id or "default"
-        db_key = credential_provider.get_provider_api_key("zai", account_id=account_id)
+        db_key = await asyncio.to_thread(
+            credential_provider.get_provider_api_key, "zai", account_id=account_id
+        )
         if db_key:
             self.current_input_source = "config"
             return db_key

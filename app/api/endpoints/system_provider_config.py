@@ -50,6 +50,7 @@ from app.services.credential_sources import (
     is_server_source_id,
 )
 from app.services.credential_tags import CredentialTagRepo
+from app.services.identity_lock import manual_config_lock
 from app.services.source_controls_rev import reserve_source_writes
 from app.services.token_cache import OAUTH_TOKEN_VALUE_KEYS, token_cache
 
@@ -960,11 +961,10 @@ async def delete_provider_config_for_account(
         session.commit()
         return row, tags_cleared
 
-    row, tags_cleared = await asyncio.to_thread(_delete_rows)
-    # Drop the in-memory token cache entry. The async lock is held inside
-    # ``remove()``; safe to call from an async endpoint because FastAPI runs
-    # the handler on a loop and the cache uses asyncio.Lock.
-    await token_cache.remove(provider_id, account_id)
+    async with manual_config_lock():
+        row, tags_cleared = await asyncio.to_thread(_delete_rows)
+        # Drop the in-memory token cache entry.
+        await token_cache.remove(provider_id, account_id)
     auth_failures.clear(provider_id, account_id)
     if permanent:
         manager.clear_credential_source_preferences(provider_id, account_id)
@@ -2021,24 +2021,25 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
             source_controls.retire_contributions_for_account(session, provider_id, account_id)
         session.commit()
 
-    await asyncio.to_thread(_commit_row)
-    for cache_action in cache_actions:
-        await cache_action()
-    # A replaced/removed credential deserves a fresh verdict: drop any stale
-    # "provider rejected it" flag so the next collection re-evaluates.
-    if credential_changed:
-        auth_failures.clear(provider_id, account_id)
-    if body.archived:
-        # An archived account holds no live credential: evict its cache entry
-        # the way the Remove path does. Otherwise the retired account keeps a
-        # bundle that only reads "expired" and stays refreshable. Idempotent —
-        # every write that asserts the archived state re-asserts it.
-        #
-        # This runs after the commit and after the credential mirroring above:
-        # a request that archives *and* stores a key would otherwise re-cache
-        # the credential it just archived.
-        await token_cache.remove(provider_id, account_id)
-        auth_failures.clear(provider_id, account_id)
+    async with manual_config_lock():
+        await asyncio.to_thread(_commit_row)
+        for cache_action in cache_actions:
+            await cache_action()
+        # A replaced/removed credential deserves a fresh verdict: drop any stale
+        # "provider rejected it" flag so the next collection re-evaluates.
+        if credential_changed:
+            auth_failures.clear(provider_id, account_id)
+        if body.archived:
+            # An archived account holds no live credential: evict its cache entry
+            # the way the Remove path does. Otherwise the retired account keeps a
+            # bundle that only reads "expired" and stays refreshable. Idempotent —
+            # every write that asserts the archived state re-asserts it.
+            #
+            # This runs after the commit and after the credential mirroring above:
+            # a request that archives *and* stores a key would otherwise re-cache
+            # the credential it just archived.
+            await token_cache.remove(provider_id, account_id)
+            auth_failures.clear(provider_id, account_id)
     # Invalidate server-side fleet/limits caches so archived/restored
     # providers appear or disappear immediately on the next dashboard poll.
     from app.core.cache import cache_clear

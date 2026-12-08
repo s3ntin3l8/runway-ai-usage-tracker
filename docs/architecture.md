@@ -129,12 +129,13 @@ The endpoint catalog is the [API reference](api-reference.md). Worth knowing:
   bucketing runs in SQL via `ix_quota_snapshots_series_ts` (not a covering index).
 - Forecasts: `/usage/forecast` (Theil-Sen over `quota_snapshots`) and
   `/usage/cost-forecast` (month-to-date plus a 7-day burn).
-- Endpoints that only query are plain `def` (FastAPI runs them in its threadpool); an
-  `async def` endpoint runs each stretch of database work with `asyncio.to_thread`, and never
-  awaits with a write transaction open (commit first). Both share the default thread pool
-  (40 tokens), so a burst of slow writers can queue the rest. The test guard
-  (`tests/fixtures/loop_db_guard.py`) fails on a query on the loop thread; the services that
-  still do are in `tests/fixtures/loop_db_allowlist.txt`.
+- No database work on the event loop thread. Endpoints that only query are plain `def`
+  (FastAPI runs them in its threadpool); a coroutine, in an endpoint or a service, runs each
+  stretch of database work with `asyncio.to_thread` and never awaits with a write transaction
+  open (commit first). A transaction that reads before it writes takes the writer first
+  (`reserve_source_writes`). Moving work off the loop lets writers interleave:
+  `app/services/identity_lock.py` holds the locks for those that must not. The test guard
+  (`tests/fixtures/loop_db_guard.py`) fails on a query on the loop thread.
 - Mutating endpoints go through `require_admin_key`. Not all write an
   `audit_log` row: `usage/reset`, `usage/collect`, the `/system/` cleanup, wake
   and force-collect, webhook CRUD and `PUT /system/app-config` do not; fleet and

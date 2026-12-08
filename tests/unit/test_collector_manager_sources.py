@@ -46,7 +46,12 @@ class TestCollectorManagerInitialization:
             )
             session.commit()
 
-        manager._record_source_health("antigravity", "default", {"sidecar:host-a:oauth": "healthy"})
+        manager._apply_source_health(
+            "antigravity",
+            manager._record_source_health(
+                "antigravity", "default", {"sidecar:host-a:oauth": "healthy"}
+            ),
+        )
         # The failover cache is keyed by where the row lives now, not the pre-run id, or a
         # promoted source would keep its stale state until the next sync.
         assert manager._credential_source_state[("antigravity", "alice@example.com")] == {
@@ -84,10 +89,13 @@ class TestCollectorManagerInitialization:
                 )
             session.commit()
 
-        manager._record_source_health(
+        manager._apply_source_health(
             "gemini",
-            "alice@example.com",
-            {"sidecar:a": "auth_failed", "sidecar:b": "healthy"},
+            manager._record_source_health(
+                "gemini",
+                "alice@example.com",
+                {"sidecar:a": "auth_failed", "sidecar:b": "healthy"},
+            ),
         )
 
         with Session(engine) as session:

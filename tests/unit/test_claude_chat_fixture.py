@@ -169,17 +169,22 @@ async def test_config_revocation_during_response_discards_late_identity(environm
     calls = []
     real = upstream(calls)
 
-    def revoke(req):
+    async def revoke(req):
         response = real(req)
-        with Session(engine) as db:
-            row = db.exec(
-                select(ProviderConfig).where(
-                    ProviderConfig.provider_id == "anthropic", ProviderConfig.account_id == ACCOUNT
-                )
-            ).one()
-            row.enabled = False
-            db.add(row)
-            db.commit()
+
+        def _disable() -> None:
+            with Session(engine) as db:
+                row = db.exec(
+                    select(ProviderConfig).where(
+                        ProviderConfig.provider_id == "anthropic",
+                        ProviderConfig.account_id == ACCOUNT,
+                    )
+                ).one()
+                row.enabled = False
+                db.add(row)
+                db.commit()
+
+        await asyncio.to_thread(_disable)
         return response
 
     report = await run(request(), revoke)

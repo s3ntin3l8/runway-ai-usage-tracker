@@ -21,6 +21,7 @@ The legacy ``/_server?id=def3997…`` server-function path is no longer used
 returns a 302-encoded login redirect or a client-rendered SPA shell.
 """
 
+import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Any
@@ -84,12 +85,16 @@ class OpenCodeCollector(BaseCollector):
     async def is_configured(self) -> bool:
         """OpenCode is configured when either an API key or session cookies are cached."""
         acc = self.account_id or "default"
-        if credential_provider.get_provider_api_key(
-            "opencode", account_id=self.credential_account_id
+        if await asyncio.to_thread(
+            credential_provider.get_provider_api_key,
+            "opencode",
+            account_id=self.credential_account_id,
         ):
             return True
-        if credential_provider.get_provider_session_cookie(
-            "opencode", account_id=self.credential_account_id
+        if await asyncio.to_thread(
+            credential_provider.get_provider_session_cookie,
+            "opencode",
+            account_id=self.credential_account_id,
         ):
             return True
         if self.credential_account_id == "default" and (
@@ -233,8 +238,10 @@ class OpenCodeCollector(BaseCollector):
     async def _get_opencode_api(self, client: httpx.AsyncClient) -> list[dict[str, Any]]:
         """Bearer-authenticated OpenCode Go usage API."""
         tokens, input_source = await self._get_credentials()
-        api_key = credential_provider.get_provider_api_key(
-            "opencode", account_id=self.credential_account_id
+        api_key = await asyncio.to_thread(
+            credential_provider.get_provider_api_key,
+            "opencode",
+            account_id=self.credential_account_id,
         )
         if api_key:
             input_source = "config"
@@ -459,8 +466,10 @@ class OpenCodeCollector(BaseCollector):
     async def _get_opencode_web(self, client: httpx.AsyncClient) -> list[dict[str, Any]]:
         """Cookie-authenticated console handshake (2 steps)."""
         tokens, input_source = await self._get_credentials()
-        cookie_session = credential_provider.get_provider_session_cookie(
-            "opencode", account_id=self.credential_account_id
+        cookie_session = await asyncio.to_thread(
+            credential_provider.get_provider_session_cookie,
+            "opencode",
+            account_id=self.credential_account_id,
         )
         if cookie_session:
             input_source = "config"
@@ -483,8 +492,8 @@ class OpenCodeCollector(BaseCollector):
             if self._last_error_reason == "unknown":
                 self._set_error("no_workspace")
             return []
-        selected = credential_provider.get_opencode_workspace_id(
-            account_id=self.credential_account_id
+        selected = await asyncio.to_thread(
+            credential_provider.get_opencode_workspace_id, account_id=self.credential_account_id
         )
         if selected:
             if selected not in {wid for wid, _ in workspaces}:
