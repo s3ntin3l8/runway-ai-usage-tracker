@@ -36,7 +36,7 @@ dependencies = [
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
     "keyring==25.7.0",
-    "cryptography==50.0.2",
+    "cryptography==51.0.1",
     "secretstorage==3.5.0",
     "PyYAML==6.0.4",
     "slowapi==0.1.10",
