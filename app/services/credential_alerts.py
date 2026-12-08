@@ -11,7 +11,7 @@ fixed — see ``_rearm_window_seconds`` / ``WebhookCredentialAlert.healthy_since
 import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from sqlalchemy.exc import IntegrityError
@@ -146,6 +146,25 @@ def _load_alert_targets(
     return configs, scope_labels
 
 
+def _planned_change(
+    alert: WebhookCredentialAlert | None,
+    *,
+    healthy: bool,
+    status: str,
+    rearm_cutoff: datetime,
+) -> Literal["start_rearm", "rearm", "escalate", "deliver"] | None:
+    """What this cycle does with one dedup row; None when it stays as it is."""
+    if alert is None:
+        return None if healthy else "deliver"
+    if healthy:
+        if alert.healthy_since is None:
+            return "start_rearm"
+        return "rearm" if _as_utc(alert.healthy_since) <= rearm_cutoff else None
+    # Already alerted for this bad episode: only escalate, and stop any re-arm.
+    worse = _ALERT_SEVERITY.get(status, 1) > _ALERT_SEVERITY.get(alert.status, 1)
+    return "escalate" if worse or alert.healthy_since is not None else None
+
+
 def _update_alert(
     session: Session,
     key: tuple[int, str, str],
@@ -168,47 +187,29 @@ def _update_alert(
     )
     # Most cycles change nothing: look first, and take the writer only when there is a row to
     # advance. It must precede the read that is written from (a read snapshot cannot upgrade).
-    alert = session.exec(lookup).first()
-    changes = alert is not None and (
-        (alert.healthy_since is None or _as_utc(alert.healthy_since) <= rearm_cutoff)
-        if healthy
-        else (
-            alert.healthy_since is not None
-            or _ALERT_SEVERITY.get(status, 1) > _ALERT_SEVERITY.get(alert.status, 1)
-        )
+    change = _planned_change(
+        session.exec(lookup).first(), healthy=healthy, status=status, rearm_cutoff=rearm_cutoff
     )
-    deliver = alert is None and not healthy
     session.rollback()
-    if not changes:
-        return deliver
+    if change is None or change == "deliver":
+        return change == "deliver"
+
     reserve_source_writes(session)
     alert = session.exec(lookup).first()
-
-    if healthy:
-        if alert is not None and alert.healthy_since is None:
+    change = _planned_change(alert, healthy=healthy, status=status, rearm_cutoff=rearm_cutoff)
+    if alert is not None:
+        if change == "start_rearm":
             alert.healthy_since = now
             session.add(alert)
-        elif (
-            alert is not None
-            and alert.healthy_since
-            and _as_utc(alert.healthy_since) <= rearm_cutoff
-        ):
+        elif change == "rearm":
             session.delete(alert)
-        _commit_step(session, context)
-        return False
-
-    if alert is None:  # deleted since the first look
-        session.rollback()
-        return True
-    # Already alerted for this bad episode: only escalate, and stop any re-arm.
-    if alert.healthy_since is not None:
-        alert.healthy_since = None
-        session.add(alert)
-    if _ALERT_SEVERITY.get(status, 1) > _ALERT_SEVERITY.get(alert.status, 1):
-        alert.status = status
-        session.add(alert)
+        elif change == "escalate":
+            alert.healthy_since = None
+            if _ALERT_SEVERITY.get(status, 1) > _ALERT_SEVERITY.get(alert.status, 1):
+                alert.status = status
+            session.add(alert)
     _commit_step(session, context)
-    return False
+    return change == "deliver"  # the row was deleted since the first look
 
 
 def _record_alert(session: Session, alert: WebhookCredentialAlert, context: str) -> None:
