@@ -11,14 +11,29 @@ cannot be shared by the several loops a test run creates.
 import asyncio
 import weakref
 
-_locks: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]" = (
-    weakref.WeakKeyDictionary()
-)
+_Locks = weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]
+
+_identity: _Locks = weakref.WeakKeyDictionary()
+_manual_config: _Locks = weakref.WeakKeyDictionary()
+
+
+def _for_loop(locks: _Locks) -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    lock = locks.get(loop)
+    if lock is None:
+        lock = locks[loop] = asyncio.Lock()
+    return lock
 
 
 def identity_lock() -> asyncio.Lock:
-    loop = asyncio.get_running_loop()
-    lock = _locks.get(loop)
-    if lock is None:
-        lock = _locks[loop] = asyncio.Lock()
-    return lock
+    return _for_loop(_identity)
+
+
+def manual_config_lock() -> asyncio.Lock:
+    """Serialise writers of a dashboard-saved credential's cache copy.
+
+    The sync publishes what it read from ``provider_configs``; a delete or update that ran
+    between the read and the publication would be undone. Taken before the token cache lock
+    and before any database transaction.
+    """
+    return _for_loop(_manual_config)

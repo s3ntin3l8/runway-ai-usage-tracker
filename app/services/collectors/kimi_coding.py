@@ -52,6 +52,7 @@ Error Handling:
 - API errors: Returns error card (401 with explicit API key = invalid key)
 """
 
+import asyncio
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -154,7 +155,7 @@ class KimiCodingCollector(BaseCollector):
                 results = await method(client)
             except Exception as e:
                 logger.warning("Kimi Coding strategy %s failed: %s", s_id, e)
-                self._record_strategy_error(e)
+                await asyncio.to_thread(self._record_strategy_error, e)
                 continue
 
             if self._is_error_result(results):
@@ -243,7 +244,9 @@ class KimiCodingCollector(BaseCollector):
             cli = await self._resolve_cli_token()
             return (cli[0], cli[1], True, cli[2]) if cli else None
 
-        key = credential_provider.get_provider_api_key("kimi_coding", account_id=account_id)
+        key = await asyncio.to_thread(
+            credential_provider.get_provider_api_key, "kimi_coding", account_id=account_id
+        )
         if self._is_valid_credential(key):
             return key, self.INPUT_SOURCE_CONFIG, False, None  # type: ignore[return-value]
 
@@ -292,7 +295,7 @@ class KimiCodingCollector(BaseCollector):
 
         # Local file (registry rule) — access_token + expires_at together.
         try:
-            creds = credential_provider.get_credentials("kimi_coding")
+            creds = await asyncio.to_thread(credential_provider.get_credentials, "kimi_coding")
             if creds.get("cli_access_token"):
                 candidates.append(
                     (
@@ -352,8 +355,8 @@ class KimiCodingCollector(BaseCollector):
         > sidecar-pushed browser cookie.
         """
         account_id = getattr(self, "credential_account_id", None) or self.account_id or "default"
-        db_token = credential_provider.get_provider_session_cookie(
-            "kimi_coding", account_id=account_id
+        db_token = await asyncio.to_thread(
+            credential_provider.get_provider_session_cookie, "kimi_coding", account_id=account_id
         )
         if self._is_valid_credential(db_token):
             return db_token, self.INPUT_SOURCE_CONFIG  # type: ignore[return-value]

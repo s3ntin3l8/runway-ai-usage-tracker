@@ -20,6 +20,7 @@ from sqlmodel import Session, select
 from app.core.utils import has_refresh_credential
 from app.models.db import ProviderConfig, SystemConfig, WebhookConfig, WebhookCredentialAlert
 from app.services.account_identity import resolve_account_id
+from app.services.source_controls_rev import reserve_source_writes
 from app.services.token_health import (
     build_accounts_by_provider,
     is_flagged,
@@ -66,6 +67,7 @@ def _rearm_window_seconds(session: Session) -> int:
         if sys_cfg and sys_cfg.default_poll_interval_seconds
         else _DEFAULT_POLL_INTERVAL_SECONDS
     )
+    session.rollback()
     return max(_REARM_FLOOR_SECONDS, 2 * interval)
 
 
@@ -116,6 +118,86 @@ def _commit_step(session: Session, context: str) -> None:
     except IntegrityError:
         session.rollback()
         logger.debug(f"Credential alert dedup race, skipping this tick: {context}")
+
+
+def _load_alert_targets(
+    session: Session,
+) -> tuple[list[WebhookConfig], dict[tuple[str, str | None], str | None]]:
+    """Opted-in webhooks (detached copies) and account labels; runs in a thread.
+
+    Ends the read transaction, so none is open across the awaits that follow.
+    """
+    configs = [
+        WebhookConfig(**row.model_dump())
+        for row in session.exec(
+            select(WebhookConfig).where(
+                WebhookConfig.active == True,  # noqa: E712
+                WebhookConfig.credential_alerts == True,  # noqa: E712
+            )
+        ).all()
+    ]
+    scope_labels: dict[tuple[str, str | None], str | None] = {}
+    if configs:
+        for r in session.exec(select(ProviderConfig)).all():
+            scope_labels[(r.provider_id, r.account_id)] = r.account_label
+    session.rollback()
+    return configs, scope_labels
+
+
+def _update_alert(
+    session: Session,
+    key: tuple[int, str, str],
+    *,
+    healthy: bool,
+    status: str,
+    now: datetime,
+    rearm_cutoff: datetime,
+    context: str,
+) -> bool:
+    """Advance one dedup row for this cycle; True when an alert has to be delivered.
+
+    Runs in a thread and leaves no transaction open.
+    """
+    webhook_id, provider, account_id = key
+    reserve_source_writes(session)
+    alert = session.exec(
+        select(WebhookCredentialAlert).where(
+            WebhookCredentialAlert.webhook_id == webhook_id,
+            WebhookCredentialAlert.provider_id == provider,
+            WebhookCredentialAlert.account_id == account_id,
+        )
+    ).first()
+
+    if healthy:
+        if alert is not None and alert.healthy_since is None:
+            alert.healthy_since = now
+            session.add(alert)
+        elif (
+            alert is not None
+            and alert.healthy_since
+            and _as_utc(alert.healthy_since) <= rearm_cutoff
+        ):
+            session.delete(alert)
+        _commit_step(session, context)  # nothing to re-arm commits nothing
+        return False
+
+    if alert is None:
+        session.rollback()
+        return True
+    # Already alerted for this bad episode: only escalate, and stop any re-arm.
+    if alert.healthy_since is not None:
+        alert.healthy_since = None
+        session.add(alert)
+    if _ALERT_SEVERITY.get(status, 1) > _ALERT_SEVERITY.get(alert.status, 1):
+        alert.status = status
+        session.add(alert)
+    _commit_step(session, context)
+    return False
+
+
+def _record_alert(session: Session, alert: WebhookCredentialAlert, context: str) -> None:
+    session.add(alert)
+    _commit_step(session, context)
 
 
 def _is_alert_bad(row: dict[str, Any], accounts_by_provider: dict[str, set[str]]) -> bool:
@@ -183,19 +265,9 @@ async def check_credential_alerts(session: Session) -> None:
     a bigger structural change. It keeps the coarser whole-body lock
     instead.)
     """
-    configs = session.exec(
-        select(WebhookConfig).where(
-            WebhookConfig.active == True,  # noqa: E712
-            WebhookConfig.credential_alerts == True,  # noqa: E712
-        )
-    ).all()
+    configs, scope_labels = await asyncio.to_thread(_load_alert_targets, session)
     if not configs:
         return  # nothing opted in — skip the Token Health scan entirely
-
-    scope_labels: dict[tuple[str, str | None], str | None] = {
-        (r.provider_id, r.account_id): r.account_label
-        for r in session.exec(select(ProviderConfig)).all()
-    }
 
     rows = await token_health_service.get_health()
     # Unassigned sources have no account to notify; Token Health still shows
@@ -242,7 +314,8 @@ async def check_credential_alerts(session: Session) -> None:
         return
 
     now = datetime.now(UTC)
-    rearm_cutoff = now - timedelta(seconds=_rearm_window_seconds(session))
+    rearm_window = await asyncio.to_thread(_rearm_window_seconds, session)
+    rearm_cutoff = now - timedelta(seconds=rearm_window)
 
     async with _check_lock, httpx.AsyncClient(timeout=5.0) as client:
         for (provider, account_id), state in keys.items():
@@ -272,43 +345,19 @@ async def check_credential_alerts(session: Session) -> None:
                 if not scope_matches(config, provider, account_id, scope_label):
                     continue
 
-                alert = session.exec(
-                    select(WebhookCredentialAlert).where(
-                        WebhookCredentialAlert.webhook_id == config_id,
-                        WebhookCredentialAlert.provider_id == provider,
-                        WebhookCredentialAlert.account_id == account_id,
-                    )
-                ).first()
-
                 context = f"webhook {config_id} ({provider}/{account_id})"
-
-                if classification == "healthy":
-                    if alert is None:
-                        continue  # no active alert to re-arm
-                    if alert.healthy_since is None:
-                        alert.healthy_since = now
-                        session.add(alert)
-                        _commit_step(session, context)
-                    elif _as_utc(alert.healthy_since) <= rearm_cutoff:
-                        session.delete(alert)
-                        _commit_step(session, context)
+                needs_delivery = await asyncio.to_thread(
+                    _update_alert,
+                    session,
+                    (config_id, provider, account_id),
+                    healthy=classification == "healthy",
+                    status=state["status"],
+                    now=now,
+                    rearm_cutoff=rearm_cutoff,
+                    context=context,
+                )
+                if not needs_delivery:
                     continue
-
-                # classification == "bad"
-                if alert is not None:
-                    changed = False
-                    if alert.healthy_since is not None:
-                        alert.healthy_since = None
-                        changed = True
-                    if _ALERT_SEVERITY.get(state["status"], 1) > _ALERT_SEVERITY.get(
-                        alert.status, 1
-                    ):
-                        alert.status = state["status"]
-                        changed = True
-                    if changed:
-                        session.add(alert)
-                        _commit_step(session, context)
-                    continue  # already alerted for this bad episode
 
                 detail = state["detail"] or {}
                 payload_kwargs = {
@@ -329,14 +378,16 @@ async def check_credential_alerts(session: Session) -> None:
                     logger.error(f"Credential alert delivery failed for {context}: {e}")
                     continue
 
-                session.add(
+                await asyncio.to_thread(
+                    _record_alert,
+                    session,
                     WebhookCredentialAlert(
                         webhook_id=config_id,
                         provider_id=provider,
                         account_id=account_id,
                         status=state["status"],
                         fired_at=now,
-                    )
+                    ),
+                    context,
                 )
-                _commit_step(session, context)
                 logger.info(f"Credential alert fired: {context} ({state['status']})")

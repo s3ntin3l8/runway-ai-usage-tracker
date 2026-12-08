@@ -356,21 +356,26 @@ async def force_collect(
         poller.wake()  # reset dormancy before polling
         await poller.poll_now()
 
-        sidecars_triggered = 0
-        with Session(engine) as session:
-            for sc in session.exec(select(SidecarRegistry)).all():
-                if sc.collection_enabled:
-                    fleet_registry.set_pending_trigger(sc.sidecar_id)
-                    sidecars_triggered += 1
-            cards = session.exec(select(LatestUsage)).all()
+        def _targets() -> tuple[list[str], int]:
+            with Session(engine) as session:
+                enabled = [
+                    sc.sidecar_id
+                    for sc in session.exec(select(SidecarRegistry)).all()
+                    if sc.collection_enabled
+                ]
+                return enabled, len(session.exec(select(LatestUsage)).all())
+
+        sidecar_ids, card_count = await asyncio.to_thread(_targets)
+        for sidecar_id in sidecar_ids:
+            fleet_registry.set_pending_trigger(sidecar_id)
         # poll_now() already updated LatestUsage synchronously above — clear
         # the response cache so a manual "force collect" is visible right away
         # instead of waiting out the fleet/forecast/top-* TTLs.
         cache_clear()
         return {
             "ok": True,
-            "cards": len(cards),
-            "sidecars_triggered": sidecars_triggered,
+            "cards": card_count,
+            "sidecars_triggered": len(sidecar_ids),
         }
     except Exception as e:
         logger.error(f"Force collect failed: {e}")

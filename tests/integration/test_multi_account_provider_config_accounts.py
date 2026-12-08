@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from sqlmodel import Session, select
 
 from app.models.db import CredentialTag, LatestUsage
@@ -634,3 +635,32 @@ def test_a_failed_update_does_not_leave_a_new_account_behind(
         select(ProviderConfig).where(ProviderConfig.account_id == "never-existed")
     ).first()
     assert leftover is None
+
+
+@pytest.mark.parametrize("remove", ["delete", "archive"])
+def test_removing_a_credential_evicts_it_under_the_publish_lock(
+    client: TestClient, monkeypatch, remove: str
+):
+    """A sync publishing a pasted key takes the same lock, so it cannot put the key back."""
+    from app.services.identity_lock import manual_config_lock
+    from app.services.token_cache import token_cache
+
+    path = "/api/v1/system/provider-config/xai/locked-eviction"
+    key = "xai-locked-key"  # pragma: allowlist secret
+    assert client.put(path, json={"api_key": key}, headers=_admin_headers()).status_code == 200
+    held: list[bool] = []
+    evict = token_cache.remove
+
+    async def _remove(*args):
+        held.append(manual_config_lock().locked())
+        await evict(*args)
+
+    monkeypatch.setattr(token_cache, "remove", _remove)
+
+    if remove == "delete":
+        response = client.delete(path, headers=_admin_headers())
+    else:
+        response = client.put(path, json={"archived": True}, headers=_admin_headers())
+
+    assert response.status_code == 200, response.text
+    assert held and all(held)

@@ -138,8 +138,8 @@ class TokenAutoRefresher:
 
         # One query per pass, not per token: the retired accounts and the
         # retired providers refresh nothing.
-        retired_accounts, retired_providers = _retired_credentials(
-            {provider for provider, _account, _label in accounts}
+        retired_accounts, retired_providers = await asyncio.to_thread(
+            _retired_credentials, {provider for provider, _account, _label in accounts}
         )
 
         for provider, account_id, _label in accounts:

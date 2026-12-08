@@ -372,11 +372,15 @@ async def test_change_while_request_is_in_flight_discards_late_result(environmen
         elif change == "remove":
             await cache.remove_source("anthropic", ACCOUNT, SOURCE)
         else:
-            with Session(engine) as s:
-                row = s.get(CredentialSource, 1)
-                row.enabled = False
-                s.add(row)
-                s.commit()
+
+            def _disable() -> None:
+                with Session(engine) as s:
+                    row = s.get(CredentialSource, 1)
+                    row.enabled = False
+                    s.add(row)
+                    s.commit()
+
+            await asyncio.to_thread(_disable)
         return httpx.Response(200, json=profile())
 
     report = await run(request(), upstream)
@@ -656,17 +660,21 @@ async def test_reenable_with_identical_token_invalidates_old_generation(environm
     engine, cache = environment
     calls = []
 
-    def upstream(r):
+    async def upstream(r):
         calls.append(r)
-        with Session(engine) as session:
-            state = session.get(SidecarSourceState, 1)
-            state.generation = 2
-            state.revoked_through = 1
-            contribution = session.get(SidecarSourceContribution, 1)
-            contribution.generation = 2
-            session.add(state)
-            session.add(contribution)
-            session.commit()
+
+        def _revoke() -> None:
+            with Session(engine) as session:
+                state = session.get(SidecarSourceState, 1)
+                state.generation = 2
+                state.revoked_through = 1
+                contribution = session.get(SidecarSourceContribution, 1)
+                contribution.generation = 2
+                session.add(state)
+                session.add(contribution)
+                session.commit()
+
+        await asyncio.to_thread(_revoke)
         tokens, metadata, ts = cache._source_cache["anthropic"][ACCOUNT][SOURCE]
         cache._source_cache["anthropic"][ACCOUNT][SOURCE] = (
             tokens,

@@ -342,8 +342,8 @@ def unused_reason(
     return "shadowed_by_config_key" if origin["shadowed"] else None
 
 
-async def build_inventory() -> CredentialInventory:  # noqa: PLR0915 — one join, kept linear
-    now = time.time()
+def _load_inventory_rows() -> tuple[Any, ...]:
+    """Everything the inventory reads from the database, in one session; runs in a thread."""
     with Session(engine) as session:
         sources = list(session.exec(select(CredentialSource)).all())
         tags: dict[tuple[str, str], list[CredentialTag]] = {}
@@ -383,6 +383,38 @@ async def build_inventory() -> CredentialInventory:  # noqa: PLR0915 — one joi
         # fresh connection that nothing ever returns to the pool — one leaked
         # connection per inventory build, and a file handle that stays open.
         merges = merged_accounts(session)
+    return (
+        sources,
+        tags,
+        machines,
+        labels,
+        configs_by_provider,
+        archived_accounts,
+        pending_by_sidecar,
+        pending_rows,
+        rule_count,
+        pending_usage,
+        data_path,
+        merges,
+    )
+
+
+async def build_inventory() -> CredentialInventory:  # noqa: PLR0915 — one join, kept linear
+    now = time.time()
+    (
+        sources,
+        tags,
+        machines,
+        labels,
+        configs_by_provider,
+        archived_accounts,
+        pending_by_sidecar,
+        pending_rows,
+        rule_count,
+        pending_usage,
+        data_path,
+        merges,
+    ) = await asyncio.to_thread(_load_inventory_rows)
 
     stale_cutoff = datetime.now(UTC) - timedelta(minutes=STALE_THRESHOLD_MINUTES)
 

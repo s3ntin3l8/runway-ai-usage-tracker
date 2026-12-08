@@ -686,29 +686,37 @@ async def test_claude_proof_is_revalidated_after_collector_returns(world, change
             )
         elif change == "remove":
             await cache.remove_source("anthropic", source_id, source_id)
-            with Session(engine) as session:
-                session.delete(
-                    session.exec(
+
+            def _delete_row() -> None:
+                with Session(engine) as session:
+                    session.delete(
+                        session.exec(
+                            select(CredentialSource).where(CredentialSource.source_id == source_id)
+                        ).one()
+                    )
+                    session.commit()
+
+            await asyncio.to_thread(_delete_row)
+        else:
+
+            def _reassign() -> None:
+                with Session(engine) as session:
+                    source = session.exec(
                         select(CredentialSource).where(CredentialSource.source_id == source_id)
                     ).one()
-                )
-                session.commit()
-        else:
-            with Session(engine) as session:
-                source = session.exec(
-                    select(CredentialSource).where(CredentialSource.source_id == source_id)
-                ).one()
-                source.account_id = "operator@example.com"
-                CredentialTagRepo.set_tag(
-                    session,
-                    provider_id="anthropic",
-                    credential_origin=source.credential_origin,
-                    account_id="operator@example.com",
-                    sidecar_id=SIDECAR,
-                    set_by="operator",
-                )
-                session.add(source)
-                session.commit()
+                    source.account_id = "operator@example.com"
+                    CredentialTagRepo.set_tag(
+                        session,
+                        provider_id="anthropic",
+                        credential_origin=source.credential_origin,
+                        account_id="operator@example.com",
+                        sidecar_id=SIDECAR,
+                        set_by="operator",
+                    )
+                    session.add(source)
+                    session.commit()
+
+            await asyncio.to_thread(_reassign)
         return result
 
     smart.collect = interleaved
@@ -735,6 +743,7 @@ async def test_saved_org_change_after_claude_verification_discards_old_org_cards
     )
     org_a = "11111111-1111-4111-8111-111111111111"
     org_b = "22222222-2222-4222-8222-222222222222"
+
     with Session(engine) as session:
         session.add(
             ProviderConfig(provider_id="anthropic", account_id=BOB, claude_organization_id=org_a)
@@ -747,11 +756,15 @@ async def test_saved_org_change_after_claude_verification_discards_old_org_cards
 
     async def interleaved(client):
         result = await collect(client)
-        with Session(engine) as session:
-            config = session.exec(select(ProviderConfig)).one()
-            config.claude_organization_id = org_b
-            session.add(config)
-            session.commit()
+
+        def _switch_org() -> None:
+            with Session(engine) as session:
+                config = session.exec(select(ProviderConfig)).one()
+                config.claude_organization_id = org_b
+                session.add(config)
+                session.commit()
+
+        await asyncio.to_thread(_switch_org)
         return result
 
     smart.collect = interleaved
@@ -893,18 +906,22 @@ async def test_poller_revalidates_claude_proof_after_manager_returns(world, monk
             )
         elif change == "remove":
             await cache.remove_source("anthropic", BOB, source_id)
-        with Session(engine) as session:
-            if change == "remove":
-                session.delete(session.exec(select(CredentialSource)).one())
-            elif change == "reassign":
-                source = session.exec(select(CredentialSource)).one()
-                source.account_id = "operator@example.com"
-                session.add(source)
-            elif change == "organization":
-                config = session.exec(select(ProviderConfig)).one()
-                config.claude_organization_id = "22222222-2222-4222-8222-222222222222"
-                session.add(config)
-            session.commit()
+
+        def _change_rows() -> None:
+            with Session(engine) as session:
+                if change == "remove":
+                    session.delete(session.exec(select(CredentialSource)).one())
+                elif change == "reassign":
+                    source = session.exec(select(CredentialSource)).one()
+                    source.account_id = "operator@example.com"
+                    session.add(source)
+                elif change == "organization":
+                    config = session.exec(select(ProviderConfig)).one()
+                    config.claude_organization_id = "22222222-2222-4222-8222-222222222222"
+                    session.add(config)
+                session.commit()
+
+        await asyncio.to_thread(_change_rows)
         return result
 
     monkeypatch.setattr(manager, "collect_all", late_change)
@@ -947,14 +964,18 @@ async def test_poller_proof_validation_leaves_the_account_config_unchanged(
     async def config_changes_after_collection():
         result = await collect_all()
         assert result and result[0].claude_source_proof.organization_id == CLAUDE_ORG
-        with Session(engine) as session:
-            config = session.exec(select(ProviderConfig)).one()
-            if config_state == "missing":
-                session.delete(config)
-            else:
-                config.claude_organization_id = None
-                session.add(config)
-            session.commit()
+
+        def _change_config() -> None:
+            with Session(engine) as session:
+                config = session.exec(select(ProviderConfig)).one()
+                if config_state == "missing":
+                    session.delete(config)
+                else:
+                    config.claude_organization_id = None
+                    session.add(config)
+                session.commit()
+
+        await asyncio.to_thread(_change_config)
         return result
 
     monkeypatch.setattr(manager, "collect_all", config_changes_after_collection)
@@ -1047,6 +1068,7 @@ async def test_manager_rejected_regular_claude_poll_preserves_last_good(
         poller = BackgroundPoller()
         await poller.poll_now()
         await manager.sync_collectors(force=True)
+
         with Session(engine) as session:
             assert len(session.exec(select(LatestUsageContribution)).all()) == 1
         if fallback:
@@ -1108,21 +1130,25 @@ async def test_manager_rejected_regular_claude_poll_preserves_last_good(
                 )
             elif change == "remove":
                 await cache.remove_source("anthropic", BOB, source_id)
-            with Session(engine) as session:
-                if change in ("remove", "reassign"):
-                    source = session.exec(
-                        select(CredentialSource).where(CredentialSource.source_id == source_id)
-                    ).one()
-                    if change == "remove":
-                        session.delete(source)
-                    else:
-                        source.account_id = "operator@example.com"
-                        session.add(source)
-                elif change == "organization":
-                    config = session.exec(select(ProviderConfig)).one()
-                    config.claude_organization_id = "22222222-2222-4222-8222-222222222222"
-                    session.add(config)
-                session.commit()
+
+            def _change_rows() -> None:
+                with Session(engine) as session:
+                    if change in ("remove", "reassign"):
+                        source = session.exec(
+                            select(CredentialSource).where(CredentialSource.source_id == source_id)
+                        ).one()
+                        if change == "remove":
+                            session.delete(source)
+                        else:
+                            source.account_id = "operator@example.com"
+                            session.add(source)
+                    elif change == "organization":
+                        config = session.exec(select(ProviderConfig)).one()
+                        config.claude_organization_id = "22222222-2222-4222-8222-222222222222"
+                        session.add(config)
+                    session.commit()
+
+            await asyncio.to_thread(_change_rows)
             return result
 
         monkeypatch.setattr(smart, "collect", interleaved)

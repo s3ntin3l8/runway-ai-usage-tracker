@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from urllib.parse import urlparse
 
 import httpx
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select, update
 
 from app.models.db import ProviderConfig, WebhookConfig
 from app.models.schemas import LimitCard
@@ -99,17 +99,10 @@ async def check_and_fire(cards: list[LimitCard], session: Session) -> None:
     below) — a bigger structural change than this fix's scope covers.
     """
     async with _fire_lock:
-        configs = session.exec(
-            select(WebhookConfig).where(WebhookConfig.active == True)  # noqa: E712
-        ).all()
+        configs, scope_labels = await asyncio.to_thread(_load_alert_targets, session)
         if not configs:
             return
-
-        # (provider_id, account_id) → account_label for scope canonicalisation.
-        scope_labels = {
-            (r.provider_id, r.account_id): r.account_label
-            for r in session.exec(select(ProviderConfig)).all()
-        }
+        fired: dict[int, datetime | None] = {}
 
         # Build provider → cards lookup
         card_by_provider: dict[str, list[LimitCard]] = {}
@@ -169,18 +162,52 @@ async def check_and_fire(cards: list[LimitCard], session: Session) -> None:
                 # clear last_fired_at and re-arm a scoped alert that never recovered.
                 if saw_usable and all_recovered and config.last_fired_at is not None:
                     config.last_fired_at = None
-                    session.add(config)
+                    if config.id is not None:
+                        fired[config.id] = None
                 # Fire: at least one card is breaching and no active breach recorded
                 elif breaching and config.last_fired_at is None:
                     card, used_pct = max(breaching, key=lambda x: x[1])
                     try:
                         await fire_webhook(client, config, card, used_pct)
                         config.last_fired_at = datetime.now(UTC)
-                        session.add(config)
+                        if config.id is not None:
+                            fired[config.id] = config.last_fired_at
                     except Exception as e:
                         logger.error(f"Webhook delivery failed for config {config.id}: {e}")
 
-        session.commit()
+        await asyncio.to_thread(_save_last_fired, session, fired)
+
+
+def _load_alert_targets(
+    session: Session,
+) -> tuple[list[WebhookConfig], dict[tuple[str, str], str | None]]:
+    """Active webhooks (as detached copies) and account labels; runs in a thread.
+
+    Ends the read transaction, so none is open across the deliveries.
+    """
+    configs = [
+        WebhookConfig(**row.model_dump())
+        for row in session.exec(
+            select(WebhookConfig).where(WebhookConfig.active == True)  # noqa: E712
+        ).all()
+    ]
+    # (provider_id, account_id) → account_label for scope canonicalisation.
+    scope_labels = {
+        (r.provider_id, r.account_id): r.account_label
+        for r in session.exec(select(ProviderConfig)).all()
+    }
+    session.rollback()
+    return configs, scope_labels
+
+
+def _save_last_fired(session: Session, fired: dict[int, datetime | None]) -> None:
+    for config_id, value in fired.items():
+        session.exec(
+            update(WebhookConfig)
+            .where(col(WebhookConfig.id) == config_id)
+            .values(last_fired_at=value)
+        )
+    session.commit()
 
 
 def scope_matches(

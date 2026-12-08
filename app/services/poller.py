@@ -13,6 +13,8 @@ from app.models.schemas import LimitCard
 from app.services.accumulator import upsert_latest_usage
 from app.services.collector_manager import LOCAL_SIDECAR_ID, manager
 from app.services.credential_sources import KEYCHAIN_GOVERNED_KINDS
+from app.services.identity_lock import identity_lock
+from app.services.source_controls_rev import reserve_source_writes
 from app.services.token_cache import TokenCache
 
 logger = logging.getLogger(__name__)
@@ -93,6 +95,8 @@ class BackgroundPoller:
         self._running = False
         self._snapshot_hashes: dict[str, deque] = {}  # key → deque(maxlen=3) of SHA hex digests
         self._wake_event = asyncio.Event()
+        # Last computed tick rate: what ``wake`` restores without a database read.
+        self._effective_interval = self._base_interval
 
     def _compute_effective_interval(self) -> int:
         """Tick rate = max(floor, min(global_default, *enabled_per_provider_overrides)).
@@ -120,7 +124,8 @@ class BackgroundPoller:
                     if r.poll_interval_seconds
                 ]
                 candidates = [global_interval, *overrides]
-                return max(_FLOOR_SECONDS, min(candidates))
+                self._effective_interval = max(_FLOOR_SECONDS, min(candidates))
+                return self._effective_interval
         except Exception as e:
             logger.debug(f"Could not compute effective interval, using base: {e}")
             return self._base_interval
@@ -151,7 +156,9 @@ class BackgroundPoller:
             # When not dormant, refresh interval from DB so config edits apply
             # on the next tick without a server restart.
             if self._interval != _SLEEP_INTERVAL:
-                self._interval = self._compute_effective_interval()
+                computed = await asyncio.to_thread(self._compute_effective_interval)
+                if self._interval != _SLEEP_INTERVAL:  # a poll may have gone dormant meanwhile
+                    self._interval = computed
             interval = self._interval
 
             # Wait for either the interval to pass or a manual 'wake' event
@@ -214,7 +221,7 @@ class BackgroundPoller:
         if any_changed:
             if self._interval == _SLEEP_INTERVAL:
                 logger.info("Activity detected — resuming normal polling interval")
-                self._interval = self._compute_effective_interval()
+                self._interval = self._effective_interval
                 self._snapshot_hashes.clear()
             return
 
@@ -231,7 +238,7 @@ class BackgroundPoller:
         """Reset dormancy state and restore normal polling interval immediately."""
         if self._interval == _SLEEP_INTERVAL:
             logger.info("Manual wake: restoring normal poll interval")
-            self._interval = self._compute_effective_interval()
+            self._interval = self._effective_interval
         self._snapshot_hashes.clear()
         self._wake_event.set()  # interrupt the _run_loop wait
 
@@ -262,15 +269,14 @@ class BackgroundPoller:
         ]
         return accepted, outcomes
 
-    async def poll_now(self):
-        """Execute a single collection and snapshot cycle."""
-        logger.info("Starting scheduled background collection...")
-        cards = await manager.collect_all()
-        outcomes = getattr(manager, "last_collection_outcomes", [])
-
+    def _persist_poll(
+        self, cards: list[dict[str, Any]], outcomes: list[dict[str, Any]]
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Validate and write one poll's cards in one transaction; runs in a thread."""
         with Session(engine) as session:
+            # The writer first: nothing may commit between the proof check and the writes.
+            reserve_source_writes(session)
             cards, outcomes = self._validated_cards(session, cards, outcomes)
-            self._update_sleep_state(cards)
             for card_dict in cards:
                 try:
                     provider_id = card_dict.get("provider_id")
@@ -357,6 +363,19 @@ class BackgroundPoller:
             session.commit()
             if cards or outcomes:
                 logger.info(f"Background poll complete. Snapshotted {len(cards)} metrics.")
+        return cards, outcomes
+
+    async def poll_now(self):
+        """Execute a single collection and snapshot cycle."""
+        logger.info("Starting scheduled background collection...")
+        cards = await manager.collect_all()
+        outcomes = getattr(manager, "last_collection_outcomes", [])
+
+        # Ingest and identity promotion change bindings and cache generations: neither may
+        # run between a card's proof check and the commit of its write.
+        async with identity_lock():
+            cards, outcomes = await asyncio.to_thread(self._persist_poll, cards, outcomes)
+        self._update_sleep_state(cards)
         if not cards and not outcomes:
             logger.debug("No metrics collected during background poll.")
 

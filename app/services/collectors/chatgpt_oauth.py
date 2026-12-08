@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -41,7 +42,7 @@ class ChatGPTWebOAuthMixin:
         # A collector pinned to a source bundle reads only that bundle, never the env /
         # Settings credential of another account.
         auth_data = (
-            credential_provider.get_chatgpt_data()
+            await asyncio.to_thread(credential_provider.get_chatgpt_data)
             if pinned is None
             else CredentialMap({}, sources={})
         )

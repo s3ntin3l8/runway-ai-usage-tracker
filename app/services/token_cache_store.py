@@ -110,8 +110,13 @@ class TokenCacheStore:
 
                     replacement = {**previous[0], **tokens}
                     if not self.is_staler(tokens, previous[0]):
-                        replace_cached_source(
-                            provider, source_id, account_id, previous[0], replacement
+                        await asyncio.to_thread(
+                            replace_cached_source,
+                            provider,
+                            source_id,
+                            account_id,
+                            previous[0],
+                            replacement,
                         )
                     self._durable_revision = -1
                     await self._reload_durable_unlocked()

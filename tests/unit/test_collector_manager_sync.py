@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
@@ -314,13 +315,12 @@ class TestCollectorManagerInitialization:
         results[3].first.return_value = None  # SystemConfig
         mock_db_session.exec.side_effect = results
         manager.smart_collectors = {}
-        manager._sync_manual_config_to_cache = AsyncMock(
-            side_effect=OperationalError("INSERT", {}, Exception("database is locked"))
-        )
+        locked = OperationalError("INSERT", {}, Exception("database is locked"))
 
-        await manager.sync_collectors(force=True)
+        with patch("app.services.credential_sources.touch_source", side_effect=locked) as touch:
+            await manager.sync_collectors(force=True)
 
-        manager._sync_manual_config_to_cache.assert_awaited_once()
+        touch.assert_called_once()
         # The load itself completed: the account-keyed provider gets no blanket
         # default, while providers with no config at all still do.
         assert "opencode:default" not in manager.smart_collectors
@@ -921,19 +921,22 @@ async def test_non_claude_promotion_failure_keeps_legacy_collected_cards(
         collector.account_id = "verified@example.com"
         if promotion_failure == "operator_other":
             # An operator reassigned this exact source while collection was in flight.
-            with Session(engine) as session:
-                CredentialTagRepo.set_tag(
-                    session,
-                    provider_id="antigravity",
-                    credential_origin=origin,
-                    account_id="operator@example.com",
-                    sidecar_id="host",
-                    set_by="operator",
-                )
-                source = session.exec(select(CredentialSource)).one()
-                source.account_id = "operator@example.com"
-                session.add(source)
-                session.commit()
+            def _reassign() -> None:
+                with Session(engine) as session:
+                    CredentialTagRepo.set_tag(
+                        session,
+                        provider_id="antigravity",
+                        credential_origin=origin,
+                        account_id="operator@example.com",
+                        sidecar_id="host",
+                        set_by="operator",
+                    )
+                    source = session.exec(select(CredentialSource)).one()
+                    source.account_id = "operator@example.com"
+                    session.add(source)
+                    session.commit()
+
+            await asyncio.to_thread(_reassign)
         return [{"service_name": "Antigravity", "remaining": 7}]
 
     smart.collect = AsyncMock(side_effect=collect)

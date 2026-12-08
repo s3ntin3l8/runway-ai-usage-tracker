@@ -255,8 +255,10 @@ class OllamaCollector(BaseCollector):
 
     async def is_configured(self) -> bool:
         """Ollama is configured when either an API key or a session cookie is cached."""
-        if credential_provider.get_provider_api_key(
-            "ollama", account_id=self.credential_account_id
+        if await asyncio.to_thread(
+            credential_provider.get_provider_api_key,
+            "ollama",
+            account_id=self.credential_account_id,
         ):
             return True
         if self.credential_account_id == "default" and settings.OLLAMA_API_KEY:
@@ -303,8 +305,10 @@ class OllamaCollector(BaseCollector):
     async def _get_api_key(self) -> str | None:
         """Resolve config, sidecar, then server environment credentials."""
         self.current_input_source = "unknown"
-        key = credential_provider.get_provider_api_key(
-            "ollama", account_id=self.credential_account_id
+        key = await asyncio.to_thread(
+            credential_provider.get_provider_api_key,
+            "ollama",
+            account_id=self.credential_account_id,
         )
         if key:
             self.current_input_source = "config"
@@ -338,8 +342,10 @@ class OllamaCollector(BaseCollector):
         """Combine session cookies (including chunked ones) into a header string."""
         # 1. DB-stored session cookie (manual override set via settings UI)
         self.current_input_source = "unknown"
-        db_token = credential_provider.get_provider_session_cookie(
-            "ollama", account_id=self.credential_account_id
+        db_token = await asyncio.to_thread(
+            credential_provider.get_provider_session_cookie,
+            "ollama",
+            account_id=self.credential_account_id,
         )
         if db_token:
             self.current_input_source = "config"

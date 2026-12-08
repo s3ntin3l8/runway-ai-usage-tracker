@@ -1,5 +1,6 @@
 """Claude Console balances. Console and Claude.ai sessions are independent."""
 
+import asyncio
 import math
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
@@ -222,10 +223,10 @@ class AnthropicConsoleCollector(BaseCollector):
         )
 
     async def is_configured(self) -> bool:
-        return bool(self._cookie())
+        return bool(await asyncio.to_thread(self._cookie))
 
     async def _primary_strategy(self, client: httpx.AsyncClient) -> list[dict[str, Any]]:
-        cookie = self._cookie()
+        cookie = await asyncio.to_thread(self._cookie)
         if not cookie:
             return []
         try:

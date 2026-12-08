@@ -300,7 +300,7 @@ class GitHubCollector(BaseCollector):
     async def _get_token(self) -> str | None:
         """Internal helper to get token from multiple sources."""
         # Check standard credentials
-        creds = credential_provider.get_github_data()
+        creds = await asyncio.to_thread(credential_provider.get_github_data)
         token = creds.get("api_key")
 
         if token:

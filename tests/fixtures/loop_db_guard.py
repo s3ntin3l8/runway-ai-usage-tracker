@@ -15,7 +15,6 @@ from __future__ import annotations
 import asyncio
 import inspect
 import os
-import re
 import sys
 import threading
 from collections import Counter
@@ -54,7 +53,7 @@ def _call_site() -> str | None:
             rel = os.path.relpath(filename, ROOT)
             if leaf is None:
                 leaf = f"{rel}:{code.co_name}"
-            if code.co_flags & inspect.CO_COROUTINE:
+            if code.co_flags & (inspect.CO_COROUTINE | inspect.CO_ASYNC_GENERATOR):
                 return f"{rel}:{frame.f_lineno}:{code.co_name} -> {leaf}"
         frame = frame.f_back
     # No coroutine frame: sync app code driven straight from test code, not from the server.
@@ -83,21 +82,6 @@ def drain() -> dict[str, int]:
         found = dict(_violations)
         _violations.clear()
     return found
-
-
-def allowlist() -> set[str]:
-    """`file:function` entries that may still query on the loop (see loop_db_allowlist.txt)."""
-    path = Path(__file__).with_name("loop_db_allowlist.txt")
-    return {
-        line.strip()
-        for line in path.read_text().splitlines()
-        if line.strip() and not line.startswith("#")
-    }
-
-
-def is_allowed(site: str) -> bool:
-    match = re.match(r"(app/[^:]+):\d+:(\S+) ->", site)
-    return bool(match) and f"{match.group(1)}:{match.group(2)}" in allowlist()
 
 
 def report_file() -> Path | None:

@@ -38,6 +38,7 @@ from app.services.collectors.openrouter import OpenRouterCollector
 from app.services.collectors.xai import XaiCollector
 from app.services.collectors.zai import ZaiCollector
 from app.services.credential_sources import is_sidecar_source
+from app.services.identity_lock import manual_config_lock
 from app.services.refresh_policy import (
     KEEP_ALIVE_PROVIDERS,
     keep_alive_for,
@@ -101,6 +102,8 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
         # After a failed config load, retry soon but not on every request.
         self._sync_retry_at: float = 0.0
         self.credential_source_preferences: dict[tuple[str, str], dict[str, tuple[bool, int]]] = {}
+        # Outcomes recorded while a sync reads its snapshot: replayed over it.
+        self._health_since_load: list[tuple[str, list]] | None = None
         # (provider, account) -> source_id -> (last health, next_retry_at): what failover needs
         # to push a rejected credential behind working ones and rest it between retries.
         self._credential_source_state: dict[
@@ -120,6 +123,108 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
         now = time.time()
         return now < self._sync_retry_at or now - self.last_sync_time < 60.0
 
+    @staticmethod
+    def _load_provider_config_snapshot() -> tuple[dict[str, dict[str, Any]], bool]:
+        """Saved configs as ``provider_id -> account_id -> values``; runs in a thread.
+
+        The nested map handles multi-account overrides. The second value says whether any
+        enabled row holds a pasted credential.
+        """
+        from types import SimpleNamespace
+
+        from sqlmodel import Session
+        from sqlmodel import select as sqlselect
+
+        from app.core.db import engine
+        from app.models.db import ProviderConfig
+
+        db_configs: dict[str, dict[str, Any]] = {}
+        has_manual_credentials = False
+        with Session(engine) as session:
+            for r in session.exec(sqlselect(ProviderConfig)).all():
+                # Keep a detached value snapshot. Retaining ORM instances makes later
+                # attribute reads fail when expire_on_commit is enabled (and can trigger
+                # implicit DB access).
+                db_configs.setdefault(r.provider_id, {})[r.account_id] = SimpleNamespace(
+                    enabled=r.enabled,
+                    archived=r.archived,
+                    poll_interval_seconds=r.poll_interval_seconds,
+                    account_label=r.account_label,
+                    strategies=r.strategies,
+                )
+                if r.enabled and (r.api_key or r.session_cookie):
+                    has_manual_credentials = True
+        return db_configs, has_manual_credentials
+
+    @staticmethod
+    def _touch_manual_config_sources() -> list[tuple[Any, tuple[bool, int]]]:
+        """Register each pasted credential's source row; runs in a thread.
+
+        Returns the values to publish to the token cache with the operator's preference.
+        """
+        from types import SimpleNamespace
+
+        from sqlmodel import Session, col
+        from sqlmodel import select as sqlselect
+
+        from app.core.db import engine
+        from app.models.db import ProviderConfig
+        from app.services.credential_sources import touch_source
+        from app.services.source_controls_rev import reserve_source_writes
+
+        manual: list[tuple[Any, tuple[bool, int]]] = []
+        with Session(engine) as session:
+            reserve_source_writes(session)
+            for cfg in session.exec(
+                sqlselect(ProviderConfig).where(col(ProviderConfig.enabled))
+            ).all():
+                if not (cfg.api_key or cfg.session_cookie):
+                    continue
+                source = touch_source(
+                    session,
+                    provider_id=cfg.provider_id,
+                    account_id=cfg.account_id or "default",
+                    source_id=f"config:{cfg.provider_id}:{cfg.account_id or 'default'}",
+                    source_type="config",
+                    source_label="Manual configuration",
+                )
+                values = SimpleNamespace(
+                    provider_id=cfg.provider_id,
+                    account_id=cfg.account_id,
+                    api_key=cfg.api_key,
+                    session_cookie=cfg.session_cookie,
+                    oai_sc_cookie=cfg.oai_sc_cookie,
+                )
+                manual.append((values, (source.enabled, source.priority)))
+            session.commit()
+        return manual
+
+    @staticmethod
+    def _load_source_snapshot() -> tuple[
+        dict[tuple[str, str], dict[str, tuple[bool, int]]],
+        dict[tuple[str, str], dict[str, tuple[str, datetime | None]]],
+        int | None,
+    ]:
+        """Source preferences, source health and the global poll interval; runs in a thread."""
+        from sqlmodel import Session
+        from sqlmodel import select as sqlselect
+
+        from app.core.db import engine
+        from app.models.db import CredentialSource, SystemConfig
+
+        preferences: dict[tuple[str, str], dict[str, tuple[bool, int]]] = {}
+        state: dict[tuple[str, str], dict[str, tuple[str, datetime | None]]] = {}
+        interval: int | None = None
+        with Session(engine) as session:
+            for row in session.exec(sqlselect(CredentialSource)).all():
+                key = (row.provider_id, row.account_id)
+                preferences.setdefault(key, {})[row.source_id] = (row.enabled, row.priority)
+                state.setdefault(key, {})[row.source_id] = (row.health, row.next_retry_at)
+            sys_cfg = session.exec(sqlselect(SystemConfig)).first()
+            if sys_cfg and sys_cfg.default_poll_interval_seconds:
+                interval = sys_cfg.default_poll_interval_seconds
+        return preferences, state, interval
+
     async def sync_collectors(  # noqa: PLR0915 — known-debt: smart-collector lifecycle, refactor tracked separately
         self, *, force: bool = False
     ):
@@ -137,39 +242,10 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
             # are waiting on the lock simultaneously.
             if not force and self._sync_throttled():
                 return
-            # Load DB provider configs: provider_id -> account_id -> ProviderConfig
-            # We use a nested map to handle multi-account overrides correctly.
-            db_configs: dict[str, dict[str, Any]] = {}
-            global_poll_interval: int | None = None
-            source_preferences: dict[tuple[str, str], dict[str, tuple[bool, int]]] = {}
-            source_state: dict[tuple[str, str], dict[str, tuple[str, datetime | None]]] = {}
             try:
-                from types import SimpleNamespace
-
-                from sqlmodel import Session, col
-                from sqlmodel import select as sqlselect
-
-                from app.core.db import engine
-                from app.models.db import CredentialSource, ProviderConfig, SystemConfig
-
-                has_manual_credentials = False
-                with Session(engine) as _s:
-                    for r in _s.exec(sqlselect(ProviderConfig)).all():
-                        if r.provider_id not in db_configs:
-                            db_configs[r.provider_id] = {}
-                        # Keep a detached value snapshot. The session closes
-                        # below; retaining ORM instances here makes later
-                        # attribute reads fail when expire_on_commit is
-                        # enabled (and can trigger implicit DB access).
-                        db_configs[r.provider_id][r.account_id] = SimpleNamespace(
-                            enabled=r.enabled,
-                            archived=r.archived,
-                            poll_interval_seconds=r.poll_interval_seconds,
-                            account_label=r.account_label,
-                            strategies=r.strategies,
-                        )
-                        if r.enabled and (r.api_key or r.session_cookie):
-                            has_manual_credentials = True
+                db_configs, has_manual_credentials = await asyncio.to_thread(
+                    self._load_provider_config_snapshot
+                )
 
                 # Sync manual tokens to cache to survive reloads/restarts. This
                 # writes (``touch_source``), so it runs after the config snapshot
@@ -178,13 +254,10 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                 # treated as unconfigured and gets a blanket ``default`` collector.
                 if has_manual_credentials:
                     try:
-                        with Session(engine) as _s:
-                            for cfg in _s.exec(
-                                sqlselect(ProviderConfig).where(col(ProviderConfig.enabled))
-                            ).all():
-                                if cfg.api_key or cfg.session_cookie:
-                                    await self._sync_manual_config_to_cache(cfg, _s)
-                            _s.commit()
+                        async with manual_config_lock():
+                            manual = await asyncio.to_thread(self._touch_manual_config_sources)
+                            for cfg, preference in manual:
+                                await self._sync_manual_config_to_cache(cfg, preference)
                     except Exception as e:
                         logger.warning("Could not sync manual provider credentials: %s", e)
 
@@ -197,19 +270,13 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                 except Exception:
                     logger.warning("Could not sync the Claude environment session", exc_info=True)
 
-                with Session(engine) as _s:
-                    for row in _s.exec(sqlselect(CredentialSource)).all():
-                        account_sources = source_preferences.setdefault(
-                            (row.provider_id, row.account_id), {}
-                        )
-                        account_sources[row.source_id] = (row.enabled, row.priority)
-                        source_state.setdefault((row.provider_id, row.account_id), {})[
-                            row.source_id
-                        ] = (row.health, row.next_retry_at)
-
-                    sys_cfg = _s.exec(sqlselect(SystemConfig)).first()
-                    if sys_cfg and sys_cfg.default_poll_interval_seconds:
-                        global_poll_interval = sys_cfg.default_poll_interval_seconds
+                # Health recorded while the snapshot is read in a thread is newer than it.
+                self._health_since_load = []
+                (
+                    source_preferences,
+                    source_state,
+                    global_poll_interval,
+                ) = await asyncio.to_thread(self._load_source_snapshot)
 
             except Exception as e:
                 # Without the saved configs every provider looks unconfigured and
@@ -217,6 +284,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                 # retires. Keep the current collectors and retry shortly
                 # (``last_sync_time`` is deliberately left alone).
                 logger.warning("Could not load provider configs from DB; keeping collectors: %s", e)
+                self._health_since_load = None
                 self._sync_retry_at = time.time() + 5.0
                 return
             self._sync_retry_at = 0.0
@@ -232,6 +300,9 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
             }
             self.credential_source_preferences = source_preferences
             self._credential_source_state = source_state
+            recorded, self._health_since_load = self._health_since_load or [], None
+            for provider_id, fresh in recorded:
+                self._apply_source_health(provider_id, fresh)
             await self.reconcile_token_cache_from_durable_tags()
 
             # 1. Ensure Default/Static collectors are present
@@ -437,7 +508,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
             await self._client.aclose()
             self._client = None
 
-    async def _sync_manual_config_to_cache(self, r, session=None):
+    async def _sync_manual_config_to_cache(self, r, preference: tuple[bool, int] = (True, 0)):
         """Helper to push a single ProviderConfig into the token cache."""
         from app.core.utils import IdentityExtractor
 
@@ -495,21 +566,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
 
         if all_tokens:
             source_id = f"config:{r.provider_id}:{r.account_id or 'default'}"
-            enabled = True
-            priority = 0
-            if session is not None:
-                from app.services.credential_sources import touch_source
-
-                source = touch_source(
-                    session,
-                    provider_id=r.provider_id,
-                    account_id=r.account_id or "default",
-                    source_id=source_id,
-                    source_type="config",
-                    source_label="Manual configuration",
-                )
-                enabled = source.enabled
-                priority = source.priority
+            enabled, priority = preference
             await token_cache.store(
                 r.provider_id,
                 all_tokens,
@@ -670,7 +727,10 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
             result = await self._collect_with_source_failover(key, client, health_updates)
         # Release the shared semaphore before doing synchronous DB I/O.
         if isinstance(provider_id, str) and isinstance(account_id, str):
-            self._record_source_health(provider_id, account_id, health_updates)
+            fresh = await asyncio.to_thread(
+                self._record_source_health, provider_id, account_id, health_updates
+            )
+            self._apply_source_health(provider_id, fresh or [])
             if not health_updates and key.endswith(":default"):
                 # No cache-backed source was tried, so the default collector used
                 # credentials the server host found itself (env var).
@@ -957,30 +1017,24 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                     scrub_log(candidate.get("source_id")),
                 )
 
-    async def reconcile_token_cache_from_durable_tags(
-        self,
-        *,
-        provider_id: str | None = None,
-        source_id: str | None = None,
-    ) -> int:
-        """Move cached sidecar credentials to accounts named by durable tags.
-
-        Tags commit before the in-memory cache can be updated. Rechecking the
-        durable mapping during startup/sync and after promotions closes that
-        gap without relying on a later sidecar heartbeat.
-        """
+    @staticmethod
+    def _apply_durable_tags(
+        provider_ids: list[str],
+        candidates_by_provider: dict[str, list[dict[str, Any]]],
+        source_id: str | None,
+    ) -> list[tuple[str, str, str, str, tuple[bool, int] | None, str | None]]:
+        """Re-home source rows to their tagged accounts; return the cache moves to make."""
         from sqlmodel import Session, select
 
         from app.core.db import engine
         from app.models.db import CredentialSource
         from app.services.credential_tags import CredentialTagRepo, ParkedMapping
+        from app.services.source_controls_rev import reserve_source_writes
 
-        provider_ids = [provider_id] if provider_id else list(self.collector_registry)
         moves: list[tuple[str, str, str, str, tuple[bool, int] | None, str | None]] = []
-        candidates_by_provider: dict[str, list[dict[str, Any]]] = {}
-        for pid in provider_ids:
-            candidates_by_provider[pid] = await token_cache.get_all_source_descriptors(pid)
         with Session(engine) as session:
+            # Reads precede writes: take the writer first, a read snapshot cannot upgrade.
+            reserve_source_writes(session)
             # A durable tag whose target account is archived is *parked*: it
             # resolves the credential but must never move the cached secret
             # into the retired account's slot. The predicate is tag-aware — a
@@ -1073,6 +1127,30 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
             # from this mapping by the next startup or reconciliation pass.
             session.commit()
 
+        return moves
+
+    async def reconcile_token_cache_from_durable_tags(
+        self,
+        *,
+        provider_id: str | None = None,
+        source_id: str | None = None,
+    ) -> int:
+        """Move cached sidecar credentials to accounts named by durable tags.
+
+        Tags commit before the in-memory cache can be updated. Rechecking the
+        durable mapping during startup/sync and after promotions closes that
+        gap without relying on a later sidecar heartbeat.
+        """
+        provider_ids = [provider_id] if provider_id else list(self.collector_registry)
+        candidates_by_provider: dict[str, list[dict[str, Any]]] = {}
+        for pid in provider_ids:
+            candidates_by_provider[pid] = await token_cache.get_all_source_descriptors(pid)
+        if not any(candidates_by_provider.values()):
+            return 0  # nothing cached to re-home: don't take the database writer
+        moves = await asyncio.to_thread(
+            self._apply_durable_tags, provider_ids, candidates_by_provider, source_id
+        )
+
         for pid, candidate_id, target, old_account_id, preference, generation in moves:
             if not await token_cache.move_source(
                 pid,
@@ -1093,9 +1171,10 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
 
     def _record_source_health(
         self, provider_id: str, account_id: str, updates: dict[str, str]
-    ) -> None:
+    ) -> list[tuple[str, str, str, datetime | None]]:
+        """Write each source's outcome; runs in a thread. See ``_apply_source_health``."""
         if not updates:
-            return
+            return []
 
         from sqlmodel import Session, col
         from sqlmodel import select as sqlselect
@@ -1135,9 +1214,16 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                 session.add(row)
                 fresh.append((row.account_id, row.source_id, row.health, row.next_retry_at))
             session.commit()
+        return fresh
+
+    def _apply_source_health(
+        self, provider_id: str, fresh: list[tuple[str, str, str, datetime | None]]
+    ) -> None:
         # Failover reads this cache; waiting for the next sync would re-try a source that
         # just failed for up to a minute. Keyed by the row's own account (a promoted source no
         # longer lives under the collector's pre-run id), the same key the sync loads.
+        if self._health_since_load is not None:
+            self._health_since_load.append((provider_id, fresh))
         for row_account_id, source_id, health, retry_at in fresh:
             self._credential_source_state.setdefault((provider_id, row_account_id), {})[
                 source_id

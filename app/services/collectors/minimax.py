@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Any
@@ -123,7 +124,9 @@ class MiniMaxCollector(BaseCollector):
         key, so the kind is remembered here and decides the request.
         """
         account_id = getattr(self, "credential_account_id", None) or self.account_id or "default"
-        db_key = credential_provider.get_provider_api_key("minimax", account_id=account_id)
+        db_key = await asyncio.to_thread(
+            credential_provider.get_provider_api_key, "minimax", account_id=account_id
+        )
         if db_key:
             self.current_input_source = "config"
             self._credential_kind = _credential_kind_of(db_key)
