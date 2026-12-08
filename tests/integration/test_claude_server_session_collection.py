@@ -47,7 +47,8 @@ def engine(monkeypatch, tmp_path):
     engine = create_sqlite_engine(f"sqlite:///{tmp_path / 'env.db'}")
     SQLModel.metadata.create_all(engine)
     monkeypatch.setattr("app.core.db.engine", engine)
-    return engine
+    yield engine
+    engine.dispose()
 
 
 @pytest.mark.asyncio

@@ -33,6 +33,7 @@ from app.services.account_merges import (
 )
 from app.services.collector_manager import manager
 from app.services.credential_tags import CredentialTagRepo
+from app.services.identity_lock import manual_config_lock
 from app.services.token_cache import token_cache
 
 logger = logging.getLogger(__name__)
@@ -317,9 +318,12 @@ async def apply_provider_account_merge(
     # archive write path follows. Evicted after the commit, like the DELETE
     # path: a failed commit must not leave a live account without its
     # credential.
-    for moved_source_id in moved_source_ids:
-        await token_cache.move_source(body.provider_id, source_id, destination_id, moved_source_id)
-    await token_cache.remove(body.provider_id, source_id)
+    async with manual_config_lock():  # a sync mid-publication must not put the old key back
+        for moved_source_id in moved_source_ids:
+            await token_cache.move_source(
+                body.provider_id, source_id, destination_id, moved_source_id
+            )
+        await token_cache.remove(body.provider_id, source_id)
     auth_failures.clear(body.provider_id, source_id)
     manager.last_sync_time = 0.0
     for account_id in (source_id, destination_id):
@@ -438,13 +442,14 @@ async def apply_provider_account_unmerge(
     # The cached bundle goes back with the credential: the durable
     # contribution has been re-filed already, and the cache reloads every
     # durable bundle on the next revision change.
-    for credential_source_id in plan.credential_sources:
-        await token_cache.move_source(
-            body.provider_id,
-            plan.destination_account_id,
-            plan.source_account_id,
-            credential_source_id,
-        )
+    async with manual_config_lock():
+        for credential_source_id in plan.credential_sources:
+            await token_cache.move_source(
+                body.provider_id,
+                plan.destination_account_id,
+                plan.source_account_id,
+                credential_source_id,
+            )
     auth_failures.clear(body.provider_id, plan.source_account_id)
     manager.last_sync_time = 0.0
     for account_id in (plan.source_account_id, plan.destination_account_id):
