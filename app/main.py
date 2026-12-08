@@ -61,8 +61,10 @@ def _expire_pending_quota_previews() -> None:
 
     from app.core.db import engine
     from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.source_controls_rev import reserve_source_writes
 
     with Session(engine) as session:
+        reserve_source_writes(session)  # reads, then writes: see reserve_source_writes
         PendingCredentialTagRepo.expire_quota_previews(session)
         session.commit()
 

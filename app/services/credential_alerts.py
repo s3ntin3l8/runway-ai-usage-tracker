@@ -60,6 +60,8 @@ def _rearm_window_seconds(session: Session) -> int:
     lookup — a per-provider `poll_interval_seconds` override only shortens
     that provider's own re-fetch cadence, not the cycle `poll_now()` (and
     thus this check) runs on, so it isn't part of this estimate.
+
+    Ends the session's transaction (rolls back), so call it with nothing pending.
     """
     sys_cfg = session.exec(select(SystemConfig)).first()
     interval = (
@@ -159,14 +161,28 @@ def _update_alert(
     Runs in a thread and leaves no transaction open.
     """
     webhook_id, provider, account_id = key
-    reserve_source_writes(session)
-    alert = session.exec(
-        select(WebhookCredentialAlert).where(
-            WebhookCredentialAlert.webhook_id == webhook_id,
-            WebhookCredentialAlert.provider_id == provider,
-            WebhookCredentialAlert.account_id == account_id,
+    lookup = select(WebhookCredentialAlert).where(
+        WebhookCredentialAlert.webhook_id == webhook_id,
+        WebhookCredentialAlert.provider_id == provider,
+        WebhookCredentialAlert.account_id == account_id,
+    )
+    # Most cycles change nothing: look first, and take the writer only when there is a row to
+    # advance. It must precede the read that is written from (a read snapshot cannot upgrade).
+    alert = session.exec(lookup).first()
+    changes = alert is not None and (
+        (alert.healthy_since is None or _as_utc(alert.healthy_since) <= rearm_cutoff)
+        if healthy
+        else (
+            alert.healthy_since is not None
+            or _ALERT_SEVERITY.get(status, 1) > _ALERT_SEVERITY.get(alert.status, 1)
         )
-    ).first()
+    )
+    deliver = alert is None and not healthy
+    session.rollback()
+    if not changes:
+        return deliver
+    reserve_source_writes(session)
+    alert = session.exec(lookup).first()
 
     if healthy:
         if alert is not None and alert.healthy_since is None:
@@ -178,10 +194,10 @@ def _update_alert(
             and _as_utc(alert.healthy_since) <= rearm_cutoff
         ):
             session.delete(alert)
-        _commit_step(session, context)  # nothing to re-arm commits nothing
+        _commit_step(session, context)
         return False
 
-    if alert is None:
+    if alert is None:  # deleted since the first look
         session.rollback()
         return True
     # Already alerted for this bad episode: only escalate, and stop any re-arm.

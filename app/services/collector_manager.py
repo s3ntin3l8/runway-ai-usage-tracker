@@ -793,6 +793,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                 register_server_source,
                 server_source_id,
             )
+            from app.services.source_controls_rev import reserve_source_writes
 
             effective = CredentialProvider.get_credentials(provider_id).sources
             origins = [
@@ -803,6 +804,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                 if origin["managed"] or any(effective.get(k) == "server" for k in origin["keys"])
             ]
             with Session(engine) as session:
+                reserve_source_writes(session)
                 for origin in origins:
                     row = register_server_source(
                         session,
@@ -1182,8 +1184,11 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
         from app.core.db import engine
         from app.models.db import CredentialSource
         from app.services.credential_sources import record_source_result
+        from app.services.source_controls_rev import reserve_source_writes
 
         with Session(engine) as session:
+            # Reads precede writes: take the writer first, a read snapshot cannot upgrade.
+            reserve_source_writes(session)
             rows = list(
                 session.exec(
                     sqlselect(CredentialSource).where(

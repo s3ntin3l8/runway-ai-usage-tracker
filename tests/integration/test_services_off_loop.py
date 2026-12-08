@@ -5,6 +5,8 @@ database gives each thread its own connection, as in the app.
 """
 
 import asyncio
+import importlib
+import sqlite3
 import threading
 from unittest.mock import AsyncMock
 
@@ -51,6 +53,20 @@ def _seed(engine, *rows) -> None:
         session.commit()
 
 
+def _signal_on_lock(monkeypatch, target: str) -> asyncio.Event:
+    """Set when the code under test asks for the lock the test holds: it then blocks."""
+    module, name = target.rsplit(".", 1)
+    real = getattr(importlib.import_module(module), name)
+    asked = asyncio.Event()
+
+    def _lock() -> asyncio.Lock:
+        asked.set()
+        return real()
+
+    monkeypatch.setattr(target, _lock)
+    return asked
+
+
 def _pasted_key() -> ProviderConfig:
     config = ProviderConfig(provider_id="deepseek", account_id=ACCOUNT)
     config.api_key = KEY  # a property over the encrypted column
@@ -70,13 +86,14 @@ async def test_sync_publishes_a_pasted_key_with_its_source_preference(engine, ca
 
 
 @pytest.mark.asyncio
-async def test_a_key_removed_while_a_sync_waits_is_not_published(engine, cache):
+async def test_a_key_removed_while_a_sync_waits_is_not_published(engine, cache, monkeypatch):
     _seed(engine, _pasted_key())
     manager = CollectorManager()
 
     async with manual_config_lock():  # what a delete holds across its commit and eviction
+        at_lock = _signal_on_lock(monkeypatch, "app.services.collector_manager.manual_config_lock")
         sync = asyncio.create_task(manager.sync_collectors(force=True))
-        await asyncio.sleep(0.2)
+        await asyncio.wait_for(at_lock.wait(), 5)
         assert not sync.done()
 
         def _delete() -> None:
@@ -137,8 +154,9 @@ async def test_a_poll_writes_only_while_it_holds_the_identity_lock(engine, monke
     )
 
     async with identity_lock():
+        at_lock = _signal_on_lock(monkeypatch, "app.services.poller.identity_lock")
         poll = asyncio.create_task(poller.poll_now())
-        await asyncio.sleep(0.1)
+        await asyncio.wait_for(at_lock.wait(), 5)
         assert persisted == []
     await poll
 
@@ -162,6 +180,37 @@ async def test_the_poll_loop_reads_its_interval_and_wake_restores_it(engine, mon
     poller._interval = _SLEEP_INTERVAL
     poller.wake()  # called from coroutines: it must not query
     assert poller._interval == 600
+
+
+def test_recording_source_health_holds_the_writer_from_its_first_read(engine, monkeypatch):
+    """A commit between the read and the write would fail the upgrade (SQLITE_BUSY_SNAPSHOT)."""
+    _seed(
+        engine,
+        CredentialSource(
+            provider_id="gemini",
+            account_id=ACCOUNT,
+            source_id="sidecar:a",
+            source_type="file",
+            source_label="host",
+        ),
+    )
+    blocked: list[str] = []
+
+    def _record(row, health):  # runs between the read and the write
+        other = sqlite3.connect(engine.url.database, timeout=0.05)
+        try:
+            other.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError as exc:
+            blocked.append(str(exc))
+        finally:
+            other.close()
+        row.health = health
+
+    monkeypatch.setattr("app.services.credential_sources.record_source_result", _record)
+
+    CollectorManager()._record_source_health("gemini", ACCOUNT, {"sidecar:a": "healthy"})
+
+    assert blocked == ["database is locked"]
 
 
 class _TimingOut(BaseCollector):
