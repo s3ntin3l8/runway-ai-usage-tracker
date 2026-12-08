@@ -41,6 +41,10 @@ CANDIDATE_POINT_RELEASE_EXCEPTIONS = frozenset(
         ("CVE-2026-84243", "debian:distro:debian:13", "libc-bin", "2.41-12+deb13u5", "arm64"),
         ("CVE-2026-84243", "debian:distro:debian:13", "libc6", "2.41-12+deb13u5", "amd64"),
         ("CVE-2026-84243", "debian:distro:debian:13", "libc6", "2.41-12+deb13u5", "arm64"),
+        ("CVE-2026-84243", "debian:distro:debian:13", "libc-bin", "2.41-12+deb13u6", "amd64"),
+        ("CVE-2026-84243", "debian:distro:debian:13", "libc-bin", "2.41-12+deb13u6", "arm64"),
+        ("CVE-2026-84243", "debian:distro:debian:13", "libc6", "2.41-12+deb13u6", "amd64"),
+        ("CVE-2026-84243", "debian:distro:debian:13", "libc6", "2.41-12+deb13u6", "arm64"),
         # OpenSSL point release 3.5.9 in fresh candidate builds (#1421).
         ("CVE-2026-107494", "debian:distro:debian:13", "libssl3t64", "3.5.9-1~deb13u1", "amd64"),
         ("CVE-2026-107494", "debian:distro:debian:13", "libssl3t64", "3.5.9-1~deb13u1", "arm64"),
