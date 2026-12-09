@@ -45,6 +45,14 @@ CANDIDATE_POINT_RELEASE_EXCEPTIONS = frozenset(
         ("CVE-2026-84243", "debian:distro:debian:13", "libc-bin", "2.41-12+deb13u6", "arm64"),
         ("CVE-2026-84243", "debian:distro:debian:13", "libc6", "2.41-12+deb13u6", "amd64"),
         ("CVE-2026-84243", "debian:distro:debian:13", "libc6", "2.41-12+deb13u6", "arm64"),
+        ("CVE-2026-146837", "debian:distro:debian:13", "libc-bin", "2.41-12+deb13u6", "amd64"),
+        ("CVE-2026-146837", "debian:distro:debian:13", "libc-bin", "2.41-12+deb13u6", "arm64"),
+        ("CVE-2026-146837", "debian:distro:debian:13", "libc6", "2.41-12+deb13u6", "amd64"),
+        ("CVE-2026-146837", "debian:distro:debian:13", "libc6", "2.41-12+deb13u6", "arm64"),
+        ("CVE-2026-146838", "debian:distro:debian:13", "libc-bin", "2.41-12+deb13u6", "amd64"),
+        ("CVE-2026-146838", "debian:distro:debian:13", "libc-bin", "2.41-12+deb13u6", "arm64"),
+        ("CVE-2026-146838", "debian:distro:debian:13", "libc6", "2.41-12+deb13u6", "amd64"),
+        ("CVE-2026-146838", "debian:distro:debian:13", "libc6", "2.41-12+deb13u6", "arm64"),
         # OpenSSL point release 3.5.9 in fresh candidate builds (#1421).
         ("CVE-2026-107494", "debian:distro:debian:13", "libssl3t64", "3.5.9-1~deb13u1", "amd64"),
         ("CVE-2026-107494", "debian:distro:debian:13", "libssl3t64", "3.5.9-1~deb13u1", "arm64"),
@@ -509,8 +517,12 @@ def test_the_document_and_the_scan_cover_the_same_advisories():
         for match in scan["architectures"][architecture]["matches"]
     }
     shipped = {entry["id"] for entry in document["exceptions"]}
+    candidate_only = {entry[0] for entry in CANDIDATE_POINT_RELEASE_EXCEPTIONS}
 
-    assert shipped == recorded
+    # A point release can bring an advisory the published image does not carry
+    # yet; its candidate-only entries stay until the fixture is re-recorded.
+    assert recorded <= shipped
+    assert shipped - recorded <= candidate_only
 
 
 class TestRecordingAScan:
