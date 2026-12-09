@@ -11,18 +11,13 @@
 #
 # These are the versions a fresh install resolves to today. To move one, let
 # Dependabot propose it, or edit the pin and run `make install`.
-fastapi==0.165.1
+fastapi==0.166.0
 uvicorn[standard]==0.55.0
 httpx==0.29.0
 # `httpx` requires `certifi`, but only with a floor -- so without this the
 # CI set would resolve a different `certifi` than the shipped set gets from
 # `pyproject.toml`, and the two would agree by luck rather than by pin.
 certifi==2026.11.20
-# `fastapi` requires `opentelemetry-api` with only a floor and calls its
-# `get_logger()` on every request; 1.46.0 changed that signature and every
-# request fails with a TypeError. Pinned to the last working release, in
-# both sets (see `pyproject.toml`); move it together with `fastapi`.
-opentelemetry-api==1.45.3
 python-dotenv==1.2.4
 aiosqlite==0.22.1
 pydantic==2.14.4
