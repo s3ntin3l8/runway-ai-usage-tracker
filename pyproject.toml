@@ -15,7 +15,7 @@ requires-python = ">=3.12"
 # so a floating range here would reach the user's binary with no pull
 # request and no commit.
 dependencies = [
-    "fastapi==0.165.1",
+    "fastapi==0.166.0",
     "uvicorn[standard]==0.55.0",
     "httpx==0.29.0",
     # `httpx` pulls `certifi` in, but only with a floor -- so the CI set and
@@ -23,14 +23,13 @@ dependencies = [
     # here, at the version the shipped sidecar is built with, so both sets
     # resolve to the same one.
     "certifi==2026.11.20",
-    # `fastapi` pulls `opentelemetry-api` in with only a floor, and calls its
-    # `get_logger()` on every request. 1.46.0 changed that signature, so an
-    # unpinned install crashes every request with a TypeError. Pinned to the
-    # last release `fastapi==0.165.1` works with; move it with `fastapi`.
-    # `opentelemetry-sdk` (fastapi's `opentelemetry`/`standard`/`all` extras)
-    # requires the same api version, so it resolves to 1.45.x too while this
-    # holds: move both together.
-    "opentelemetry-api==1.45.3",
+    # `fastapi` pulls `opentelemetry-api` in with only a floor, so pin it, or
+    # the sidecar ships whichever release is newest at build time. A minor
+    # release has broken every request before: 1.46.0 moved `_logs` to `logs`
+    # and renamed `get_logger()`'s first parameter. Keep it equal to
+    # `requirements.txt`. `opentelemetry-sdk` (fastapi's extras) requires the
+    # same api version, so move both together.
+    "opentelemetry-api==1.46.1",
     "python-dotenv==1.2.4",
     "aiosqlite==0.22.1",
     "pydantic==2.14.4",
