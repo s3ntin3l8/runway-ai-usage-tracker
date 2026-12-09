@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0-beta.20](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.0.0-beta.19...v3.0.0-beta.20) (2026-12-09)
+
+
+### Features
+
+* **auth:** scoped read-only API keys for /usage ([#1464](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1464)) ([bdc3881](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/bdc3881e07a635861d79c21e042cebb72998d8f0))
+* **data-health:** merge Windows project labels that differ only in case ([b23fa73](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/b23fa739dfc84b05a4e0a5c2def62112f3c5bd19))
+* **gemini:** resolve a Hermes event from a related provider's credential ([2add349](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/2add349c974961dcde436c14c5cb95e890da4ccf))
+
+
+### Bug Fixes
+
+* **ci:** rescan baselined docs/ files in the local detect-secrets hook ([b4ccfe8](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/b4ccfe8dedeb8ab5f33a791e639abfae0866d160))
+* **credentials:** rank siblings by their live bundle when judging a superseded failure ([#1443](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1443)) ([293d563](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/293d563da1876ff9fccd3c9a52056caafae9cab4))
+* **db:** never make a database checkout wait for a pooled connection ([#1481](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1481)) ([08477dc](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/08477dc447929d884df9cdf4f760d362d0c773f1))
+* **deps:** pin opentelemetry-api to 1.45.3 ([#1461](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1461)) ([cdfa164](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/cdfa16431cbb52daa09397c57eb204e492259875))
+* **sidecar:** send Windows working directories in their on-disk casing ([7c68f9f](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/7c68f9f20369dbab74e69a29ce71851d6f3c9d1d))
+* **sidecar:** the PID lock cannot tell a recycled PID from a live sidecar ([8893f55](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/8893f550c93cb474342efaa1b02f985764de8d51))
+* **uiux:** make the dashboard's alert-channel banner deterministic in visual checks ([#1463](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1463)) ([1289c19](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/1289c19cc66541fa36f0594ffc1b6f3ab5fb06bd))
+* **webapp:** portal the provider account menu and merge Archive into Remove ([#1452](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1452)) ([88884ea](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/88884ea1ab07173db04d7d2dec996acd912b0cdf))
+* **webapp:** turn on no-floating-promises and no-misused-promises ([20dad07](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/20dad079f76725448a1f79e0bed5cb34b9e65637))
+
+
+### Performance Improvements
+
+* **fleet:** the pending-events page still scales linearly with the backlog ([2d4be53](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/2d4be5305bab19beb6b18c612e8846e476232c41))
+
 ## [3.0.0-beta.19](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.0.0-beta.18...v3.0.0-beta.19) (2026-11-29)
 
 
