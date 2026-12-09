@@ -517,12 +517,16 @@ def test_the_document_and_the_scan_cover_the_same_advisories():
         for match in scan["architectures"][architecture]["matches"]
     }
     shipped = {entry["id"] for entry in document["exceptions"]}
-    candidate_only = {entry[0] for entry in CANDIDATE_POINT_RELEASE_EXCEPTIONS}
-
     # A point release can bring an advisory the published image does not carry
     # yet; its candidate-only entries stay until the fixture is re-recorded.
+    # Compare whole keys, so only the reviewed package, version and architecture
+    # may be candidate-only, not the advisory at any package.
+    unrecorded = {
+        exception_key(entry) for entry in document["exceptions"] if entry["id"] not in recorded
+    }
+
     assert recorded <= shipped
-    assert shipped - recorded <= candidate_only
+    assert unrecorded <= CANDIDATE_POINT_RELEASE_EXCEPTIONS
 
 
 class TestRecordingAScan:
