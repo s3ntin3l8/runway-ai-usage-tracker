@@ -147,7 +147,7 @@ reason:
 - **Focus is dropped after a click**, so a clicked tab does not carry a focus
   ring a mouse user would not see.
 
-Scenes render three at a time (`"workers": 3` in `visual/scenes.json`) against the
+Scenes render six at a time (`"workers": 6` in `visual/scenes.json`) against the
 one demo. A scene whose steps or hooks change state another scene could see (a
 setting, a saved item, a server-side dismissal) needs `"serial": true`, and so does
 every scene that reads what it wrote: serial scenes run alone after the rest, and a

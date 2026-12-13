@@ -21,7 +21,7 @@
   ],
   "baseHarness": ["scripts/demo"],
   "clock": "2026-10-15T10:00:00Z",
-  "workers": 3,
+  "workers": 6,
   "scenes": [
     {
       "name": "dashboard",

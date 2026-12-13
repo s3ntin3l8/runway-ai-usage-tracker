@@ -132,8 +132,8 @@ procedure (`scripts/action_pins.json`) are in [`CONTRIBUTING.md`](CONTRIBUTING.m
   logic in `visual/hooks.mjs`, or give that one scene a `maxDiffPixels` with the reason;
   never raise the threshold for every scene). The PR description gets a **Visual check**
   section: routes, what changed and why, axe delta. A new page or state needs a scene in
-  `visual/scenes.json` (tags `check`, `audit`, `presentation`). Scenes render three at a time
-  (`"workers": 3`) against one demo: a scene whose steps or hooks change state another scene could
+  `visual/scenes.json` (tags `check`, `audit`, `presentation`). Scenes render six at a time
+  (`"workers": 6`) against one demo: a scene whose steps or hooks change state another scene could
   see (a setting, a saved item, a server-side dismissal) needs `"serial": true`, and so does every
   scene that reads it, or the reader renders before its writer (`REPEAT=2` cannot catch that; see
   [`docs/demo.md`](docs/demo.md)). After changing the demo or a
