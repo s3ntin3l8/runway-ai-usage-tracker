@@ -58,10 +58,10 @@ curl -s -H 'Accept: application/vnd.oci.image.index.v1+json' \
   https://mcr.microsoft.com/v2/playwright/manifests/<tag> -D - -o /dev/null | grep -i docker-content-digest
 ```
 
-The job caches the npm download cache through `setup-node`'s `cache: npm`
-(keyed on `webapp/package-lock.json`); `npm ci` still installs from the
-lockfile. The image's Python and Firefox-as-root quirks are handled by
-comments in the workflow.
+Neither this job nor the UX one caches npm's downloads: a container job's cache entries cannot
+be shared with jobs on the bare runner, and nothing runs these on `main`, so
+each pull request would save its own copy. The image's Python and
+Firefox-as-root quirks are handled by comments in the workflow.
 
 ## UX suite
 

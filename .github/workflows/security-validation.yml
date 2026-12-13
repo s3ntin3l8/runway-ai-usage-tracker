@@ -47,11 +47,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-          # The npm cache: setup-node's own option, keyed on the lockfile hash.
-          # It needs no actions/cache reference of its own, so
-          # scripts/action_pins.json records no action the workflows never name.
-          cache: npm
-          cache-dependency-path: webapp/package-lock.json
+          # No `cache: npm` here (#1495). This job runs in a container, so its
+          # entries have a cache version of their own that no run on `main`
+          # writes, and every pull request saved another 80 MB copy.
       - name: Install Python test dependencies
         run: |
           python -m venv .venv
