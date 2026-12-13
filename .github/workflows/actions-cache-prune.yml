@@ -1,0 +1,39 @@
+name: Actions cache prune
+
+# Keeps the repository under GitHub's 10 GB Actions-cache limit, past which GitHub evicts least recently used
+# entries, the visual check's base renders included (#1495). The rules (closed pull requests, entries unused for
+# 7 days, all but the newest `keep` per prefix and ref) live in s3ntin3l8/.github's actions-cache-prune.yml.
+# A manual dispatch is a dry run unless `dry-run` is unticked; the weekly and pull-request runs delete.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "Only log what would be deleted"
+        type: boolean
+        default: true
+
+jobs:
+  prune:
+    # A fork's or Dependabot's closed-PR run gets a read-only token; the weekly run covers it. The branch test
+    # skips the run for the pull request that added this file, so that a dry run came before the first deletion.
+    if: >-
+      ${{ github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' &&
+      github.event.pull_request.head.ref != 'ci/actions-cache-prune') }}
+    permissions:
+      actions: write
+      pull-requests: read
+    uses: s3ntin3l8/.github/.github/workflows/actions-cache-prune.yml@main
+    with:
+      # Superseded requirements and lockfile revisions. Not `buildkit-blob` (those are the layers of the Docker
+      # build cache) and not `visual-kit-base-` (small, and open pull requests look for their merge base's).
+      prune-prefixes: |
+        setup-python-Linux-
+        setup-python-Windows-
+        node-cache-Linux-
+      keep: 3
+      dry-run: ${{ inputs.dry-run || false }}

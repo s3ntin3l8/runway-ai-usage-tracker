@@ -30,6 +30,7 @@ check on `main`; everything else is advisory.
 | `npm-audit-weekly.yml` | Mondays, manual | Audits the whole `webapp/` tree at every severity; the list goes to the job summary and one tracking issue labelled `npm-audit`. | no |
 | `hermes.yml` | PR `opened` / `ready_for_review`, `@s3ntin3l8-hermes Review` comment | Automated PR review, once per PR. No `synchronize` trigger, so pushes never start a review loop. Skips `mullion/task-*` and release-please PRs. | no |
 | `claude.yml` | `@claude` mentions on issues and PRs | Routes to the shared Claude Code workflow. | no |
+| `actions-cache-prune.yml` | weekly, PR closed, manual (`dry-run`, on by default) | Keeps the Actions cache under GitHub's 10 GB: drops closed PRs' and week-old entries, and keeps the newest 3 per ref of the `setup-python` and `node` caches. | no |
 | `cleanup-ghcr.yml` | weekly, manual (`dry-run`) | Prunes old GHCR image versions. | no |
 
 Dependabot updates GitHub Actions, pip, npm, pre-commit hooks and Docker weekly.

@@ -60,11 +60,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-          # The npm cache: setup-node's own option, keyed on the lockfile hash.
-          # It needs no actions/cache reference of its own, so
-          # scripts/action_pins.json records no action the workflows never name.
-          cache: npm
-          cache-dependency-path: webapp/package-lock.json
+          # No `cache: npm`, for the reason given in security-validation.yml
+          # (#1495).
       - name: Install Python test dependencies
         run: |
           python -m venv .venv
