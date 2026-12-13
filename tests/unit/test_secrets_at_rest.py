@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from app.core.db import get_session  # noqa: E402
-from app.core.encryption import EncryptionService  # noqa: E402
+from app.core.encryption import EncryptionError, EncryptionService  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models.db import SidecarRegistry  # noqa: E402
 from scripts import sidecar  # noqa: E402
@@ -505,7 +505,13 @@ def test_github_migration_encryption_failure_returns_503_and_preserves_file(
     github_file.parent.mkdir(parents=True)
     original = json.dumps({"access_token": "legacy-test-token"})
     github_file.write_text(original)
-    with patch.object(encryption._fernet, "encrypt", side_effect=RuntimeError("synthetic failure")):
+    # cryptography 51 made Fernet.encrypt a read-only Rust slot, so the failure
+    # is injected at the wrapper the endpoint actually calls.
+    with patch.object(
+        encryption,
+        "encrypt_string",
+        side_effect=EncryptionError("Unable to encrypt credential"),
+    ):
         response = TestClient(app).get("/api/v1/auth/github/status")
     assert response.status_code == 503
     assert "refusing to persist plaintext" in response.json()["detail"]
