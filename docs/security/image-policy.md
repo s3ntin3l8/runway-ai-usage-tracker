@@ -96,9 +96,16 @@ to the policy.
 The exact package version is part of the match, and the runtime version moves with
 the base image: the Dockerfile runs `apt-get upgrade -y`, so a new Debian point
 release changes the installed version and invalidates the matching exception.
-That `RUN` is cached until its instruction changes, so a SPA-only rebuild does
-not pick up a security update that landed after the layer was built. Never widen
-a match to cover a new version — re-review and pin the new version instead.
+That `RUN` layer is cached in CI (`type=gha`) until its parent layer or
+instruction changes, so a rebuild alone does not get a new Debian fix — bumping
+the `distro refresh <date> <CVE>` string in `Dockerfile` is the lever for an
+unchanged base image (a rebuild without changing it restores the cached layer
+and keeps the older packages). After the pull request opens, confirm the refresh
+in the `Image Security` candidate build log (for example, `Unpacking
+libc6:amd64 (2.41-12+deb13uN) over (2.41-12+deb13uM)`) and in the
+`image-security-<arch>` artifact's `<arch>.policy.json`, which should list the
+new version under `exceptions[]` with `blocked: []`. Never widen a match to
+cover a new version — re-review and pin the new version instead.
 
 Exceptions apply to the documented non-root server runtime: no privileged container,
 Docker socket, arbitrary SQL executor, uploaded SQLite databases, Kerberos acceptor,
