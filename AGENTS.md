@@ -164,6 +164,8 @@ procedure (`scripts/action_pins.json`) are in [`CONTRIBUTING.md`](CONTRIBUTING.m
   editing the description later does not re-run the check by itself. CI renders only those scenes plus the `smoke-routes` set in
   `.github/workflows/visual.yml`; with no marker, a name that is no scene, a PR that changes the render harness
   (`visual/scenes.json`, hooks, Dockerfile, `baseHarness` / `cacheKeyFiles`) or a fork's PR, it renders every scene.
+  `visual / health` only sees the rendered scenes, so name every scene whose markup you touched, not just the ones
+  that look different.
   Only the first marker counts (the PR description before the closing issues). The CI
   comment sorts changed scenes into expected, unexpected and expected-but-unchanged, and an unexpected change
   needs a reason or a fix. Every push to `main` renders that commit as the base and caches it, so a PR whose merge
