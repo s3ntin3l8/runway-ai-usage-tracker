@@ -162,7 +162,10 @@ No check shots are committed: the merge base decides every verdict. The **visual
 check** runs on UI pull requests and posts its report as a comment, with the
 changed shots inline and a link to the full report on the repository's GitHub
 Pages site (advisory; every push to `main` renders that commit once as the cached
-base, so a pull request renders only its own side). On `main` the same run checks
+base, so a pull request renders only its own side). A pull request renders only
+the scenes its `visual-expect` marker names plus a smoke set; see
+[`AGENTS.md`](../AGENTS.md) for the marker rule and when everything is rendered.
+On `main` the same run checks
 each commit against its parent, and a red `drift` check flags a changed scene the
 merged PR neither showed nor declared in its `visual-expect`.
 
