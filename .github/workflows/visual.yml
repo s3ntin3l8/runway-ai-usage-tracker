@@ -46,6 +46,18 @@ jobs:
       pull-requests: write
     uses: s3ntin3l8/.github/.github/workflows/visual-check.yml@main
     with:
+      # A pull request renders only the scenes its `visual-expect` marker names plus the smoke set below; with no
+      # marker, a name that is no scene, a harness change or a fork it renders everything. Pushes render everything.
+      # `visual / health` narrows too, and it is off on main: a new console error or axe node on a scene left out is
+      # caught by neither (drift compares pixels only).
+      narrow-prs: true
+      # Rendered by every narrowed check, each on desktop and phone, dark and light (so the phone layout needs no
+      # scene of its own):
+      #   dashboard: the app shell, navigation (sidebar and phone tab bar) and the main card list
+      #   provider: a detail view, with the cards, gauges and charts most pages share
+      #   history: the main table and chart view, with its filters
+      #   settings-provider-account-menu: an open dialog and menu, the overlay layer (a bottom sheet on phone)
+      smoke-routes: dashboard,provider,history,settings-provider-account-menu
       # Each push to main is checked against its parent: a change the merged PR did not show is drift.
       drift-check: true
       # drift-check needs the base cache; explicit so that turning it off cannot drop drift silently.

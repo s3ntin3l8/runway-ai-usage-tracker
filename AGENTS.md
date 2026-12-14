@@ -158,8 +158,16 @@ procedure (`scripts/action_pins.json`) are in [`CONTRIBUTING.md`](CONTRIBUTING.m
   (the loop re-encodes non-deterministically: do not commit `docs/screenshots/*.webm|mp4|jpg`,
   `make screenshots` removes them). The demo's clock is `DEMO_NOW` (see `visual/scenes.json`);
   spec and profiles: visual-kit's `CONTRACT.md`; the image is pinned in `visual/Dockerfile`.
-  Put `<!-- visual-expect: scene-a, scene-b -->` (scene names) in the PR description or the issue it closes: the CI
-  comment then sorts changed scenes into expected, unexpected and expected-but-unchanged, and an unexpected change
+  **Every PR and issue that can change code carries a `visual-expect` marker**, an HTML comment in the PR description
+  or the issue it closes: `<!-- visual-expect: scene-a, scene-b -->`, or `<!-- visual-expect: none -->` if no screen
+  should move. Use scene names from `visual/scenes.json` (not paths; check them there). Add it when opening the PR:
+  editing the description later does not re-run the check by itself. CI renders only those scenes plus the `smoke-routes` set in
+  `.github/workflows/visual.yml`; with no marker, a name that is no scene, a PR that changes the render harness
+  (`visual/scenes.json`, hooks, Dockerfile, `baseHarness` / `cacheKeyFiles`) or a fork's PR, it renders every scene.
+  `visual / health` only sees the rendered scenes, so name every scene whose markup you touched, not just the ones
+  that look different.
+  Only the first marker counts (the PR description before the closing issues). The CI
+  comment sorts changed scenes into expected, unexpected and expected-but-unchanged, and an unexpected change
   needs a reason or a fix. Every push to `main` renders that commit as the base and caches it, so a PR whose merge
   base is cached renders only its own side. That run also checks the commit against its parent: a changed scene that the merged PR neither showed in its visual check nor declared in `visual-expect` is drift, flagged by a red `drift` check on the commit and a comment on the PR. Every report from a branch in this repository is published on its GitHub Pages site (`pr-<n>/`, `main/`), and the PR comment shows the changed shots with a link to it.
 
