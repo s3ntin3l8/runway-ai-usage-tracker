@@ -1229,6 +1229,8 @@ def test_preloaded_index_snapshots_survive_session_commit():
         # Unseeded suffixes segment-trim onto the seeded sibling, not $0.
         ("chatgpt", "gpt-6.1-sol-preview", 2.00, 0.10, datetime(2026, 10, 1, tzinfo=UTC)),
         ("chatgpt", "gpt-6.2-astra", 8.00, 0.40, datetime(2026, 11, 18, tzinfo=UTC)),
+        ("chatgpt", "gpt-6.3-astra", 8.00, 0.40, datetime(2026, 12, 15, tzinfo=UTC)),
+        ("chatgpt", "gpt-6.3-astra-preview", 8.00, 0.40, datetime(2026, 12, 15, tzinfo=UTC)),
         ("chatgpt", "gpt-6.2-sol", 2.00, 0.10, datetime(2026, 11, 18, tzinfo=UTC)),
         ("chatgpt", "gpt-6.2-sol-preview", 2.00, 0.10, datetime(2026, 11, 18, tzinfo=UTC)),
         ("anthropic", "fable-5.1", 10.00, 0.25, datetime(2026, 10, 1, tzinfo=UTC)),
