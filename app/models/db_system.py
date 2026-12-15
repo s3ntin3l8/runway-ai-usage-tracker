@@ -155,6 +155,13 @@ class ProviderPricing(SQLModel, table=True):  # type: ignore[call-arg]
     # is multiplied by rate_schedule_multiplier. NULL = flat rates.
     rate_schedule: str | None = None
     rate_schedule_multiplier: float | None = None
+    # Service-tier multipliers (see app/services/pricing_tier.py): every rate of
+    # the row (long-prompt tier included) is multiplied by `fast_multiplier` for
+    # an event with speed="fast", and by `batch_multiplier` for one with
+    # service_tier="batch". NULL = the provider publishes no such tier for this
+    # model, so the event bills at the standard rate and Data Health reports it.
+    fast_multiplier: float | None = None
+    batch_multiplier: float | None = None
     notes: str | None = None
 
 

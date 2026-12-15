@@ -471,6 +471,8 @@ class EventIngestor:
             billing_type=billing_type,
             reported_cost=ev.cost_reported_usd,
             standard_tier_only=is_aggregate_event_id(ev.event_id),
+            speed=ev.speed,
+            service_tier=ev.service_tier,
         )
         ev.cost_usd = resolved.cost_usd
         ev.cost_reported_usd = resolved.cost_reported_usd

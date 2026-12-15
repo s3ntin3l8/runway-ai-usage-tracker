@@ -14,6 +14,7 @@ from sqlmodel import Session, func, select
 from app.models.db import ProviderPricing
 from app.services.model_normalization import is_free_tier_model_id
 from app.services.pricing_schedule import schedule_multiplier
+from app.services.pricing_tier import tier_multiplier
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +65,8 @@ class PricingRowSnapshot:
     long_cache_create_1h_per_mtok: float | None = None
     rate_schedule: str | None = None
     rate_schedule_multiplier: float | None = None
+    fast_multiplier: float | None = None
+    batch_multiplier: float | None = None
 
 
 class PricingIndex:
@@ -97,6 +100,8 @@ class PricingIndex:
             ProviderPricing.long_cache_create_1h_per_mtok,
             ProviderPricing.rate_schedule,
             ProviderPricing.rate_schedule_multiplier,
+            ProviderPricing.fast_multiplier,
+            ProviderPricing.batch_multiplier,
         )
         statement = select(*columns)  # type: ignore[call-overload]
         if providers:
@@ -338,6 +343,8 @@ def compute_event_cost_breakdown(  # noqa: PLR0913 — one param per priced toke
     tokens_cache_create_1h: int = 0,
     tokens_cache_create_5m: int = 0,
     standard_tier_only: bool = False,
+    speed: str | None = None,
+    service_tier: str | None = None,
     _resolved_price_row: PricingRow | None = None,
     _price_row_resolved: bool = False,
 ) -> CostBreakdown:
@@ -369,6 +376,13 @@ def compute_event_cost_breakdown(  # noqa: PLR0913 — one param per priced toke
     it, the whole event bills at the row's `long_*` rates. `standard_tier_only`
     (set for aggregated events with no single prompt size, see
     `is_aggregate_event_id`) forces the standard rates.
+
+    Service tier: an event with `speed="fast"` (or `service_tier="batch"`)
+    bills at the row's `fast_multiplier` (`batch_multiplier`) times every rate
+    above, long tier included; see `pricing_tier`. A row with no multiplier for
+    the requested tier bills at the standard rate (the Data Health
+    `unpriced_tier_events` check reports it). With both params left None every
+    event bills exactly as before the tiers existed.
     """
     row = (
         _resolved_price_row
@@ -397,7 +411,7 @@ def compute_event_cost_breakdown(  # noqa: PLR0913 — one param per priced toke
 
     # Time-of-day schedule (DeepSeek peak, Ollama off-peak): scales every
     # rate when the event's UTC timestamp is inside the row's window.
-    factor = schedule_multiplier(row, ts)
+    factor = schedule_multiplier(row, ts) * tier_multiplier(row, speed, service_tier)
     if factor != 1.0:
         rate_in *= factor
         rate_out *= factor
@@ -443,6 +457,8 @@ def compute_event_cost(  # noqa: PLR0913 — one param per priced token dimensio
     tokens_reasoning: int = 0,
     tokens_cache_create_1h: int = 0,
     tokens_cache_create_5m: int = 0,
+    speed: str | None = None,
+    service_tier: str | None = None,
 ) -> float:
     """Total USD cost for an event — the sum of `compute_event_cost_breakdown`."""
     return compute_event_cost_breakdown(
@@ -457,4 +473,6 @@ def compute_event_cost(  # noqa: PLR0913 — one param per priced token dimensio
         tokens_reasoning=tokens_reasoning,
         tokens_cache_create_1h=tokens_cache_create_1h,
         tokens_cache_create_5m=tokens_cache_create_5m,
+        speed=speed,
+        service_tier=service_tier,
     ).total

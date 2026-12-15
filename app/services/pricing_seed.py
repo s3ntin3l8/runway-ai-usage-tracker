@@ -1706,6 +1706,58 @@ _SONNET_55_OLD_CACHE_READ = 0.20
 
 _SCHEDULE_COLUMNS = ("rate_schedule", "rate_schedule_multiplier")
 
+# Service-tier multipliers: (provider_id, model_id) -> (fast, batch) as a factor
+# of the standard rate; None = the provider publishes no such tier for the model
+# (the event bills standard and Data Health `unpriced_tier_events` reports it).
+# Kept apart from PRICING_SEED so one table covers every dated row of a model.
+# A model absent here has not been checked, which is the same as None.
+#
+# OpenAI: developers.openai.com/api/docs/pricing, Fast and Batch tables checked
+# 2026-12-15 — every listed cell (short and >272K context, cached input, cache
+# writes, output) is exactly the factor below times its Standard cell, so one
+# factor per model is exact. Fast is 2x except gpt-5.5 (2.5x); the pro models and
+# gpt-5.4-nano list no Fast tier, gpt-5.3-codex no Batch tier. Fast >272K is not
+# listed for gpt-5.5 / gpt-5.4: the same factor is applied there (unverified).
+# Anthropic: platform.claude.com/docs/en/about-claude/pricing (same date). Fast
+# mode is 2x Fable 5.2, Opus 5.5 and Opus 5 (the unversioned `opus` row prices
+# Opus 5; it also meets Opus 4.x events, whose research-preview fast mode was
+# billed higher, so those are understated, not 1x). Fast mode applies across the
+# whole context window and is unavailable with Batch. Batch is 0.5x on every
+# model listed, Haiku 5.5's long-prompt tier included.
+_TIER_MULTIPLIERS: dict[tuple[str, str], tuple[float | None, float | None]] = {
+    **{
+        ("chatgpt", model): (2.0, 0.5)
+        for model in (
+            "gpt-6.3-astra",
+            "gpt-6.2-astra",
+            "gpt-6.2-sol",
+            "gpt-6.1-sol",
+            "gpt-6.1-terra",
+            "gpt-6-astra",
+            "gpt-6-sol",
+            "gpt-6-luna",
+            "gpt-5.6-sol",
+            "gpt-5.6-terra",
+            "gpt-5.6-luna",
+            "gpt-5.4",
+            "gpt-5.4-mini",
+        )
+    },
+    ("chatgpt", "gpt-5.5"): (2.5, 0.5),
+    ("chatgpt", "gpt-5.5-pro"): (None, 0.5),
+    ("chatgpt", "gpt-5.4-pro"): (None, 0.5),
+    ("chatgpt", "gpt-5.4-nano"): (None, 0.5),
+    ("chatgpt", "gpt-5.3-codex"): (2.0, None),
+    ("anthropic", "fable-5.2"): (2.0, 0.5),
+    ("anthropic", "opus-5.5"): (2.0, 0.5),
+    ("anthropic", "opus"): (2.0, 0.5),
+    ("anthropic", "sonnet-5"): (None, 0.5),
+    ("anthropic", "sonnet-5.5"): (None, 0.5),
+    ("anthropic", "sonnet"): (None, 0.5),
+    ("anthropic", "haiku-5.5"): (None, 0.5),
+    ("anthropic", "haiku"): (None, 0.5),
+}
+
 _LONG_TIER_COLUMNS = (
     "long_prompt_threshold_tokens",
     "long_input_per_mtok",
@@ -1775,11 +1827,21 @@ def seed_pricing_table(session: Session) -> list[tuple[str, str]]:
                 for name in _SCHEDULE_COLUMNS:
                     setattr(exists, name, row.get(name))
                 session.add(exists)
+            # Service-tier multipliers postdate these rows: backfill each in
+            # place only while it is still NULL (a hand-set value is kept).
+            fast, batch = _TIER_MULTIPLIERS.get((row["provider_id"], row["model_id"]), (None, None))
+            if exists.fast_multiplier is None and fast is not None:
+                exists.fast_multiplier = fast
+                session.add(exists)
+            if exists.batch_multiplier is None and batch is not None:
+                exists.batch_multiplier = batch
+                session.add(exists)
             seed_create = row.get("cache_create_per_mtok", 0.0)
             if exists.cache_create_per_mtok == 0.0 and seed_create:
                 exists.cache_create_per_mtok = seed_create
                 session.add(exists)
             continue
+        fast, batch = _TIER_MULTIPLIERS.get((row["provider_id"], row["model_id"]), (None, None))
         session.add(
             ProviderPricing(
                 provider_id=row["provider_id"],
@@ -1792,6 +1854,8 @@ def seed_pricing_table(session: Session) -> list[tuple[str, str]]:
                 cache_create_1h_per_mtok=row.get("cache_create_1h_per_mtok", 0.0),
                 **{name: row.get(name) for name in _LONG_TIER_COLUMNS},
                 **{name: row.get(name) for name in _SCHEDULE_COLUMNS},
+                fast_multiplier=fast,
+                batch_multiplier=batch,
                 notes=row.get("notes"),
             )
         )

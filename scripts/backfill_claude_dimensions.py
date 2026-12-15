@@ -99,6 +99,8 @@ def phase_b_dimensions(
             tokens_reasoning=ev.tokens_reasoning,
             tokens_cache_create_1h=push.tokens_cache_create_1h,
             tokens_cache_create_5m=push.tokens_cache_create_5m,
+            speed=push.speed,
+            service_tier=push.service_tier,
         )
 
         dirty = (

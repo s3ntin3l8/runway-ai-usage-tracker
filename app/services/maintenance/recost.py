@@ -77,6 +77,8 @@ class _RecostEvent:
     cost_usd: float
     cost_reported_usd: float | None
     cost_estimated_usd: float
+    speed: str | None
+    service_tier: str | None
 
 
 @dataclass(frozen=True)
@@ -262,6 +264,8 @@ def _compute_changes(
                 tokens_cache_create_1h=ev.tokens_cache_create_1h,
                 tokens_cache_create_5m=ev.tokens_cache_create_5m,
                 standard_tier_only=is_aggregate_event_id(ev.event_id),
+                speed=ev.speed,
+                service_tier=ev.service_tier,
                 _resolved_price_row=price_row,
                 _price_row_resolved=True,
             )
@@ -300,6 +304,8 @@ def _compute_changes(
             billing_type=billing_type,
             reported_cost=_legacy_reported_cost(ev),
             standard_tier_only=is_aggregate_event_id(ev.event_id),
+            speed=ev.speed,
+            service_tier=ev.service_tier,
             resolved_price_row=price_row,
             price_row_resolved=True,
         )

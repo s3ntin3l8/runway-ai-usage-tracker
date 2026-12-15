@@ -15,6 +15,7 @@ from sqlmodel import col
 from app.models.db import UsageEvent
 from app.services.cost_calculator import PricingRow
 from app.services.pricing_schedule import schedule_factor_sql
+from app.services.pricing_tier import tier_factor_sql
 
 
 def sql_cost(row: PricingRow) -> Any:
@@ -71,4 +72,8 @@ def sql_cost(row: PricingRow) -> Any:
     # Time-of-day schedule: the row's multiplier while the event's UTC ts is in
     # the window — the SQL twin of the factor compute_event_cost_breakdown applies.
     factor = schedule_factor_sql(row, UsageEvent.ts)
-    return total if factor is None else total * factor
+    if factor is not None:
+        total = total * factor
+    # Service tier: the row's fast/batch multiplier for fast-mode / batch events.
+    tier = tier_factor_sql(row, UsageEvent.speed, UsageEvent.service_tier)
+    return total if tier is None else total * tier
