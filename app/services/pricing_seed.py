@@ -253,7 +253,7 @@ PRICING_SEED: list[dict] = [
     {
         "provider_id": "chatgpt",
         "model_id": "gpt-6.3-astra",
-        "effective_from": "2026-12-11",
+        "effective_from": "2026-12-01",
         "input_per_mtok": 8.00,
         "output_per_mtok": 40.00,
         "cache_read_per_mtok": 0.40,

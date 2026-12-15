@@ -465,6 +465,9 @@ def test_seed_chatgpt_gpt6_3_astra_rates():
         )
     ).first()
     assert astra is not None
+    assert astra.effective_from == date(2026, 12, 1)
+    assert astra.cache_create_1h_per_mtok == 0.0
+    assert astra.long_cache_create_1h_per_mtok is None
     assert astra.input_per_mtok == 8.00
     assert astra.output_per_mtok == 40.00
     assert astra.cache_read_per_mtok == 0.40
