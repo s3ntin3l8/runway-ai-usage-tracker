@@ -66,6 +66,8 @@ def phase_b_components(session: Session, providers: list[str] | None, dry_run: b
             tokens_cache_read=ev.tokens_cache_read,
             tokens_cache_create=ev.tokens_cache_create,
             tokens_reasoning=ev.tokens_reasoning,
+            speed=ev.speed,
+            service_tier=ev.service_tier,
         )
         if (
             abs(b.input - ev.cost_input) > 1e-9

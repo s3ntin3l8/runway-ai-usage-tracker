@@ -134,6 +134,8 @@ class _Candidate:
     tokens_cache_create_1h: int
     tokens_cache_create_5m: int
     cost_usd: float
+    speed: str | None
+    service_tier: str | None
 
 
 @dataclass(frozen=True)
@@ -217,6 +219,8 @@ def _breakdown_total(
         tokens_cache_create_1h=ev.tokens_cache_create_1h,
         tokens_cache_create_5m=ev.tokens_cache_create_5m,
         standard_tier_only=standard,
+        speed=ev.speed,
+        service_tier=ev.service_tier,
         _resolved_price_row=row,
         _price_row_resolved=True,
     ).total
@@ -259,6 +263,8 @@ def _scan(session: Session, provider_id: str, model_id: str) -> Iterator[Fallbac
             billing_type="unknown",
             reported_cost=None,
             standard_tier_only=standard,
+            speed=ev.speed,
+            service_tier=ev.service_tier,
             resolved_price_row=today,
             price_row_resolved=True,
         )

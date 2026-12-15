@@ -51,6 +51,7 @@ from app.services.data_health.checks.unpriced_claude_accounts import (
     UnpricedClaudeAccountsCheck,
 )
 from app.services.data_health.checks.unpriced_models import UnpricedModelsCheck
+from app.services.data_health.checks.unpriced_tier_events import UnpricedTierEventsCheck
 from app.services.data_health.checks.worktree_project_labels import (
     WorktreeProjectLabelsCheck,
 )
@@ -70,6 +71,7 @@ REGISTRY: list[Check] = [
     UnpricedModelsCheck(),
     StalePricedModelsCheck(),
     FallbackPricedEventsCheck(),
+    UnpricedTierEventsCheck(),
     UnpricedClaudeAccountsCheck(),
     RollupDriftCheck(),
     MinimaxBackgroundSessionsCheck(),

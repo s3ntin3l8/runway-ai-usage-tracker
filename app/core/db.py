@@ -424,6 +424,9 @@ _DEFERRED_COLUMNS: list[tuple[str, str, str]] = [
     # Optional time-of-day schedule (NULL = flat rates); see ProviderPricing.
     ("provider_pricing", "rate_schedule", "VARCHAR"),
     ("provider_pricing", "rate_schedule_multiplier", "FLOAT"),
+    # Fast-mode / batch service-tier multipliers (NULL = tier not published).
+    ("provider_pricing", "fast_multiplier", "FLOAT"),
+    ("provider_pricing", "batch_multiplier", "FLOAT"),
     # Per-account webhook scoping: NULL = applies to all accounts (legacy rows).
     ("webhook_configs", "account_id", "VARCHAR"),
     # Opt-in (default on) for credential-health (expired/invalid) alerts,
