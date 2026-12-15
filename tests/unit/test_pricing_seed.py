@@ -454,6 +454,28 @@ def test_seed_chatgpt_gpt6_2_sol_and_astra_rates():
     assert sol.long_cache_create_per_mtok == 5.00
 
 
+def test_seed_chatgpt_gpt6_3_astra_rates():
+    """Per developers.openai.com/api/docs/pricing (checked 2026-12-15)."""
+    s = _make_session()
+    seed_pricing_table(s)
+    astra = s.exec(
+        select(ProviderPricing).where(
+            ProviderPricing.provider_id == "chatgpt",
+            ProviderPricing.model_id == "gpt-6.3-astra",
+        )
+    ).first()
+    assert astra is not None
+    assert astra.input_per_mtok == 8.00
+    assert astra.output_per_mtok == 40.00
+    assert astra.cache_read_per_mtok == 0.40
+    assert astra.cache_create_per_mtok == 10.00
+    assert astra.long_prompt_threshold_tokens == 272_000
+    assert astra.long_input_per_mtok == 16.00
+    assert astra.long_output_per_mtok == 60.00
+    assert astra.long_cache_read_per_mtok == 0.80
+    assert astra.long_cache_create_per_mtok == 20.00
+
+
 def test_seed_chatgpt_gpt6_1_sol_rates():
     """GPT-6.1 Sol matches gpt-6-sol except cached input ($0.10 vs $0.20)."""
     s = _make_session()
