@@ -35,7 +35,7 @@ The Codex access token lives about ten days and its refresh token rotates on eve
 
 Source: `~/.codex/sessions/**/*.jsonl`, `~/.config/codex/sessions/**/*.jsonl` and `$CODEX_HOME/sessions/**/*.jsonl`, parsed by `scripts/sidecar_pkg/event_extractors/chatgpt.py`.
 
-- **Records:** `token_count` events with usage info, reading `last_token_usage`. `turn_context` supplies the model (sticky) and reasoning effort (per turn, not carried forward); `session_meta` supplies `cwd` and git branch.
+- **Records:** `token_count` events with usage info, reading `last_token_usage`. `turn_context` supplies the model (sticky) and reasoning effort (per turn, not carried forward); `session_meta` supplies `cwd` and git branch; `thread_settings_applied` supplies the service tier (sticky per thread, so a mid-session fast-mode toggle is followed): `service_tier` is `standard` for Codex's `default` and `priority` for fast mode, and `speed` is `fast` only for `priority`. Logs without that record leave both empty. Pricing does not use the tier yet.
 - **Event id:** Codex emits no stable message id, so the id is derived from the file stem and line number; the file stem is the session id.
 - **Model:** the raw slug, lowercased and trimmed, kept verbatim (`gpt-5.3-codex`, `gpt-5.6-sol`); an empty slug is `unknown`. Pricing falls back through a family-trim chain for unseeded slugs.
 

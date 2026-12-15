@@ -264,3 +264,100 @@ def test_captures_cache_write_tokens(tmp_path):
     assert evt.tokens_input == 650
     assert evt.tokens_cache_read == 200
     assert evt.tokens_output == 300
+
+
+def _tier_log(tmp_path, records):
+    fixture = tmp_path / "tier-sample.jsonl"
+    fixture.write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
+    return parse_chatgpt_events(
+        [fixture], account_id="codex-test", since=datetime(2020, 1, 1, tzinfo=UTC)
+    )
+
+
+def _settings(ts, tier):
+    return {
+        "timestamp": ts,
+        "type": "event_msg",
+        "payload": {"type": "thread_settings_applied", "thread_settings": {"service_tier": tier}},
+    }
+
+
+def _count(ts, n):
+    return {
+        "timestamp": ts,
+        "type": "event_msg",
+        "payload": {
+            "type": "token_count",
+            "info": {"last_token_usage": {"input_tokens": n, "output_tokens": 1}},
+        },
+    }
+
+
+def test_service_tier_default_and_priority_are_mapped(tmp_path):
+    """`default` -> standard; `priority` (fast mode) -> priority + speed=fast."""
+    std = _tier_log(
+        tmp_path,
+        [_settings("2026-12-15T10:00:00Z", "default"), _count("2026-12-15T10:00:01Z", 10)],
+    )
+    assert (std[0].service_tier, std[0].speed) == ("standard", "standard")
+    fast = _tier_log(
+        tmp_path,
+        [_settings("2026-12-15T10:00:00Z", "priority"), _count("2026-12-15T10:00:01Z", 10)],
+    )
+    assert (fast[0].service_tier, fast[0].speed) == ("priority", "fast")
+
+
+def test_service_tier_is_sticky_and_follows_a_mid_session_toggle(tmp_path):
+    evts = _tier_log(
+        tmp_path,
+        [
+            _settings("2026-12-15T10:00:00Z", "default"),
+            _count("2026-12-15T10:00:01Z", 10),
+            _settings("2026-12-15T10:01:00Z", "priority"),
+            _count("2026-12-15T10:01:01Z", 10),
+            _count("2026-12-15T10:01:02Z", 10),
+            _settings("2026-12-15T10:02:00Z", "default"),
+            _count("2026-12-15T10:02:01Z", 10),
+        ],
+    )
+    assert [e.service_tier for e in evts] == ["standard", "priority", "priority", "standard"]
+    assert [e.speed for e in evts] == ["standard", "fast", "fast", "standard"]
+
+
+def test_legacy_fast_tier_is_normalized_to_priority(tmp_path):
+    evts = _tier_log(
+        tmp_path,
+        [_settings("2026-12-15T10:00:00Z", "fast"), _count("2026-12-15T10:00:01Z", 10)],
+    )
+    assert (evts[0].service_tier, evts[0].speed) == ("priority", "fast")
+
+
+def test_unrecognised_tier_is_kept_verbatim_and_not_fast(tmp_path):
+    evts = _tier_log(
+        tmp_path,
+        [_settings("2026-12-15T10:00:00Z", "Flex"), _count("2026-12-15T10:00:01Z", 10)],
+    )
+    assert (evts[0].service_tier, evts[0].speed) == ("flex", "standard")
+
+
+def test_settings_record_without_a_tier_keeps_the_previous_one(tmp_path):
+    no_tier = {
+        "timestamp": "2026-12-15T10:01:00Z",
+        "type": "event_msg",
+        "payload": {"type": "thread_settings_applied", "thread_settings": {"model": "gpt-6"}},
+    }
+    evts = _tier_log(
+        tmp_path,
+        [
+            _settings("2026-12-15T10:00:00Z", "priority"),
+            no_tier,
+            _count("2026-12-15T10:01:01Z", 10),
+        ],
+    )
+    assert (evts[0].service_tier, evts[0].speed) == ("priority", "fast")
+
+
+def test_service_tier_unlabelled_without_a_settings_record(tmp_path):
+    """Logs from before Codex wrote thread_settings_applied stay None, not 'standard'."""
+    evts = _tier_log(tmp_path, [_count("2026-12-15T10:00:01Z", 10)])
+    assert evts[0].service_tier is None and evts[0].speed is None

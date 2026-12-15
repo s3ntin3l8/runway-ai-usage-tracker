@@ -5,6 +5,8 @@ Codex session files use a custom JSONL format:
   (non-sticky — applies only to the current turn) for subsequent messages
 - type: "event_msg" with payload.type: "token_count" carries per-turn token counts
   in payload.info.last_token_usage
+- type: "event_msg" with payload.type: "thread_settings_applied" carries
+  thread_settings.service_tier ("default", or "priority" in fast mode)
 
 The filename stem is used as the session_id because Codex doesn't embed a session
 identifier in individual messages.
@@ -54,6 +56,24 @@ def _normalize_chatgpt_model(model: str) -> str:
     return m
 
 
+def _normalize_service_tier(raw: Any) -> tuple[str, str]:
+    """Map Codex's ``thread_settings.service_tier`` to ``(service_tier, speed)``.
+
+    Codex writes ``"default"`` for a normal thread and ``"priority"`` when fast
+    mode is on (OpenAI's API calls the same tier ``priority``). Runway's columns
+    use the Anthropic vocabulary: ``service_tier`` is ``standard`` / ``priority``
+    / ``batch`` and ``speed`` is ``fast`` only while fast mode was active. Any
+    other tier is kept verbatim (lowercased) rather than guessed at. The legacy
+    ``"fast"`` value maps to ``priority``, as upstream Codex does.
+    """
+    tier = str(raw).strip().lower() if raw is not None else ""
+    if tier in ("", "default", "standard", "auto"):
+        return "standard", "standard"
+    if tier in ("priority", "fast"):
+        return "priority", "fast"
+    return tier, "standard"
+
+
 def parse_chatgpt_events(
     jsonl_paths: list[Path],
     account_id: str,
@@ -86,6 +106,11 @@ def parse_chatgpt_events(
             # to every message in the file.
             current_cwd: str | None = None
             current_branch: str | None = None
+            # Service tier comes from `thread_settings_applied` records, which sit
+            # outside turn_context and token_count. Sticky: a thread keeps its tier
+            # until a later record changes it (fast mode toggled mid-session). None
+            # until the first such record, so old logs without one stay unlabelled.
+            current_tier: tuple[str, str] | None = None
             line_number = 0
             with open(fp, encoding="utf-8") as f:
                 for line in f:
@@ -125,6 +150,11 @@ def parse_chatgpt_events(
                     if rec_type != "event_msg":
                         continue
                     payload = record.get("payload", {})
+                    if payload.get("type") == "thread_settings_applied":
+                        settings = payload.get("thread_settings")
+                        if isinstance(settings, dict) and "service_tier" in settings:
+                            current_tier = _normalize_service_tier(settings["service_tier"])
+                        continue
                     if payload.get("type") != "token_count":
                         continue
 
@@ -189,6 +219,8 @@ def parse_chatgpt_events(
                             stop_reason=None,  # not surfaced in token_count events
                             tool_calls=0,
                             effort=current_effort,
+                            service_tier=current_tier[0] if current_tier else None,
+                            speed=current_tier[1] if current_tier else None,
                         )
                     )
         except Exception:
