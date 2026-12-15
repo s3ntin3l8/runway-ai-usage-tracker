@@ -56,6 +56,10 @@ jobs:
           # The suite's set, not the union: this job runs tests, not the
           # lint gate.
           .venv/bin/pip install -r requirements-test.txt
+          # The v1.66 Playwright image dropped /usr/share/zoneinfo, and the
+          # app's zoneinfo lookups (UTC included) need a database; the
+          # tzdata package supplies one, as on Windows (requirements.txt).
+          .venv/bin/pip install tzdata==2026.6
       - name: Register the toolchain's shared library
         # setup-python's Linux build has an empty RUNPATH, so its interpreter
         # finds libpython only through LD_LIBRARY_PATH. The browser matrix
