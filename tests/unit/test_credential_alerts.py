@@ -22,16 +22,19 @@ def session_fixture():
 
 
 @pytest.fixture(name="engine")
-def engine_fixture():
-    """A shared StaticPool in-memory engine two independent Sessions can both
-    bind to — used by the overlapping-poll race test below."""
+def engine_fixture(tmp_path):
+    """A file-backed sqlite engine two independent Sessions can both bind to
+    — used by the overlapping-poll race test below. File-backed (default
+    pool) so each Session gets its own connection: the code under test does
+    its DB work in `asyncio.to_thread`, and a StaticPool would share one
+    connection across those threads, which races in the test's setup."""
     engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
+        f"sqlite:///{tmp_path / 'alerts.db'}",
+        connect_args={"check_same_thread": False, "timeout": 30},
     )
     SQLModel.metadata.create_all(engine)
-    return engine
+    yield engine
+    engine.dispose()
 
 
 def _row(
@@ -429,9 +432,9 @@ async def test_overlapping_polls_do_not_double_deliver(engine):
     `POST /force-collect` can both call `check_credential_alerts` concurrently
     on the same event loop. Without `_check_lock`, both cycles can read the
     dedup row as absent before either writes it, and both deliver the
-    webhook. Two independent Sessions on a shared engine + `asyncio.gather`
+    webhook. Two independent Sessions on separate connections + `asyncio.gather`
     reproduces the real interleaving; mocking `post_payload` to actually
-    `await asyncio.sleep(0)` opens the same race window a real HTTP POST
+    `await asyncio.sleep(0.05)` opens the same race window a real HTTP POST
     would.
     """
     from app.services.credential_alerts import check_credential_alerts
@@ -442,7 +445,10 @@ async def test_overlapping_polls_do_not_double_deliver(engine):
         rows = [_row(status="invalid")]
 
         async def _slow_post(*_args, **_kwargs) -> None:
-            await asyncio.sleep(0)
+            # Real delay: the other cycle's DB thread must get to read the
+            # dedup row while this POST is in flight (sleep(0) made that
+            # depend on thread scheduling).
+            await asyncio.sleep(0.05)
 
         post_mock = AsyncMock(side_effect=_slow_post)
 
@@ -461,9 +467,8 @@ async def test_overlapping_polls_do_not_double_deliver(engine):
         assert post_mock.call_count == 1
         alerts = session_a.exec(select(WebhookCredentialAlert)).all()
         assert len(alerts) == 1
-        # Pin the StaticPool-shared-connection assumption this test relies
-        # on: session_b must see the same committed row session_a does, not
-        # a second, independent one from an unserialized write.
+        # session_b (its own connection) must see the one committed row
+        # session_a does, not a second one from an unserialized write.
         alerts_from_b = session_b.exec(select(WebhookCredentialAlert)).all()
         assert len(alerts_from_b) == 1
 
