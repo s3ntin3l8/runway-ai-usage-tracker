@@ -197,6 +197,8 @@ def _changes(session: Session, providers: list[str] | None) -> list[ArgonRetagCh
             billing_type=configs.get((ev.provider_id, ev.account_id), "unknown"),
             reported_cost=ev.cost_reported_usd,
             standard_tier_only=is_aggregate_event_id(ev.event_id),
+            speed=ev.speed,
+            service_tier=ev.service_tier,
             resolved_price_row=price_row,
             price_row_resolved=True,
         )
