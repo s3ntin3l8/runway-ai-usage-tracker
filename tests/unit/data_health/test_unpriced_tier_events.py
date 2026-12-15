@@ -58,10 +58,10 @@ def test_anthropic_priority_tier_is_never_reported(session):
     assert _detect(session).total_count == 0
 
 
-def test_an_unrecognised_tier_is_reported(session):
+def test_a_tier_no_multiplier_can_price_is_not_reported(session):
+    """Flex has no multiplier to seed, so listing it could never be cleared."""
     _event(session, "1", "chatgpt", "gpt-6.3-astra", speed="standard", service_tier="flex")
-    report = _detect(session)
-    assert [g.key for g in report.groups] == ["chatgpt/gpt-6.3-astra/flex"]
+    assert _detect(session).total_count == 0
 
 
 def test_an_unpriced_model_is_left_to_unpriced_models(session):

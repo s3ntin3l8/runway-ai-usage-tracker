@@ -85,6 +85,14 @@ def test_fast_follows_the_long_context_tier(session):
     assert at_threshold == pytest.approx(272_000 / 1e6 * 16)
 
 
+def test_batch_follows_the_long_context_tier(session):
+    # >272K input bills at the long rate ($16 in); batch halves it, at and above the boundary.
+    over = _cost(session, "chatgpt", "gpt-6.3-astra", tier="batch", tokens_input=272_001, out=0)
+    at = _cost(session, "chatgpt", "gpt-6.3-astra", tier="batch", tokens_input=272_000, out=0)
+    assert over == pytest.approx(272_001 / 1e6 * 8)
+    assert at == pytest.approx(272_000 / 1e6 * 4)
+
+
 def test_anthropic_fast_is_double_and_priority_tier_is_not(session):
     assert _cost(session, "anthropic", "opus-5.5") == pytest.approx(4 + 20)
     assert _cost(session, "anthropic", "opus-5.5", speed="fast", tier="standard") == (
@@ -114,10 +122,16 @@ def test_a_tier_the_model_does_not_publish_bills_standard(session):
 
 
 def test_untiered_events_cost_exactly_what_they_did(session):
-    for provider, model in (("chatgpt", "gpt-6.3-astra"), ("anthropic", "opus-5.5")):
-        base = _cost(session, provider, model)
-        assert _cost(session, provider, model, speed="standard", tier="standard") == base
-        assert _cost(session, provider, model, speed=None, tier=None) == base
+    # Pinned to list prices ($ per M in + out), not to the calculator itself.
+    for provider, model, list_price in (
+        ("chatgpt", "gpt-6.3-astra", 8 + 40),
+        ("anthropic", "opus-5.5", 4 + 20),
+    ):
+        assert _cost(session, provider, model) == pytest.approx(list_price)
+        for speed, tier in (("standard", "standard"), (None, None), ("standard", "priority")):
+            assert _cost(session, provider, model, speed=speed, tier=tier) == pytest.approx(
+                list_price
+            )
 
 
 def test_cache_rates_scale_with_the_tier(session):

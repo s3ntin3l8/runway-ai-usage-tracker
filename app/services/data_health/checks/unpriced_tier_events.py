@@ -1,6 +1,5 @@
 """Data Health `unpriced_tier_events`: events that ran in a priced service tier
-(fast mode, batch) on a model whose price row publishes no multiplier for it, or
-in a tier Runway does not recognise.
+(fast mode, batch) on a model whose price row publishes no multiplier for it.
 
 Such an event is billed at the standard rate (see `cost_calculator`), so a
 fast-mode call is under-costed and a batch call over-costed with nothing else
@@ -9,8 +8,11 @@ to say so. Read-only: the fix is a published multiplier in
 `batch_multiplier` on the row also works); the `stale_priced_models` fix then
 recomputes the affected estimates.
 
-Anthropic's `service_tier="priority"` (the Priority Tier commitment) is not a
-priced tier and is never reported.
+Only fast and batch are reported: they are the tiers a multiplier can price, so
+seeding one clears the finding. Anthropic's `service_tier="priority"` (the
+Priority Tier commitment) is not a priced tier, and a tier Runway has no
+multiplier for at all (OpenAI Flex, say) cannot be cleared from here, so it is
+not listed either.
 """
 
 from __future__ import annotations
@@ -26,15 +28,12 @@ from app.services.cost_calculator import PricingIndex, resolve_price_row
 from app.services.data_health.base import Check, CheckReport, Finding, FindingGroup, Severity
 from app.services.pricing_tier import BATCH, FAST, missing_tier
 
-_KNOWN_TIERS = ("standard", "priority", BATCH)
-
 
 class UnpricedTierEventsCheck(Check):
     id = "unpriced_tier_events"
     title = "Fast-mode or batch usage is billed at the standard rate"
     description = (
-        "Events that ran in fast mode, in batch, or in a service tier Runway does not "
-        "know, on a model with no published rate for that tier."
+        "Events that ran in fast mode or in batch on a model with no published rate for that tier."
     )
     impact = (
         "Their cost uses the standard rate: fast-mode usage is under-counted and batch "
@@ -49,8 +48,7 @@ class UnpricedTierEventsCheck(Check):
     def detect(self, session: Session) -> CheckReport:
         label = case(
             (col(UsageEvent.speed) == FAST, FAST),
-            (col(UsageEvent.service_tier) == BATCH, BATCH),
-            else_=col(UsageEvent.service_tier),
+            else_=BATCH,
         )
         day = func.date(UsageEvent.ts)
         rows = session.execute(
@@ -63,12 +61,7 @@ class UnpricedTierEventsCheck(Check):
             )
             .where(
                 col(UsageEvent.model_id).is_not(None),
-                (col(UsageEvent.speed) == FAST)
-                | (col(UsageEvent.service_tier) == BATCH)
-                | (
-                    col(UsageEvent.service_tier).is_not(None)
-                    & col(UsageEvent.service_tier).not_in(_KNOWN_TIERS)
-                ),
+                (col(UsageEvent.speed) == FAST) | (col(UsageEvent.service_tier) == BATCH),
             )
             .group_by(UsageEvent.provider_id, UsageEvent.model_id, label, day)
         ).all()
@@ -78,15 +71,14 @@ class UnpricedTierEventsCheck(Check):
         index = PricingIndex.load(session)
         counts: dict[tuple[str, str, str], int] = defaultdict(int)
         for provider_id, model_id, tier, event_day, n in rows:
-            if tier in (FAST, BATCH):
-                ts = datetime.fromisoformat(str(event_day)).replace(tzinfo=UTC)
-                price = resolve_price_row(session, provider_id, model_id, ts, index=index)
-                # No row at all is `unpriced_models`' finding, not this one's.
-                if price is None:
-                    continue
-                speed, service_tier = (FAST, None) if tier == FAST else (None, BATCH)
-                if missing_tier(price, speed, service_tier) is None:
-                    continue
+            ts = datetime.fromisoformat(str(event_day)).replace(tzinfo=UTC)
+            price = resolve_price_row(session, provider_id, model_id, ts, index=index)
+            # No row at all is `unpriced_models`' finding, not this one's.
+            if price is None:
+                continue
+            speed, service_tier = (FAST, None) if tier == FAST else (None, BATCH)
+            if missing_tier(price, speed, service_tier) is None:
+                continue
             counts[(provider_id, model_id, str(tier))] += n
 
         groups = [
