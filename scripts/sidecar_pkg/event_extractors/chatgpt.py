@@ -63,12 +63,15 @@ def _normalize_service_tier(raw: Any) -> tuple[str, str]:
     mode is on (OpenAI's API calls the same tier ``priority``). Runway's columns
     use the Anthropic vocabulary: ``service_tier`` is ``standard`` / ``priority``
     / ``batch`` and ``speed`` is ``fast`` only while fast mode was active. Any
-    other tier is kept verbatim (lowercased) rather than guessed at.
+    other tier is kept verbatim (lowercased) rather than guessed at. The legacy
+    ``"fast"`` value maps to ``priority``, as upstream Codex does.
     """
     tier = str(raw).strip().lower() if raw is not None else ""
     if tier in ("", "default", "standard", "auto"):
         return "standard", "standard"
-    return tier, "fast" if tier in ("priority", "fast") else "standard"
+    if tier in ("priority", "fast"):
+        return "priority", "fast"
+    return tier, "standard"
 
 
 def parse_chatgpt_events(

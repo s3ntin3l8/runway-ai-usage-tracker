@@ -324,6 +324,39 @@ def test_service_tier_is_sticky_and_follows_a_mid_session_toggle(tmp_path):
     assert [e.speed for e in evts] == ["standard", "fast", "fast", "standard"]
 
 
+def test_legacy_fast_tier_is_normalized_to_priority(tmp_path):
+    evts = _tier_log(
+        tmp_path,
+        [_settings("2026-12-15T10:00:00Z", "fast"), _count("2026-12-15T10:00:01Z", 10)],
+    )
+    assert (evts[0].service_tier, evts[0].speed) == ("priority", "fast")
+
+
+def test_unrecognised_tier_is_kept_verbatim_and_not_fast(tmp_path):
+    evts = _tier_log(
+        tmp_path,
+        [_settings("2026-12-15T10:00:00Z", "Flex"), _count("2026-12-15T10:00:01Z", 10)],
+    )
+    assert (evts[0].service_tier, evts[0].speed) == ("flex", "standard")
+
+
+def test_settings_record_without_a_tier_keeps_the_previous_one(tmp_path):
+    no_tier = {
+        "timestamp": "2026-12-15T10:01:00Z",
+        "type": "event_msg",
+        "payload": {"type": "thread_settings_applied", "thread_settings": {"model": "gpt-6"}},
+    }
+    evts = _tier_log(
+        tmp_path,
+        [
+            _settings("2026-12-15T10:00:00Z", "priority"),
+            no_tier,
+            _count("2026-12-15T10:01:01Z", 10),
+        ],
+    )
+    assert (evts[0].service_tier, evts[0].speed) == ("priority", "fast")
+
+
 def test_service_tier_unlabelled_without_a_settings_record(tmp_path):
     """Logs from before Codex wrote thread_settings_applied stay None, not 'standard'."""
     evts = _tier_log(tmp_path, [_count("2026-12-15T10:00:01Z", 10)])
