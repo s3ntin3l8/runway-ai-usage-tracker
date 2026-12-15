@@ -75,8 +75,11 @@ function installMemoryStorage(name: 'localStorage' | 'sessionStorage') {
 installMemoryStorage('localStorage');
 installMemoryStorage('sessionStorage');
 
-// jsdom doesn't implement these browser APIs that Radix / ECharts / hooks touch.
-if (!window.matchMedia) {
+// jsdom doesn't implement most of these browser APIs that Radix / ECharts /
+// hooks touch. matchMedia is replaced even where jsdom ships one (31.2+): its
+// native version evaluates against the 1024px window and reports desktop
+// queries as matching, while tests assume every query is non-matching.
+{
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
     matches: false,
     media: query,
