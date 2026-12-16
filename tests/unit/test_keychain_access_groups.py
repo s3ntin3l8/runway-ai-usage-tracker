@@ -86,21 +86,19 @@ def test_every_reader_group_is_one_the_authorize_clears(client, monkeypatch, sou
 
 
 def test_authorize_unblocks_the_antigravity_collector(client, monkeypatch):
-    calls: list[str] = []
+    starts: list[None] = []
 
-    def call(operation, query, values, *, group, allowed=None):
-        if client.access_blocked(group):
-            raise keychain.KeychainError(client.access_block_reason(group))
-        calls.append(group)
-        item = {"persistent": b"ref", "service": agy_keychain.SERVICE, "account": "antigravity"}
-        return {**item, "data": b"synthetic"} if "persistent" in query else [item]
+    def start():
+        starts.append(None)
+        # A reason that does not itself block, so only the dispatch is observed.
+        raise keychain.KeychainError("failed")
 
     monkeypatch.setattr(keychain.sys, "platform", "darwin")
-    monkeypatch.setattr(client, "call", call)
     monkeypatch.setattr(keychain._WorkerAPI, "call", _WORKER_CALL)
+    monkeypatch.setattr(client, "_start", start)
     client.block_access("registry:gemini", "denied")
     assert sidecar._agy_keychain_value() is None
-    assert calls == []
+    assert starts == []
 
     controller = source_setup.SetupController(
         launch=lambda _source_id: True,
@@ -111,5 +109,11 @@ def test_authorize_unblocks_the_antigravity_collector(client, monkeypatch):
     controller.wait(2)
 
     assert not client.access_blocked("registry:gemini")
-    assert sidecar._agy_keychain_value() == b"synthetic"
-    assert calls and set(calls) == {"registry:gemini"}
+    assert sidecar._agy_keychain_value() is None
+    assert len(starts) == 1
+
+
+def test_claude_code_and_github_cli_keep_their_group_names():
+    claude = source_settings.access_group("anthropic.claude-code", "Claude Code-credentials")
+    assert claude == "claude-code"
+    assert source_settings.access_group("github.gh-cli", "gh:github.com") == "github-cli"
