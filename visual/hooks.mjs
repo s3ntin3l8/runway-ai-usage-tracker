@@ -144,6 +144,21 @@ export async function settle({ page, scene }) {
     }
   }
 
+  // A chart once came out in a shot laid out for a near-zero width (no bars, no labels, the legend stacked at the
+  // left edge) although its canvas was wide. The cause is unknown, and a layout like that holds still, so the
+  // steadiness checks accept it. Make every chart lay out again: narrow the viewport by 1 px and restore it, giving
+  // the charts' ResizeObserver a frame to call resize() after each change.
+  const viewport = page.viewportSize();
+  const nextFrames = () =>
+    page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  try {
+    await page.setViewportSize({ width: viewport.width - 1, height: viewport.height });
+    await nextFrames();
+  } finally {
+    await page.setViewportSize(viewport);
+  }
+  await nextFrames();
+
   // The charts are ECharts canvases, animated by the library itself: their drawing is invisible to the box check
   // above. Wait until every canvas has held the same pixels for 1.5 s.
   await page
