@@ -17,6 +17,12 @@ from uuid import UUID
 
 from scripts.sidecar_pkg.cookie_scan import StoreScan
 
+# The keys the OAuth decoder emits, whatever the registry rule's mapping says. The
+# rule's mapping values must equal this set (tests/unit/test_claude_oauth_discovery.py).
+EMITTED_KEYS = ("oauth_token", "expiry_date", "oauth_account_uuid")
+# Added to every candidate: a marker, not a credential field, so no rule maps it.
+READ_ONLY_MARKER = "oauth_read_only"
+
 _WARNED: set[str] = set()
 _WARN_LOCK = threading.Lock()
 
@@ -117,12 +123,9 @@ def read_oauth_candidates(path: Path) -> list[tuple[dict[str, str], str]]:
             if token in seen:
                 continue
             seen.add(token)
-            tokens = {
-                "oauth_token": token,
-                "expiry_date": str(int(expiry)),
-                "oauth_account_uuid": account_uuid,
-                "oauth_read_only": "1",
-            }
+            values = (token, str(int(expiry)), account_uuid)
+            tokens = dict(zip(EMITTED_KEYS, values, strict=True))
+            tokens[READ_ONLY_MARKER] = "1"
             # Slot identity includes account, organization, client and scope, never the secret.
             origin = (
                 "keychain:Claude Desktop/oauth/"

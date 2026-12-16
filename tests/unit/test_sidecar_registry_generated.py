@@ -87,6 +87,27 @@ def test_a_stale_overlay_entry_is_an_error_not_a_silent_noop():
         gen.build_registry(REGISTRY, unknown)
 
 
+def test_fixed_layout_is_checked_and_never_baked():
+    """The flag is documentation: baking it would change the Desktop consent revision."""
+    built = gen.build_registry(REGISTRY, OVERLAY)
+    assert not any("fixed_layout" in r for p in built["providers"].values() for r in p["rules"])
+
+    misplaced = copy.deepcopy(REGISTRY)
+    cookie = next(r for r in misplaced["providers"]["anthropic"]["rules"] if r["type"] == "cookie")
+    for value in (True, False):
+        cookie["fixed_layout"] = value
+        with pytest.raises(ValueError, match="reads mapping"):
+            gen.build_registry(misplaced, OVERLAY)
+
+    for value in ("false", False, None):
+        malformed = copy.deepcopy(REGISTRY)
+        rules = malformed["providers"]["anthropic"]["rules"]
+        desktop = next(r for r in rules if r["type"] == "claude_desktop_oauth")
+        desktop["fixed_layout"] = value
+        with pytest.raises(ValueError, match="must be true"):
+            gen.build_registry(malformed, OVERLAY)
+
+
 def test_overlay_notes_become_comments_above_their_rule():
     """The hand-written "why" comments survive regeneration as overlay notes."""
     source = (ROOT / "scripts" / "sidecar.py").read_text(encoding="utf-8")
