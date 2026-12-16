@@ -25,7 +25,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from scripts.sidecar_pkg import self_update
+from scripts.sidecar_pkg import self_update, update_check
 from scripts.sidecar_pkg.self_update import (
     SelfUpdateError,
     SelfUpdateUnsupportedError,
@@ -466,6 +466,55 @@ class TestSelfUpdateRetryWiring:
         monkeypatch.setattr(self_update.request, "urlopen", _boom)
         assert self_update.self_update("1.0.0+edge.aaa", "edge") is False
         assert calls["n"] == self_update._MAX_ATTEMPTS
+
+
+class TestBetaChannelInstallsStable:
+    def test_downloads_the_stable_asset(self, monkeypatch, tmp_path):
+        label = "v3.0.0"
+        monkeypatch.setattr(self_update, "_sidecar_dir", lambda: tmp_path)
+        monkeypatch.setattr(self_update, "_is_frozen", lambda: True)
+        monkeypatch.setattr(self_update, "_is_docker", lambda: False)
+        monkeypatch.setattr(self_update, "running_from_disk_image", lambda *a, **k: False)
+        monkeypatch.setattr(self_update, "_detect_target", lambda: "cli")
+        name = resolve_asset_name("cli", "beta", label)
+
+        def release(tag, prerelease, asset):
+            return {
+                "tag_name": tag,
+                "prerelease": prerelease,
+                "assets": [
+                    {"name": asset + suffix, "browser_download_url": f"u/{asset}{suffix}"}
+                    for suffix in ("", ".sha256", ".sigstore.json")
+                ],
+            }
+
+        releases = [
+            release("v3.0.0-beta.20", True, resolve_asset_name("cli", "beta", "v3.0.0-beta.20")),
+            release(label, False, name),
+        ]
+        monkeypatch.setattr(update_check, "_get_json", lambda _url: releases)
+        monkeypatch.setattr(self_update, "_get_json", lambda _url: releases)
+        fetched: list[str] = []
+
+        def fake_download(url, dest, **_k):
+            fetched.append(url)
+            dest.write_bytes(b"z")
+
+        monkeypatch.setattr(self_update, "_download", fake_download)
+        monkeypatch.setattr(self_update, "_fetch_expected_sha", lambda url: "x")
+        monkeypatch.setattr(self_update, "verify_sha256", lambda *a: True)
+        monkeypatch.setattr(self_update, "verify_update", lambda *a: None)
+        monkeypatch.setattr(self_update, "_extract", lambda *a: None)
+        applied: list[str] = []
+        monkeypatch.setattr(
+            self_update,
+            "apply_update",
+            lambda *a, **k: applied.append(k["new_version"]) or True,
+        )
+
+        assert self_update.self_update("3.0.0-beta.20", "beta", restart=False) is True
+        assert fetched == [f"u/{name}", f"u/{name}.sigstore.json"]
+        assert applied == ["3.0.0"]
 
 
 class TestEdgeSameBuildGuard:

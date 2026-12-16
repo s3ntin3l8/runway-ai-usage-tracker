@@ -116,6 +116,20 @@ class TestCache:
         assert resp.assets == []
 
 
+_SELECTION_FIXTURE = [
+    {"tag_name": "edge", "prerelease": True},
+    {"tag_name": "v4.0.0-rc.1", "prerelease": True},
+    {"tag_name": "v4.0.0", "prerelease": False, "draft": True},
+    {"tag_name": "v4.0.0", "prerelease": True},  # stable tag flagged prerelease
+    {"tag_name": "v4.0.0-beta.1", "prerelease": False},  # beta tag flagged stable
+    {"tag_name": "v3.0.0-beta.2", "prerelease": True},
+    {"tag_name": "v3.0.0-beta.20", "prerelease": True},
+    {"tag_name": "v3.0.0", "prerelease": False},
+    {"tag_name": "v3.1.0-beta.1", "prerelease": True},
+    {"tag_name": "v3.1.0", "prerelease": False},
+]
+
+
 class TestBetaReleaseSelection:
     def test_selects_newest_matching_numbered_beta(self):
         releases = [
@@ -123,10 +137,39 @@ class TestBetaReleaseSelection:
             {"tag_name": "v3.0.0-beta.2", "prerelease": True},
             {"tag_name": "v3.0.0-rc.1", "prerelease": True},
             {"tag_name": "v3.0.0", "prerelease": False},
+            {"tag_name": "v3.2.0", "prerelease": False, "draft": True},
         ]
         from app.services.release_metadata import latest_beta_release
 
         assert latest_beta_release(releases) is releases[0]
+
+    def test_stable_release_supersedes_its_betas(self):
+        releases = [
+            {"tag_name": "v3.0.0-beta.20", "prerelease": True},
+            {"tag_name": "v3.0.0", "prerelease": False},
+        ]
+        from app.services.release_metadata import latest_beta_release
+
+        assert latest_beta_release(releases) is releases[1]
+
+    @pytest.mark.parametrize(
+        "releases",
+        [
+            # Each prefix adds a higher-ranked or a must-be-skipped entry.
+            _SELECTION_FIXTURE[:end]
+            for end in range(len(_SELECTION_FIXTURE) + 1)
+        ],
+    )
+    def test_server_and_sidecar_select_the_same_release(self, releases):
+        # The server image doesn't ship scripts/ and the frozen sidecar doesn't
+        # ship app/, so the selection is mirrored; this pins the two copies.
+        from app.services import release_metadata
+        from scripts.sidecar_pkg import update_check
+
+        for ordering in (releases, releases[::-1]):
+            assert release_metadata.latest_beta_release(
+                ordering
+            ) is update_check.latest_beta_release(ordering)
 
     def test_beta_download_cache_is_independent(self, monkeypatch):
         calls: list[str] = []

@@ -88,7 +88,7 @@ class TestIsUpdateAvailable:
         assert is_update_available("3.0.0-beta.1", "2.12.0", None, "3.0.0-beta.2") is True
         assert is_update_available("3.0.0-beta.2", "2.12.0", None, "3.0.0-beta.2") is False
         assert is_update_available("3.0.0-beta.1", "2.12.0", None, None) is False
-        assert is_update_available("3.0.0-beta.1", "3.0.0", None, "3.0.0-beta.1") is False
+        assert is_update_available("3.1.0-beta.1", "3.0.0", None, "3.1.0-beta.1") is False
 
     def test_configured_stable_channel_promotes_a_beta_build(self):
         assert is_update_available("3.0.0-beta.1", "3.0.0", target_channel="stable") is True
@@ -316,6 +316,28 @@ class TestCheckNowBeta:
         with patch("app.services.sidecar_version_checker.httpx.AsyncClient", return_value=client):
             await checker.check_now()
         assert checker.get_latest_beta() == "3.0.0-beta.2"
+
+    @pytest.mark.asyncio
+    async def test_stable_release_is_the_beta_channel_head(self):
+        checker = SidecarVersionChecker()
+        client = _mock_client_by_url(
+            {
+                "releases/latest": (200, {"tag_name": "v3.0.0"}),
+                "releases?per_page=100": (
+                    200,
+                    [
+                        {"tag_name": "v3.0.0", "prerelease": False},
+                        {"tag_name": "v3.0.0-beta.20", "prerelease": True},
+                    ],
+                ),
+            }
+        )
+        with patch("app.services.sidecar_version_checker.httpx.AsyncClient", return_value=client):
+            await checker.check_now()
+        assert checker.get_latest_beta() == "3.0.0"
+        assert is_update_available(
+            "3.0.0-beta.20", checker.get_latest(), None, checker.get_latest_beta(), "beta"
+        )
 
     @pytest.mark.asyncio
     async def test_successful_empty_beta_list_clears_removed_release(self):

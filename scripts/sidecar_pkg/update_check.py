@@ -13,6 +13,7 @@ Channel model:
     sha it was built from.
   * Stable channel → compare the running version against the latest GitHub
     release (`/releases/latest`, which excludes prereleases) via PEP 440.
+  * Beta channel → compare against the highest numbered beta or stable release.
   * Edge channel → the rolling `edge` prerelease never bumps the public version,
     so "is there a newer build?" is decided by commit-sha inequality against this
     platform's ``<payload>.build.json`` metadata on the ``edge`` release, not
@@ -49,6 +50,7 @@ _CHECK_INTERVAL_SECONDS = 86400  # 24h
 _FAILURE_LOG_COOLDOWN_SECONDS = 3600  # 1h
 _TIMEOUT_SECONDS = 10
 _BETA_TAG_RE = re.compile(r"^v\d+\.\d+\.\d+-beta\.\d+$")
+_STABLE_TAG_RE = re.compile(r"^v\d+\.\d+\.\d+$")
 
 
 class GitHubRateLimitError(OSError):
@@ -165,16 +167,20 @@ def _stable_update(current: str, *, strict: bool = False) -> str | None:
 
 
 def latest_beta_release(releases: object) -> dict | None:
-    """Return the newest numbered beta release from GitHub's releases list."""
+    """Return the beta channel's head from GitHub's releases list.
+
+    That is the highest version among numbered betas and stable releases, so a
+    beta install is offered the stable release that supersedes it.
+    """
     if not isinstance(releases, list):
         return None
-    candidates = [
-        release
-        for release in releases
-        if isinstance(release, dict)
-        and release.get("prerelease") is True
-        and _BETA_TAG_RE.fullmatch(str(release.get("tag_name") or ""))
-    ]
+    candidates = []
+    for release in releases:
+        if not isinstance(release, dict) or release.get("draft"):
+            continue
+        tag_re = _BETA_TAG_RE if release.get("prerelease") is True else _STABLE_TAG_RE
+        if tag_re.fullmatch(str(release.get("tag_name") or "")):
+            candidates.append(release)
     if not candidates:
         return None
     try:
@@ -186,7 +192,7 @@ def latest_beta_release(releases: object) -> dict | None:
 
 
 def _beta_update(current: str, *, strict: bool = False) -> str | None:
-    """Latest beta version if newer than *current*, else None."""
+    """Beta channel head (beta or stable) if newer than *current*, else None."""
     try:
         releases = _get_json(_BETA_RELEASES_API_URL)
     except (error.URLError, OSError, ValueError, KeyError):

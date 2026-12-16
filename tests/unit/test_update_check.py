@@ -218,17 +218,58 @@ class TestCheckOnceEdge:
             assert check_once("1.1.0", channel="edge") == "v1.3.0"
 
 
+_STABLE_AND_BETA = [
+    {"tag_name": "v3.0.0", "prerelease": False},
+    {"tag_name": "v3.0.0-beta.20", "prerelease": True},
+]
+
+
 class TestCheckOnceBeta:
     def test_reports_newest_numbered_beta(self):
         releases = [
             {"tag_name": "v3.0.0-beta.2", "prerelease": True},
             {"tag_name": "v3.0.0-beta.1", "prerelease": True},
             {"tag_name": "v3.0.0-rc.1", "prerelease": True},
-            {"tag_name": "v3.0.0", "prerelease": False},
+            {"tag_name": "v2.9.0", "prerelease": False},
         ]
         opener = _make_urlopen({"releases?per_page=100": releases})
         with patch("scripts.sidecar_pkg.update_check.request.urlopen", side_effect=opener):
             assert check_once("3.0.0-beta.1", channel="beta") == "v3.0.0-beta.2"
+
+    @pytest.mark.parametrize("channel", ["beta", None])
+    def test_offers_stable_release_that_supersedes_the_beta(self, channel):
+        opener = _make_urlopen({"releases?per_page=100": _STABLE_AND_BETA})
+        with patch("scripts.sidecar_pkg.update_check.request.urlopen", side_effect=opener):
+            assert check_once("3.0.0-beta.20", channel=channel) == "v3.0.0"
+
+    def test_offers_next_beta_after_a_stable_release(self):
+        releases = [{"tag_name": "v3.1.0-beta.1", "prerelease": True}, *_STABLE_AND_BETA]
+        opener = _make_urlopen({"releases?per_page=100": releases})
+        with patch("scripts.sidecar_pkg.update_check.request.urlopen", side_effect=opener):
+            assert check_once("3.0.0", channel="beta") == "v3.1.0-beta.1"
+
+    def test_inferred_channel_of_a_stable_build_ignores_newer_betas(self):
+        opener = _make_urlopen(
+            {
+                "releases/latest": {"tag_name": "v3.0.0"},
+                "releases?per_page=100": [
+                    {"tag_name": "v3.1.0-beta.1", "prerelease": True},
+                    *_STABLE_AND_BETA,
+                ],
+            }
+        )
+        with patch("scripts.sidecar_pkg.update_check.request.urlopen", side_effect=opener):
+            assert check_once("3.0.0") is None
+
+    def test_ignores_drafts_and_the_edge_release(self):
+        releases = [
+            {"tag_name": "v3.0.1", "prerelease": False, "draft": True},
+            {"tag_name": "edge", "prerelease": True},
+            *_STABLE_AND_BETA,
+        ]
+        opener = _make_urlopen({"releases?per_page=100": releases})
+        with patch("scripts.sidecar_pkg.update_check.request.urlopen", side_effect=opener):
+            assert check_once("3.0.0", channel="beta") is None
 
     def test_none_when_beta_head_is_current(self):
         releases = [{"tag_name": "v3.0.0-beta.1", "prerelease": True}]

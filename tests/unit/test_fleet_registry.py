@@ -269,14 +269,25 @@ class TestToDictUpdateAvailable:
         assert d["channel"] == "beta"
         assert d["update_available"] is True
 
-    def test_beta_setting_does_not_offer_stable_promotion(self, service, monkeypatch):
+    def test_beta_setting_judges_against_the_beta_head_not_latest_stable(
+        self, service, monkeypatch
+    ):
         from app.services import sidecar_version_checker as svc_mod
 
         monkeypatch.setattr(svc_mod.sidecar_version_checker, "_latest", "3.0.0")
-        monkeypatch.setattr(svc_mod.sidecar_version_checker, "_latest_beta", "3.0.0-beta.1")
-        d = service.to_dict(self._row("3.0.0-beta.1"), update_channel="beta")
+        monkeypatch.setattr(svc_mod.sidecar_version_checker, "_latest_beta", "3.1.0-beta.1")
+        d = service.to_dict(self._row("3.1.0-beta.1"), update_channel="beta")
         assert d["channel"] == "beta"
         assert d["update_available"] is False
+
+    def test_beta_setting_offers_the_superseding_stable_release(self, service, monkeypatch):
+        from app.services import sidecar_version_checker as svc_mod
+
+        # The beta channel head is the stable release once it is the newest.
+        monkeypatch.setattr(svc_mod.sidecar_version_checker, "_latest", "3.0.0")
+        monkeypatch.setattr(svc_mod.sidecar_version_checker, "_latest_beta", "3.0.0")
+        d = service.to_dict(self._row("3.0.0-beta.20"), update_channel="beta")
+        assert d["update_available"] is True
 
     def test_no_update_when_latest_unknown(self, service, monkeypatch):
         from app.services import sidecar_version_checker as svc_mod

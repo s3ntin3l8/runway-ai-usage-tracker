@@ -1,9 +1,9 @@
 """Background service that tracks the latest published sidecar release.
 
 Polls GitHub Releases once on startup and every 24h thereafter, caches the
-latest stable and beta tags plus each platform's edge build sha from
-`<payload>.build.json`, and exposes accessors so the fleet API can flag sidecars
-running an older version. Network failures keep
+latest stable tag, the beta channel head (highest beta or stable tag) and each
+platform's edge build sha from `<payload>.build.json`, and exposes accessors so
+the fleet API can flag sidecars running an older version. Network failures keep
 the previous cache (or `None` if never fetched) — the fleet API treats `None`
 as "unknown latest, don't flag anything."
 
@@ -102,7 +102,7 @@ class SidecarVersionChecker:
         return self._latest_edge_shas.get(plat) if plat else None
 
     def get_latest_beta(self) -> str | None:
-        """Return the newest numbered beta tag without its `v` prefix."""
+        """Return the beta channel head (beta or stable tag) without its `v` prefix."""
         return self._latest_beta
 
     def start(self) -> None:
@@ -164,7 +164,7 @@ class SidecarVersionChecker:
                     )
                     if beta_tag != self._latest_beta:
                         if beta_tag:
-                            logger.info(f"Latest sidecar beta release is {beta_tag}")
+                            logger.info(f"Latest sidecar beta-channel release is {beta_tag}")
                         self._latest_beta = beta_tag
                 else:
                     logger.warning(
