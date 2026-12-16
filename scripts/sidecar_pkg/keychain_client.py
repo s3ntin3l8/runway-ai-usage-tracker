@@ -44,6 +44,33 @@ def _python_worker_command() -> list[str]:
     )
 
 
+# Access groups scope a block: a reader that is denied suppresses only its own
+# group. Readers and the clear after a successful authorize both take the names
+# from here (see ``source_settings._source_groups``) so they cannot drift.
+CLAUDE_CODE_GROUP = "claude-code"
+GITHUB_CLI_GROUP = "github-cli"
+
+
+_STORAGE_PREFIX = "storage:"
+
+
+def storage_group(service: str) -> str:
+    """Group of the browser and Claude Desktop storage-key reads."""
+    return _STORAGE_PREFIX + service
+
+
+def storage_group_service(group: str) -> str | None:
+    """Inverse of ``storage_group``; ``None`` for any other kind of group."""
+    if not group.startswith(_STORAGE_PREFIX):
+        return None
+    return group.removeprefix(_STORAGE_PREFIX)
+
+
+def registry_group(service: str) -> str:
+    """Group of the reads driven by a generic ``keychain`` registry rule."""
+    return "registry:" + service
+
+
 class KeychainClient:
     def __init__(self, *, command: list[str] | None = None, timeout: float = TIMEOUT) -> None:
         native = command is None and sys.platform == "darwin"

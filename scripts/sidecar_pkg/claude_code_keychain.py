@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from scripts.sidecar_pkg import macos_keychain_store as keychain
-from scripts.sidecar_pkg.keychain_client import get_keychain_client
+from scripts.sidecar_pkg.keychain_client import CLAUDE_CODE_GROUP, get_keychain_client
 
 _WARNED: set[tuple[str, str]] = set()
 
@@ -67,11 +67,11 @@ def account_name() -> str:
 
 def access_blocked() -> bool:
     """Discovery and renewal share a process-wide denial/timeout circuit breaker."""
-    return get_keychain_client().access_blocked("claude-code")
+    return get_keychain_client().access_blocked(CLAUDE_CODE_GROUP)
 
 
 def block_access(reason: str = "unavailable") -> None:
-    get_keychain_client().block_access("claude-code", reason)
+    get_keychain_client().block_access(CLAUDE_CODE_GROUP, reason)
 
 
 def read_candidates(
@@ -86,7 +86,7 @@ def read_candidates(
     candidates = []
     for service in service_candidates(directories):
         try:
-            raw = keychain.read_secret(service, account, group="claude-code")
+            raw = keychain.read_secret(service, account, group=CLAUDE_CODE_GROUP)
         except keychain.KeychainError as exc:
             if exc.reason == "cancelled":
                 break

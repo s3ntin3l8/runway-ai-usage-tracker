@@ -290,11 +290,13 @@ class SetupController:
             if success and consent.POLICY.current(ticket):
                 from scripts.sidecar_pkg import macos_cookies
                 from scripts.sidecar_pkg.keychain_client import get_keychain_client
-                from scripts.sidecar_pkg.source_settings import access_group
+                from scripts.sidecar_pkg.source_settings import _source_groups
 
                 client = get_keychain_client()
-                for service in catalog()[source_id].services:
-                    client.clear_access(access_group(source_id, service))
+                services = catalog()[source_id].services
+                for group in _source_groups(source_id, services):
+                    client.clear_access(group)
+                for service in services:
                     with macos_cookies._KEY_LOCK:
                         macos_cookies._KEY_CACHE.pop(service, None)
                         macos_cookies._KEY_STATUS.pop(service, None)

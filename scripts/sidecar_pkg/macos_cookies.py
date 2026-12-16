@@ -12,6 +12,7 @@ from pathlib import Path
 
 from scripts.sidecar_pkg import macos_keychain_store as keychain
 from scripts.sidecar_pkg.cookie_scan import ScanStatus, StoreScan
+from scripts.sidecar_pkg.keychain_client import storage_group
 
 _KEY_CACHE: dict[str, bytes | None] = {}
 _KEY_LOCK = threading.Lock()
@@ -30,7 +31,7 @@ def storage_key(service: str) -> bytes | None:
         key = None
         status: ScanStatus = "inaccessible"
         try:
-            raw = keychain.read_secret(service, group="storage:" + service)
+            raw = keychain.read_secret(service, group=storage_group(service))
             if raw and raw.strip():
                 key = hashlib.pbkdf2_hmac("sha1", raw.strip(), b"saltysalt", 1003, 16)
             else:

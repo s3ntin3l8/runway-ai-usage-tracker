@@ -1035,6 +1035,7 @@ def _agy_keychain_value():
     available here (no local consent, or no entry)."""
     from scripts.sidecar_pkg import agy_keychain
     from scripts.sidecar_pkg import source_consent as consent
+    from scripts.sidecar_pkg.keychain_client import registry_group
     from scripts.sidecar_pkg.macos_keychain_store import read_secret
 
     rule = agy_keychain.rule()
@@ -1045,7 +1046,7 @@ def _agy_keychain_value():
             return read_secret(
                 agy_keychain.SERVICE,
                 agy_keychain.ACCOUNT,
-                group="registry:" + agy_keychain.SERVICE,
+                group=registry_group(agy_keychain.SERVICE),
             )
     except Exception:
         logging.debug("macOS Keychain credential unavailable")
@@ -3664,12 +3665,13 @@ class GenericCollector:
                 # 3. Legacy generic macOS Keychain rules
                 elif rule_type == "keychain" and platform.system() == "Darwin":
                     try:
+                        from scripts.sidecar_pkg.keychain_client import registry_group
                         from scripts.sidecar_pkg.macos_keychain_store import read_secret
 
                         raw_bytes = read_secret(
                             rule.get("service_name"),
                             rule.get("account"),
-                            group="registry:" + str(rule.get("service_name")),
+                            group=registry_group(str(rule.get("service_name"))),
                         )
                         if raw_bytes is not None:
                             raw = raw_bytes.decode().strip()
@@ -3787,6 +3789,7 @@ class GenericCollector:
                     if platform.system() == "Darwin":
                         # gh delegates to native credential helpers; never launch
                         # an uncontrolled security requester from the scraper.
+                        from scripts.sidecar_pkg.keychain_client import GITHUB_CLI_GROUP
                         from scripts.sidecar_pkg.keyring_value import decode_envelope
                         from scripts.sidecar_pkg.macos_keychain_store import (
                             KeychainError,
@@ -3798,7 +3801,7 @@ class GenericCollector:
                             and consent.service_ticket("gh:github.com") is not None
                         ):
                             try:
-                                raw = read_secret("gh:github.com", group="github-cli")
+                                raw = read_secret("gh:github.com", group=GITHUB_CLI_GROUP)
                                 # gh stores through go-keyring, which wraps the token
                                 # in a "go-keyring-base64:" envelope on macOS.
                                 token = decode_envelope(raw.decode()) if raw else None
