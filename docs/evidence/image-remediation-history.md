@@ -584,3 +584,43 @@ Two things about the util-linux family changed shape in Debian 13, and the candi
 The runtime invariants the rationales rest on are unchanged by this change - the same Dockerfile lines create UID 1000, strip inherited setuid/setgid permissions from `/usr` and switch to the non-root `runway` user. The isolated local candidate check the earlier sections describe was not repeated in the environment that authored this change, which has no container runtime; the per-architecture `image-audit` artifacts are the record, and they retain the raw SBOM, the package inventory and the unfiltered Grype report for both architectures.
 
 The published replacement digests are recorded in *The published Debian 13 image*, in the same shape as the *Published beta.8 replacement* section. The versioned release is the only part still outstanding.
+
+#### Renewed 2026-12-16 for the 2027-01-15 horizon
+
+The whole document was re-reviewed and moved to one new horizon,
+`2027-01-15T12:00:00Z`; the seven-day tripwire for the 2026-12-29 horizon was
+due on 2026-12-22. #1526 first moved the distro refresh to pick up the `shadow`
+fix (CVE-2026-150246) and excepted CVE-2026-119586. The fixture then moved to
+the `edge` index published from that merge.
+
+| Reference | Digest |
+| --- | --- |
+| Published index (`edge`) | `sha256:175207e7bd3b2c0a9dbda95951c39a1a6a248c15494785b5b0b28966799b777b` |
+| linux/amd64 manifest | `sha256:ff4fd01fea075e8780b44d67d18d8cfcc696178e310017122ff289f69c95d31f` |
+| linux/arm64 manifest | `sha256:6bad9008a16b5ee95af54bd1a5c331ff15fba47b8796989c641edfe764e92e15` |
+
+| | amd64 | arm64 |
+| --- | --- | --- |
+| passed | true | true |
+| blocked | 0 | 0 |
+| expired exceptions | 0 | 0 |
+| Critical | 0 | 0 |
+| High | 59 | 59 |
+| Medium | 63 | 63 |
+| Low | 13 | 13 |
+| Negligible | 55 | 55 |
+| Unknown | 6 | 6 |
+
+Scanned at `2026-12-16T21:30:14Z` against the database built `2026-12-16T06:19:50Z`.
+
+The document went from 300 entries to 118. Entries that matched no finding were
+removed: CVE-2026-19499, CVE-2026-5435, CVE-2026-84243, CVE-2026-85091 and the nine OpenSSL advisories of #1421 are no longer reported for this image, and the entries for
+superseded candidate package versions went with them. CVE-2026-148636
+(`perl-base`, no fix) gained entries because the scan records it. Before renewing, the
+remaining advisories were checked in the Debian tracker: none has a trixie fix.
+
+Exposure was re-checked rather than carried over: the Dockerfile still runs as
+`runway`, still strips setuid/setgid from `/usr` and still sets
+`LANG=C.UTF-8`; `app/` imports neither `gzip` nor `ctypes`, defines no FTS5
+table and calls no `strfmon`; the `runway` compose service has no privileged
+mode, added capability or Docker socket.
