@@ -299,6 +299,12 @@ class CredentialMap(dict):
         self.sources: dict[str, str] = kwargs.pop("sources", {})
         super().__init__(*args, **kwargs)
 
+    def __eq__(self, other: object) -> bool:
+        """Compare as a plain dict: ``sources`` is metadata and never part of equality."""
+        return super().__eq__(other)
+
+    __hash__ = None  # still unhashable, like any dict
+
 
 def inside_runway_config_dir(path: str | os.PathLike[str]) -> bool:
     """Whether *path* is inside Runway's own config dir (a plain prefix test would also

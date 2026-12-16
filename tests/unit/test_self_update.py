@@ -1128,8 +1128,6 @@ class TestRollback:
 
 class TestWindowsSwapScript:
     def _script(self, **kw):
-        import pathlib
-
         base = pathlib.PureWindowsPath(r"C:\Users\u\AppData\Local\Programs\Runway Sidecar")
         return self_update._windows_swap_script(
             4242,
@@ -1952,3 +1950,25 @@ def test_windows_helper_unknown_status_blocks_recovery(monkeypatch, error, alive
     monkeypatch.setattr(ctypes, "WinDLL", lambda *a, **kw: kernel, raising=False)
     monkeypatch.setattr(ctypes, "get_last_error", lambda: error, raising=False)
     assert self_update._windows_helper_is_alive(12345) is alive
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows cannot reclaim a lock whose handle is open")
+def test_superseded_lock_lease_closes_its_descriptor(tmp_path, monkeypatch):
+    """A stale reclaim in the same process must not orphan the older lease's handle."""
+    monkeypatch.setattr(self_update, "_sidecar_dir", lambda: tmp_path)
+    lock = tmp_path / self_update._LOCK_NAME
+    older = self_update._single_flight()
+    assert older.__enter__()
+    older_lease = self_update._ACTIVE_LOCK_LEASE
+    older_fd = older_lease[0].fileno()
+    os.utime(lock, (0, 0))
+    with self_update._single_flight() as reclaimed:
+        assert reclaimed
+        newer_lease = self_update._ACTIVE_LOCK_LEASE
+        older.__exit__(None, None, None)
+        with pytest.raises(OSError):
+            os.fstat(older_fd)
+        assert not newer_lease[0].closed
+        assert lock.exists()
+    assert newer_lease[0].closed
+    assert not lock.exists()

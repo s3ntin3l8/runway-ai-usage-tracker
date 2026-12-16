@@ -52,7 +52,7 @@ import time
 import zipfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from typing import Any
+from typing import Any, BinaryIO
 from urllib import (
     error,
     request,  # noqa: F401 — tests patch self_update.request.urlopen
@@ -327,20 +327,20 @@ def _undo_pre_exec_hooks() -> None:
 
 
 # Only _single_flight registers ownership; release/context teardown retire it.
-_ACTIVE_LOCK_LEASE: tuple[int, pathlib.Path] | None = None
+_ACTIVE_LOCK_LEASE: tuple[BinaryIO, pathlib.Path] | None = None
 # Protects in-process lease ownership and retirement; O_EXCL excludes other processes.
 _ACTIVE_LOCK_GUARD = threading.Lock()
 
 
-def _release_owned_lock(lease: tuple[int, pathlib.Path]) -> None:
+def _release_owned_lock(lease: tuple[BinaryIO, pathlib.Path]) -> None:
     global _ACTIVE_LOCK_LEASE
     with _ACTIVE_LOCK_GUARD:
         if _ACTIVE_LOCK_LEASE is not lease:
             return
         _ACTIVE_LOCK_LEASE = None
-        fd, lock_path = lease
+        lock_file, lock_path = lease
         # Windows cannot unlink this lock while our CRT descriptor is open.
-        os.close(fd)
+        lock_file.close()
         try:
             lock_path.unlink()
         except OSError:
@@ -382,35 +382,38 @@ def _single_flight() -> Iterator[bool]:
         yield True
         return
     lock_path = lock_dir / _LOCK_NAME
-    fd: int | None = None
-    lease: tuple[int, pathlib.Path] | None = None
     try:
+        lock_file = _create_lock(lock_path)
+    except FileExistsError:
+        if not _lock_is_stale(lock_path):
+            logger.warning("Self-update already in progress; skipping")
+            yield False
+            return
+        logger.warning("Reclaiming stale self-update lock (older than %ds)", _LOCK_STALE_SECONDS)
         try:
-            fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        except FileExistsError:
-            if not _lock_is_stale(lock_path):
-                logger.warning("Self-update already in progress; skipping")
-                yield False
-                return
-            logger.warning(
-                "Reclaiming stale self-update lock (older than %ds)", _LOCK_STALE_SECONDS
-            )
-            try:
-                lock_path.unlink()
-                fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            except (OSError, FileExistsError):
-                logger.warning("Self-update already in progress; skipping")
-                yield False
-                return
-        lease = (fd, lock_path)
+            lock_path.unlink()
+            lock_file = _create_lock(lock_path)
+        except OSError:
+            logger.warning("Self-update already in progress; skipping")
+            yield False
+            return
+    # Closes this context's handle even when a later reclaim has superseded its
+    # lease, in which case the release below deliberately does nothing.
+    with lock_file:
+        lease = (lock_file, lock_path)
         with _ACTIVE_LOCK_GUARD:
             _ACTIVE_LOCK_LEASE = lease
-        yield True
-    finally:
-        if lease is not None:
-            # Identity prevents a released/recycled descriptor from closing a
-            # newer updater's lock when this older context exits.
+        try:
+            yield True
+        finally:
+            # Identity prevents an older context from retiring a newer
+            # updater's lease or unlinking its lock file.
             _release_owned_lock(lease)
+
+
+def _create_lock(lock_path: pathlib.Path) -> BinaryIO:
+    """Create the lock file exclusively, raising ``FileExistsError`` if it is held."""
+    return os.fdopen(os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb")
 
 
 def _lock_is_stale(lock_path: pathlib.Path) -> bool:

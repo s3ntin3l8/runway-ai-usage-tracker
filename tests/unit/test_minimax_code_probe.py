@@ -229,8 +229,6 @@ def test_probe_fails_when_the_runtime_never_ran(tmp_path, monkeypatch):
 
 
 def test_probe_reports_schema_drift(host):
-    import sqlite3
-
     conn = sqlite3.connect(host / ".minimax" / "v2" / "sqlite" / "runtime-state.sqlite")
     conn.execute("ALTER TABLE local_runtime_token_usage DROP COLUMN cache_read_tokens")
     conn.commit()
@@ -243,8 +241,6 @@ def test_probe_reports_schema_drift(host):
 
 
 def test_probe_reports_a_missing_table(host):
-    import sqlite3
-
     conn = sqlite3.connect(host / ".minimax" / "v2" / "sqlite" / "runtime-state.sqlite")
     conn.execute("DROP TABLE local_runtime_message_rows")
     conn.commit()
@@ -455,8 +451,6 @@ def test_the_probe_names_the_other_stores_in_its_report(host, monkeypatch):
 
 def test_the_probe_passes_when_one_store_drifted_and_another_did_not(host, monkeypatch):
     """A drifted store must not hide a readable one."""
-    import sqlite3
-
     make_minimax_code_store(host, data_dir=".minimax-work")
     conn = sqlite3.connect(host / ".minimax-work" / "v2" / "sqlite" / "runtime-state.sqlite")
     conn.execute("ALTER TABLE local_runtime_token_usage DROP COLUMN cache_read_tokens")
@@ -562,8 +556,6 @@ def test_the_report_tells_unreadable_from_incompatible(host, monkeypatch):
 
 
 def test_a_drifted_store_is_reported_as_incompatible(host, monkeypatch):
-    import sqlite3
-
     make_minimax_code_store(host, data_dir=".minimax-work")
     conn = sqlite3.connect(host / ".minimax-work" / "v2" / "sqlite" / "runtime-state.sqlite")
     conn.execute("ALTER TABLE local_runtime_token_usage DROP COLUMN cache_read_tokens")

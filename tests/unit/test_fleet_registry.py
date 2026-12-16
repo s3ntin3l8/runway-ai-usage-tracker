@@ -565,3 +565,13 @@ class TestIngestCountIsAtomic:
         row = service.upsert_sidecar("host-1", "10.0.0.1", session, collection_errors=3)
 
         assert row.error_count == 5
+
+
+def test_pending_trigger_log_stays_on_one_line(service, caplog):
+    with caplog.at_level("INFO", logger="app.services.fleet_registry"):
+        service.set_pending_trigger("host-1\r\nERROR forged line")
+
+    (record,) = caplog.records
+    assert record.getMessage().splitlines() == [
+        "Remote trigger queued for sidecar 'host-1  ERROR forged line'"
+    ]

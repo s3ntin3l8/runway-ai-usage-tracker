@@ -216,8 +216,7 @@ def test_early_lock_release_closes_handle_and_allows_immediate_reacquisition(tmp
         lease = self_update._ACTIVE_LOCK_LEASE
         assert lease is not None
         self_update._release_lock()
-        with pytest.raises(OSError):
-            os.fstat(lease[0])
+        assert lease[0].closed
         assert not (tmp_path / self_update._LOCK_NAME).exists()
         # Exit the older context while a newer context owns the lock. It must
         # not close a recycled descriptor or delete the newer owner's file.
