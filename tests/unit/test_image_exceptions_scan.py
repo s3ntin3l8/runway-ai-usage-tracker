@@ -37,6 +37,9 @@ ARCHITECTURES = ("amd64", "arm64")
 # between releases on a package with an active `wont-fix` exception (#1130).
 CANDIDATE_POINT_RELEASE_EXCEPTIONS = frozenset(
     {
+        # Published 2026-12-16, after the recorded scan; drop at the next renewal.
+        ("CVE-2026-119586", "debian:distro:debian:13", "libsqlite3-0", "3.46.1-7+deb13u2", "amd64"),
+        ("CVE-2026-119586", "debian:distro:debian:13", "libsqlite3-0", "3.46.1-7+deb13u2", "arm64"),
         ("CVE-2026-84243", "debian:distro:debian:13", "libc-bin", "2.41-12+deb13u5", "amd64"),
         ("CVE-2026-84243", "debian:distro:debian:13", "libc-bin", "2.41-12+deb13u5", "arm64"),
         ("CVE-2026-84243", "debian:distro:debian:13", "libc6", "2.41-12+deb13u5", "amd64"),
