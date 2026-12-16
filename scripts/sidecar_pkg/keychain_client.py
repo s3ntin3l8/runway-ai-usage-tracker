@@ -51,9 +51,19 @@ CLAUDE_CODE_GROUP = "claude-code"
 GITHUB_CLI_GROUP = "github-cli"
 
 
+_STORAGE_PREFIX = "storage:"
+
+
 def storage_group(service: str) -> str:
     """Group of the browser and Claude Desktop storage-key reads."""
-    return "storage:" + service
+    return _STORAGE_PREFIX + service
+
+
+def storage_group_service(group: str) -> str | None:
+    """Inverse of ``storage_group``; ``None`` for any other kind of group."""
+    if not group.startswith(_STORAGE_PREFIX):
+        return None
+    return group.removeprefix(_STORAGE_PREFIX)
 
 
 def registry_group(service: str) -> str:

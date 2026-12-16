@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from scripts.sidecar_pkg.keychain_client import CLAUDE_CODE_GROUP, storage_group_service
 from scripts.sidecar_pkg.keychain_protocol import KeychainError, select_item
 
 RECOVERY_SERVICE = "Runway Claude Code renewal"
@@ -41,7 +42,7 @@ class KeychainItem:
 
 class _WorkerAPI:
     def __init__(
-        self, *, group: str = "claude-code", allowed: Callable[[], bool] = lambda: False
+        self, *, group: str = CLAUDE_CODE_GROUP, allowed: Callable[[], bool] = lambda: False
     ) -> None:
         self._group = group
         self._allowed = allowed
@@ -52,10 +53,10 @@ class _WorkerAPI:
         from scripts.sidecar_pkg.keychain_client import get_keychain_client
 
         service = query.get("service") or values.get("service")
-        if service is None and self._group.startswith("storage:"):
-            service = self._group.removeprefix("storage:")
+        if service is None:
+            service = storage_group_service(self._group)
         if (
-            self._group == "claude-code"
+            self._group == CLAUDE_CODE_GROUP
             and service is not None
             and not (
                 service == RECOVERY_SERVICE
@@ -66,7 +67,7 @@ class _WorkerAPI:
             raise KeychainError("permission disabled")
         ticket = (
             consent.POLICY.ticket("anthropic.claude-code")
-            if self._group == "claude-code"
+            if self._group == CLAUDE_CODE_GROUP
             else consent.service_ticket(service)
             if isinstance(service, str)
             else self._read_ticket
@@ -118,7 +119,7 @@ class KeychainStore:
         api: Any = None,
         *,
         allowed: Callable[[], bool] = lambda: False,
-        group: str = "claude-code",
+        group: str = CLAUDE_CODE_GROUP,
     ) -> None:
         if api is None and sys.platform != "darwin":
             raise KeychainError("unsupported")
@@ -205,8 +206,6 @@ class KeychainStore:
 def read_secret(service: str, account: str | None = None, *, group: str) -> bytes | None:
     """Read-only entrypoint shared by background discovery sources."""
     if service == "Claude Code-credentials" or service.startswith("Claude Code-credentials-"):
-        from scripts.sidecar_pkg.keychain_client import CLAUDE_CODE_GROUP
-
         group = CLAUDE_CODE_GROUP
     from scripts.sidecar_pkg import source_consent as consent
 
