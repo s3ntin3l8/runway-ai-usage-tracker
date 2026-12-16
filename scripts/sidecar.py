@@ -1096,6 +1096,8 @@ _UPDATE_CHANNEL: str | None = None
 # Effective value comes from _auto_update_enabled().
 _AUTO_UPDATE_LOCAL: bool | None = None
 _AUTO_UPDATE_SERVER: bool = False
+# Where that server value came from: "fleet" or "sidecar override".
+_AUTO_UPDATE_SERVER_SOURCE: str = "fleet"
 # Called when a check-in changes the fleet auto-update flag or channel, so the
 # update-check thread (which runs its first check before any check-in has landed)
 # re-checks right away instead of waiting a day. Set by whichever thread owns it.
@@ -1104,7 +1106,20 @@ _UPDATE_RECHECK: Callable[[], None] | None = None
 
 def _auto_update_enabled() -> bool:
     """Effective auto-update setting: explicit local config overrides the server."""
-    return _AUTO_UPDATE_LOCAL if _AUTO_UPDATE_LOCAL is not None else _AUTO_UPDATE_SERVER
+    return auto_update_decision()[0]
+
+
+def auto_update_decision(local: Any = None) -> tuple[bool, str]:
+    """(enabled, source) of the effective auto-update setting.
+
+    Source is "config.json", "fleet" or "sidecar override". The tray passes its
+    own (hot-reloadable) ``auto_update`` config value as *local*.
+    """
+    if local is None:
+        local = _AUTO_UPDATE_LOCAL
+    if local is not None:
+        return bool(local), "config.json"
+    return _AUTO_UPDATE_SERVER, _AUTO_UPDATE_SERVER_SOURCE
 
 
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
@@ -1188,9 +1203,12 @@ def _apply_server_log_level(value: Any) -> bool:
 
 def _auto_update_skip_reason() -> str | None:
     """Why an available update is not installed automatically (None = it will be)."""
-    if _auto_update_enabled():
+    enabled, source = auto_update_decision()
+    if enabled:
         return None
-    src = "config.json" if _AUTO_UPDATE_LOCAL is not None else "the fleet default"
+    src = {"fleet": "the fleet default", "sidecar override": "the sidecar override"}.get(
+        source, source
+    )
     return f"Auto-update is off (set by {src})"
 
 
@@ -6035,6 +6053,13 @@ class DaemonRunner:
                 logging.debug(f"Server auto-update flag: {server_auto}")
                 recheck_updates = True
             _AUTO_UPDATE_SERVER = server_auto
+            # Absent from older servers, which don't say whether it is an override.
+            global _AUTO_UPDATE_SERVER_SOURCE
+            _AUTO_UPDATE_SERVER_SOURCE = (
+                "sidecar override"
+                if result.get("sidecar_auto_update_source") == "sidecar override"
+                else "fleet"
+            )
             if recheck_updates and _UPDATE_RECHECK is not None:
                 try:
                     _UPDATE_RECHECK()
@@ -6303,6 +6328,7 @@ def main():
                 _SIDECAR_VERSION,
                 channel_getter=_channel_getter,
                 on_update_available=_maybe_self_update,
+                auto_update_getter=auto_update_decision,
             )
             # Bind the re-check hook before the thread starts, so a check-in that lands
             # right away can never find it unset and leave the next check a day out.

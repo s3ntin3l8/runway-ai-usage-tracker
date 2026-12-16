@@ -6,11 +6,12 @@ import logging
 import sys
 import time
 from email.message import Message
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, Mock, patch
 from urllib import error
 
 import pytest
 
+from scripts.sidecar_pkg import update_check as uc
 from scripts.sidecar_pkg.update_check import (
     GitHubRateLimitError,
     UpdateCheckThread,
@@ -550,7 +551,7 @@ class TestUpdateCheckFailureLogging:
         assert "GitHub API rate limit reached" not in caplog.records[0].message
         assert "HTTPError" in caplog.records[0].message
 
-    def test_successful_check_logs_nothing_at_info(self, caplog):
+    def test_successful_check_logs_only_the_result_line_at_info(self, caplog):
         thread = UpdateCheckThread("1.1.0", clock=lambda: 0.0)
         opener = _make_urlopen({"releases/latest": {"tag_name": "v1.1.0"}})
         with (
@@ -559,7 +560,9 @@ class TestUpdateCheckFailureLogging:
         ):
             thread._check()
 
-        assert [r for r in caplog.records if r.levelno == logging.INFO] == []
+        assert [r.getMessage() for r in caplog.records if r.levelno == logging.INFO] == [
+            "Update check: running 1.1.0 (stable); up to date"
+        ]
 
     @pytest.mark.parametrize(
         "reset_headers",
@@ -619,3 +622,73 @@ class TestUpdateCheckFailureLogging:
         assert len(caplog.records) == 1
         assert "HTTPError" in caplog.records[0].message
         assert "GitHub API rate limit reached" not in caplog.records[0].message
+
+
+class TestCheckResultLog:
+    def _info(self, caplog):
+        return [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
+
+    def test_up_to_date_logs_one_line_with_the_channel(self, monkeypatch, caplog):
+        monkeypatch.setattr(uc, "check_once", lambda *a, **k: None)
+        thread = uc.UpdateCheckThread("3.0.0", channel_getter=lambda: "beta")
+        with caplog.at_level(logging.INFO, logger=uc.__name__):
+            thread._check()
+        (line,) = self._info(caplog)
+        assert "up to date" in line
+        assert "(beta)" in line
+
+    def test_an_update_left_alone_names_version_and_source(self, monkeypatch, caplog):
+        from scripts import sidecar
+
+        monkeypatch.setattr(sidecar, "_AUTO_UPDATE_LOCAL", False)
+        monkeypatch.setattr(sidecar, "_AUTO_UPDATE_SERVER", True)
+        monkeypatch.setattr(uc, "check_once", lambda *a, **k: "v3.1.0")
+        thread = uc.UpdateCheckThread("3.0.0", auto_update_getter=sidecar.auto_update_decision)
+        with caplog.at_level(logging.INFO, logger=uc.__name__):
+            thread._check()
+        (line,) = self._info(caplog)
+        assert "newer build available: v3.1.0" in line
+        assert "auto-update off (config.json)" in line
+
+    def test_a_failing_source_lookup_does_not_break_the_check(self, monkeypatch):
+        monkeypatch.setattr(uc, "check_once", lambda *a, **k: "v3.1.0")
+        seen: list[str] = []
+        uc.UpdateCheckThread(
+            "3.0.0",
+            on_update_available=seen.append,
+            auto_update_getter=Mock(side_effect=RuntimeError("boom")),
+        )._check()
+        assert seen == ["v3.1.0"]
+
+    @pytest.mark.parametrize(
+        ("response", "source"),
+        [
+            ({"sidecar_auto_update_source": "sidecar override"}, "sidecar override"),
+            ({"sidecar_auto_update_source": "fleet"}, "fleet"),
+            ({}, "fleet"),
+        ],
+    )
+    def test_the_server_says_where_its_value_came_from(self, monkeypatch, response, source):
+        from scripts import sidecar
+
+        monkeypatch.setattr(sidecar, "_AUTO_UPDATE_LOCAL", None)
+        monkeypatch.setattr(sidecar, "_AUTO_UPDATE_SERVER", False)
+        monkeypatch.setattr(sidecar, "_AUTO_UPDATE_SERVER_SOURCE", "fleet")
+        monkeypatch.setattr(sidecar, "_UPDATE_RECHECK", None)
+        runner = sidecar.DaemonRunner({"api_url": "http://x", "api_key": "k"})
+        runner._apply_ingest_instructions(
+            {"sidecar_auto_update": True, **response}, [], False, False, False
+        )
+        assert sidecar.auto_update_decision() == (True, source)
+
+
+def test_tray_checker_logs_the_result_too(monkeypatch, caplog):
+    from sidecar_app import updater
+
+    monkeypatch.setattr(updater, "check_once", lambda *a, **k: None)
+    monkeypatch.setattr(updater, "_resolve_channel", lambda: "edge")
+    checker = updater.UpdateChecker(Mock(), auto_update_getter=lambda: (True, "fleet"))
+    with caplog.at_level(logging.INFO, logger=updater.__name__):
+        checker.check_now()
+    (record,) = caplog.records
+    assert "(edge); up to date; auto-update on (fleet)" in record.getMessage()

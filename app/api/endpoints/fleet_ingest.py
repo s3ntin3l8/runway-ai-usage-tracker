@@ -277,6 +277,7 @@ class _PollInstructions:
     keep_alive_desired_providers: dict[str, bool]
     update_channel: str
     auto_update: bool
+    auto_update_source: str
     log_level_desired: str | None
     login_dirs: dict[str, list[str]]
     keep_alive_fleet_default: bool
@@ -1062,6 +1063,7 @@ def _poll_instructions(ctx: _IngestContext) -> _PollInstructions:
     )
     update_channel = fleet_channel
     auto_update = fleet_auto_update
+    auto_update_source = "fleet"
     claude_telemetry = fleet_claude_telemetry
     log_level_desired: str | None = None
     login_dirs = stored_login_dirs(None)
@@ -1070,6 +1072,8 @@ def _poll_instructions(ctx: _IngestContext) -> _PollInstructions:
         if desired_row is not None:
             update_channel = effective_update_channel(desired_row, fleet_channel)
             auto_update = effective_auto_update(desired_row, fleet_auto_update)
+            if desired_row.auto_update_desired is not None:
+                auto_update_source = "sidecar override"
             claude_telemetry = effective_claude_telemetry(desired_row, fleet_claude_telemetry)
             log_level_desired = desired_row.log_level_desired
             login_dirs = stored_login_dirs(desired_row.login_dirs_desired)
@@ -1126,6 +1130,7 @@ def _poll_instructions(ctx: _IngestContext) -> _PollInstructions:
         keep_alive_desired_providers=keep_alive_desired_providers,
         update_channel=update_channel,
         auto_update=auto_update,
+        auto_update_source=auto_update_source,
         log_level_desired=log_level_desired,
         login_dirs=login_dirs,
         keep_alive_fleet_default=(sys_cfg.sidecar_keep_alive_default if sys_cfg else None) or False,
@@ -1273,6 +1278,8 @@ async def ingest_metrics(
         # Opt-in auto-update flag (this sidecar's override, else the fleet's); a sidecar's
         # explicit local config wins.
         "sidecar_auto_update": poll.auto_update,
+        # Whether that is the fleet's value or this sidecar's own override (for its log).
+        "sidecar_auto_update_source": poll.auto_update_source,
         # Operator's log-level override (raised from the dashboard while debugging); null leaves
         # the sidecar at its own configured level.
         "log_level": poll.log_level_desired,
