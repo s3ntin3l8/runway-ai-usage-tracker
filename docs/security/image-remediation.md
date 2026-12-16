@@ -81,6 +81,7 @@ Nothing here is claimed patched; each decision is time-limited.
 | CVE-2026-102010, CVE-2026-95619 | `gcc-14-base`, `libgcc-s1`, `libstdc++6` | libstdc++ `priority_queue` erase_if and aligned `operator new`; the server has no C++ input path and does not load the C++ runtime. |
 | CVE-2026-119373, CVE-2026-119374 (vendor will-not-fix) | `libsqlite3-0` | Need an FTS5 table. Runway defines none, runs no `MATCH` query and opens no SQLite file but its own. |
 | CVE-2026-119379 (vendor will-not-fix) | `libsqlite3-0` | Needs `sqlite3changeset_apply()` from the session extension, which Python's `sqlite3` does not expose. |
+| CVE-2026-119586 | `libsqlite3-0` | The flaw is in the `.recover` command of the `sqlite3` shell; the image ships the library but no shell binary. |
 | CVE-2026-19499 | `libc6`, `libc-bin` | glibc `strfmon` width padding; Runway calls neither `strfmon` nor native monetary formats. |
 | CVE-2026-5435 | `libc6`, `libc-bin` | Deprecated DNS record printing APIs (`ns_printrr` and friends); Runway resolves hosts through socket APIs. |
 | CVE-2026-84243 (vendor will-not-fix) | `libc6`, `libc-bin` (`2.41-12+deb13u4` published, `2.41-12+deb13u5` and `2.41-12+deb13u6` candidate) | `gettext` honouring a `LANGUAGE` entry containing `/` or `..`; applies only when `LC_MESSAGES` is not `C`/`POSIX`, and the image fixes `LANG=C.UTF-8` in a deployment-controlled environment with no SSH or `AcceptEnv`. |

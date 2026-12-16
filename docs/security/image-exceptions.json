@@ -1770,6 +1770,32 @@
       "expires_at": "2026-12-29T12:00:00Z"
     },
     {
+      "id": "CVE-2026-119586",
+      "namespace": "debian:distro:debian:13",
+      "package": "libsqlite3-0",
+      "version": "3.46.1-7+deb13u2",
+      "architecture": "amd64",
+      "reason": "Affected component is the .recover command of the sqlite3 command-line shell. The image ships the libsqlite3 library but no sqlite3 binary, and Python's sqlite3 module does not implement shell dot-commands, so the affected code is not reachable.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-119586",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1164",
+      "reviewed_at": "2026-12-16T19:37:46Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-119586",
+      "namespace": "debian:distro:debian:13",
+      "package": "libsqlite3-0",
+      "version": "3.46.1-7+deb13u2",
+      "architecture": "arm64",
+      "reason": "Affected component is the .recover command of the sqlite3 command-line shell. The image ships the libsqlite3 library but no sqlite3 binary, and Python's sqlite3 module does not implement shell dot-commands, so the affected code is not reachable.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-119586",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1164",
+      "reviewed_at": "2026-12-16T19:37:46Z",
+      "expires_at": "2026-12-29T12:00:00Z"
+    },
+    {
       "id": "CVE-2026-107493",
       "namespace": "debian:distro:debian:13",
       "package": "libssl3t64",
