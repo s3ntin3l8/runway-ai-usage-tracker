@@ -1,7 +1,7 @@
 """Resolve the downloadable sidecar builds for the Fleet page's download card.
 
-Fetches the stable (``/releases/latest``), newest numbered beta, or rolling
-``edge`` release from GitHub and classifies its assets into installers
+Fetches the stable (``/releases/latest``), beta (highest version among numbered
+betas and stable releases), or rolling ``edge`` release from GitHub and classifies its assets into installers
 (``.dmg`` / ``-setup.exe``) and portable payloads (``.zip`` / ``.tar.gz``).
 Results are cached per channel
 for an hour so a busy dashboard never hammers the (rate-limited, unauthenticated)

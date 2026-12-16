@@ -184,7 +184,7 @@ export function SidecarCard({
                   <Badge
                     variant="accent"
                     className="uppercase tracking-wide"
-                    title={sidecar.channel === 'beta' ? 'Numbered prerelease channel' : 'Rolling prerelease channel'}
+                    title={sidecar.channel === 'beta' ? 'Newest numbered prerelease or stable release' : 'Rolling prerelease channel'}
                   >
                     {sidecar.channel}
                   </Badge>

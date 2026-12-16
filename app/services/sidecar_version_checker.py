@@ -164,7 +164,7 @@ class SidecarVersionChecker:
                     )
                     if beta_tag != self._latest_beta:
                         if beta_tag:
-                            logger.info(f"Latest sidecar beta release is {beta_tag}")
+                            logger.info(f"Latest sidecar beta-channel release is {beta_tag}")
                         self._latest_beta = beta_tag
                 else:
                     logger.warning(
