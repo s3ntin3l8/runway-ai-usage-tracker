@@ -21,7 +21,11 @@ from urllib.parse import parse_qs, urlsplit
 
 from app.core.utils import IdentityExtractor, scrub_log
 from app.services.account_identity import canonical_account_id
-from app.services.refresh_policy import ROTATING_REFRESH_PROVIDERS, is_machine_bundle
+from app.services.refresh_policy import (
+    ROTATING_REFRESH_PROVIDERS,
+    is_machine_bundle,
+    machine_owns_credential,
+)
 from app.services.token_cache_sources import (
     AUTH_VALUE_KEYS,
     OAUTH_CREDENTIAL_KEYS,
@@ -32,7 +36,6 @@ from app.services.token_cache_sources import (
     is_foreign_account_entry,
     merge_cli_family,
     resolve_source,
-    server_may_refresh,
 )
 from app.services.token_cache_store import TokenCacheStore
 
@@ -631,3 +634,21 @@ __all__ = [
 
 # Global instance
 token_cache = TokenCache()
+
+
+async def server_may_refresh(
+    provider: str,
+    account_id: str,
+    tokens: dict[str, str],
+    *,
+    merged_source: str | None = None,
+) -> bool:
+    """Whether the server may exchange this credential's refresh token.
+
+    False for a rotating provider's login that a machine's CLI owns (see
+    ``refresh_policy.machine_owns_credential``): refreshing it signs that CLI out.
+    """
+    if provider not in ROTATING_REFRESH_PROVIDERS:
+        return True
+    bundles = await token_cache.get_source_candidates(provider, account_id)
+    return not machine_owns_credential(provider, tokens, bundles, merged_source=merged_source)

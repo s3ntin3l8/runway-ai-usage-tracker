@@ -22,7 +22,14 @@ from app.models.source_controls import ScraperReport
 from app.services import sidecar_devices
 from app.services.account_identity import canonical_account_id
 from app.services.credential_sources import sidecar_source_id
-from app.services.source_controls_rev import bump, reserve_source_writes, state
+from app.services.source_commands import (
+    acknowledge,
+    pending_commands,
+    prune_commands,
+    queue_command,
+)
+from app.services.source_controls_rev import bump, reserve_source_writes, state, withdraw
+from app.services.token_cache_sources import is_staler
 from scripts.sidecar_pkg.source_catalog import (
     control_catalog as catalog,
 )
@@ -34,17 +41,29 @@ from scripts.sidecar_pkg.source_catalog import (
 _ENABLED = False
 SnapshotCache = dict[str, tuple[str, dict[str, Any]]]
 
-
-def withdraw(session: Session, device_id: str, source_id: str) -> None:
-    for row in session.exec(
-        select(SidecarSourceContribution).where(
-            SidecarSourceContribution.device_id == device_id,
-            SidecarSourceContribution.scraper_id == source_id,
-        )
-    ).all():
-        row.payload_encrypted = None
-        session.add(row)
-    bump(session)
+# The command queue lives in source_commands; callers reach it through this module too.
+__all__ = [
+    "SnapshotCache",
+    "acknowledge",
+    "allowed",
+    "apply_report",
+    "contribution_proof",
+    "current_controls",
+    "initialize",
+    "move_contributions_for_account",
+    "pending_commands",
+    "promote_cached_source",
+    "prune_commands",
+    "queue_command",
+    "read_snapshot",
+    "replace_cached_source",
+    "retire_contributions_for_account",
+    "revision",
+    "revoke_device",
+    "save_contribution",
+    "snapshot",
+    "withdraw",
+]
 
 
 def apply_report(
@@ -190,13 +209,11 @@ def save_contribution(
             generation=generation,
         )
     if row.payload_encrypted and row.account_id == account_id and row.generation == generation:
-        from app.services.token_cache import TokenCache
-
         previous = encryption_service.decrypt_json(row.payload_encrypted)
         if (
             isinstance(previous, dict)
             and isinstance(previous.get("tokens"), dict)
-            and TokenCache.is_staler(tokens, previous["tokens"])
+            and is_staler(tokens, previous["tokens"])
         ):
             return row
     row.scraper_id, row.generation, row.account_id = scraper_id, generation, account_id
@@ -581,11 +598,3 @@ def _retire_removed_origins(session: Session, _context: Any) -> None:
                 changed = True
     if changed:
         bump(session)
-
-
-from app.services import source_commands as _source_commands
-
-acknowledge = _source_commands.acknowledge
-pending_commands = _source_commands.pending_commands
-prune_commands = _source_commands.prune_commands
-queue_command = _source_commands.queue_command

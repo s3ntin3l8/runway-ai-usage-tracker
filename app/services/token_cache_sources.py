@@ -6,12 +6,12 @@ independently. No cache key or TTL behavior lives here.
 
 import logging
 import math
+import time
 from contextvars import ContextVar
 from typing import Any
 
 from app.core.utils import CREDENTIAL_VALUE_KEYS, IdentityExtractor, scrub_log
 from app.services.account_identity import canonical_account_id
-from app.services.refresh_policy import ROTATING_REFRESH_PROVIDERS, machine_owns_credential
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +47,41 @@ def credential_expiry(tokens: dict[str, str]) -> float | None:
         return cli_expiry if math.isfinite(cli_expiry) else None
     except (KeyError, ValueError, TypeError):
         return None
+
+
+def is_staler(incoming: dict[str, str], existing: dict[str, str]) -> bool:
+    """True when *incoming* should not be allowed to replace *existing*.
+
+    A spent incoming access token is maximally stale only while the cached
+    side still has life — or carries no expiry to compare against (e.g. an
+    unpatched binary, or a provider whose existing entry predates an
+    expiry-stamping fix). Without that second clause `exist_exp is None`
+    would make the two sides incomparable and the expired push would win
+    on recency alone (this is exactly how one sidecar's expired
+    Antigravity token clobbered another's valid one).
+
+    When BOTH sides are already spent, the newer lineage wins instead of
+    the incoming one being rejected out of hand. That is what lets a
+    machine that has just rotated its refresh token deliver it on its next
+    push: between CLI rotations every access JWT it reports is expired, so
+    an unconditional "expired means maximally stale" rule would pin a dead
+    refresh token in the cache forever (issue #474).
+
+    Otherwise only meaningful when BOTH carry a comparable expiry
+    (`exp_from_tokens` — JWT `exp` or `expiry_date`). Opaque credentials
+    (api keys, cookies) yield None on either side, so this returns False
+    and the normal overwrite wins.
+    """
+    now = time.time()
+    inc_exp = credential_expiry(incoming)
+    exist_exp = credential_expiry(existing)
+    if inc_exp is not None and inc_exp < now:
+        if exist_exp is None or exist_exp >= now:
+            return True
+        # Both lineages are spent — fall through and compare them.
+    if inc_exp is None or exist_exp is None:
+        return False
+    return inc_exp < exist_exp
 
 
 def merge_cli_family(
@@ -103,24 +138,6 @@ class SourceCacheInstance:
         return "<SourceCacheInstance>"
 
 
-class _TokenCacheRef:
-    """Forward to ``app.services.token_cache.token_cache`` on each use.
-
-    ``server_may_refresh`` is defined in this module and calls the singleton by
-    the name ``token_cache``. Callers and tests replace that singleton on
-    ``app.services.token_cache``, so this object resolves there instead of
-    capturing a second instance.
-    """
-
-    def __getattr__(self, name: str) -> Any:
-        from app.services import token_cache as token_cache_module
-
-        return getattr(token_cache_module.token_cache, name)
-
-
-token_cache = _TokenCacheRef()
-
-
 def is_foreign_account_entry(entry_account_id: str, wanted_account_id: str | None) -> bool:
     """True when a cache entry is keyed to a *different, identified* account.
 
@@ -165,21 +182,3 @@ def borrowable_entries(
         "the unpinned collector" if not wanted_account_id else "this account",
     )
     return []
-
-
-async def server_may_refresh(
-    provider: str,
-    account_id: str,
-    tokens: dict[str, str],
-    *,
-    merged_source: str | None = None,
-) -> bool:
-    """Whether the server may exchange this credential's refresh token.
-
-    False for a rotating provider's login that a machine's CLI owns (see
-    ``refresh_policy.machine_owns_credential``): refreshing it signs that CLI out.
-    """
-    if provider not in ROTATING_REFRESH_PROVIDERS:
-        return True
-    bundles = await token_cache.get_source_candidates(provider, account_id)
-    return not machine_owns_credential(provider, tokens, bundles, merged_source=merged_source)

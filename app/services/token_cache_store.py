@@ -17,7 +17,7 @@ from app.services.token_cache_sources import (
     CLI_FAMILY_KEYS,
     OAUTH_CREDENTIAL_KEYS,
     active_source,
-    credential_expiry,
+    is_staler,
     merge_cli_family,
     resolve_source,
 )
@@ -246,40 +246,7 @@ class TokenCacheStore:
             time.time()
         )
 
-    @staticmethod
-    def is_staler(incoming: dict[str, str], existing: dict[str, str]) -> bool:
-        """True when *incoming* should not be allowed to replace *existing*.
-
-        A spent incoming access token is maximally stale only while the cached
-        side still has life — or carries no expiry to compare against (e.g. an
-        unpatched binary, or a provider whose existing entry predates an
-        expiry-stamping fix). Without that second clause `exist_exp is None`
-        would make the two sides incomparable and the expired push would win
-        on recency alone (this is exactly how one sidecar's expired
-        Antigravity token clobbered another's valid one).
-
-        When BOTH sides are already spent, the newer lineage wins instead of
-        the incoming one being rejected out of hand. That is what lets a
-        machine that has just rotated its refresh token deliver it on its next
-        push: between CLI rotations every access JWT it reports is expired, so
-        an unconditional "expired means maximally stale" rule would pin a dead
-        refresh token in the cache forever (issue #474).
-
-        Otherwise only meaningful when BOTH carry a comparable expiry
-        (`exp_from_tokens` — JWT `exp` or `expiry_date`). Opaque credentials
-        (api keys, cookies) yield None on either side, so this returns False
-        and the normal overwrite wins.
-        """
-        now = time.time()
-        inc_exp = credential_expiry(incoming)
-        exist_exp = credential_expiry(existing)
-        if inc_exp is not None and inc_exp < now:
-            if exist_exp is None or exist_exp >= now:
-                return True
-            # Both lineages are spent — fall through and compare them.
-        if inc_exp is None or exist_exp is None:
-            return False
-        return inc_exp < exist_exp
+    is_staler = staticmethod(is_staler)
 
     async def remove_source(
         self,

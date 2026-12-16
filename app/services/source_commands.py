@@ -9,7 +9,7 @@ from sqlalchemy import delete, func
 from sqlmodel import Session, col, select
 
 from app.models.db import SidecarSourceCommand
-from app.services.source_controls_rev import bump, reserve_source_writes, state
+from app.services.source_controls_rev import bump, reserve_source_writes, state, withdraw
 from scripts.sidecar_pkg.source_catalog import control_catalog as catalog
 
 
@@ -124,8 +124,3 @@ def prune_commands(session: Session, device_id: str) -> None:
             col(SidecarSourceCommand.id).not_in(latest),
         )
     )
-
-
-# Bound after the command functions are defined. Importing source_controls at
-# module top cycles: it re-exports this module once its own primitives exist.
-from app.services.source_controls import withdraw
