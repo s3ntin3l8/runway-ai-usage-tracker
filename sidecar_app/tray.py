@@ -184,8 +184,8 @@ def _open_in_editor(path: pathlib.Path) -> None:
         subprocess.Popen(["xdg-open", str(path)])  # noqa: S603 S607
 
 
-def _deliberate_skip_reason() -> str | None:
-    """Why the last self-update skipped on purpose (e.g. this platform's asset lags), if it did."""
+def _last_update_reason() -> str | None:
+    """Why the last self-update did not install (e.g. lagging platform asset, full disk), if known."""
     try:
         from scripts.sidecar_pkg.self_update import last_skip_reason
 
@@ -440,7 +440,7 @@ class SidecarTray:
                 if not ok:
                     try:
                         icon.notify(
-                            _deliberate_skip_reason()
+                            _last_update_reason()
                             or "Could not install the update automatically — "
                             "use View Releases… to download it.",
                             "Runway Sidecar",

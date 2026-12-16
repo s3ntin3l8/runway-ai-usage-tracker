@@ -25,7 +25,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from scripts.sidecar_pkg import self_update
+from scripts.sidecar_pkg import self_update, update_check
 from scripts.sidecar_pkg.self_update import (
     SelfUpdateError,
     SelfUpdateUnsupportedError,
@@ -468,6 +468,55 @@ class TestSelfUpdateRetryWiring:
         assert calls["n"] == self_update._MAX_ATTEMPTS
 
 
+class TestBetaChannelInstallsStable:
+    def test_downloads_the_stable_asset(self, monkeypatch, tmp_path):
+        label = "v3.0.0"
+        monkeypatch.setattr(self_update, "_sidecar_dir", lambda: tmp_path)
+        monkeypatch.setattr(self_update, "_is_frozen", lambda: True)
+        monkeypatch.setattr(self_update, "_is_docker", lambda: False)
+        monkeypatch.setattr(self_update, "running_from_disk_image", lambda *a, **k: False)
+        monkeypatch.setattr(self_update, "_detect_target", lambda: "cli")
+        name = resolve_asset_name("cli", "beta", label)
+
+        def release(tag, prerelease, asset):
+            return {
+                "tag_name": tag,
+                "prerelease": prerelease,
+                "assets": [
+                    {"name": asset + suffix, "browser_download_url": f"u/{asset}{suffix}"}
+                    for suffix in ("", ".sha256", ".sigstore.json")
+                ],
+            }
+
+        releases = [
+            release("v3.0.0-beta.20", True, resolve_asset_name("cli", "beta", "v3.0.0-beta.20")),
+            release(label, False, name),
+        ]
+        monkeypatch.setattr(update_check, "_get_json", lambda _url: releases)
+        monkeypatch.setattr(self_update, "_get_json", lambda _url: releases)
+        fetched: list[str] = []
+
+        def fake_download(url, dest, **_k):
+            fetched.append(url)
+            dest.write_bytes(b"z")
+
+        monkeypatch.setattr(self_update, "_download", fake_download)
+        monkeypatch.setattr(self_update, "_fetch_expected_sha", lambda url: "x")
+        monkeypatch.setattr(self_update, "verify_sha256", lambda *a: True)
+        monkeypatch.setattr(self_update, "verify_update", lambda *a: None)
+        monkeypatch.setattr(self_update, "_extract", lambda *a: None)
+        applied: list[str] = []
+        monkeypatch.setattr(
+            self_update,
+            "apply_update",
+            lambda *a, **k: applied.append(k["new_version"]) or True,
+        )
+
+        assert self_update.self_update("3.0.0-beta.20", "beta", restart=False) is True
+        assert fetched == [f"u/{name}", f"u/{name}.sigstore.json"]
+        assert applied == ["3.0.0"]
+
+
 class TestEdgeSameBuildGuard:
     """The `edge` tag moves on every push even when a platform's asset was not rebuilt."""
 
@@ -534,6 +583,151 @@ class TestEdgeSameBuildGuard:
         result, applied = self._run(monkeypatch, tmp_path, staged_version=None)
         assert result is True
         assert len(applied) == 1
+
+
+# ---------------------------------------------------------------------------
+# Full disk: no retry, one clear log line, a reason the tray can show
+# ---------------------------------------------------------------------------
+
+
+_DISK_FULL_CODES = [errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)]
+
+
+class TestDiskFull:
+    ASSET = "runway-sidecar-macos-edge.zip"
+
+    def _setup(self, monkeypatch, tmp_path, *, size=None):
+        monkeypatch.setattr(self_update, "_sidecar_dir", lambda: tmp_path / "cfg")
+        monkeypatch.setattr(self_update.tempfile, "tempdir", str(tmp_path))
+        monkeypatch.setattr(self_update, "_is_frozen", lambda: True)
+        monkeypatch.setattr(self_update, "_is_docker", lambda: False)
+        monkeypatch.setattr(self_update, "running_from_disk_image", lambda *a, **k: False)
+        monkeypatch.setattr(self_update, "_detect_target", lambda: "tray")
+        monkeypatch.setattr(self_update, "check_once", lambda *a, **k: "edge build 799963c7")
+        asset = {"name": self.ASSET, "browser_download_url": "http://a/zip"}
+        if size is not None:
+            asset["size"] = size
+        bundle = {"name": f"{self.ASSET}.sigstore.json", "browser_download_url": "http://a/b"}
+        monkeypatch.setattr(
+            self_update,
+            "_get_release_json",
+            lambda channel: {"tag_name": "edge", "assets": [asset, bundle]},
+        )
+        monkeypatch.setattr(self_update, "_asset_name_candidates", lambda *a: [self.ASSET])
+        monkeypatch.setattr(
+            self_update, "find_asset_urls", lambda release, name: ("http://a/zip", "http://a/sha")
+        )
+        monkeypatch.setattr(self_update, "_fetch_expected_sha", lambda url: "x")
+        monkeypatch.setattr(self_update, "verify_sha256", lambda *a: True)
+        monkeypatch.setattr(self_update, "verify_update", lambda *a: None)
+        self.slept = []
+        monkeypatch.setattr(self_update.time, "sleep", self.slept.append)
+        self.downloads = []
+
+        def _download(url, dest, **k):
+            self.downloads.append(url)
+            dest.write_bytes(b"z")
+
+        monkeypatch.setattr(self_update, "_download", _download)
+
+    def _run(self, caplog):
+        with caplog.at_level("INFO", logger="scripts.sidecar_pkg.self_update"):
+            return self_update.self_update("3.0.0+edge.c1e75b7", "edge", restart=False)
+
+    def _assert_reported_once(self, caplog, tmp_path):
+        lines = [r for r in caplog.records if "not enough free disk space" in r.getMessage()]
+        assert len(lines) == 1
+        assert lines[0].levelname == "ERROR"
+        assert "\n" not in lines[0].getMessage()
+        assert not any(r.exc_info for r in caplog.records)
+        assert "download/extract failed" not in caplog.text
+        assert "disk space" in (self_update.last_skip_reason() or "")
+        assert list(tmp_path.glob("runway-update-*")) == []
+
+    @pytest.mark.parametrize("code", _DISK_FULL_CODES)
+    def test_download_is_not_retried(self, monkeypatch, tmp_path, caplog, code):
+        self._setup(monkeypatch, tmp_path)
+        calls = []
+
+        def _full(url, dest, **k):
+            calls.append(url)
+            raise OSError(code, "No space left on device")
+
+        monkeypatch.setattr(self_update, "_download", _full)
+        assert self._run(caplog) is False
+        assert len(calls) == 1
+        assert self.slept == []
+        self._assert_reported_once(caplog, tmp_path)
+
+    def test_extract_reports_the_same_line(self, monkeypatch, tmp_path, caplog):
+        self._setup(monkeypatch, tmp_path, size=1)
+
+        def _full(archive, dest):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        monkeypatch.setattr(self_update, "_extract", _full)
+        assert self._run(caplog) is False
+        self._assert_reported_once(caplog, tmp_path)
+        assert "need ~1 MB" in caplog.text
+
+    def test_too_little_space_skips_the_download(self, monkeypatch, tmp_path, caplog):
+        self._setup(monkeypatch, tmp_path, size=100_000_000)
+        monkeypatch.setattr(
+            self_update.shutil, "disk_usage", lambda path: SimpleNamespace(free=250_000_000)
+        )
+        assert self._run(caplog) is False
+        assert self.downloads == []
+        assert f"need ~300 MB, have 250 MB on {tmp_path}" in caplog.text
+        self._assert_reported_once(caplog, tmp_path)
+
+    @pytest.mark.parametrize(
+        ("size", "usage"),
+        [
+            (100, lambda path: SimpleNamespace(free=300)),  # exactly the bound
+            (None, lambda path: SimpleNamespace(free=0)),  # size unknown
+            (100, None),  # free space unreadable
+        ],
+    )
+    def test_download_proceeds(self, monkeypatch, tmp_path, caplog, size, usage):
+        self._setup(monkeypatch, tmp_path, size=size)
+
+        def _unreadable(path):
+            raise OSError("no statvfs")
+
+        monkeypatch.setattr(self_update.shutil, "disk_usage", usage or _unreadable)
+        monkeypatch.setattr(self_update, "_extract", lambda *a: None)
+        monkeypatch.setattr(self_update, "apply_update", lambda *a, **k: True)
+        monkeypatch.setattr(self_update, "_find_staged", lambda *a: tmp_path / "x")
+        monkeypatch.setattr(self_update, "_install_path", lambda: tmp_path / "y")
+        assert self._run(caplog) is True
+        assert self.downloads
+
+    @pytest.mark.parametrize("code", _DISK_FULL_CODES)
+    def test_with_retries_reraises_at_once(self, monkeypatch, code):
+        slept = []
+        monkeypatch.setattr(self_update.time, "sleep", slept.append)
+        calls = []
+
+        def _fn():
+            calls.append(1)
+            raise OSError(code, "full")
+
+        with pytest.raises(OSError, match="full"):
+            self_update._with_retries(_fn, what="x")
+        assert len(calls) == 1
+        assert slept == []
+
+    def test_with_retries_still_retries_other_oserrors(self, monkeypatch):
+        monkeypatch.setattr(self_update.time, "sleep", lambda s: None)
+        calls = []
+
+        def _fn():
+            calls.append(1)
+            raise OSError(errno.ECONNRESET, "reset")
+
+        with pytest.raises(OSError, match="reset"):
+            self_update._with_retries(_fn, what="x")
+        assert len(calls) == self_update._MAX_ATTEMPTS
 
 
 # ---------------------------------------------------------------------------

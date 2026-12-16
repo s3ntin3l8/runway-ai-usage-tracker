@@ -471,14 +471,14 @@ def _staged_version(staged: pathlib.Path) -> str | None:
     return None
 
 
-# Why the last ``self_update()`` call returned False without trying to install, when it
-# was a deliberate skip rather than a failure (None otherwise). The tray reads it so a
-# lagging platform asset is not reported as "could not install".
+# Why the last ``self_update()`` call returned False, when there is something more useful
+# to say than "it failed": a deliberate skip or a full disk (None otherwise). The tray reads
+# it so a lagging platform asset or a full disk is not reported as "could not install".
 _last_skip_reason: str | None = None
 
 
 def last_skip_reason() -> str | None:
-    """Human-readable reason the last ``self_update()`` skipped on purpose, else None."""
+    """Human-readable reason the last ``self_update()`` did not install, if known."""
     return _last_skip_reason
 
 
@@ -658,18 +658,6 @@ def _move_ran_out_of_space(exc: OSError) -> bool:
     return is_disk_full(exc)
 
 
-def _report_swap_disk_full(directory: pathlib.Path) -> None:
-    """Log one line naming the full disk and keep it for ``last_skip_reason()``."""
-    global _last_skip_reason
-    try:
-        have = f"{shutil.disk_usage(directory).free // 1_000_000} MB"
-    except OSError:
-        have = "unknown space"
-    detail = f"not enough free disk space (have {have} on {directory}); free some space and retry"
-    logger.error("Self-update skipped: %s", detail)
-    _last_skip_reason = f"Update skipped: {detail}."
-
-
 def _restore_previous(install: pathlib.Path, incoming: pathlib.Path) -> None:
     """Undo a swap that failed after the original was moved to ``.previous``."""
     previous = _previous_path(install)
@@ -734,7 +722,11 @@ def _swap_posix(
                         os.chmod(entry, 0o700)
     except OSError as exc:
         if _move_ran_out_of_space(exc):
-            _report_swap_disk_full(install.parent)
+            try:
+                free = shutil.disk_usage(install.parent).free
+            except OSError:
+                free = None
+            _report_disk_full(None, free, str(install.parent))
         elif isinstance(exc, PermissionError):
             logger.error(
                 "Self-update aborted: install path %s is not writable; update manually", install
@@ -1133,6 +1125,46 @@ def reclaim_stale_state() -> None:
 
 
 # ---------------------------------------------------------------------------
+# Free disk space
+# ---------------------------------------------------------------------------
+
+# Room for the downloaded archive plus its extracted copy, as a multiple of the asset size.
+_DISK_SPACE_FACTOR = 3
+
+
+def _asset_size(release: dict, asset_name: str) -> int | None:
+    """The published byte size of *asset_name*, or None when the release omits it."""
+    for asset in release.get("assets", []):
+        if asset.get("name") == asset_name:
+            size = asset.get("size")
+            return size if isinstance(size, int) and size > 0 else None
+    return None
+
+
+def _free_bytes() -> tuple[int | None, str]:
+    """``(free bytes, directory)`` for the temp dir; free is None when unreadable."""
+    directory = "the temp directory"
+    try:
+        directory = tempfile.gettempdir()
+        return shutil.disk_usage(directory).free, directory
+    except OSError:
+        return None, directory
+
+
+def _report_disk_full(need: int | None, free: int | None, directory: str) -> None:
+    """Log one line naming the full disk and keep it for ``last_skip_reason()``."""
+    global _last_skip_reason
+    need_text = f"need ~{-(-need // 1_000_000)} MB, " if need is not None else ""
+    have_text = f"{free // 1_000_000} MB" if free is not None else "unknown space"
+    detail = (
+        f"not enough free disk space ({need_text}have {have_text} on {directory}); "
+        "free some space and retry"
+    )
+    logger.error("Self-update skipped: %s", detail)
+    _last_skip_reason = f"Update skipped: {detail}."
+
+
+# ---------------------------------------------------------------------------
 # Orchestrator
 # ---------------------------------------------------------------------------
 
@@ -1142,7 +1174,8 @@ def self_update(version: str, channel: str | None, *, restart: bool = True) -> b
 
     No-op (returns False) when not a frozen build, inside Docker, already current,
     or another update is in progress. When it skips because this platform's edge
-    asset is the build already running, ``last_skip_reason()`` says so.
+    asset is the build already running, or the disk is too full to download or
+    extract the update, ``last_skip_reason()`` says so.
     """
     global _last_skip_reason
     _last_skip_reason = None
@@ -1199,8 +1232,18 @@ def self_update(version: str, channel: str | None, *, restart: bool = True) -> b
             logger.exception("Self-update: could not resolve release asset")
             return False
 
-        tmp = pathlib.Path(tempfile.mkdtemp(prefix="runway-update-"))
+        size = _asset_size(release, asset_name)
+        need = size * _DISK_SPACE_FACTOR if size is not None else None
+        if need is not None:
+            free, directory = _free_bytes()
+            if free is not None and free < need:
+                _report_disk_full(need, free, directory)
+                return False
+
+        tmp: pathlib.Path | None = None
         try:
+            tmp = pathlib.Path(tempfile.mkdtemp(prefix="runway-update-"))
+            staging = tmp
             archive = tmp / asset_name
             logger.info("Self-update: downloading %s", asset_name)
             _with_retries(lambda: _download(asset_url, archive), what="asset download")
@@ -1238,7 +1281,7 @@ def self_update(version: str, channel: str | None, *, restart: bool = True) -> b
                 restart=restart,
                 current_version=version,
                 new_version=latest_tag.lstrip("vV") or None,
-                cleanup=lambda: shutil.rmtree(tmp, ignore_errors=True),
+                cleanup=lambda: shutil.rmtree(staging, ignore_errors=True),
             )
         except (
             error.URLError,
@@ -1248,8 +1291,12 @@ def self_update(version: str, channel: str | None, *, restart: bool = True) -> b
             UpdateSizeError,
             tarfile.TarError,
             zipfile.BadZipFile,
-        ):
-            logger.exception("Self-update: download/extract failed")
+        ) as exc:
+            if is_disk_full(exc):
+                _report_disk_full(need, *_free_bytes())
+            else:
+                logger.exception("Self-update: download/extract failed")
             return False
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)
+            if tmp is not None:
+                shutil.rmtree(tmp, ignore_errors=True)

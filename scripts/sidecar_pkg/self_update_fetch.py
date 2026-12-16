@@ -95,8 +95,8 @@ def _with_retries[T](fn: Callable[[], T], *, what: str) -> T:
     """Call *fn* with bounded exponential backoff on transient network errors.
 
     Retries on 5xx / 429 and connection/timeout errors; never on other 4xx
-    (e.g. 404 = asset genuinely absent). Re-raises the last error once attempts
-    are exhausted so the caller's existing ``except`` handling still applies.
+    (e.g. 404 = asset genuinely absent) or on a full disk. Re-raises the last
+    error once attempts are exhausted so the caller's existing ``except`` handling still applies.
     """
     last: BaseException | None = None
     attempts = _attempt_budget()
@@ -110,6 +110,8 @@ def _with_retries[T](fn: Callable[[], T], *, what: str) -> T:
         except GitHubRateLimitError:
             raise
         except (error.URLError, TimeoutError, OSError) as exc:
+            if is_disk_full(exc):
+                raise
             last = exc
         if attempt < attempts - 1:
             wait = _BACKOFF_BASE_SECONDS * (2**attempt)
