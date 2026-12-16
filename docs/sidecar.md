@@ -69,7 +69,7 @@ cosign verify-blob \
 ### Edge and beta builds
 
 - **Edge** is a rolling build from `main`, published to a single always-overwritten `edge` prerelease with stable URLs such as `https://github.com/s3ntin3l8/runway-ai-usage-tracker/releases/download/edge/Runway-Sidecar-Linux-CLI-edge.tar.gz` (also `…-macOS-edge.dmg`, `…-Windows-edge-setup.exe`, `…-Linux-edge.tar.gz`). It reports its version as `<base>+edge.<short-sha>`. It is a prerelease, so stable sidecars and the dashboard's "update available" flag ignore it.
-- **Beta** releases use tags like `v3.0.0-beta.1`; the Fleet download card's **Beta** option picks the newest.
+- **Beta** releases use tags like `v3.0.0-beta.1`. The beta channel (the update check, self-update and the Fleet download card's **Beta** option) picks the highest version among numbered betas and stable releases, so `v3.0.0` supersedes `v3.0.0-beta.20`.
 
 To make installed sidecars follow either, set *System → Sidecar update channel* (fleet) or a per-sidecar channel (see [Updates](#updates)).
 

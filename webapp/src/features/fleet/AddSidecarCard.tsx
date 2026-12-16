@@ -79,7 +79,7 @@ export function AddSidecarCard({ className }: { className?: string }) {
           The sidecar runs on each machine you use AI tools from and forwards local usage to this
           server.
           {channel === 'beta'
-            ? ' Beta tracks the newest numbered prerelease.'
+            ? ' Beta tracks the newest release, numbered prerelease or stable.'
             : channel === 'edge'
               ? ' Edge is rebuilt on sidecar and installer changes to main. It is not a stable release.'
               : ''}

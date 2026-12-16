@@ -123,10 +123,20 @@ class TestBetaReleaseSelection:
             {"tag_name": "v3.0.0-beta.2", "prerelease": True},
             {"tag_name": "v3.0.0-rc.1", "prerelease": True},
             {"tag_name": "v3.0.0", "prerelease": False},
+            {"tag_name": "v3.2.0", "prerelease": False, "draft": True},
         ]
         from app.services.release_metadata import latest_beta_release
 
         assert latest_beta_release(releases) is releases[0]
+
+    def test_stable_release_supersedes_its_betas(self):
+        releases = [
+            {"tag_name": "v3.0.0-beta.20", "prerelease": True},
+            {"tag_name": "v3.0.0", "prerelease": False},
+        ]
+        from app.services.release_metadata import latest_beta_release
+
+        assert latest_beta_release(releases) is releases[1]
 
     def test_beta_download_cache_is_independent(self, monkeypatch):
         calls: list[str] = []

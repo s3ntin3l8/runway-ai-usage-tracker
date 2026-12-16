@@ -182,13 +182,13 @@ export function SystemSection() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="stable">Stable</SelectItem>
-                  <SelectItem value="beta">Beta (numbered prereleases)</SelectItem>
+                  <SelectItem value="beta">Beta (prereleases and stable)</SelectItem>
                   <SelectItem value="edge">Edge (rolling prerelease)</SelectItem>
                 </SelectContent>
               </Select>
               <HelperText>
                 Which release sidecars compare against for the "update available" check. Beta tracks
-                the newest numbered prerelease; Edge tracks the rolling build.
+                the newest numbered prerelease or stable release; Edge tracks the rolling build.
               </HelperText>
             </div>
             <div className="flex flex-col gap-1.5">
