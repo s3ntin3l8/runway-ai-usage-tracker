@@ -93,7 +93,8 @@ def test_fixed_layout_is_checked_and_never_baked():
     assert not any("fixed_layout" in r for p in built["providers"].values() for r in p["rules"])
 
     misplaced = copy.deepcopy(REGISTRY)
-    misplaced["providers"]["anthropic"]["rules"][0]["fixed_layout"] = True
+    cookie = next(r for r in misplaced["providers"]["anthropic"]["rules"] if r["type"] == "cookie")
+    cookie["fixed_layout"] = True
     with pytest.raises(ValueError, match="fixed_layout"):
         gen.build_registry(misplaced, OVERLAY)
 

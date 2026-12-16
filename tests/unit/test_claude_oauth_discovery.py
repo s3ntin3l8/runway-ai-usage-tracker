@@ -448,7 +448,7 @@ def test_desktop_emits_exactly_the_keys_the_registry_rule_declares(desktop, cach
     registry = Path(__file__).parents[2] / "app/core/registry.json"
     (rule,) = [
         r
-        for r in json.loads(registry.read_text())["providers"]["anthropic"]["rules"]
+        for r in json.loads(registry.read_text(encoding="utf-8"))["providers"]["anthropic"]["rules"]
         if r["type"] == "claude_desktop_oauth"
     ]
     assert rule["fixed_layout"] is True
