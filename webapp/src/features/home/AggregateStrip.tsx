@@ -3,7 +3,7 @@
 // so the label follows the aggregate: reported money when every account
 // reports it, estimated money as soon as one of them does not.
 
-import type { CostForecastResponse, CumulativeBucket, CumulativeResponse } from '@/api/types';
+import type { CostForecastResponse, CumulativeResponse } from '@/api/types';
 import { Card } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
@@ -35,7 +35,7 @@ function monthTotals(
   for (const entry of cumulative.cumulative) {
     const bucket = entry[cumulative.current_month_key];
     if (!bucket || typeof bucket === 'string') continue;
-    const b = bucket as CumulativeBucket;
+    const b = bucket;
     tokens +=
       (b.tokens_input ?? 0) +
       (b.tokens_output ?? 0) +

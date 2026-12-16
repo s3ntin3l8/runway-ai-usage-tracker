@@ -239,7 +239,7 @@ describe('ProviderPage', () => {
 
   it('clears the failure state via the reset control', async () => {
     vi.mocked(api.fetchFleetUsage).mockResolvedValue(fleetResponse([fleetEntry()]));
-    vi.mocked(api.resetProvider).mockResolvedValue({ status: 'ok' } as never);
+    vi.mocked(api.resetProvider).mockResolvedValue({ status: 'ok' });
     renderPage();
     await screen.findByTestId('overview-tab');
 
@@ -390,7 +390,7 @@ describe('ProviderPage', () => {
       vi.mocked(api.fetchSessionModels).mockResolvedValue({ models: ['opus', 'sonnet'] });
       vi.mocked(api.fetchSessionBranches).mockResolvedValue({ branches: ['main', 'feat/x'] });
       vi.mocked(api.fetchSidecars).mockResolvedValue({ sidecars: [] });
-      vi.mocked(api.fetchUsageSources).mockResolvedValue({ sidecar_ids: [] } as never);
+      vi.mocked(api.fetchUsageSources).mockResolvedValue({ sidecar_ids: [] });
       vi.mocked(api.fetchSessionsPaginated).mockResolvedValue(sessionsPaginated(3, 3));
     });
 

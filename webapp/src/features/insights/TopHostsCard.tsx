@@ -88,7 +88,7 @@ export function TopHostsCard({ range }: { range: DateRangeValue }) {
         </CardTitle>
         <SegmentedControl
           value={metric}
-          onChange={(v) => setMetric(v as TopMetric)}
+          onChange={(v) => setMetric(v)}
           label="Top hosts metric"
           options={[
             { value: 'tokens', label: 'Tokens' },

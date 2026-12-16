@@ -494,12 +494,12 @@ describe('cardName', () => {
     // The backend can leave service_name out, and the rest of the quota code
     // falls back the same way.
     expect(
-      cardName({ ...card({ service_name: '' }), model_id: 'claude-opus' } as LimitCard),
+      cardName({ ...card({ service_name: '' }), model_id: 'claude-opus' }),
     ).toBe('claude-opus');
   });
 
   it('is empty for a card that carries neither', () => {
-    expect(cardName({ ...card({ service_name: '' }) } as LimitCard)).toBe('');
+    expect(cardName({ ...card({ service_name: '' }) })).toBe('');
   });
 });
 
@@ -510,12 +510,12 @@ describe('quotaUsedLabel', () => {
 
   it('falls back to the model id', () => {
     expect(
-      quotaUsedLabel({ ...card({ service_name: '' }), model_id: 'claude-opus' } as LimitCard),
+      quotaUsedLabel({ ...card({ service_name: '' }), model_id: 'claude-opus' }),
     ).toBe('claude-opus quota used');
   });
 
   it('does not repeat the word for a nameless card', () => {
     // "Quota quota used" is what a name built from a "Quota" fallback reads.
-    expect(quotaUsedLabel({ ...card({ service_name: '' }) } as LimitCard)).toBe('Quota used');
+    expect(quotaUsedLabel({ ...card({ service_name: '' }) })).toBe('Quota used');
   });
 });

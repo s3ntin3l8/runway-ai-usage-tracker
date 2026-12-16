@@ -115,11 +115,11 @@ function DetailBody({ row }: { row: HistoryWindowRow }) {
     );
   }
 
-  const byModel = detail.data!.by_model ?? [];
+  const byModel = detail.data.by_model ?? [];
 
   return (
     <div className="flex flex-col gap-4">
-      {built?.option && detail.data!.fill_series.length > 0 ? (
+      {built?.option && detail.data.fill_series.length > 0 ? (
         <>
           <EChart option={built.option} className="h-64" />
           {built.hiddenCount > 0 ? (

@@ -215,7 +215,7 @@ describe('SessionsTable sidecar column', () => {
         { sidecar_id: 'laptop', custom_name: 'My Laptop' },
         { sidecar_id: 'desktop', hostname: 'work-desktop' },
       ],
-    } as never);
+    });
 
   it('shows a Sidecar column with per-row labels when >1 host feeds the fleet', async () => {
     twoHosts();
@@ -245,7 +245,7 @@ describe('SessionsTable sidecar column', () => {
   it('omits the Sidecar column on a single-host fleet', async () => {
     vi.mocked(api.fetchSidecars).mockResolvedValue({
       sidecars: [{ sidecar_id: 'laptop', custom_name: 'My Laptop' }],
-    } as never);
+    });
     renderWithProviders(
       <SessionsTable sessions={[session({ session_id: 'aaaa1111', sidecar_id: 'laptop' })]} />,
     );
@@ -281,7 +281,7 @@ describe('SessionsTable narrow layout', () => {
         { sidecar_id: 'laptop', custom_name: 'My Laptop' },
         { sidecar_id: 'desktop', hostname: 'work-desktop' },
       ],
-    } as never);
+    });
 
   it('bounds the Models column and keeps the full model id reachable', () => {
     renderWithProviders(

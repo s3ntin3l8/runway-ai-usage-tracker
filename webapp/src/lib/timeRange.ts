@@ -84,7 +84,7 @@ export function quickRanges(): QuickRange[] {
     ...ROLLING_DAYS.map((days) => ({
       id: `${days}d`,
       label: `Last ${days} days`,
-      value: { days } as DateRangeValue,
+      value: { days },
     })),
     { id: 'this-month', label: 'This month', value: monthSpan(0) },
     { id: 'last-month', label: 'Last month', value: monthSpan(-1) },
@@ -163,7 +163,7 @@ export function rangeQueryParams(v: DateRangeValue): Record<string, unknown> {
       until: localDateStartISO(nextCalendarDate(v.until!)),
     };
   }
-  return { days: DEFAULT_RANGE.days as number };
+  return { days: DEFAULT_RANGE.days };
 }
 
 /**

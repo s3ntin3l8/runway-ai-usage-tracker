@@ -41,7 +41,7 @@ const mockArchived = [
 describe('ArchivedSection', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(api.fetchArchivedProviders).mockResolvedValue({ archived: mockArchived } as never);
+    vi.mocked(api.fetchArchivedProviders).mockResolvedValue({ archived: mockArchived });
     vi.mocked(api.fetchProviderConfigs).mockResolvedValue({
       providers: [
         { provider_id: 'anthropic', name: 'Claude' } as never,

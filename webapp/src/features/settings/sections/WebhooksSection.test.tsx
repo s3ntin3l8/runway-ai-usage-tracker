@@ -106,7 +106,7 @@ describe('WebhooksSection', () => {
 
   it('deletes an alert via deleteWebhook', async () => {
     vi.mocked(api.fetchWebhooks).mockResolvedValue({ webhooks: [webhook()] });
-    vi.mocked(api.deleteWebhook).mockResolvedValue(undefined as never);
+    vi.mocked(api.deleteWebhook).mockResolvedValue(undefined);
     renderWithProviders(<WebhooksSection />);
 
     await userEvent.click(await screen.findByRole('button', { name: /delete alert/i }));

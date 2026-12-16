@@ -186,7 +186,7 @@ export type SourceProbeOutcome =
 
 export interface SourceProbeResult {
   source_id: string;
-  outcome: SourceProbeOutcome | string;
+  outcome: SourceProbeOutcome | (string & {});
   probed: boolean;
   http_status?: number | null;
   error_type?: string | null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FleetEntry, ForecastEntry, LimitCard } from '@/api/types';
+import type { FleetEntry, ForecastEntry } from '@/api/types';
 import { applyLayoutOrder, atRiskItems, buildRiskItems, forecastLabel, providerStatus } from './risk';
 
 const entry = (provider: string, pct: number | null, account = 'default'): FleetEntry => ({
@@ -14,10 +14,10 @@ const entry = (provider: string, pct: number | null, account = 'default'): Fleet
 const multiWindowEntry = (provider: string, account = 'default'): FleetEntry => ({
   provider_id: provider,
   account_id: account,
-  critical_gauge: { service_name: provider, pct_used: 61, window_type: 'monthly' } as LimitCard,
+  critical_gauge: { service_name: provider, pct_used: 61, window_type: 'monthly' },
   secondary_limits: [
-    { service_name: provider, pct_used: 57, window_type: 'session' } as LimitCard,
-    { service_name: provider, pct_used: 22, window_type: 'weekly' } as LimitCard,
+    { service_name: provider, pct_used: 57, window_type: 'session' },
+    { service_name: provider, pct_used: 22, window_type: 'weekly' },
   ],
 });
 
@@ -32,7 +32,7 @@ const forecast = (
   status,
   projected_pct: projected,
   ...(window_type ? { window_type } : {}),
-} as ForecastEntry);
+});
 
 describe('buildRiskItems', () => {
   it('flags hot gauges by threshold', () => {
@@ -78,9 +78,9 @@ describe('buildRiskItems', () => {
     const hotEntry: FleetEntry = {
       provider_id: 'p',
       account_id: 'default',
-      critical_gauge: { service_name: 'p', pct_used: 92, window_type: 'monthly' } as LimitCard,
+      critical_gauge: { service_name: 'p', pct_used: 92, window_type: 'monthly' },
       secondary_limits: [
-        { service_name: 'p', pct_used: 30, window_type: 'session' } as LimitCard,
+        { service_name: 'p', pct_used: 30, window_type: 'session' },
       ],
     };
     const items = buildRiskItems([hotEntry], [forecast('p', 'stable', 50, 'session')]);
@@ -100,7 +100,7 @@ describe('buildRiskItems', () => {
         unit_type: 'currency',
         currency: 'USD',
         health: 'critical',
-      } as LimitCard,
+      },
       secondary_limits: [],
     };
     const deepseek: FleetEntry = {
@@ -112,7 +112,7 @@ describe('buildRiskItems', () => {
         unit_type: 'currency',
         currency: 'USD',
         health: 'critical',
-      } as LimitCard,
+      },
       secondary_limits: [],
     };
 
@@ -131,7 +131,7 @@ describe('buildRiskItems', () => {
         unit_type: 'currency',
         currency: 'USD',
         health: 'warning',
-      } as LimitCard,
+      },
       secondary_limits: [],
     };
 
@@ -148,7 +148,7 @@ describe('buildRiskItems', () => {
         unit_type: 'currency',
         currency: 'USD',
         health: 'critical',
-      } as LimitCard,
+      },
       secondary_limits: [],
     };
 
@@ -168,7 +168,7 @@ describe('buildRiskItems', () => {
         unit_type: 'currency',
         currency: 'USD',
         health: 'critical',
-      } as LimitCard,
+      },
       secondary_limits: [],
     };
     const error: FleetEntry = {
@@ -181,7 +181,7 @@ describe('buildRiskItems', () => {
         currency: 'USD',
         health: 'critical',
         error_type: 'api_error',
-      } as LimitCard,
+      },
       secondary_limits: [],
     };
 
@@ -201,7 +201,7 @@ describe('buildRiskItems', () => {
         unit_type: 'currency',
         currency: 'USD',
         health: 'critical',
-      } as LimitCard,
+      },
       secondary_limits: [],
     };
 
@@ -218,9 +218,9 @@ describe('providerStatus', () => {
     const hotSecondary: FleetEntry = {
       provider_id: 'claude',
       account_id: 'default',
-      critical_gauge: { service_name: 'claude', pct_used: 20 } as LimitCard,
+      critical_gauge: { service_name: 'claude', pct_used: 20 },
       secondary_limits: [
-        { service_name: 'claude', pct_used: 90, window_type: 'weekly' } as LimitCard,
+        { service_name: 'claude', pct_used: 90, window_type: 'weekly' },
       ],
     };
     const item = buildRiskItems([hotSecondary], [])[0];
@@ -241,7 +241,7 @@ describe('providerStatus', () => {
         service_name: 'anthropic',
         used_value: 12.5,
         limit_value: 100,
-      } as unknown as LimitCard,
+      },
       secondary_limits: [],
     };
     const items = buildRiskItems([spend], []);
@@ -271,7 +271,7 @@ describe('atRiskItems', () => {
         stale: true,
         collection_failing: true,
         detail: '⚠ Collection failing — timeout [Cached 346.1m ago]',
-      } as LimitCard,
+      },
       secondary_limits: [],
     };
     const items = buildRiskItems([residual, entry('hot', 96)], []);
@@ -290,7 +290,7 @@ describe('atRiskItems', () => {
         pct_used: 0,
         health: 'critical',
         collection_failing: true,
-      } as LimitCard,
+      },
       secondary_limits: [],
     };
     const items = buildRiskItems([residual, entry('hot', 96)], []);
@@ -313,7 +313,7 @@ describe('atRiskItems', () => {
         used_value: 20,
         limit_value: 100,
         stale: true,
-      } as LimitCard,
+      },
       secondary_limits: [],
     };
     const items = buildRiskItems([residual, entry('hot', 96)], []);
@@ -342,14 +342,14 @@ describe('forecastLabel', () => {
       glide_pct: 100,
       now_pct: nowPct,
       slope: (100 - nowPct) / seconds,
-    }) as ForecastEntry;
+    });
 
   it('returns null for no forecast', () => {
     expect(forecastLabel(null)).toBeNull();
   });
 
   it('reports exhausted directly', () => {
-    expect(forecastLabel({ provider_id: 'a', account_id: 'default', status: 'exhausted' } as ForecastEntry)).toBe(
+    expect(forecastLabel({ provider_id: 'a', account_id: 'default', status: 'exhausted' })).toBe(
       'exhausted',
     );
   });
@@ -362,10 +362,10 @@ describe('forecastLabel', () => {
 
   it('falls back to projected pct, then to the status text', () => {
     expect(
-      forecastLabel({ provider_id: 'a', account_id: 'default', status: 'warn', projected_pct: 88 } as ForecastEntry),
+      forecastLabel({ provider_id: 'a', account_id: 'default', status: 'warn', projected_pct: 88 }),
     ).toBe('projected 88%');
     expect(
-      forecastLabel({ provider_id: 'a', account_id: 'default', status: 'near_limit' } as ForecastEntry),
+      forecastLabel({ provider_id: 'a', account_id: 'default', status: 'near_limit' }),
     ).toBe('near limit');
   });
 });

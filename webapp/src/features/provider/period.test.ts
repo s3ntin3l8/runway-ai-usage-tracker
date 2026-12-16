@@ -53,7 +53,7 @@ describe('resolveScope', () => {
     expect(d.isLiveMonth).toBe(false);
     expect(d.periodKey).toBeUndefined();
 
-    expect(resolveScope({} as never).key).toBe('7d');
+    expect(resolveScope({}).key).toBe('7d');
     expect(resolveScope(parseRangeParam('garbage')).key).toBe('7d');
   });
 

@@ -30,6 +30,6 @@ export function SampleTable({ samples }: { samples: DataHealthFinding[] }) {
 
 function formatDetailValue(value: unknown): string {
   if (value === null || value === undefined) return '—';
-  if (typeof value === 'object') return JSON.stringify(value);
-  return String(value);
+  // Sample details are parsed JSON: apart from strings, stringify covers them all.
+  return typeof value === 'string' ? value : JSON.stringify(value);
 }

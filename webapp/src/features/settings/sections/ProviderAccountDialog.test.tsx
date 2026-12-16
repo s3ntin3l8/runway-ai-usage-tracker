@@ -77,7 +77,7 @@ describe('ProviderAccountDialog — form fields and save (#286)', () => {
       name: 'OpenCode',
       accounts: [
         {
-          ...anthropic.accounts[0]!,
+          ...anthropic.accounts[0],
           opencode_workspace_id: 'workspace-old',
         },
       ],
@@ -108,7 +108,7 @@ describe('ProviderAccountDialog — form fields and save (#286)', () => {
       ...anthropic,
       accounts: [
         {
-          ...anthropic.accounts[0]!,
+          ...anthropic.accounts[0],
           credential_sources: [
             {
               source_id: 'sidecar:browser',
@@ -204,7 +204,7 @@ describe('ProviderAccountDialog — form fields and save (#286)', () => {
       ...anthropic,
       accounts: [
         {
-          ...anthropic.accounts[0]!,
+          ...anthropic.accounts[0],
           credential_sources: [
             {
               source_id: 'sidecar:cli',
@@ -239,7 +239,7 @@ describe('ProviderAccountDialog — form fields and save (#286)', () => {
       ...anthropic,
       accounts: [
         {
-          ...anthropic.accounts[0]!,
+          ...anthropic.accounts[0],
           credential_sources: [
             {
               source_id: 'sidecar:cli',
@@ -277,7 +277,7 @@ describe('ProviderAccountDialog — form fields and save (#286)', () => {
       supported_strategies: [],
       accounts: [
         {
-          ...anthropic.accounts[0]!,
+          ...anthropic.accounts[0],
           collection_strategies: [],
           credential_sources: [
             {
@@ -475,7 +475,7 @@ describe('ProviderAccountDialog — Clear buttons (#287 / #273)', () => {
       ...anthropic,
       accounts: [
         {
-          ...anthropic.accounts[0]!,
+          ...anthropic.accounts[0],
           api_key_set: false,
           session_cookie_set: false,
         },
@@ -540,7 +540,7 @@ describe('ProviderAccountDialog — Clear buttons (#287 / #273)', () => {
       supports_session_cookie: true,
       accounts: [
         {
-          ...anthropic.accounts[0]!,
+          ...anthropic.accounts[0],
           api_key_set: false,
           session_cookie_set: true,
         },
@@ -620,7 +620,7 @@ describe('ProviderAccountDialog — the organization of a held claude.ai session
   function renderAccount(account: Partial<ProviderConfig['accounts'][number]>) {
     const provider: ProviderConfig = {
       ...anthropic,
-      accounts: [{ ...anthropic.accounts[0]!, ...account }],
+      accounts: [{ ...anthropic.accounts[0], ...account }],
     };
     return renderWithProviders(
       <ProviderAccountDialog provider={provider} accountId="alice@example.com" onClose={() => {}} />,

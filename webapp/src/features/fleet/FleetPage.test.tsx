@@ -106,7 +106,7 @@ describe('FleetPage', () => {
     const notices = await screen.findAllByText(/Safari: Full Disk Access/);
     expect(notices).toHaveLength(1);
     expect(notices[0]).toHaveTextContent('Safari: Full Disk Access needed (checked just now)');
-    expect(container.querySelector('#sidecar-laptop')).toContainElement(notices[0]!);
+    expect(container.querySelector('#sidecar-laptop')).toContainElement(notices[0]);
   });
 
   it('shows an old Safari report as historical on an online sidecar', async () => {
@@ -786,7 +786,7 @@ describe('FleetPage', () => {
 
   it('deletes a sidecar after confirming, then closes', async () => {
     vi.mocked(api.fetchSidecars).mockResolvedValue({ sidecars: [sidecar()] });
-    vi.mocked(api.deleteSidecar).mockResolvedValue({ status: 'deleted' } as never);
+    vi.mocked(api.deleteSidecar).mockResolvedValue({ status: 'deleted' });
     renderWithProviders(<FleetPage />);
 
     await userEvent.click(await screen.findByRole('button', { name: /^settings$/i }));

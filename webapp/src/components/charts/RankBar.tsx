@@ -232,7 +232,7 @@ export function RankBar({
 
           const lines: string[] = [`<b>${r.label}</b>`];
           for (const p of params) {
-            const val = p.value as number;
+            const val = p.value;
             if (val > 0) {
               lines.push(`${p.seriesName}: ${format(val)}`);
             }

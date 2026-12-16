@@ -377,7 +377,7 @@ describe('RecentSessions', () => {
   it('renders cards for recent sessions', async () => {
     vi.mocked(api.fetchSessions).mockResolvedValue({
       sessions: [session({ session_id: 'feedface0000' })],
-    } as never);
+    });
     renderWithProviders(<RecentSessions providerId="anthropic" accountId="me@example.com" />);
     expect(await screen.findByText('feedface')).toBeInTheDocument();
     expect(screen.getByText('Recent sessions')).toBeInTheDocument();
@@ -386,7 +386,7 @@ describe('RecentSessions', () => {
   it('shows the session name with the short id as a suffix', async () => {
     vi.mocked(api.fetchSessions).mockResolvedValue({
       sessions: [session({ session_id: 'feedface0000', name: 'Fix the Login bug' })],
-    } as never);
+    });
     renderWithProviders(<RecentSessions providerId="anthropic" accountId="me@example.com" />);
     expect(await screen.findByText('Fix the Login bug')).toBeInTheDocument();
     expect(screen.getByText('feedface')).toBeInTheDocument();
@@ -396,7 +396,7 @@ describe('RecentSessions', () => {
   it('renders only the short id when the session has no name', async () => {
     vi.mocked(api.fetchSessions).mockResolvedValue({
       sessions: [session({ session_id: 'feedface0000', name: null })],
-    } as never);
+    });
     renderWithProviders(<RecentSessions providerId="anthropic" accountId="me@example.com" />);
     expect(await screen.findByText('feedface')).toHaveAttribute('title', 'feedface0000');
   });
@@ -405,13 +405,13 @@ describe('RecentSessions', () => {
     const name = 'x'.repeat(200);
     vi.mocked(api.fetchSessions).mockResolvedValue({
       sessions: [session({ session_id: 'feedface0000', name })],
-    } as never);
+    });
     renderWithProviders(<RecentSessions providerId="anthropic" accountId="me@example.com" />);
     expect(await screen.findByText(name)).toHaveClass('truncate');
   });
 
   it('shows the empty state with no sessions', async () => {
-    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [] } as never);
+    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [] });
     renderWithProviders(<RecentSessions providerId="anthropic" accountId="me@example.com" />);
     expect(await screen.findByText(/no sessions yet/i)).toBeInTheDocument();
   });
@@ -419,13 +419,13 @@ describe('RecentSessions', () => {
   it('labels the originating sidecar when more than one host feeds the fleet', async () => {
     vi.mocked(api.fetchSessions).mockResolvedValue({
       sessions: [session({ session_id: 'feedface0000', sidecar_id: 'laptop' })],
-    } as never);
+    });
     vi.mocked(api.fetchSidecars).mockResolvedValue({
       sidecars: [
         { sidecar_id: 'laptop', custom_name: 'My Laptop' },
         { sidecar_id: 'desktop', hostname: 'work-desktop' },
       ],
-    } as never);
+    });
     renderWithProviders(<RecentSessions providerId="anthropic" accountId="me@example.com" />);
     expect(await screen.findByText('My Laptop')).toBeInTheDocument();
   });
@@ -433,10 +433,10 @@ describe('RecentSessions', () => {
   it('hides the sidecar label on a single-host fleet', async () => {
     vi.mocked(api.fetchSessions).mockResolvedValue({
       sessions: [session({ session_id: 'feedface0000', sidecar_id: 'laptop' })],
-    } as never);
+    });
     vi.mocked(api.fetchSidecars).mockResolvedValue({
       sidecars: [{ sidecar_id: 'laptop', custom_name: 'My Laptop' }],
-    } as never);
+    });
     renderWithProviders(<RecentSessions providerId="anthropic" accountId="me@example.com" />);
     await screen.findByText('feedface');
     expect(screen.queryByText('My Laptop')).not.toBeInTheDocument();

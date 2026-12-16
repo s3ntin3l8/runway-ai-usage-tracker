@@ -14,7 +14,7 @@ const source = (sidecar_id: string): BlockedSource =>
     credential_origin: 'cookie:anthropic/Chrome/Default/Cookies',
     reason: 'source_locked',
     first_seen: '2026-10-28T00:00:00Z',
-  }) as BlockedSource;
+  });
 
 describe('UnavailableSourcesView', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -22,7 +22,7 @@ describe('UnavailableSourcesView', () => {
   it('says which machine by name, not by its device id', async () => {
     vi.mocked(api.fetchSidecars).mockResolvedValue({
       sidecars: [{ sidecar_id: DEVICE, hostname: 'macbook' }],
-    } as never);
+    });
     renderWithProviders(<UnavailableSourcesView sources={[source(DEVICE)]} />);
 
     expect(await screen.findByText(/^on macbook/)).toBeInTheDocument();
@@ -30,7 +30,7 @@ describe('UnavailableSourcesView', () => {
   });
 
   it('keeps the raw id for a machine the registry does not know', async () => {
-    vi.mocked(api.fetchSidecars).mockResolvedValue({ sidecars: [] } as never);
+    vi.mocked(api.fetchSidecars).mockResolvedValue({ sidecars: [] });
     renderWithProviders(<UnavailableSourcesView sources={[source('retired-host')]} />);
 
     expect(await screen.findByText(/^on retired-host/)).toBeInTheDocument();

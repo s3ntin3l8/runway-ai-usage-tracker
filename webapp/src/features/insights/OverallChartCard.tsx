@@ -39,7 +39,7 @@ export function OverallChartCard({ range }: { range: DateRangeValue }) {
         <CardTitle>Overall usage · {rangeLabel}</CardTitle>
         <SegmentedControl
           value={metric}
-          onChange={(v) => setMetric(v as OverallMetric)}
+          onChange={(v) => setMetric(v)}
           label="Overall metric"
           options={[
             { value: 'tokens', label: 'Tokens' },
@@ -75,7 +75,7 @@ export function OverallChartCard({ range }: { range: DateRangeValue }) {
         ) : !hasData ? (
           <p className="py-16 text-center text-xs text-fg-subtle">No usage in this range.</p>
         ) : (
-          <HistoryChart data={chart.data!} metric={metric} excludeCache={excludeCache} />
+          <HistoryChart data={chart.data} metric={metric} excludeCache={excludeCache} />
         )}
       </CardContent>
     </Card>

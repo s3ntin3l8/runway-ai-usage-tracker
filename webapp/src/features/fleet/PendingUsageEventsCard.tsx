@@ -281,7 +281,7 @@ export function PendingUsageEventsCard() {
     }
     if ([...byProvider.keys()].some((providerId) => !validChoice(providerId, batchAccounts[providerId]))) return;
     const assignments: PendingUsageAssignmentGroup[] = [...byProvider.entries()].map(([providerId, eventIds]) => {
-      const value = batchAccounts[providerId]!;
+      const value = batchAccounts[providerId];
       const targetProviderId = targetProviderFor(providerId, value);
       return {
         event_ids: eventIds,

@@ -242,7 +242,7 @@ describe('ProvidersSection', () => {
       unmapped_count: 0,
       rule_count: 0,
       pending_usage_events: 0,
-    } as never);
+    });
     renderV2(<ProvidersSection />);
 
     await screen.findByText('Claude');
@@ -328,7 +328,7 @@ describe('ProvidersSection', () => {
       })],
     });
     vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
-    vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' } as never);
+    vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
     renderV2(<ProvidersSection />);
 
     expect(await screen.findByText('Archived accounts (1)')).toBeInTheDocument();
@@ -451,7 +451,7 @@ describe('ProvidersSection', () => {
       })],
     });
     vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
-    vi.mocked(api.deleteProviderConfig).mockResolvedValue({ status: 'ok' } as never);
+    vi.mocked(api.deleteProviderConfig).mockResolvedValue({ status: 'ok' });
     renderV2(<ProvidersSection />);
 
     expect(await screen.findByText('Merged accounts (1)')).toBeInTheDocument();

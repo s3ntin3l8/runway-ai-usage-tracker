@@ -159,12 +159,12 @@ describe('endpoints', () => {
       '/api/v1/system/provider-config/open%2Frouter/alice%40example.com/credential-sources',
     );
     expect(init.method).toBe('PATCH');
-    expect(JSON.parse(String(init.body))).toEqual({ sources: [source], all_machines: true });
+    expect(JSON.parse(init.body as string)).toEqual({ sources: [source], all_machines: true });
 
     await patchCredentialSources('openrouter', 'default', [source]);
     [path, init] = mockFetch().mock.calls.at(-1) as [string, RequestInit];
     expect(path).toContain('/openrouter/default/credential-sources');
-    expect(JSON.parse(String(init.body))).toEqual({ sources: [source], all_machines: false });
+    expect(JSON.parse(init.body as string)).toEqual({ sources: [source], all_machines: false });
   });
 
   it('permanently deletes an archived account only when explicitly requested', async () => {

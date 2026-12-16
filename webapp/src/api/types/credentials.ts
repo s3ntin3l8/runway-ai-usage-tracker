@@ -95,7 +95,8 @@ export type TokenHealthStatus =
   | 'failing'
   | 'stale'
   | 'unknown'
-  | string;
+  // `string & {}` accepts any string without collapsing the literals above.
+  | (string & {});
 
 // ── Credential inventory (`GET /api/v1/system/credentials`) ─────────────────
 // One row per credential *source* (a secret found in one place), grouped

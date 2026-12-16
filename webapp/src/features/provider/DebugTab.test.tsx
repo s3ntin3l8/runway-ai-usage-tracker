@@ -341,7 +341,7 @@ describe('DebugTab', () => {
       },
       timestamp: 1003,
     };
-    vi.mocked(api.fetchDebugRaw).mockResolvedValue(mockData as never);
+    vi.mocked(api.fetchDebugRaw).mockResolvedValue(mockData);
     renderTab();
 
     await userEvent.click(screen.getByRole('button', { name: /run capture/i }));
@@ -401,7 +401,7 @@ describe('DebugTab', () => {
       },
       timestamp: 1003,
     };
-    vi.mocked(api.fetchDebugRaw).mockResolvedValue(mockData as never);
+    vi.mocked(api.fetchDebugRaw).mockResolvedValue(mockData);
     renderTab();
 
     await userEvent.click(screen.getByRole('button', { name: /run capture/i }));
@@ -447,7 +447,7 @@ describe('DebugTab', () => {
       },
       timestamp: 1003,
     };
-    vi.mocked(api.fetchDebugRaw).mockResolvedValue(mockData as never);
+    vi.mocked(api.fetchDebugRaw).mockResolvedValue(mockData);
     renderTab();
 
     await userEvent.click(screen.getByRole('button', { name: /run capture/i }));
@@ -478,7 +478,7 @@ describe('DebugTab', () => {
       strategies: {},
       timestamp: 1003,
     };
-    vi.mocked(api.fetchDebugRaw).mockResolvedValue(mockData as never);
+    vi.mocked(api.fetchDebugRaw).mockResolvedValue(mockData);
     renderTab();
 
     await userEvent.click(screen.getByRole('button', { name: /run capture/i }));
@@ -506,7 +506,7 @@ describe('DebugTab', () => {
       },
       timestamp: 1003,
     };
-    vi.mocked(api.fetchDebugRaw).mockResolvedValue(mockData as never);
+    vi.mocked(api.fetchDebugRaw).mockResolvedValue(mockData);
     renderTab();
 
     await userEvent.click(screen.getByRole('button', { name: /run capture/i }));
@@ -541,7 +541,7 @@ describe('DebugTab', () => {
       },
       timestamp: 1003,
     };
-    vi.mocked(api.fetchDebugRaw).mockResolvedValue(mockData as never);
+    vi.mocked(api.fetchDebugRaw).mockResolvedValue(mockData);
     renderTab();
 
     await userEvent.click(screen.getByRole('button', { name: /run capture/i }));

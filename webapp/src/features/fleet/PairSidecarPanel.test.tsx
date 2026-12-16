@@ -41,7 +41,7 @@ describe('PairSidecarPanel', () => {
 
   it('announces a sidecar that registers after the code was minted', async () => {
     vi.mocked(api.fetchSidecars).mockResolvedValue({
-      sidecars: [{ sidecar_id: 'old-box' } as never],
+      sidecars: [{ sidecar_id: 'old-box' }],
     });
     vi.mocked(api.createPairingCode).mockResolvedValue(PAIRING);
     const { client: queryClient } = renderWithProviders(<PairSidecarPanel />);
@@ -50,7 +50,7 @@ describe('PairSidecarPanel', () => {
     await screen.findByLabelText('Pairing code');
 
     vi.mocked(api.fetchSidecars).mockResolvedValue({
-      sidecars: [{ sidecar_id: 'old-box' } as never, { sidecar_id: 'laptop' } as never],
+      sidecars: [{ sidecar_id: 'old-box' }, { sidecar_id: 'laptop' }],
     });
     await queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
     expect(await screen.findByText(/laptop connected/)).toBeInTheDocument();

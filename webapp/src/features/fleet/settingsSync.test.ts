@@ -1,7 +1,7 @@
 import type { Sidecar } from '@/api/types';
 import { logLevelLagging, loginDirsPending, pendingSettings, updateDrift } from './settingsSync';
 
-const sidecar = (over: Partial<Sidecar> = {}): Sidecar => ({ sidecar_id: 'laptop', ...over }) as Sidecar;
+const sidecar = (over: Partial<Sidecar> = {}): Sidecar => ({ sidecar_id: 'laptop', ...over });
 const fleet = { autoUpdate: true, channel: 'stable' as const };
 
 describe('updateDrift', () => {

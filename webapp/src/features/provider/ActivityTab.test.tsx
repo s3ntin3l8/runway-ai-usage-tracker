@@ -40,7 +40,7 @@ describe('ActivityTab', () => {
   it('renders token composition and per-model donuts with month data', async () => {
     vi.mocked(api.fetchCumulative).mockResolvedValue(cumulativeResponse());
     vi.mocked(api.fetchHeatmap).mockResolvedValue(heatmapResponse(true));
-    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [session()] } as never);
+    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [session()] });
     renderWithProviders(
       <ActivityTab providerId="anthropic" accountId="me@example.com" scope={currentPeriod()} />,
     );
@@ -53,7 +53,7 @@ describe('ActivityTab', () => {
   it('renders the heatmap when there is activity', async () => {
     vi.mocked(api.fetchCumulative).mockResolvedValue(cumulativeResponse());
     vi.mocked(api.fetchHeatmap).mockResolvedValue(heatmapResponse(true));
-    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [] } as never);
+    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [] });
     renderWithProviders(
       <ActivityTab providerId="anthropic" accountId="me@example.com" scope={currentPeriod()} />,
     );
@@ -63,7 +63,7 @@ describe('ActivityTab', () => {
   it('shows empty messages when there is no month or heatmap data', async () => {
     vi.mocked(api.fetchCumulative).mockResolvedValue(emptyCumulative());
     vi.mocked(api.fetchHeatmap).mockResolvedValue(heatmapResponse(false));
-    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [] } as never);
+    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [] });
     renderWithProviders(
       <ActivityTab providerId="anthropic" accountId="me@example.com" scope={currentPeriod()} />,
     );
@@ -96,7 +96,7 @@ describe('ActivityTab', () => {
       }),
     );
     vi.mocked(api.fetchHeatmap).mockResolvedValue(heatmapResponse(false));
-    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [] } as never);
+    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [] });
     renderWithProviders(
       <ActivityTab providerId="anthropic" accountId="me@example.com" scope={currentPeriod()} />,
     );
@@ -107,7 +107,7 @@ describe('ActivityTab', () => {
   it('renders the top-sessions table when sessions exist', async () => {
     vi.mocked(api.fetchCumulative).mockResolvedValue(cumulativeResponse());
     vi.mocked(api.fetchHeatmap).mockResolvedValue(heatmapResponse(true));
-    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [session()] } as never);
+    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [session()] });
     renderWithProviders(
       <ActivityTab providerId="anthropic" accountId="me@example.com" scope={currentPeriod()} />,
     );
@@ -124,7 +124,7 @@ describe('ActivityTab', () => {
     // the cap rather than claiming this is all of them.
     vi.mocked(api.fetchSessions).mockResolvedValue({
       sessions: Array.from({ length: ACTIVITY_TOP_SESSIONS_N }, () => session()),
-    } as never);
+    });
     renderWithProviders(
       <ActivityTab providerId="anthropic" accountId="me@example.com" scope={currentPeriod()} />,
     );
@@ -136,7 +136,7 @@ describe('ActivityTab', () => {
   it('scopes heatmap and sessions to the selected past month', async () => {
     vi.mocked(api.fetchCumulative).mockResolvedValue(cumulativeResponse());
     vi.mocked(api.fetchHeatmap).mockResolvedValue(heatmapResponse(true));
-    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [] } as never);
+    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [] });
     const period = pastPeriod('2026-01');
     renderWithProviders(
       <ActivityTab providerId="anthropic" accountId="me@example.com" scope={period} />,
@@ -159,7 +159,7 @@ describe('ActivityTab', () => {
   it('scopes every panel to a rolling window via the range cumulative endpoint', async () => {
     vi.mocked(api.fetchCumulative).mockResolvedValue(cumulativeResponse());
     vi.mocked(api.fetchHeatmap).mockResolvedValue(heatmapResponse(true));
-    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [] } as never);
+    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [] });
     const scope = rollingScope(30);
     renderWithProviders(
       <ActivityTab providerId="anthropic" accountId="me@example.com" scope={scope} />,

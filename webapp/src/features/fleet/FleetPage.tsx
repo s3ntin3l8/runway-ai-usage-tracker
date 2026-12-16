@@ -228,7 +228,7 @@ export function FleetPage() {
               }}
             />
             <div className="grid gap-3 lg:grid-cols-2">
-              {sidecars.data!.sidecars.map((s) => (
+              {sidecars.data.sidecars.map((s) => (
                 <SidecarCard
                   key={s.sidecar_id}
                   sidecar={s}

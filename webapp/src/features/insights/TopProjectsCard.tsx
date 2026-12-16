@@ -98,7 +98,7 @@ export function TopProjectsCard({
         </CardTitle>
         <SegmentedControl
           value={metric}
-          onChange={(v) => setMetric(v as ProjectMetric)}
+          onChange={(v) => setMetric(v)}
           label="Top projects metric"
           options={[
             { value: 'tokens', label: 'Tokens' },

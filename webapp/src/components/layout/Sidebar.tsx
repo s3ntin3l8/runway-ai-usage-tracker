@@ -71,7 +71,7 @@ export function Sidebar() {
         <div className="flex items-center gap-1.5 px-4 py-3 text-[11px] text-fg-subtle">
           <span>v{version}</span>
           {updateAvailable ? (
-                <Tooltip content={`Runway v${data!.latest_version} is available`}>
+                <Tooltip content={`Runway v${data.latest_version} is available`}>
                 <a href={RELEASES_URL} target="_blank" rel="noreferrer">
                   <Badge variant="warning">update</Badge>
                 </a>

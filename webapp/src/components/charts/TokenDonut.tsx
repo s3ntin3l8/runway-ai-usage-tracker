@@ -34,7 +34,7 @@ export function TokenDonut({
       SLICES.filter(({ key }) => !excludeCache || !CACHE_KEYS.has(key))
         .map(({ key, label }) => ({
           name: label,
-          value: (bucket[key] as number | undefined) ?? 0,
+          value: bucket[key] ?? 0,
           // Colour by segment key, not by position: the slice list shrinks
           // when cache is excluded and when a slice has no value, so a
           // positional palette would renumber the colours under the user.

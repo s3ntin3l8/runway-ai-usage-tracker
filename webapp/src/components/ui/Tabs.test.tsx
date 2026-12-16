@@ -29,7 +29,7 @@ function box(left: number, width: number): DOMRect {
     x: left,
     y: 0,
     toJSON: () => ({}),
-  } as DOMRect;
+  };
 }
 
 // The strip is `stripWidth` wide and starts at the viewport's left edge; the

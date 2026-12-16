@@ -128,7 +128,7 @@ export interface Sidecar {
 
 export interface SidecarIdentitySource {
   account_id: string;
-  source: 'local' | 'tag' | 'default' | string;
+  source: 'local' | 'tag' | 'default' | (string & {});
 }
 
 export interface PendingUsageEvent {
