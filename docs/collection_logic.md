@@ -381,6 +381,24 @@ started after the setting is applied and to machines where a sidecar with the se
 enabled is running. Windows and macOS use the same `~/.claude/settings.json` path under
 the user's home directory.
 
+## Fixed-layout registry rules
+
+A rule's `mapping` in `app/core/registry.json` normally tells the reader which
+source key to copy to which credential key. A rule marked `"fixed_layout": true`
+(only `claude_desktop_oauth`) does not work that way: its decoder,
+`scripts/sidecar_pkg/claude_desktop.py::read_oauth_candidates`, understands two
+verified cache layouts and hard-codes what it emits.
+
+- The mapping's **values** are the decoder's emitted keys (`EMITTED_KEYS`). The
+  registry-to-ingest consistency checks read them, and a unit test fails if the
+  two differ.
+- The **source-side keys** are descriptive only. Editing them changes nothing.
+- Each candidate also carries the `oauth_read_only` marker, which no rule maps.
+  A refresh token is never emitted.
+
+The flag stays in `registry.json`: `scripts/gen_sidecar_registry.py` strips it
+from the sidecar's baked copy and rejects it on any other rule type.
+
 ## Expiry units
 
 A credential's expiry may be published in seconds, milliseconds, microseconds or

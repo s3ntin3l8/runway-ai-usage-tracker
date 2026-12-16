@@ -47,6 +47,7 @@
         },
         {
           "type": "claude_desktop_oauth",
+          "fixed_layout": true,
           "mapping": {
             "token": "oauth_token",
             "expiresAt": "expiry_date",

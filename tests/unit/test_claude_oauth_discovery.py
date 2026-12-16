@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives import padding
@@ -434,3 +435,29 @@ def test_withheld_provider_hint_does_not_log_credential_origin(monkeypatch, capl
     assert "private-origin" not in caplog.text
     assert "private-access" not in caplog.text
     assert "ops@example.com" not in caplog.text
+
+
+@pytest.mark.parametrize("cache_name", ["oauth:tokenCacheV2", "oauth:tokenCache"])
+def test_desktop_emits_exactly_the_keys_the_registry_rule_declares(desktop, cache_name):
+    from scripts.sidecar_pkg.claude_desktop import (
+        EMITTED_KEYS,
+        READ_ONLY_MARKER,
+        read_oauth_candidates,
+    )
+
+    registry = Path(__file__).parents[2] / "app/core/registry.json"
+    (rule,) = [
+        r
+        for r in json.loads(registry.read_text())["providers"]["anthropic"]["rules"]
+        if r["type"] == "claude_desktop_oauth"
+    ]
+    assert rule["fixed_layout"] is True
+    assert set(rule["mapping"].values()) == set(EMITTED_KEYS)
+
+    path, _ = desktop
+    entry = {"token": "access", "refreshToken": "secret", "expiresAt": 4102444800000}
+    path.write_text(json.dumps({cache_name: encrypted({SLOT: entry})}))
+
+    ((tokens, _origin),) = read_oauth_candidates(path)
+    assert set(tokens) == {*EMITTED_KEYS, READ_ONLY_MARKER}
+    assert "refresh_token" not in tokens

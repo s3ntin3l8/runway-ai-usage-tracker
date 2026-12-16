@@ -38,6 +38,12 @@ END_MARKER = "# --- END INJECTED REGISTRY ---"
 # (labels, help text, descriptions) are server UI and stay out of the binary.
 _SIDECAR_PROVIDER_KEYS = ("name", "icon", "rules")
 
+# "fixed_layout" tells a reader of registry.json that the rule's decoder hard-codes its
+# output keys and never reads the mapping. It is not baked: the sidecar ignores it, and
+# a baked rule is hashed into its Keychain source revision, so adding a key would make
+# every user re-authorize.
+_FIXED_LAYOUT_RULE_TYPES = frozenset({"claude_desktop_oauth"})
+
 
 _TOP_LEVEL_KEYS = {"_comment", "providers", "add_providers", "notes"}
 _PROVIDER_CHANGE_KEYS = {"set", "set_reason", "drop_rules", "drop_mapping_keys", "add_rules"}
@@ -109,6 +115,13 @@ def build_registry(
         if pid in providers:
             raise ValueError(f"overlay adds {pid!r}, which registry.json already defines")
         providers[pid] = copy.deepcopy(add["provider"])
+
+    for pid, provider in providers.items():
+        for rule in provider.get("rules", []):
+            if rule.pop("fixed_layout", False) and rule["type"] not in _FIXED_LAYOUT_RULE_TYPES:
+                raise ValueError(
+                    f"{pid}: fixed_layout set on {rule['type']!r}, which reads mapping"
+                )
 
     return {"providers": providers}
 
