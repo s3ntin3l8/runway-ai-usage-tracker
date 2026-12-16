@@ -569,7 +569,11 @@ def _fake_child(returncode):
 
 
 def _warnings(caplog):
-    return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.WARNING and r.name == "scripts.sidecar_pkg.source_setup"
+    ]
 
 
 def test_launch_logs_spawn_failed_without_exception_text(monkeypatch, caplog):
@@ -588,7 +592,10 @@ def test_launch_logs_exit_nonzero_with_the_return_code(monkeypatch, caplog):
 
     from scripts.sidecar_pkg.source_setup import launch_authorization
 
-    popen = Mock(return_value=_fake_child(3))
+    child = _fake_child(3)
+    child.communicate.return_value = (b"", b"synthetic-stderr-text")
+    child.stderr.read.return_value = b"synthetic-stderr-text"
+    popen = Mock(return_value=child)
     _packaged_mac(monkeypatch, popen)
     with caplog.at_level(logging.INFO):
         assert launch_authorization("anthropic.chrome") is False
@@ -597,6 +604,7 @@ def test_launch_logs_exit_nonzero_with_the_return_code(monkeypatch, caplog):
     ]
     # The child's output is discarded, so none of its stderr can reach the log.
     assert popen.call_args.kwargs["stderr"] == subprocess.DEVNULL
+    assert "synthetic-stderr-text" not in caplog.text
 
 
 @pytest.mark.parametrize("category", ["timed_out", "cancelled"])
