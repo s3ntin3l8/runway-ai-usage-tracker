@@ -1,8 +1,9 @@
 # app/services/accumulator_upsert.py
 """Steps of the canonical LatestUsage card write.
 
-``upsert_latest_usage`` in accumulator.py calls these in order. Savepoint
-boundaries, early returns, and log messages match the previous inline body.
+``upsert_latest_usage`` in accumulator.py calls these in order, together with
+its own contribution and quota-snapshot steps. Savepoint boundaries, early
+returns, and log messages match the previous inline body.
 """
 
 import json
@@ -15,6 +16,11 @@ from sqlmodel import Session, col, delete, or_, select
 
 from app.core.date_utils import parse_iso8601_utc
 from app.services.account_merges import resolve_merged_account
+from app.services.latest_usage_cards import (
+    contribution_source_id,
+    is_error_card_json,
+    merge_card_json,
+)
 
 # A default-account error card in a slot the healthy card does not cover is only
 # evicted once no poll has rewritten it for this long: a failing collector
@@ -30,7 +36,7 @@ logger = logging.getLogger("app.services.accumulator")
 
 
 @dataclass(frozen=True)
-class _PreparedLatestUsage:
+class PreparedLatestUsage:
     """Values computed once, in the original order, and shared by later steps."""
 
     card: Any
@@ -66,10 +72,9 @@ def canonicalize_account(
     *,
     sidecar_id_override: str | None,
     source_id: str | None,
-) -> _PreparedLatestUsage:
+) -> PreparedLatestUsage:
     """Resolve the account and the fields the later steps read."""
     from app.services.account_identity import resolve_account_id
-    from app.services.accumulator import contribution_source_id
 
     canonical_account_id = resolve_account_id(card.provider_id, card.account_id, card.account_label)
     # A card may claim an account that was merged away: the account — and the
@@ -90,7 +95,7 @@ def canonicalize_account(
         or incoming_partial.get("data_source") == "error"
         or incoming_partial.get("remaining") == "ERR"
     )
-    return _PreparedLatestUsage(
+    return PreparedLatestUsage(
         card=card,
         canonical_account_id=canonical_account_id,
         sidecar_id=sidecar_id,
@@ -102,13 +107,12 @@ def canonicalize_account(
     )
 
 
-def error_card_is_suppressed(session: Session, prepared: _PreparedLatestUsage) -> bool:
+def error_card_is_suppressed(session: Session, prepared: PreparedLatestUsage) -> bool:
     """Return True when a failed poll must not write over a healthy slot."""
     if not prepared.is_error:
         return False
 
     from app.models.db import LatestUsage
-    from app.services.accumulator import is_error_card_json
 
     card = prepared.card
     canonical_account_id = prepared.canonical_account_id
@@ -195,11 +199,10 @@ def merge_latest_usage_row(
     session: Session,
     *,
     existing: Any,
-    prepared: _PreparedLatestUsage,
+    prepared: PreparedLatestUsage,
 ) -> None:
     """Merge the card into the current slot, or insert the slot."""
     from app.models.db import LatestUsage
-    from app.services.accumulator import merge_card_json
 
     card = prepared.card
     if existing:
@@ -220,7 +223,7 @@ def merge_latest_usage_row(
         )
 
 
-def savepoint_upsert(session: Session, prepared: _PreparedLatestUsage) -> bool:
+def savepoint_upsert(session: Session, prepared: PreparedLatestUsage) -> bool:
     """Merge the card inside one savepoint. False means the caller must stop."""
     from app.models.db import LatestUsage
 
@@ -286,44 +289,7 @@ def savepoint_upsert(session: Session, prepared: _PreparedLatestUsage) -> bool:
     return True
 
 
-def write_contribution(session: Session, prepared: _PreparedLatestUsage) -> None:
-    """Record this source's card and rebuild the merged slot."""
-    if prepared.is_error:
-        return
-    # Patch target is app.services.accumulator._upsert_contribution. Import it
-    # here so the lookup happens at call time, after a test replaces the name.
-    from app.services.accumulator import upsert_contribution
-    from app.services.latest_usage_contributions import rebuild_latest_usage_slot
-
-    card = prepared.card
-    canonical_account_id = prepared.canonical_account_id
-    try:
-        upsert_contribution(
-            session,
-            source_id=prepared.contribution_source_id,
-            card=card,
-            account_id=canonical_account_id,
-            card_json=prepared.incoming_partial,
-        )
-        rebuild_latest_usage_slot(
-            session,
-            provider_id=card.provider_id,
-            account_id=canonical_account_id,
-            window_type=card.window_type,
-            variant=prepared.variant,
-            model_id=prepared.model_id,
-        )
-    except Exception as exc:
-        logger.warning(
-            "LatestUsage contribution write failed for %s/%s/%s: %s",
-            card.provider_id,
-            canonical_account_id,
-            card.window_type,
-            exc,
-        )
-
-
-def evict_stale_raw_account(session: Session, prepared: _PreparedLatestUsage) -> None:
+def evict_stale_raw_account(session: Session, prepared: PreparedLatestUsage) -> None:
     """Drop the pre-canonicalization row stored under the raw account id."""
     from app.models.db import LatestUsage
 
@@ -355,13 +321,12 @@ def evict_stale_raw_account(session: Session, prepared: _PreparedLatestUsage) ->
         )
 
 
-def evict_superseded_error_rows(session: Session, prepared: _PreparedLatestUsage) -> None:
+def evict_superseded_error_rows(session: Session, prepared: PreparedLatestUsage) -> None:
     """Drop error rows a healthy card makes redundant."""
     if prepared.is_error:
         return
 
     from app.models.db import LatestUsage
-    from app.services.accumulator import is_error_card_json
 
     card = prepared.card
     canonical_account_id = prepared.canonical_account_id
@@ -436,7 +401,7 @@ def evict_superseded_error_rows(session: Session, prepared: _PreparedLatestUsage
         )
 
 
-def evict_stale_aggregate_error(session: Session, prepared: _PreparedLatestUsage) -> None:
+def evict_stale_aggregate_error(session: Session, prepared: PreparedLatestUsage) -> None:
     """Drop a model-less error placeholder once a per-model card arrives."""
     if prepared.is_error or prepared.model_id == "":
         return
@@ -468,38 +433,4 @@ def evict_stale_aggregate_error(session: Session, prepared: _PreparedLatestUsage
         logger.warning(
             f"Stale error card eviction failed for "
             f"{card.provider_id}/{canonical_account_id}/{card.window_type}: {e}"
-        )
-
-
-def append_quota_snapshot(session: Session, prepared: _PreparedLatestUsage) -> None:
-    """Append a quota snapshot when the card carries a usable percentage."""
-    from app.services.accumulator import record_quota_snapshot
-
-    card = prepared.card
-    # Append quota snapshot for % used history (only when quota data is present).
-    # Derive pct_used from used_value when unit_type=percent (e.g. Claude web scraper)
-    # or from used_value/limit_value ratio when both are present.
-    effective_pct = card.pct_used
-    if effective_pct is None and card.used_value is not None:
-        if card.unit_type == "percent":
-            effective_pct = card.used_value
-        elif card.limit_value and card.limit_value > 0:
-            effective_pct = (card.used_value / card.limit_value) * 100.0
-
-    if effective_pct is not None:
-        reset_at_dt = None
-        if card.reset_at:
-            try:
-                reset_at_dt = parse_iso8601_utc(card.reset_at)
-            except Exception:
-                logger.debug("Failed to parse reset_at for snapshot", exc_info=True)
-        record_quota_snapshot(
-            session,
-            provider_id=card.provider_id,
-            account_id=prepared.canonical_account_id,
-            window_type=card.window_type,
-            variant=prepared.variant,
-            model_id=prepared.model_id,
-            pct_used=effective_pct,
-            reset_at=reset_at_dt,
         )
