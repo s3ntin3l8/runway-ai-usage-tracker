@@ -307,8 +307,9 @@ class SetupController:
                 and consent.POLICY.current(ticket)
                 and self._verify(source_id, ticket)
             )
-        except Exception:
-            pass  # Never expose native/subprocess diagnostic text.
+        except Exception as exc:
+            # The class name only: never expose native/subprocess diagnostic text.
+            logger.warning("Keychain authorization for %s raised %s", source_id, type(exc).__name__)
         self._finish(source_id, ticket, success, started)
 
     def _finish(
@@ -400,9 +401,15 @@ class SetupController:
                     batch["index"] = index
                 try:
                     self._run_group(members)
-                except Exception:
+                except Exception as exc:
                     # One group failing must neither strand its sources on "Connecting" nor stop
-                    # the rest, and nothing about the failure is exposed.
+                    # the rest, and nothing about the failure is exposed: the log gets the class
+                    # name only, never native/subprocess diagnostic text.
+                    logger.warning(
+                        "Keychain authorization for %s raised %s",
+                        members[0][0],
+                        type(exc).__name__,
+                    )
                     with self._lock:
                         for source_id, ticket in members:
                             # Only sources still waiting: a sibling already finished (authorized)

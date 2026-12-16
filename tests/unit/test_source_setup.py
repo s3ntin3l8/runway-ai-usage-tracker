@@ -679,3 +679,23 @@ def test_batch_logs_a_verification_that_fails_after_the_launch(monkeypatch, capl
     assert _warnings(caplog) == [
         "Keychain verification for anthropic.chrome failed after a successful launch"
     ]
+
+
+@pytest.mark.parametrize("path", ["single", "batch_group"])
+def test_every_authorization_path_logs_the_class_of_an_exception(monkeypatch, caplog, path):
+    monkeypatch.setattr(
+        consent, "POLICY", consent.SourcePolicy(consent.SourcePolicy.enable_all({}))
+    )
+    boom = Mock(side_effect=RuntimeError("synthetic-secret-text"))
+    controller = SetupController(
+        launch=boom if path == "single" else Mock(return_value=True),
+        verify=Mock(return_value=True),
+    )
+    if path == "single":
+        controller.start("anthropic.chrome")
+    else:
+        controller._finish = boom  # type: ignore[method-assign]
+        controller.start_all(["anthropic.chrome"])
+    controller.wait(2)
+    assert _warnings(caplog) == ["Keychain authorization for anthropic.chrome raised RuntimeError"]
+    assert "synthetic-secret-text" not in caplog.text
