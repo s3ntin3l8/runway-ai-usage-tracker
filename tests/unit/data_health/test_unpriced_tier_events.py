@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
+
 from app.services.data_health.checks.unpriced_tier_events import UnpricedTierEventsCheck
 from app.services.pricing_seed import seed_pricing_table
 from tests.unit.data_health.conftest import make_event
@@ -58,9 +60,28 @@ def test_anthropic_priority_tier_is_never_reported(session):
     assert _detect(session).total_count == 0
 
 
-def test_a_tier_no_multiplier_can_price_is_not_reported(session):
-    """Flex has no multiplier to seed, so listing it could never be cleared."""
-    _event(session, "1", "chatgpt", "gpt-6.3-astra", speed="standard", service_tier="flex")
+@pytest.mark.parametrize("speed", ["standard", None])
+def test_a_tier_runway_has_no_rate_for_is_reported(session, speed):
+    for i in range(2):
+        _event(session, str(i), "chatgpt", "gpt-6.3-astra", speed=speed, service_tier="flex")
+    report = _detect(session)
+    assert report.total_count == 2
+    (group,) = report.groups
+    assert group.key == "chatgpt/gpt-6.3-astra/flex"
+    assert group.count == 2
+    assert group.samples[0].detail["tier"] == "flex"
+    assert not group.fixable
+    assert "bills it as standard" in group.not_fixable_reason
+
+
+@pytest.mark.parametrize("service_tier", ["standard", "priority", "batch", None])
+def test_known_tiers_add_no_unknown_tier_finding(session, service_tier):
+    _event(session, "1", "chatgpt", "gpt-6.3-astra", service_tier=service_tier)
+    assert _detect(session).total_count == 0
+
+
+def test_a_fast_event_is_not_also_reported_for_its_tier(session):
+    _event(session, "1", "chatgpt", "gpt-6.3-astra", speed="fast", service_tier="flex")
     assert _detect(session).total_count == 0
 
 
