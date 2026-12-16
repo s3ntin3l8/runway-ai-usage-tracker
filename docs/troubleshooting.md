@@ -54,9 +54,9 @@ the install directory is not writable the update is skipped (install the DMG
 or setup.exe manually). `--verify-update ARCHIVE --bundle BUNDLE` checks an
 archive without installing it, and `--rollback` restores the previous build.
 
-If the temp directory is too full, the log says
+If the temp or install directory is too full, the log says
 `Self-update skipped: not enough free disk space (...); free some space and
-retry`: free some space and retry the update.
+retry`: free some space on the directory it names and retry the update.
 
 ## A provider has no data and the browser cookie cannot be read
 
