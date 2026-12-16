@@ -7,6 +7,7 @@ still replaces the release lookup ``_get_release_json`` performs.
 
 from __future__ import annotations
 
+import errno
 import logging
 import os
 import pathlib
@@ -68,6 +69,16 @@ _BACKOFF_BASE_SECONDS = 2  # 2s, 4s → worst-case ~6s added latency
 _RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
+# A full disk (or exhausted quota) will not clear within the backoff window.
+# ``EDQUOT`` is looked up defensively: not every platform's ``errno`` defines it.
+_DISK_FULL_ERRNOS = frozenset({errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)})
+
+
+def is_disk_full(exc: BaseException) -> bool:
+    """True when *exc* says there is no room left to write."""
+    return isinstance(exc, OSError) and exc.errno in _DISK_FULL_ERRNOS
+
+
 def _attempt_budget() -> int:
     """How many tries ``_with_retries`` gets.
 
@@ -84,8 +95,8 @@ def _with_retries[T](fn: Callable[[], T], *, what: str) -> T:
     """Call *fn* with bounded exponential backoff on transient network errors.
 
     Retries on 5xx / 429 and connection/timeout errors; never on other 4xx
-    (e.g. 404 = asset genuinely absent). Re-raises the last error once attempts
-    are exhausted so the caller's existing ``except`` handling still applies.
+    (e.g. 404 = asset genuinely absent) or on a full disk. Re-raises the last
+    error once attempts are exhausted so the caller's existing ``except`` handling still applies.
     """
     last: BaseException | None = None
     attempts = _attempt_budget()
@@ -99,6 +110,8 @@ def _with_retries[T](fn: Callable[[], T], *, what: str) -> T:
         except GitHubRateLimitError:
             raise
         except (error.URLError, TimeoutError, OSError) as exc:
+            if is_disk_full(exc):
+                raise
             last = exc
         if attempt < attempts - 1:
             wait = _BACKOFF_BASE_SECONDS * (2**attempt)
