@@ -1,7 +1,8 @@
 """Setup orchestration tests use injected subprocess/native substitutes only."""
 
+import logging
 import sys
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -484,7 +485,7 @@ def test_a_failure_finishing_a_later_member_keeps_an_earlier_sibling_authorized(
 
 
 @pytest.mark.parametrize(("matches", "reason"), [(0, "missing"), (2, "ambiguous")])
-def test_fresh_verification_records_why_no_item_was_selected(monkeypatch, matches, reason):
+def test_fresh_verification_records_why_no_item_was_selected(monkeypatch, caplog, matches, reason):
     from scripts.sidecar_pkg import keychain_client, source_setup
 
     config = consent.SourcePolicy.enable_all({})
@@ -497,6 +498,7 @@ def test_fresh_verification_records_why_no_item_was_selected(monkeypatch, matche
     ticket = consent.POLICY.ticket("anthropic.chrome")
     assert source_setup.verify_background("anthropic.chrome", ticket) is False
     assert consent.POLICY.block_reason("anthropic.chrome") == reason
+    assert _warnings(caplog) == [f"Keychain verification for anthropic.chrome failed: {reason}"]
 
 
 def test_fresh_verification_of_github_cli_reads_the_active_token_item(monkeypatch):
@@ -545,3 +547,155 @@ def test_an_unexplained_setup_failure_is_recorded_as_unavailable(monkeypatch):
     controller.start("anthropic.chrome")
     controller.wait(5)
     assert consent.POLICY.block_reason("anthropic.chrome") == "unavailable"
+
+
+def _packaged_mac(monkeypatch, popen):
+    from scripts.sidecar_pkg import source_setup
+
+    config = consent.SourcePolicy.enable_all({})
+    monkeypatch.setattr(consent, "POLICY", consent.SourcePolicy(config))
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(source_setup.subprocess, "Popen", popen)
+    return config
+
+
+def _fake_child(returncode):
+    child = MagicMock()
+    child.__enter__.return_value = child
+    child.poll.return_value = returncode
+    child.returncode = returncode
+    return child
+
+
+def _warnings(caplog):
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.WARNING and r.name == "scripts.sidecar_pkg.source_setup"
+    ]
+
+
+def test_launch_logs_spawn_failed_without_exception_text(monkeypatch, caplog):
+    from scripts.sidecar_pkg.source_setup import launch_authorization
+
+    _packaged_mac(monkeypatch, Mock(side_effect=OSError("synthetic-stderr-text")))
+    with caplog.at_level(logging.INFO):
+        assert launch_authorization("anthropic.chrome") is False
+    assert _warnings(caplog) == ["Keychain authorization for anthropic.chrome failed: spawn_failed"]
+    assert "Starting the Keychain authorization child for anthropic.chrome" in caplog.text
+    assert "synthetic-stderr-text" not in caplog.text
+
+
+def test_launch_logs_exit_nonzero_with_the_return_code(monkeypatch, caplog):
+    import subprocess
+
+    from scripts.sidecar_pkg.source_setup import launch_authorization
+
+    child = _fake_child(3)
+    child.communicate.return_value = (b"", b"synthetic-stderr-text")
+    child.stderr.read.return_value = b"synthetic-stderr-text"
+    popen = Mock(return_value=child)
+    _packaged_mac(monkeypatch, popen)
+    with caplog.at_level(logging.INFO):
+        assert launch_authorization("anthropic.chrome") is False
+    assert _warnings(caplog) == [
+        "Keychain authorization for anthropic.chrome failed: exit_nonzero (return code 3)"
+    ]
+    # The child's output is discarded, so none of its stderr can reach the log.
+    assert popen.call_args.kwargs["stderr"] == subprocess.DEVNULL
+    assert "synthetic-stderr-text" not in caplog.text
+
+
+@pytest.mark.parametrize("category", ["timed_out", "cancelled"])
+def test_launch_logs_why_a_hanging_child_was_stopped(monkeypatch, caplog, category):
+    import subprocess
+    from types import SimpleNamespace
+
+    from scripts.sidecar_pkg import source_setup
+
+    child = _fake_child(None)
+
+    def wait(timeout):
+        if timeout != 2:
+            if category == "cancelled":
+                consent.POLICY.configure(
+                    consent.SourcePolicy.change(config, "anthropic.chrome", read=False)
+                )
+            raise subprocess.TimeoutExpired("synthetic-stderr-text", timeout)
+        # A child that ignores the kill must not be reported a second time.
+        raise subprocess.TimeoutExpired("synthetic-stderr-text", timeout)
+
+    child.wait.side_effect = wait
+    config = _packaged_mac(monkeypatch, Mock(return_value=child))
+    clock = iter([0.0, 0.0, 100.0] if category == "timed_out" else [0.0] * 3)
+    monkeypatch.setattr(source_setup, "time", SimpleNamespace(monotonic=lambda: next(clock)))
+    with caplog.at_level(logging.INFO):
+        assert source_setup.launch_authorization("anthropic.chrome") is False
+    child.kill.assert_called_once_with()
+    assert _warnings(caplog) == [f"Keychain authorization for anthropic.chrome failed: {category}"]
+    assert "synthetic-stderr-text" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "frozen, config, category",
+    [(False, {}, "not_frozen_or_not_darwin"), (True, {}, "no_ticket")],
+)
+def test_launch_logs_why_no_child_was_started(monkeypatch, caplog, frozen, config, category):
+    from scripts.sidecar_pkg.source_setup import launch_authorization
+
+    popen = Mock()
+    _packaged_mac(monkeypatch, popen)
+    monkeypatch.setattr(sys, "frozen", frozen, raising=False)
+    monkeypatch.setattr(consent, "POLICY", consent.SourcePolicy(config))
+    assert launch_authorization("anthropic.chrome") is False
+    popen.assert_not_called()
+    assert _warnings(caplog) == [f"Keychain authorization for anthropic.chrome failed: {category}"]
+
+
+@pytest.mark.parametrize("stage", ["launch", "verify"])
+def test_batch_logs_only_the_class_of_an_exception(monkeypatch, caplog, stage):
+    monkeypatch.setattr(
+        consent, "POLICY", consent.SourcePolicy(consent.SourcePolicy.enable_all({}))
+    )
+    boom = Mock(side_effect=RuntimeError("synthetic-secret-text"))
+    controller = SetupController(
+        launch=boom if stage == "launch" else Mock(return_value=True),
+        verify=boom if stage == "verify" else Mock(return_value=True),
+    )
+    controller.start_all(["anthropic.chrome"])
+    controller.wait(2)
+    assert any("anthropic.chrome raised RuntimeError" in message for message in _warnings(caplog))
+    assert "synthetic-secret-text" not in caplog.text
+
+
+def test_batch_logs_a_verification_that_fails_after_the_launch(monkeypatch, caplog):
+    monkeypatch.setattr(
+        consent, "POLICY", consent.SourcePolicy(consent.SourcePolicy.enable_all({}))
+    )
+    controller = SetupController(launch=Mock(return_value=True), verify=Mock(return_value=False))
+    controller.start_all(["anthropic.chrome"])
+    controller.wait(2)
+    assert _warnings(caplog) == [
+        "Keychain verification for anthropic.chrome failed after a successful launch"
+    ]
+
+
+@pytest.mark.parametrize("path", ["single", "batch_group"])
+def test_every_authorization_path_logs_the_class_of_an_exception(monkeypatch, caplog, path):
+    monkeypatch.setattr(
+        consent, "POLICY", consent.SourcePolicy(consent.SourcePolicy.enable_all({}))
+    )
+    boom = Mock(side_effect=RuntimeError("synthetic-secret-text"))
+    controller = SetupController(
+        launch=boom if path == "single" else Mock(return_value=True),
+        verify=Mock(return_value=True),
+    )
+    if path == "single":
+        controller.start("anthropic.chrome")
+    else:
+        controller._finish = boom  # type: ignore[method-assign]
+        controller.start_all(["anthropic.chrome"])
+    controller.wait(2)
+    assert _warnings(caplog) == ["Keychain authorization for anthropic.chrome raised RuntimeError"]
+    assert "synthetic-secret-text" not in caplog.text

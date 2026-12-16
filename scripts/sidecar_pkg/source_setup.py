@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -16,6 +17,8 @@ from typing import Any
 from scripts.sidecar_pkg import source_consent as consent
 from scripts.sidecar_pkg.keychain_protocol import KeychainError, keychain_reason
 from scripts.sidecar_pkg.source_catalog import catalog
+
+logger = logging.getLogger(__name__)
 
 
 class _LocalRefusedError(Exception):
@@ -140,13 +143,22 @@ def resources(source_id: str) -> tuple[list[str], str | None]:
     return list(descriptor.services), descriptor.account
 
 
+def _launch_failed(source_id: str, category: str) -> None:
+    """Record why no authorization happened: a fixed category, never output or exception text."""
+    logger.warning("Keychain authorization for %s failed: %s", source_id, category)
+
+
 def launch_authorization(source_id: str) -> bool:
     if not getattr(sys, "frozen", False) or sys.platform != "darwin":
+        _launch_failed(source_id, "not_frozen_or_not_darwin")
         return False
     ticket = consent.POLICY.ticket(source_id)
     if ticket is None:
+        _launch_failed(source_id, "no_ticket")
         return False
+    stopped: str | None = None
     try:
+        logger.info("Starting the Keychain authorization child for %s", source_id)
         with subprocess.Popen(
             [sys.executable, "--authorize-keychain-source", source_id],
             stdin=subprocess.DEVNULL,
@@ -155,7 +167,12 @@ def launch_authorization(source_id: str) -> bool:
         ) as child:
             deadline = time.monotonic() + 65
             while child.poll() is None:
-                if not consent.POLICY.current(ticket) or time.monotonic() >= deadline:
+                if not consent.POLICY.current(ticket):
+                    stopped = "cancelled"
+                elif time.monotonic() >= deadline:
+                    stopped = "timed_out"
+                if stopped is not None:
+                    _launch_failed(source_id, stopped)
                     child.kill()
                     child.wait(timeout=2)
                     return False
@@ -163,9 +180,18 @@ def launch_authorization(source_id: str) -> bool:
                     child.wait(timeout=0.1)
                 except subprocess.TimeoutExpired:
                     continue
+            if child.returncode != 0:
+                _launch_failed(source_id, f"exit_nonzero (return code {child.returncode})")
             return child.returncode == 0
     except (OSError, subprocess.SubprocessError):
+        # A child that was stopped and then did not die has already been reported.
+        if stopped is None:
+            _launch_failed(source_id, "spawn_failed")
         return False
+
+
+def _verify_failed(source_id: str, category: str) -> None:
+    logger.warning("Keychain verification for %s failed: %s", source_id, category)
 
 
 def verify_background(source_id: str, ticket: consent.ConsentTicket) -> bool:
@@ -196,6 +222,7 @@ def verify_background(source_id: str, ticket: consent.ConsentTicket) -> bool:
                     continue
                 raise
             if not isinstance(matches, list):
+                _verify_failed(source_id, "invalid_result")
                 return False
             selected.extend(
                 item
@@ -217,11 +244,16 @@ def verify_background(source_id: str, ticket: consent.ConsentTicket) -> bool:
         )
         if success:
             consent.POLICY.record_read(ticket)
+            logger.info("Keychain verification for %s succeeded", source_id)
+        else:
+            _verify_failed(source_id, "unreadable_item")
         return success
     except KeychainError as exc:
+        _verify_failed(source_id, keychain_reason(exc))
         consent.POLICY.record_block(ticket, exc.reason)
         return False
-    except (KeyError, TypeError):
+    except (KeyError, TypeError) as exc:
+        _verify_failed(source_id, type(exc).__name__)
         return False
     finally:
         client.close()
@@ -275,8 +307,9 @@ class SetupController:
                 and consent.POLICY.current(ticket)
                 and self._verify(source_id, ticket)
             )
-        except Exception:
-            pass  # Never expose native/subprocess diagnostic text.
+        except Exception as exc:
+            # The class name only: never expose native/subprocess diagnostic text.
+            logger.warning("Keychain authorization for %s raised %s", source_id, type(exc).__name__)
         self._finish(source_id, ticket, success, started)
 
     def _finish(
@@ -319,11 +352,13 @@ class SetupController:
 
         Sources that read the same Keychain item are grouped, so the child that asks macOS for
         consent runs once per item and each source behind it is then verified on its own. It is
-        single-flight with ``start``: while a run is active this changes nothing and reports it.
+        single-flight with ``start``: while a run is active this changes nothing and reports it,
+        with ``already_running`` set.
         """
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
-                return self.run_report()
+                logger.info("Keychain authorization is already running; nothing new was started")
+                return {**self.run_report(), "already_running": True}
             descriptors = catalog()
             groups: dict[str, list[tuple[str, consent.ConsentTicket]]] = {}
             for source_id in source_ids:
@@ -366,9 +401,15 @@ class SetupController:
                     batch["index"] = index
                 try:
                     self._run_group(members)
-                except Exception:
+                except Exception as exc:
                     # One group failing must neither strand its sources on "Connecting" nor stop
-                    # the rest, and nothing about the failure is exposed.
+                    # the rest, and nothing about the failure is exposed: the log gets the class
+                    # name only, never native/subprocess diagnostic text.
+                    logger.warning(
+                        "Keychain authorization for %s raised %s",
+                        members[0][0],
+                        type(exc).__name__,
+                    )
                     with self._lock:
                         for source_id, ticket in members:
                             # Only sources still waiting: a sibling already finished (authorized)
@@ -400,16 +441,26 @@ class SetupController:
         started = time.time()
         try:
             launched = self._launch(live[0][0])
-        except Exception:
-            pass  # Never expose native/subprocess diagnostic text.
+        except Exception as exc:
+            # The class name only: never expose native/subprocess diagnostic text.
+            logger.warning(
+                "Keychain authorization for %s raised %s", live[0][0], type(exc).__name__
+            )
         for source_id, ticket in live:
             success = False
             try:
-                success = (
-                    launched and consent.POLICY.current(ticket) and self._verify(source_id, ticket)
+                if launched and consent.POLICY.current(ticket):
+                    success = self._verify(source_id, ticket)
+                    if not success:
+                        logger.warning(
+                            "Keychain verification for %s failed after a successful launch",
+                            source_id,
+                        )
+            except Exception as exc:
+                # The class name only: never expose native/subprocess diagnostic text.
+                logger.warning(
+                    "Keychain verification for %s raised %s", source_id, type(exc).__name__
                 )
-            except Exception:
-                pass  # Never expose native/subprocess diagnostic text.
             self._finish(source_id, ticket, success, started)
 
     def cancel(self) -> None:
