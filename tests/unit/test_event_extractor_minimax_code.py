@@ -120,12 +120,9 @@ def test_the_default_session_workspace_is_not_sent_as_cwd(tmp_path, workspace_di
 
 def test_a_default_workspace_under_the_stores_own_root_is_not_sent(tmp_path):
     # An environment override puts the data dir somewhere no name gives away.
-    db_path = _store(tmp_path)
-    moved = (tmp_path / ".minimax").rename(tmp_path / "custom-data")
-    db_path = moved / db_path.relative_to(tmp_path / ".minimax")
-    workspace_dir = str(moved / "sessions" / "mvs_1" / "workspace")
-    with sqlite3.connect(db_path) as conn:
-        conn.execute("UPDATE local_runtime_sessions SET workspace_dir = ?", (workspace_dir,))
+    workspace_dir = str(tmp_path / "custom-data" / "sessions" / "mvs_1" / "workspace")
+    sessions = [{**session, "workspace_dir": workspace_dir} for session in DEFAULT_SESSIONS]
+    db_path = _store(tmp_path, data_dir="custom-data", sessions=sessions)
     events = _parse(db_path, tmp_path)
     assert events
     assert {event.cwd for event in events} == {None}
