@@ -43,7 +43,7 @@ describe('MergedSection', () => {
       fleet: [],
       generated_at: '2026-10-20T10:00:00+00:00',
       merged_accounts: merged,
-    } as never);
+    });
     renderWithProviders(<MergedSection />);
 
     expect(await screen.findByText('Merged')).toBeInTheDocument();
@@ -69,7 +69,7 @@ describe('MergedSection', () => {
           merged_at: '2026-10-20T10:00:00+00:00',
         },
       ],
-    } as never);
+    });
     renderWithProviders(<MergedSection />);
 
     await userEvent.click(await screen.findByRole('button'));
@@ -82,7 +82,7 @@ describe('MergedSection', () => {
     vi.mocked(api.fetchFleetUsage).mockResolvedValue({
       fleet: [],
       generated_at: '2026-10-20T10:00:00+00:00',
-    } as never);
+    });
     const { container } = renderWithProviders(<MergedSection />);
     await waitFor(() => expect(api.fetchFleetUsage).toHaveBeenCalled());
     expect(container.querySelector('[aria-label="Merged accounts"]')).toBeNull();

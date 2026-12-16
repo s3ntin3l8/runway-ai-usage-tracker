@@ -128,7 +128,7 @@ function installDesktopMatchMedia() {
     removeListener: vi.fn(),
     dispatchEvent: vi.fn(),
   });
-  window.matchMedia = vi.fn().mockImplementation(mql) as unknown as typeof window.matchMedia;
+  window.matchMedia = vi.fn().mockImplementation(mql);
 }
 
 async function expectNoViolations() {
@@ -215,7 +215,7 @@ function mockPopulatedApis() {
           stale_reason: 'credential_failing',
         }),
       }),
-    ]) as never,
+    ]),
   );
   vi.mocked(api.fetchProviderConfigs).mockResolvedValue({
     providers: [
@@ -241,7 +241,7 @@ function mockPopulatedApis() {
     version: '1.2.3',
     latest_version: '1.2.3',
     update_available: false,
-  } as never);
+  });
   vi.mocked(api.fetchSidecars).mockResolvedValue({
     sidecars: [
       {
@@ -255,11 +255,11 @@ function mockPopulatedApis() {
         collection_enabled: true,
       },
     ],
-  } as never);
-  vi.mocked(api.fetchCostForecast).mockResolvedValue(costForecast() as never);
-  vi.mocked(api.fetchCumulative).mockResolvedValue(cumulativeResponse() as never);
+  });
+  vi.mocked(api.fetchCostForecast).mockResolvedValue(costForecast());
+  vi.mocked(api.fetchCumulative).mockResolvedValue(cumulativeResponse());
   vi.mocked(api.fetchForecast).mockResolvedValue(
-    forecastResponse([forecastEntry()]) as never,
+    forecastResponse([forecastEntry()]),
   );
   vi.mocked(api.fetchAnomalies).mockResolvedValue({ anomalies: [] } as never);
   vi.mocked(api.fetchDataHealthReport).mockResolvedValue({
@@ -273,11 +273,11 @@ function mockPopulatedApis() {
     unmapped_count: 0,
     rule_count: 0,
     pending_usage_events: 0,
-  } as never);
+  });
   vi.mocked(api.fetchUntaggedCredentials).mockResolvedValue({
     items: [],
     counts_by_sidecar: {},
-  } as never);
+  });
   vi.mocked(api.fetchPendingUsageSessions).mockResolvedValue({
     sidecars: [],
     providers: [],
@@ -288,13 +288,13 @@ function mockPopulatedApis() {
     providers: [],
   } as never);
   vi.mocked(api.fetchSessionsPaginated).mockResolvedValue(
-    sessionsPaginated(3, 3) as never,
+    sessionsPaginated(3, 3),
   );
   vi.mocked(api.fetchHeatmap).mockResolvedValue({
     tz: 'America/New_York',
     cells: [],
-  } as never);
-  vi.mocked(api.fetchHistoryChart).mockResolvedValue(historyChart(true) as never);
+  });
+  vi.mocked(api.fetchHistoryChart).mockResolvedValue(historyChart(true));
   vi.mocked(api.fetchHistoryWindows).mockResolvedValue({
     windows: [],
     generated_at: new Date().toISOString(),
@@ -305,7 +305,7 @@ function mockPopulatedApis() {
     cost_cache_total: 0.5,
     token_cache_total: 200,
     critical_series_count: 2,
-  } as never);
+  });
   vi.mocked(api.fetchGlobalStats).mockResolvedValue({
     lifetime: {
       tokens_total: 12345,
@@ -326,7 +326,7 @@ function mockPopulatedApis() {
     busiest_day: null,
     busiest_hour: null,
     generated_at: new Date().toISOString(),
-  } as never);
+  });
   vi.mocked(api.fetchTopProjects).mockResolvedValue({
     projects: [],
     metric: 'tokens',
@@ -480,7 +480,7 @@ describe('accessibility guard (axe)', () => {
           collection_enabled: true,
         },
       ],
-    } as never);
+    });
     vi.mocked(api.fetchSidecarSources).mockResolvedValue({
       protocol: 1,
       sources: [

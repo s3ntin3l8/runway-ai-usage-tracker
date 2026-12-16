@@ -379,7 +379,10 @@ describe('FixDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: /apply fix/i }));
 
     await screen.findByText(longMessage);
-    const toastText = vi.mocked(toast.error).mock.calls.flat().join(' ');
+    const toastText = vi
+      .mocked(toast.error)
+      .mock.calls.map(([message]) => message as string)
+      .join(' ');
     expect(toastText.length).toBeLessThanOrEqual(200);
     expect(toastText.endsWith('\u2026')).toBe(true);
   });
@@ -413,7 +416,10 @@ describe('FixDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: /apply fix/i }));
 
     await screen.findByText(/same provider account/);
-    const toastText = vi.mocked(toast.error).mock.calls.flat().join(' ');
+    const toastText = vi
+      .mocked(toast.error)
+      .mock.calls.map(([message]) => message as string)
+      .join(' ');
     expect(toastText).toBe('Confirm that the source and target are the same provider account');
   });
 

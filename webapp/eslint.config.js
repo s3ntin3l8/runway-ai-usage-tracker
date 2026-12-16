@@ -23,18 +23,15 @@ export default tseslint.config(
     },
   },
   {
-    // Enable typed linting for the promise rules in src. The remaining
-    // rules from recommendedTypeChecked are tracked in #1467.
+    // Type-aware linting for src only: e2e specs and config files are not all
+    // part of a TypeScript project, so they fail to parse with projectService.
     files: ['src/**/*.{ts,tsx}'],
+    extends: [...tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       parserOptions: {
         projectService: true,
         tsconfigRootDir: import.meta.dirname,
       },
-    },
-    rules: {
-      '@typescript-eslint/no-floating-promises': 'error',
-      '@typescript-eslint/no-misused-promises': 'error',
     },
   },
   {
@@ -55,6 +52,21 @@ export default tseslint.config(
     files: ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}', 'src/test/**'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
+    },
+  },
+  {
+    // Mock shapes: a test stubs a response or a module with whatever the code
+    // under test reads, so the value is `any` or a partial object, a method is
+    // handed to `expect` detached, and an async stub has nothing to await.
+    files: ['src/**/*.test.{ts,tsx}', 'src/test/**'],
+    rules: {
+      '@typescript-eslint/no-unsafe-assignment': 'off',
+      '@typescript-eslint/no-unsafe-member-access': 'off',
+      '@typescript-eslint/no-unsafe-call': 'off',
+      '@typescript-eslint/no-unsafe-return': 'off',
+      '@typescript-eslint/no-unsafe-argument': 'off',
+      '@typescript-eslint/unbound-method': 'off',
+      '@typescript-eslint/require-await': 'off',
     },
   },
 );

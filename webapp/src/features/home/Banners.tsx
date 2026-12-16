@@ -136,7 +136,7 @@ export function Banners({ credentials, anomalies, fleet, dataHealth }: BannersPr
 
   const failingLabel = (e: FleetEntry): string => {
     const staleCard = staleCardOf(e);
-    const name = (staleCard?.service_name || e.provider_id) as string;
+    const name = staleCard?.service_name || e.provider_id;
     const when = staleCard?.fetched_at || staleCard?.updated_at;
     const reason = staleCard ? failingReason(staleCard) : null;
     const label = when ? `${name} (last ok ${timeAgo(when)})` : name;

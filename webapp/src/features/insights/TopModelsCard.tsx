@@ -29,7 +29,7 @@ export function TopModelsCard({ range }: { range: DateRangeValue }) {
         </CardTitle>
         <SegmentedControl
           value={metric}
-          onChange={(v) => setMetric(v as TopMetric)}
+          onChange={(v) => setMetric(v)}
           label="Top models metric"
           options={[
             { value: 'tokens', label: 'Tokens' },
@@ -53,7 +53,7 @@ export function TopModelsCard({ range }: { range: DateRangeValue }) {
         ) : !hasData ? (
           <p className="py-16 text-center text-xs text-fg-subtle">No model usage in this range.</p>
         ) : (
-          <TopModelsBar models={top.data!.models} metric={metric} excludeCache={excludeCache} />
+          <TopModelsBar models={top.data.models} metric={metric} excludeCache={excludeCache} />
         )}
       </CardContent>
     </Card>

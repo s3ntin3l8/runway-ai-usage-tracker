@@ -19,7 +19,7 @@ vi.mock('@/components/charts/TrajectoryChart', () => ({
 function mockAll() {
   vi.mocked(api.fetchForecast).mockResolvedValue(forecastResponse([forecastEntry()]));
   vi.mocked(api.fetchCostForecast).mockResolvedValue(costForecast());
-  vi.mocked(api.fetchWindowHistory).mockResolvedValue({ windows: [] } as never);
+  vi.mocked(api.fetchWindowHistory).mockResolvedValue({ windows: [] });
 }
 
 describe('ForecastTab', () => {
@@ -160,7 +160,7 @@ describe('ForecastTab', () => {
           totals: { msgs: 42, tokens_input: 1000, tokens_output: 500, cost_usd: 3.5 },
         },
       ],
-    } as never);
+    });
     renderWithProviders(
       <ForecastTab providerId="anthropic" accountId="me@example.com" entry={fleetEntry()} />,
     );

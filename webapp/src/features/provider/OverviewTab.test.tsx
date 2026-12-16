@@ -48,7 +48,7 @@ function mockAll() {
   vi.mocked(api.fetchAnomalies).mockResolvedValue(anomaliesResponse());
   vi.mocked(api.fetchEvents).mockResolvedValue(emptyEvents());
   vi.mocked(api.fetchHistoryChart).mockResolvedValue(historyChart(true));
-  vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [] } as never);
+  vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [] });
   vi.mocked(api.fetchSourceApps).mockResolvedValue({
     apps: [],
     metric: 'tokens',
@@ -234,7 +234,7 @@ describe('OverviewTab', () => {
           window_type: 'weekly',
           window_start: '2026-06-01T00:00:00Z',
           window_end: '2026-06-08T00:00:00Z',
-          token_usage: { input: 1, output: 1, total: 2 } as never,
+          token_usage: { input: 1, output: 1, total: 2 },
           by_model: { 'claude-opus': { tokens_input: 100, msgs: 2 } },
           by_sidecar: { laptop: { tokens_input: 100, msgs: 2 } },
         },
@@ -251,7 +251,7 @@ describe('OverviewTab', () => {
           window_type: 'weekly',
           window_start: '2026-06-01T00:00:00Z',
           window_end: '2026-06-08T00:00:00Z',
-          token_usage: { input: 1, output: 1, total: 2 } as never,
+          token_usage: { input: 1, output: 1, total: 2 },
           by_model: { 'claude-opus': { tokens_input: 100 } },
           by_sidecar: { laptop: { tokens_input: 50 }, desktop: { tokens_input: 50 } },
         },
@@ -268,14 +268,14 @@ describe('OverviewTab', () => {
         { sidecar_id: deviceId, hostname: 'desktop' },
         { sidecar_id: 'laptop', hostname: 'laptop', custom_name: 'Studio Mac' },
       ],
-    } as never);
+    });
     const entry = fleetEntry({
       window_aggregations: {
         longest: {
           window_type: 'weekly',
           window_start: '2026-06-01T00:00:00Z',
           window_end: '2026-06-08T00:00:00Z',
-          token_usage: { input: 1, output: 1, total: 2 } as never,
+          token_usage: { input: 1, output: 1, total: 2 },
           by_model: { 'claude-opus': { tokens_input: 100 } },
           by_sidecar: { [deviceId]: { tokens_input: 50 }, laptop: { tokens_input: 50 } },
         },
@@ -291,14 +291,14 @@ describe('OverviewTab', () => {
   it('leaves a per-model split alone', async () => {
     vi.mocked(api.fetchSidecars).mockResolvedValue({
       sidecars: [{ sidecar_id: 'claude-opus', hostname: 'should-not-apply' }],
-    } as never);
+    });
     const entry = fleetEntry({
       window_aggregations: {
         longest: {
           window_type: 'weekly',
           window_start: '2026-06-01T00:00:00Z',
           window_end: '2026-06-08T00:00:00Z',
-          token_usage: { input: 1, output: 1, total: 2 } as never,
+          token_usage: { input: 1, output: 1, total: 2 },
           by_model: { 'claude-opus': { tokens_input: 100 } },
           by_sidecar: { laptop: { tokens_input: 100 } },
         },
@@ -311,7 +311,7 @@ describe('OverviewTab', () => {
   });
 
   it('renders recent sessions when present', async () => {
-    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [session()] } as never);
+    vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [session()] });
     renderWithProviders(<OverviewTab entry={fleetEntry()} scope={scope} />);
     expect(await screen.findByText('Recent sessions · Last 7 days')).toBeInTheDocument();
   });

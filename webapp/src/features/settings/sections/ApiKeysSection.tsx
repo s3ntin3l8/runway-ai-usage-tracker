@@ -60,7 +60,7 @@ export function ApiKeysSection() {
           description="Create a read-only key so a script can poll usage without the admin key."
         />
       ) : (
-        keys.data!.api_keys.map((k) => <ApiKeyRow key={k.id} apiKey={k} onChanged={invalidate} />)
+        keys.data.api_keys.map((k) => <ApiKeyRow key={k.id} apiKey={k} onChanged={invalidate} />)
       )}
 
       <ResponsiveDialog
@@ -111,7 +111,7 @@ function ApiKeyRow({ apiKey, onChanged }: { apiKey: ApiKey; onChanged: () => voi
         <p className="truncate text-[11px] text-fg-subtle">
           created {timeAgo(apiKey.created_at)} ·{' '}
           {revoked
-            ? `revoked ${timeAgo(apiKey.revoked_at!)}`
+            ? `revoked ${timeAgo(apiKey.revoked_at)}`
             : apiKey.last_used_at
               ? `last used ${timeAgo(apiKey.last_used_at)}`
               : 'never used'}

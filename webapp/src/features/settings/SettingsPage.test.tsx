@@ -56,7 +56,7 @@ function installDesktopMatchMedia() {
     removeListener: vi.fn(),
     dispatchEvent: vi.fn(),
   };
-  window.matchMedia = vi.fn().mockReturnValue(mql) as unknown as typeof window.matchMedia;
+  window.matchMedia = vi.fn().mockReturnValue(mql);
 }
 
 describe('SettingsPage', () => {

@@ -114,7 +114,7 @@ export function HistoryPage() {
           </Select>
           <SegmentedControl
             value={metric}
-            onChange={(v) => setMetric(v as Metric)}
+            onChange={(v) => setMetric(v)}
             label="Chart metric"
             options={[
               { value: 'percent', label: '% used' },
@@ -145,7 +145,7 @@ export function HistoryPage() {
                 No data points in this range.
               </p>
             ) : (
-              <HistoryChart data={chart.data!} metric={metric} excludeCache={excludeCache} />
+              <HistoryChart data={chart.data} metric={metric} excludeCache={excludeCache} />
             )}
           </CardContent>
         </Card>
@@ -226,7 +226,7 @@ export function HistoryPage() {
                 </TR>
               </THead>
               <TBody>
-                {windows.data!.windows.map((w, i) => (
+                {windows.data.windows.map((w, i) => (
                   <TR
                     key={`${w.provider_id}-${w.window_start}-${i}`}
                     onClick={() => setDetailRow(w)}

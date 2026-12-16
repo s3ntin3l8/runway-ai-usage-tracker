@@ -90,7 +90,7 @@ describe('TrajectoryChart', () => {
   it('keeps the limit label inside the plot so the grid margin cannot clip it', () => {
     document.documentElement.style.setProperty('--surface-1', '#111113');
     render(<TrajectoryChart forecast={{ ...base }} />, { wrapper });
-    const used = (captured.option!.series as unknown as {
+    const used = (captured.option!.series as {
       markLine: {
         label: {
           formatter: string;

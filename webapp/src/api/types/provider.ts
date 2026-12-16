@@ -6,7 +6,7 @@ export interface CollectionStrategy {
 
 export interface CredentialSourceSummary {
   source_id: string;
-  source_type: 'config' | 'sidecar' | 'env' | 'file' | 'cookie' | 'keychain' | 'server' | string;
+  source_type: 'config' | 'sidecar' | 'env' | 'file' | 'cookie' | 'keychain' | 'server' | (string & {});
   source_label: string;
   /** Extra context for the origin: the browser and profile a cookie came from. */
   source_detail?: string | null;
@@ -14,7 +14,7 @@ export interface CredentialSourceSummary {
   enabled: boolean;
   priority: number;
   last_seen?: string | null;
-  health: 'untried' | 'healthy' | 'auth_failed' | 'unavailable' | 'degraded' | string;
+  health: 'untried' | 'healthy' | 'auth_failed' | 'unavailable' | 'degraded' | (string & {});
   available: boolean;
 }
 

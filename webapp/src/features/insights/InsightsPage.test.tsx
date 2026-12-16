@@ -56,7 +56,7 @@ describe('InsightsPage', () => {
       generated_at: new Date().toISOString(),
     });
     vi.mocked(api.fetchHistoryChart).mockResolvedValue({ bars: [] });
-    vi.mocked(api.fetchHistoryDeltas).mockResolvedValue({} as never);
+    vi.mocked(api.fetchHistoryDeltas).mockResolvedValue({});
     // The rankings are empty, and each response says so: the untruncated
     // total is 0 and the cap that was applied is the usual one.
     vi.mocked(api.fetchTopModels).mockResolvedValue({

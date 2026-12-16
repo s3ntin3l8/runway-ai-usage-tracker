@@ -17,7 +17,7 @@ function setSystemLight(light: boolean) {
     addListener: vi.fn(),
     removeListener: vi.fn(),
     dispatchEvent: vi.fn(),
-  })) as unknown as typeof window.matchMedia;
+  }));
 }
 
 describe('useTheme', () => {

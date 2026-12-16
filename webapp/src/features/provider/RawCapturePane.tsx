@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Bug } from 'lucide-react';
-import type { DebugRawResponse } from '@/api/types';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -71,7 +70,7 @@ export function RawCapturePane({
     );
   }
 
-  const data = debug.data as DebugRawResponse;
+  const data = debug.data;
   const strategyIds = Object.keys(data.strategies ?? {});
 
   return (

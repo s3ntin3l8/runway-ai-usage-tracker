@@ -65,7 +65,7 @@ function renderGate(child: ReactNode = <div>dashboard-content</div>) {
 describe('BootGate', () => {
   it('shows backend-unreachable when settings fails to load', async () => {
     mockSettings.mockRejectedValue(new Error('offline'));
-    mockAppConfig.mockResolvedValue({} as never);
+    mockAppConfig.mockResolvedValue({});
     renderGate();
     expect(await screen.findByText(/backend unreachable/i)).toBeTruthy();
     expect(screen.queryByText('dashboard-content')).toBeNull();
@@ -73,7 +73,7 @@ describe('BootGate', () => {
 
   it('shows a session-expired screen when settings hits an upstream SSO redirect', async () => {
     mockSettings.mockRejectedValue(new ApiError(0, 'Authentication required', true));
-    mockAppConfig.mockResolvedValue({} as never);
+    mockAppConfig.mockResolvedValue({});
     renderGate();
     expect(await screen.findByText(/session expired/i)).toBeTruthy();
     expect(screen.queryByText(/backend unreachable/i)).toBeNull();
@@ -83,7 +83,7 @@ describe('BootGate', () => {
   it('reloads the page when "Sign in" is clicked on the session-expired screen', async () => {
     const user = userEvent.setup();
     mockSettings.mockRejectedValue(new ApiError(0, 'Authentication required', true));
-    mockAppConfig.mockResolvedValue({} as never);
+    mockAppConfig.mockResolvedValue({});
     renderGate();
 
     await user.click(await screen.findByRole('button', { name: /sign in/i }));
@@ -94,8 +94,8 @@ describe('BootGate', () => {
     mockSettings.mockResolvedValue({
       admin_auth_required: true,
       is_authenticated: false,
-    } as never);
-    mockAppConfig.mockResolvedValue({} as never);
+    });
+    mockAppConfig.mockResolvedValue({});
     renderGate();
     expect(await screen.findByText(/requires an admin key/i)).toBeTruthy();
     expect(screen.queryByText('dashboard-content')).toBeNull();
@@ -105,8 +105,8 @@ describe('BootGate', () => {
     mockSettings.mockResolvedValue({
       admin_auth_required: false,
       is_authenticated: false,
-    } as never);
-    mockAppConfig.mockResolvedValue({ user_timezone: 'UTC' } as never);
+    });
+    mockAppConfig.mockResolvedValue({ user_timezone: 'UTC' });
     renderGate();
     expect(await screen.findByText('dashboard-content')).toBeTruthy();
   });
@@ -115,8 +115,8 @@ describe('BootGate', () => {
     mockSettings.mockResolvedValue({
       admin_auth_required: true,
       is_authenticated: true,
-    } as never);
-    mockAppConfig.mockResolvedValue({} as never);
+    });
+    mockAppConfig.mockResolvedValue({});
     renderGate();
     await waitFor(() => expect(screen.getByText('dashboard-content')).toBeTruthy());
   });
@@ -135,7 +135,7 @@ describe('BootGate', () => {
   it('refetches settings when the retry button is clicked', async () => {
     const user = userEvent.setup();
     mockSettings.mockRejectedValueOnce(new Error('offline'));
-    mockAppConfig.mockResolvedValue({} as never);
+    mockAppConfig.mockResolvedValue({});
     renderGate();
 
     expect(await screen.findByText(/backend unreachable/i)).toBeTruthy();
@@ -145,7 +145,7 @@ describe('BootGate', () => {
     mockSettings.mockResolvedValue({
       admin_auth_required: false,
       is_authenticated: false,
-    } as never);
+    });
     await user.click(screen.getByRole('button', { name: /retry/i }));
 
     expect(await screen.findByText('dashboard-content')).toBeTruthy();
@@ -156,7 +156,7 @@ describe('BootGate', () => {
     'auto-recovers from a transient backend outage without a retry click',
     async () => {
       mockSettings.mockRejectedValueOnce(new Error('offline'));
-      mockAppConfig.mockResolvedValue({} as never);
+      mockAppConfig.mockResolvedValue({});
       renderGate();
 
       expect(await screen.findByText(/backend unreachable/i)).toBeTruthy();
@@ -167,7 +167,7 @@ describe('BootGate', () => {
       mockSettings.mockResolvedValue({
         admin_auth_required: false,
         is_authenticated: false,
-      } as never);
+      });
 
       expect(await screen.findByText('dashboard-content', {}, { timeout: 8000 })).toBeTruthy();
     },
@@ -179,8 +179,8 @@ describe('BootGate', () => {
     mockSettings.mockResolvedValue({
       admin_auth_required: true,
       is_authenticated: false,
-    } as never);
-    mockAppConfig.mockResolvedValue({} as never);
+    });
+    mockAppConfig.mockResolvedValue({});
     renderGate();
 
     await screen.findByText(/requires an admin key/i);
@@ -196,8 +196,8 @@ describe('BootGate', () => {
     mockSettings.mockResolvedValueOnce({
       admin_auth_required: true,
       is_authenticated: false,
-    } as never);
-    mockAppConfig.mockResolvedValue({} as never);
+    });
+    mockAppConfig.mockResolvedValue({});
     renderGate();
 
     await screen.findByText(/requires an admin key/i);
@@ -208,7 +208,7 @@ describe('BootGate', () => {
     mockSettings.mockResolvedValue({
       admin_auth_required: true,
       is_authenticated: true,
-    } as never);
+    });
 
     await user.type(screen.getByLabelText(/admin key/i), 'super-secret');
     await user.click(screen.getByRole('button', { name: /unlock/i }));
@@ -223,8 +223,8 @@ describe('BootGate', () => {
     mockSettings.mockResolvedValue({
       admin_auth_required: true,
       is_authenticated: false,
-    } as never);
-    mockAppConfig.mockResolvedValue({} as never);
+    });
+    mockAppConfig.mockResolvedValue({});
     mockLogin.mockResolvedValue({ is_authenticated: true });
     renderGate();
 
@@ -241,8 +241,8 @@ describe('BootGate', () => {
     mockSettings.mockResolvedValue({
       admin_auth_required: true,
       is_authenticated: false,
-    } as never);
-    mockAppConfig.mockResolvedValue({} as never);
+    });
+    mockAppConfig.mockResolvedValue({});
     renderGate();
 
     await screen.findByText(/requires an admin key/i);
@@ -264,8 +264,8 @@ describe('BootGate', () => {
     mockSettings.mockResolvedValue({
       admin_auth_required: true,
       is_authenticated: true,
-    } as never);
-    mockAppConfig.mockResolvedValue({} as never);
+    });
+    mockAppConfig.mockResolvedValue({});
     renderGate();
 
     await waitFor(() => expect(mockLogin).toHaveBeenCalledWith('legacy-key', true));
@@ -278,8 +278,8 @@ describe('BootGate', () => {
     mockSettings.mockResolvedValue({
       admin_auth_required: true,
       is_authenticated: true,
-    } as never);
-    mockAppConfig.mockResolvedValue({} as never);
+    });
+    mockAppConfig.mockResolvedValue({});
     renderGate();
 
     await waitFor(() => expect(mockLogin).toHaveBeenCalled());
@@ -289,7 +289,7 @@ describe('BootGate', () => {
   it('clears the auth-reload counter when the session-expired card is shown', async () => {
     sessionStorage.setItem('runway_auth_reload_count', '2');
     mockSettings.mockRejectedValue(new ApiError(0, 'Authentication required', true));
-    mockAppConfig.mockResolvedValue({} as never);
+    mockAppConfig.mockResolvedValue({});
     renderGate();
 
     await screen.findByText(/session expired/i);
@@ -301,8 +301,8 @@ describe('BootGate', () => {
     mockSettings.mockResolvedValue({
       admin_auth_required: false,
       is_authenticated: false,
-    } as never);
-    mockAppConfig.mockResolvedValue({ user_timezone: 'UTC' } as never);
+    });
+    mockAppConfig.mockResolvedValue({ user_timezone: 'UTC' });
     renderGate();
 
     await screen.findByText('dashboard-content');

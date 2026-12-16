@@ -142,7 +142,7 @@ describe('EventsTab', () => {
     const deviceId = `device-${'9'.repeat(32)}`;
     vi.mocked(api.fetchSidecars).mockResolvedValue({
       sidecars: [{ sidecar_id: deviceId, hostname: 'desktop' }],
-    } as never);
+    });
     const page = eventsResponse(1, 1);
     page.events[0].sidecar_id = deviceId;
     vi.mocked(api.fetchEvents).mockResolvedValue(page);

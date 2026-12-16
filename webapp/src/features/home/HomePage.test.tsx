@@ -100,7 +100,7 @@ function primeDefaults() {
   vi.mocked(api.fetchProviderConfigs).mockResolvedValue({
     providers: [{ provider_id: 'claude', name: 'Claude' } as never],
   });
-  vi.mocked(api.fetchSidecars).mockResolvedValue({ sidecars: [] } as never);
+  vi.mocked(api.fetchSidecars).mockResolvedValue({ sidecars: [] });
   vi.mocked(api.getDashboardLayout).mockResolvedValue({
     provider_order: [],
     card_orders: {},
@@ -133,7 +133,7 @@ describe('HomePage', () => {
     vi.mocked(api.fetchFleetUsage).mockResolvedValue(fleetResponse([]));
     vi.mocked(api.fetchSidecars).mockResolvedValue({
       sidecars: [{ sidecar_id: 'laptop', hostname: 'workstation' }],
-    } as never);
+    });
     renderWithProviders(<HomePage />);
     expect(await screen.findByText(/sidecar connected, no provider yet/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /add a provider/i })).toBeInTheDocument();

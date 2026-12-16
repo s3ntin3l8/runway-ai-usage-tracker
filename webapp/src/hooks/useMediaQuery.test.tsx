@@ -17,7 +17,7 @@ function installMatchMedia(initial: boolean) {
     removeListener: vi.fn(),
     dispatchEvent: vi.fn(),
   };
-  window.matchMedia = vi.fn().mockReturnValue(mql) as unknown as typeof window.matchMedia;
+  window.matchMedia = vi.fn().mockReturnValue(mql);
   return {
     fire(next: boolean) {
       matches = next;

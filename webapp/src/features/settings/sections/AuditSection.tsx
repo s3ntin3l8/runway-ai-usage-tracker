@@ -45,7 +45,7 @@ export function AuditSection() {
           </TR>
         </THead>
         <TBody>
-          {audit.data!.entries.map((e) => (
+          {audit.data.entries.map((e) => (
             <TR key={e.id}>
               <TD className="font-mono text-xs whitespace-nowrap tabular">
                 {formatLocalDateTime(e.ts, {

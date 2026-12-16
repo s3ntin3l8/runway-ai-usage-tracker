@@ -544,7 +544,7 @@ describe('ProviderDetailDialog — Add account callbacks (#287)', () => {
     renderDialog(singleAccount, { onAddAccount });
 
     const dialog = await screen.findByRole('dialog');
-    const footerAdd = within(dialog).getAllByRole('button', { name: /^add account$/i })[0]!;
+    const footerAdd = within(dialog).getAllByRole('button', { name: /^add account$/i })[0];
     expect(footerAdd).not.toBeDisabled();
     await userEvent.click(footerAdd);
     expect(onAddAccount).toHaveBeenCalledWith(singleAccount);

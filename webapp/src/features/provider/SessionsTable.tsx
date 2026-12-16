@@ -48,7 +48,7 @@ function SortableTH({
   return (
     <TH
       className={cn('text-right', className)}
-      aria-sort={active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+      aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
     >
       <button
         type="button"
@@ -60,7 +60,7 @@ function SortableTH({
       >
         {label}
         {active ? (
-          sort!.dir === 'asc' ? (
+          sort.dir === 'asc' ? (
             <ArrowUp className="size-3" aria-hidden />
           ) : (
             <ArrowDown className="size-3" aria-hidden />

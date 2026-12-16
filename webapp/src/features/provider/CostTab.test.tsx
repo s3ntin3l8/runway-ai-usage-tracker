@@ -298,7 +298,7 @@ describe('CostTab split-row expander', () => {
   it('names the machines in the by-sidecar table and donut, not their ids', async () => {
     vi.mocked(api.fetchSidecars).mockResolvedValue({
       sidecars: [{ sidecar_id: 'laptop', hostname: 'laptop', custom_name: 'Studio Mac' }],
-    } as never);
+    });
     renderCostTab();
 
     const row = (await screen.findByText('Studio Mac')).closest('tr')!;
