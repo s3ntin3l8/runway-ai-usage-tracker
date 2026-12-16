@@ -424,7 +424,7 @@ Each module is one read view.
 | `app/services/maintenance/` | The repair implementations. |
 | `app/services/data_health/` | The read-only checks, a dependency-ordered registry (`blocked_by` gating) and the single-flight job registry. |
 | `app/services/source_controls.py` | The durable device and source consent model: per-device consent state, revocation and encrypted credential contributions. The authorisation backbone of the sidecar credential path. |
-| `app/services/account_merges.py` | Merge and unmerge execution and the journal. |
+| `app/services/account_merges.py` | Merge records; re-exports the journal (`account_merge_journal.py`) and the unmerge (`account_unmerge.py`). |
 
 ### Collection
 

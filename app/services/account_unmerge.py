@@ -1,7 +1,7 @@
 """Put a merged account back.
 
 The merge journal — what each merge moved — lives in
-:mod:`app.services.account_merges`. This module reads that journal and
+:mod:`app.services.account_merge_journal`. This module reads that journal and
 reverses the move: the preview says what would come back, and the apply
 puts the history, the credential and the name back on the source account.
 
@@ -23,6 +23,12 @@ from app.models.db import (
     SidecarSourceContribution,
 )
 from app.services.account_identity import canonical_account_id
+from app.services.account_merge_journal import (
+    MERGE_MODELS_BY_TABLE,
+    MergeJournal,
+    is_merged_away,
+    row_identity_keys,
+)
 
 
 class UnmergeRefusedError(Exception):
@@ -410,14 +416,3 @@ def unmerge_account(
 
     rebuild_rollups_for_pairs(session, {(provider_id, source), (provider_id, destination)})
     return plan
-
-
-# Journal helpers stay in account_merges. Imported here, after the un-merge
-# names exist, so the two modules can import each other without a cycle:
-# account_merges re-exports these names only once its journal helpers exist.
-from app.services.account_merges import (
-    MERGE_MODELS_BY_TABLE,
-    MergeJournal,
-    is_merged_away,
-    row_identity_keys,
-)

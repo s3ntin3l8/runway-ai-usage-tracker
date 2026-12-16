@@ -18,7 +18,7 @@ from app.services.billing_type import (
     card_billing_type,
     detect_billing_type,
 )
-from app.services.collectors.anthropic_console import (
+from app.services.claude_console import (
     CONSOLE_URL,
     ConsoleAPIError,
     console_headers,
