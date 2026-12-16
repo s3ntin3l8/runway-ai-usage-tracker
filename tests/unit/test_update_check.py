@@ -682,6 +682,32 @@ class TestCheckResultLog:
         assert sidecar.auto_update_decision() == (True, source)
 
 
+@pytest.mark.parametrize(
+    ("local", "channel", "expected"),
+    [
+        (None, None, None),
+        (None, "stable", (True, "fleet")),
+        (False, None, (False, "config.json")),
+    ],
+)
+def test_auto_update_is_not_logged_before_the_first_check_in(
+    monkeypatch, caplog, local, channel, expected
+):
+    from scripts import sidecar
+
+    monkeypatch.setattr(sidecar, "_AUTO_UPDATE_LOCAL", local)
+    monkeypatch.setattr(sidecar, "_AUTO_UPDATE_SERVER", True)
+    monkeypatch.setattr(sidecar, "_AUTO_UPDATE_SERVER_SOURCE", "fleet")
+    monkeypatch.setattr(sidecar, "_UPDATE_CHANNEL", channel)
+    monkeypatch.setattr(uc, "check_once", lambda *a, **k: None)
+    thread = uc.UpdateCheckThread("3.0.0", auto_update_getter=sidecar.logged_auto_update_decision)
+    with caplog.at_level(logging.INFO, logger=uc.__name__):
+        thread._check()
+    (record,) = caplog.records
+    assert sidecar.logged_auto_update_decision() == expected
+    assert ("auto-update" in record.getMessage()) == (expected is not None)
+
+
 def test_tray_checker_logs_the_result_too(monkeypatch, caplog):
     from sidecar_app import updater
 

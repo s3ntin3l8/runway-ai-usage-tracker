@@ -156,9 +156,14 @@ def main() -> None:  # noqa: PLR0915 — known-debt: tray-app bootstrap entrypoi
             except Exception:
                 logging.warning("Background self-update failed", exc_info=True)
 
+    def _logged_auto_update_decision() -> tuple[bool, str] | None:
+        import scripts.sidecar as _sidecar
+
+        return _sidecar.logged_auto_update_decision(config.get("auto_update"))
+
     checker = UpdateChecker(
         on_update_available=on_update_available,
-        auto_update_getter=_auto_update_decision,
+        auto_update_getter=_logged_auto_update_decision,
     )
     try:
         import scripts.sidecar as _sidecar_mod

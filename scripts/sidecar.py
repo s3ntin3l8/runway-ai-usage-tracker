@@ -1122,6 +1122,17 @@ def auto_update_decision(local: Any = None) -> tuple[bool, str]:
     return _AUTO_UPDATE_SERVER, _AUTO_UPDATE_SERVER_SOURCE
 
 
+def logged_auto_update_decision(local: Any = None) -> tuple[bool, str] | None:
+    """:func:`auto_update_decision` for the update-check log line.
+
+    None until a check-in has delivered the server's value (unless ``config.json``
+    decides), so the default is never logged as the fleet's choice."""
+    enabled, source = auto_update_decision(local)
+    if source != "config.json" and _UPDATE_CHANNEL is None:
+        return None
+    return enabled, source
+
+
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 # Level the sidecar was started with (config.json "log_level"; the tray app uses INFO).
 _BASE_LOG_LEVEL: str = "INFO"
@@ -6328,7 +6339,7 @@ def main():
                 _SIDECAR_VERSION,
                 channel_getter=_channel_getter,
                 on_update_available=_maybe_self_update,
-                auto_update_getter=auto_update_decision,
+                auto_update_getter=logged_auto_update_decision,
             )
             # Bind the re-check hook before the thread starts, so a check-in that lands
             # right away can never find it unset and leave the next check a day out.

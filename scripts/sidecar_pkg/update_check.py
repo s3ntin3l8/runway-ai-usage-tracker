@@ -345,14 +345,14 @@ def log_check_result(
     current_version: str,
     channel: str | None,
     available: str | None,
-    auto_update_getter: Callable[[], tuple[bool, str]] | None,
+    auto_update_getter: Callable[[], tuple[bool, str] | None] | None,
     *,
     log: logging.Logger = logger,
 ) -> None:
     """One INFO line per successful check, so ``sidecar.log`` shows that it ran.
 
-    *auto_update_getter* returns ``(enabled, source)``; without one auto-update is
-    not mentioned. Never raises: it runs on the update-check thread.
+    *auto_update_getter* returns ``(enabled, source)``, or None while the setting is
+    not known yet; without a decision auto-update is not mentioned. Never raises: it runs on the update-check thread.
     """
     try:
         found = f"newer build available: {available}" if available else "up to date"
@@ -360,8 +360,9 @@ def log_check_result(
             f"Update check: running {current_version} "
             f"({active_channel(current_version, channel)}); {found}"
         )
-        if auto_update_getter is not None:
-            enabled, source = auto_update_getter()
+        decision = auto_update_getter() if auto_update_getter is not None else None
+        if decision is not None:
+            enabled, source = decision
             line += f"; auto-update {'on' if enabled else 'off'} ({source})"
         log.info(line)
     except Exception:
@@ -384,7 +385,7 @@ class UpdateCheckThread:
         interval: int = _CHECK_INTERVAL_SECONDS,
         on_update_available: Callable[[str], None] | None = None,
         clock: Callable[[], float] | None = None,
-        auto_update_getter: Callable[[], tuple[bool, str]] | None = None,
+        auto_update_getter: Callable[[], tuple[bool, str] | None] | None = None,
     ) -> None:
         self._current = current_version
         self._channel_getter = channel_getter or (lambda: None)

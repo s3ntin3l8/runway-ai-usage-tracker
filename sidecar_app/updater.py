@@ -51,7 +51,7 @@ class UpdateChecker:
         on_update_available: Callable[[str, str], None],  # (current_version, latest_or_description)
         check_interval: int = _CHECK_INTERVAL_SECONDS,
         clock: Callable[[], float] | None = None,
-        auto_update_getter: Callable[[], tuple[bool, str]] | None = None,
+        auto_update_getter: Callable[[], tuple[bool, str] | None] | None = None,
     ) -> None:
         self._on_update_available = on_update_available
         self._interval = check_interval
