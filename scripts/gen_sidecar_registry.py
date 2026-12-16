@@ -118,10 +118,15 @@ def build_registry(
 
     for pid, provider in providers.items():
         for rule in provider.get("rules", []):
-            if rule.pop("fixed_layout", False) and rule["type"] not in _FIXED_LAYOUT_RULE_TYPES:
+            if "fixed_layout" not in rule:
+                continue
+            flag = rule.pop("fixed_layout")
+            if rule["type"] not in _FIXED_LAYOUT_RULE_TYPES:
                 raise ValueError(
                     f"{pid}: fixed_layout set on {rule['type']!r}, which reads mapping"
                 )
+            if flag is not True:
+                raise ValueError(f"{pid}: fixed_layout must be true, not {flag!r}")
 
     return {"providers": providers}
 

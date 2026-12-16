@@ -94,9 +94,18 @@ def test_fixed_layout_is_checked_and_never_baked():
 
     misplaced = copy.deepcopy(REGISTRY)
     cookie = next(r for r in misplaced["providers"]["anthropic"]["rules"] if r["type"] == "cookie")
-    cookie["fixed_layout"] = True
-    with pytest.raises(ValueError, match="fixed_layout"):
-        gen.build_registry(misplaced, OVERLAY)
+    for value in (True, False):
+        cookie["fixed_layout"] = value
+        with pytest.raises(ValueError, match="reads mapping"):
+            gen.build_registry(misplaced, OVERLAY)
+
+    for value in ("false", False, None):
+        malformed = copy.deepcopy(REGISTRY)
+        rules = malformed["providers"]["anthropic"]["rules"]
+        desktop = next(r for r in rules if r["type"] == "claude_desktop_oauth")
+        desktop["fixed_layout"] = value
+        with pytest.raises(ValueError, match="must be true"):
+            gen.build_registry(malformed, OVERLAY)
 
 
 def test_overlay_notes_become_comments_above_their_rule():
