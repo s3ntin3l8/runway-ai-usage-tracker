@@ -436,6 +436,7 @@ def test_a_per_sidecar_update_override_replaces_the_fleet_value_in_the_ingest_re
     )
     body = _heartbeat(client).json()
     assert (body["sidecar_auto_update"], body["sidecar_update_channel"]) == (True, "beta")
+    assert body["sidecar_auto_update_source"] == "fleet"
 
     r = client.put(
         "/api/v1/fleet/sidecars/ka-host/settings",
@@ -456,6 +457,7 @@ def test_a_per_sidecar_update_override_replaces_the_fleet_value_in_the_ingest_re
     }
     body = _heartbeat(client).json()
     assert (body["sidecar_auto_update"], body["sidecar_update_channel"]) == (False, "edge")
+    assert body["sidecar_auto_update_source"] == "sidecar override"
 
     # An absent field is left alone; an explicit null clears just that override.
     r = client.put("/api/v1/fleet/sidecars/ka-host/settings", json={"auto_update": None})

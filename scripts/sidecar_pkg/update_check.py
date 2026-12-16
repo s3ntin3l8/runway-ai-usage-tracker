@@ -272,6 +272,11 @@ def _edge_update(embedded_sha: str, *, strict: bool = False) -> str | None:
     return latest_sha[:12] if not latest_sha.startswith(embedded_sha) else None
 
 
+def active_channel(current_version: str, channel: str | None = None) -> str:
+    """The channel a check follows: the override, else the version's own."""
+    return (channel or parse_channel(current_version)[0] or "stable").lower()
+
+
 def check_once(
     current_version: str, channel: str | None = None, *, strict: bool = False
 ) -> str | None:
@@ -283,8 +288,8 @@ def check_once(
     lookup and malformed-metadata errors propagate so an explicit user check can
     distinguish a failure from an up-to-date result.
     """
-    own_channel, embedded_sha = parse_channel(current_version)
-    active = (channel or own_channel or "stable").lower()
+    _, embedded_sha = parse_channel(current_version)
+    active = active_channel(current_version, channel)
 
     if active == "edge" and embedded_sha:
         sha = _edge_update(embedded_sha, strict=strict)
@@ -342,6 +347,34 @@ def log_check_failure(
     log.debug("Update check failed", exc_info=True)
 
 
+def log_check_result(
+    current_version: str,
+    channel: str | None,
+    available: str | None,
+    auto_update_getter: Callable[[], tuple[bool, str] | None] | None,
+    *,
+    log: logging.Logger = logger,
+) -> None:
+    """One INFO line per successful check, so ``sidecar.log`` shows that it ran.
+
+    *auto_update_getter* returns ``(enabled, source)``, or None while the setting is
+    not known yet; without a decision auto-update is not mentioned. Never raises: it runs on the update-check thread.
+    """
+    try:
+        found = f"newer build available: {available}" if available else "up to date"
+        line = (
+            f"Update check: running {current_version} "
+            f"({active_channel(current_version, channel)}); {found}"
+        )
+        decision = auto_update_getter() if auto_update_getter is not None else None
+        if decision is not None:
+            enabled, source = decision
+            line += f"; auto-update {'on' if enabled else 'off'} ({source})"
+        log.info(line)
+    except Exception:
+        log.debug("Could not log the update-check result", exc_info=True)
+
+
 class UpdateCheckThread:
     """Background daemon thread: check on start, then every 24h.
 
@@ -358,11 +391,13 @@ class UpdateCheckThread:
         interval: int = _CHECK_INTERVAL_SECONDS,
         on_update_available: Callable[[str], None] | None = None,
         clock: Callable[[], float] | None = None,
+        auto_update_getter: Callable[[], tuple[bool, str] | None] | None = None,
     ) -> None:
         self._current = current_version
         self._channel_getter = channel_getter or (lambda: None)
         self._interval = interval
         self._on_update_available = on_update_available
+        self._auto_update_getter = auto_update_getter
         self._failure_state = FailureLogState(clock=clock)
         self._stop = threading.Event()
         self._poke_event = threading.Event()
@@ -384,11 +419,13 @@ class UpdateCheckThread:
 
     def _check(self) -> None:
         try:
-            available = check_once(self._current, self._channel_getter(), strict=True)
+            channel = self._channel_getter()
+            available = check_once(self._current, channel, strict=True)
         except Exception as exc:
             log_check_failure(exc, self._failure_state, log=logger)
             return
         self._failure_state.reset()
+        log_check_result(self._current, channel, available, self._auto_update_getter, log=logger)
         if available:
             logger.warning(
                 f"A newer Runway sidecar is available ({available}). Download: {_RELEASES_URL}"

@@ -134,25 +134,20 @@ def main() -> None:  # noqa: PLR0915 — known-debt: tray-app bootstrap entrypoi
     daemon.on_status_change = tray._update_icon
 
     # 6. Wire update checker
-    def _auto_update_enabled() -> bool:
-        """Local override wins: explicit `auto_update` config beats the server's
-        fleet-wide flag (synced onto scripts.sidecar by the daemon ingest loop)."""
-        local = config.get("auto_update")
-        if local is not None:
-            return bool(local)
-        try:
-            import scripts.sidecar as _sidecar
+    def _auto_update_decision() -> tuple[bool, str]:
+        """(enabled, source): explicit `auto_update` config beats the server's value
+        (synced onto scripts.sidecar by the daemon ingest loop)."""
+        import scripts.sidecar as _sidecar
 
-            return bool(_sidecar._AUTO_UPDATE_SERVER)
-        except Exception:
-            return False
+        # config is read on each call so a hot reload applies.
+        return _sidecar.auto_update_decision(config.get("auto_update"))
 
     def on_update_available(current: str, latest: str) -> None:
         tray.set_update_available(True)
         # Self-install in the background when auto-update is effectively on. The
         # checker already runs on a daemon thread, so a direct call is fine; the
         # apply layer no-ops on non-frozen / Docker runs.
-        if _auto_update_enabled():
+        if _auto_update_decision()[0]:
             try:
                 from scripts.sidecar_pkg.self_update import self_update
                 from sidecar_app.updater import _resolve_channel
@@ -161,7 +156,15 @@ def main() -> None:  # noqa: PLR0915 — known-debt: tray-app bootstrap entrypoi
             except Exception:
                 logging.warning("Background self-update failed", exc_info=True)
 
-    checker = UpdateChecker(on_update_available=on_update_available)
+    def _logged_auto_update_decision() -> tuple[bool, str] | None:
+        import scripts.sidecar as _sidecar
+
+        return _sidecar.logged_auto_update_decision(config.get("auto_update"))
+
+    checker = UpdateChecker(
+        on_update_available=on_update_available,
+        auto_update_getter=_logged_auto_update_decision,
+    )
     try:
         import scripts.sidecar as _sidecar_mod
 

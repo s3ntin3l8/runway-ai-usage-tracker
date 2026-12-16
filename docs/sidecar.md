@@ -211,7 +211,7 @@ The sidecar checks daily; the menu title then shows **(update available)**. Ways
 
 - **Tray:** **Download & Install Update**.
 - **CLI:** `runway-sidecar-cli --self-update`, then restart under your supervisor (`systemctl restart` or let the daily check re-exec it).
-- **Automatic:** fleet-wide via *System → Auto-install updates* (default off), per sidecar via Fleet → Settings → **Updates** (*Auto-update* and *Update channel*, each *Follow fleet* or an explicit value), or locally with `auto_update` in `config.json`, which wins over both.
+- **Automatic:** fleet-wide via *System → Auto-install updates* (default off), per sidecar via Fleet → Settings → **Updates** (*Auto-update* and *Update channel*, each *Follow fleet* or an explicit value), or locally with `auto_update` in `config.json`, which wins over both. Every successful daily (background) check writes one line to `sidecar.log` with the running version, the channel, what it found, and the auto-update setting with its source (`config.json`, `fleet` or `sidecar override`); the setting is left out until the first check-in has delivered the server's value, unless `config.json` sets it.
 - **Push:** Fleet's **Update now** on a card makes that sidecar self-install on its next heartbeat.
 
 Safety rules:
