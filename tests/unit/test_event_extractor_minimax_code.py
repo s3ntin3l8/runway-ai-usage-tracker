@@ -110,6 +110,7 @@ def _cwds_for_workspace(tmp_path: Path, workspace_dir: str) -> set[str | None]:
         "/home/user/.minimax/sessions/mvs_1/workspace",
         "/Users/user/.minimax-dev/sessions/mvs_1/workspace",
         "/home/user/.mavis/sessions/mvs_1/workspace/",
+        "/home/user/.mavis-dev/sessions/mvs_1/workspace",
         "C:\\Users\\you\\.minimax\\sessions\\mvs_1\\workspace",
         "c:/users/You/.MiniMax/Sessions/mvs_1/Workspace",
     ],
@@ -138,6 +139,9 @@ def test_a_default_workspace_under_the_stores_own_root_is_not_sent(tmp_path):
         "/home/user/.MiniMax/Sessions/mvs_1/Workspace",
         "/home/user/app/.minimax/sessions/mvs_1/workspace",
         "/srv/data/sessions/mvs_1/workspace",
+        "C:/Users/you/projects/workspace",
+        "C:/Users/you/.minimax/sessions/mvs_1/workspace/app",
+        "C:\\Users\\you\\.minimax\\sessions\\workspace",
     ],
 )
 def test_other_working_directories_are_sent_unchanged(tmp_path, workspace_dir):

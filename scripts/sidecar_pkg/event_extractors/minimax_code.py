@@ -190,8 +190,8 @@ from scripts.sidecar_pkg.minimax_code_roots import (
     _DATA_DIR_ENV_VARS,
     _data_roots,
     _default_state_path,
+    default_workspace_matcher,
     discover_runtime_stores,
-    is_default_session_workspace,
 )
 from scripts.sidecar_pkg.minimax_code_schema import (
     _MAX_ABANDONED_RECORDS,
@@ -595,6 +595,7 @@ def parse_minimax_code_events(
                 reason,
             )
 
+        is_default_workspace = default_workspace_matcher(db_path)
         for row in rows:
             row_id = int(row["id"])
             covered_id = row_id
@@ -682,7 +683,7 @@ def parse_minimax_code_events(
             # The client's own scratch workspace is not a project: sent as-is,
             # the server would label it "workspace".
             cwd = session.get("workspace_dir") or None
-            if cwd and is_default_session_workspace(cwd, db_path):
+            if cwd and is_default_workspace(cwd):
                 cwd = None
 
             try:
