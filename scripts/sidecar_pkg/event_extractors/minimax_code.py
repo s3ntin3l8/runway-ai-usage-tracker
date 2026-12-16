@@ -191,6 +191,7 @@ from scripts.sidecar_pkg.minimax_code_roots import (
     _data_roots,
     _default_state_path,
     discover_runtime_stores,
+    is_default_session_workspace,
 )
 from scripts.sidecar_pkg.minimax_code_schema import (
     _MAX_ABANDONED_RECORDS,
@@ -678,6 +679,12 @@ def parse_minimax_code_events(
                     continue
             seen_event_ids.add(event_id)
 
+            # The client's own scratch workspace is not a project: sent as-is,
+            # the server would label it "workspace".
+            cwd = session.get("workspace_dir") or None
+            if cwd and is_default_session_workspace(cwd, db_path):
+                cwd = None
+
             try:
                 events.append(
                     UsageEventPush(
@@ -691,7 +698,7 @@ def parse_minimax_code_events(
                         subagent_type=subagent_type,
                         turn_id=turn_id or None,
                         raw_json=raw_json,
-                        cwd=session.get("workspace_dir") or None,
+                        cwd=cwd,
                         tool_names=tool_names or None,
                         tokens_input=int(row["input_tokens"] or 0),
                         tokens_output=int(row["output_tokens"] or 0),

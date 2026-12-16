@@ -18,6 +18,7 @@ from scripts.sidecar_pkg.event_extractors.minimax_code import (
 )
 from tests.fixtures.minimax_code_fixture import (
     DEFAULT_MESSAGES,
+    DEFAULT_SESSIONS,
     DEFAULT_USAGE,
     make_minimax_code_store,
     write_session_history,
@@ -93,6 +94,57 @@ def test_cwd_and_session_id_come_from_the_session_row(tmp_path):
     main = [e for e in events if e.session_id == "mvs_main"]
     assert main
     assert all(e.cwd == "/home/user/project" for e in main)
+
+
+def _cwds_for_workspace(tmp_path: Path, workspace_dir: str) -> set[str | None]:
+    """The cwds pushed when every session runs in ``workspace_dir``."""
+    sessions = [{**session, "workspace_dir": workspace_dir} for session in DEFAULT_SESSIONS]
+    events = _parse(_store(tmp_path, sessions=sessions), tmp_path)
+    assert events
+    return {event.cwd for event in events}
+
+
+@pytest.mark.parametrize(
+    "workspace_dir",
+    [
+        "/home/user/.minimax/sessions/mvs_1/workspace",
+        "/Users/user/.minimax-dev/sessions/mvs_1/workspace",
+        "/home/user/.mavis/sessions/mvs_1/workspace/",
+        "C:\\Users\\you\\.minimax\\sessions\\mvs_1\\workspace",
+        "c:/users/You/.MiniMax/Sessions/mvs_1/Workspace",
+    ],
+)
+def test_the_default_session_workspace_is_not_sent_as_cwd(tmp_path, workspace_dir):
+    assert _cwds_for_workspace(tmp_path, workspace_dir) == {None}
+
+
+def test_a_default_workspace_under_the_stores_own_root_is_not_sent(tmp_path):
+    # An environment override puts the data dir somewhere no name gives away.
+    db_path = _store(tmp_path)
+    moved = (tmp_path / ".minimax").rename(tmp_path / "custom-data")
+    db_path = moved / db_path.relative_to(tmp_path / ".minimax")
+    workspace_dir = str(moved / "sessions" / "mvs_1" / "workspace")
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("UPDATE local_runtime_sessions SET workspace_dir = ?", (workspace_dir,))
+    events = _parse(db_path, tmp_path)
+    assert events
+    assert {event.cwd for event in events} == {None}
+
+
+@pytest.mark.parametrize(
+    "workspace_dir",
+    [
+        "/home/user/workspace",
+        "/home/user/projects/app",
+        "/home/user/.minimax/sessions/mvs_1/workspace/app",
+        "/home/user/.minimax/sessions/workspace",
+        "/home/user/.MiniMax/Sessions/mvs_1/Workspace",
+        "/home/user/app/.minimax/sessions/mvs_1/workspace",
+        "/srv/data/sessions/mvs_1/workspace",
+    ],
+)
+def test_other_working_directories_are_sent_unchanged(tmp_path, workspace_dir):
+    assert _cwds_for_workspace(tmp_path, workspace_dir) == {workspace_dir}
 
 
 def test_tool_names_and_finish_reason_come_from_the_message_row(tmp_path):

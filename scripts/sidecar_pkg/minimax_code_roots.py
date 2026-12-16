@@ -12,6 +12,7 @@ package is one module per provider, and each of those modules stamps a
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 # The environment variables the runtime itself honours for its data dir.
@@ -41,6 +42,11 @@ _DATA_DIR_BASENAMES = (".minimax", ".mavis")
 # the CLI ship under "MiniMax Code"; both are probed, so a rename on
 # either platform cannot hide the store.
 _APP_DATA_DIR_NAMES = ("MiniMax Agent", "MiniMax Code", "minimax")
+
+# A default data dir sitting directly in a home dir, as a "/"-separated path.
+# ``str(Path.home())`` is matched too, for a home that lives somewhere else.
+_HOME_DIR_PATTERN = r"(?:/home/[^/]+|/Users/[^/]+|/root|[A-Za-z]:/Users/[^/]+)"
+_DEFAULT_ROOT_PATTERN = r"(?:\.minimax(?:-[^/]+)?|\.mavis)"
 
 
 def _env_data_roots() -> list[Path]:
@@ -167,6 +173,38 @@ def _data_roots() -> list[Path]:
         seen.add(key)
         unique.append(root)
     return unique
+
+
+def is_default_session_workspace(workspace_dir: str, db_path: Path) -> bool:
+    """Return whether ``workspace_dir`` is the client's own default workspace.
+
+    A session outside any project runs in ``<root>/sessions/<id>/workspace``.
+    ``<root>`` is a data dir in a home dir, or the root of the store at
+    ``db_path``, which covers the environment overrides. This is decided on the
+    string: either separator is accepted, and case is ignored only for a path
+    that is visibly a Windows one (drive letter or UNC).
+    """
+    path = workspace_dir.replace("\\", "/").rstrip("/")
+    windows = re.match(r"[A-Za-z]:/|//", path) is not None
+    flags = re.IGNORECASE if windows else 0
+    match = re.fullmatch(r"(.+)/sessions/[^/]+/workspace", path, flags)
+    if match is None:
+        return False
+    root = match.group(1)
+
+    home = Path.home().as_posix().rstrip("/")
+    homes = rf"(?:{_HOME_DIR_PATTERN}|{re.escape(home)})"
+    if re.fullmatch(rf"{homes}/{_DEFAULT_ROOT_PATTERN}", root, flags):
+        return True
+
+    # Both spellings: the runtime may have recorded a symlinked root either way.
+    for store in (db_path, db_path.resolve()):
+        if store.parts[-3:] != ("v2", "sqlite", "runtime-state.sqlite"):
+            continue
+        store_root = store.parents[2].as_posix()
+        if re.fullmatch(re.escape(store_root), root, flags):
+            return True
+    return False
 
 
 def discover_runtime_stores() -> list[Path]:
