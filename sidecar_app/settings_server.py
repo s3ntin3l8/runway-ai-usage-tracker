@@ -395,12 +395,21 @@ async function pollStatus() {
 pollStatus();
 setInterval(pollStatus, 5000);
 
+const KC_ALREADY_RUNNING = 'An authorization is already running — wait for it or cancel';
+let kcBusyNotice = false;
+
 async function sourceAction(action, source_id, value, extra) {
   try {
     const response = await fetch('/sources', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(Object.assign({action, source_id, value}, extra || {}))});
     if (!response.ok) throw new Error('Could not apply source action');
+    const result = await response.json();
+    kcBusyNotice = false;
     document.getElementById('sources-error').textContent = '';
     await refreshSources(true);
+    if (result.run && result.run.already_running) {
+      kcBusyNotice = true;
+      document.getElementById('sources-error').textContent = KC_ALREADY_RUNNING;
+    }
   } catch (error) { document.getElementById('sources-error').textContent = error.message; }
 }
 
@@ -692,6 +701,10 @@ async function refreshSources(force) {
   if (!response.ok) return;
   const report = await response.json();
   const serialized = JSON.stringify(report);
+  if (kcBusyNotice && !(report.run && report.run.active)) {
+    kcBusyNotice = false;
+    document.getElementById('sources-error').textContent = '';
+  }
   if (serialized !== lastSourceReport || force) {
     lastSourceReport = serialized;
     const focusedId = document.activeElement && document.activeElement.id;

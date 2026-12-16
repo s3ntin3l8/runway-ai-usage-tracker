@@ -229,6 +229,95 @@ def test_authorize_all_hands_the_platform_sources_to_the_controller(settings, mo
     assert calls and "anthropic.claude-code" in calls[0] and "anthropic.chrome" in calls[0]
 
 
+def test_authorize_all_while_running_says_so_and_spawns_nothing(settings, monkeypatch):
+    import sys
+    import threading
+    from unittest.mock import Mock
+
+    from scripts.sidecar_pkg import source_consent, source_setup
+
+    server, _config = settings
+    monkeypatch.setattr(
+        source_consent,
+        "POLICY",
+        source_consent.SourcePolicy(source_consent.SourcePolicy.enable_all({})),
+    )
+    entered, release = threading.Event(), threading.Event()
+
+    def launch(source_id):
+        entered.set()
+        assert release.wait(5)
+        return False
+
+    launcher = Mock(side_effect=launch)
+    controller = source_setup.SetupController(launch=launcher, verify=Mock())
+    monkeypatch.setattr(source_setup, "SETUP", controller)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    try:
+        first = json.loads(send(server, "POST", "/sources", {"action": "authorize_all"})[1])
+        assert "already_running" not in first["run"]
+        assert entered.wait(2)
+        status, raw = send(server, "POST", "/sources", {"action": "authorize_all"})
+        assert status == 200 and json.loads(raw)["run"]["already_running"] is True
+        assert launcher.call_count == 1
+    finally:
+        controller.cancel()
+        release.set()
+        controller.wait(5)
+
+
+def test_page_renders_and_clears_the_already_running_line(settings, tmp_path):
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    server, _config = settings
+    html = send(server, "GET", "/")[1].decode()
+    script_file = tmp_path / "page.js"
+    script_file.write_text(html.rsplit("<script>", 1)[1].split("</script>", 1)[0], encoding="utf-8")
+    probe = """
+const vm = require('vm');
+const fs = require('fs');
+const error = {textContent: ''};
+let active = true;
+const inert = () => ({style: {}, children: [], append() {}, replaceChildren() {}, setAttribute() {}});
+const ctx = {
+  document: {
+    getElementById: id => id === 'sources-error' ? error : inert(),
+    createElement: inert,
+    createTextNode: inert,
+  },
+  window: { addEventListener() {} },
+  fetch: async (url, options) => ({ ok: true, json: async () => options
+    ? {ok: true, run: {active: true, already_running: true}}
+    : {compatible: false, run: {active}} }),
+  setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0,
+  URLSearchParams, Map, Set, Math, JSON,
+};
+vm.runInNewContext(fs.readFileSync(process.argv[1], 'utf8'), ctx);
+(async () => {
+  await ctx.sourceAction('authorize_all');
+  const shown = error.textContent;
+  active = false;
+  await ctx.refreshSources(true);
+  console.log(JSON.stringify({shown, after: error.textContent}));
+})();
+"""
+    res = subprocess.run(
+        [node, "-e", probe, str(script_file)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    assert json.loads(res.stdout) == {
+        "shown": "An authorization is already running — wait for it or cancel",
+        "after": "",
+    }
+
+
 def test_authorize_cancel_asks_the_controller_to_stop(settings, monkeypatch):
     from unittest.mock import Mock
 
