@@ -86,8 +86,8 @@ class SystemConfig(SQLModel, table=True):  # type: ignore[call-arg]
         None  # IANA name, e.g. "Europe/Berlin"; None = use TZ env / browser detect
     )
     # Update channel sidecars track for the "update available" check: "stable"
-    # (default), "beta" (highest numbered beta or stable
-    # release), or "edge" (rolling build).
+    # (default), "beta" (highest numbered beta or stable release), or "edge"
+    # (rolling build).
     # Pushed to sidecars via /fleet/ingest. None = "stable".
     sidecar_update_channel: str | None = None
     # Fleet-wide opt-in: when true, sidecars self-install available updates.
