@@ -144,6 +144,10 @@ reason:
 - **The page must be steady.** No skeletons, setup banners dismissed, every box
   and every canvas unchanged for 1.5 s, and the page scrolled once so nothing
   below the fold is still starting.
+- **Charts are laid out once more before the shot.** The viewport is narrowed by
+  1 px and restored, so a chart whose width follows it calls `resize()`. A layout
+  computed for a near-zero width was once captured; it holds still, so the
+  steadiness checks accept it.
 - **Focus is dropped after a click**, so a clicked tab does not carry a focus
   ring a mouse user would not see.
 
