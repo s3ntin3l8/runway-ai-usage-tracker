@@ -769,6 +769,30 @@ class TestSwapFailureRestoresInstall:
         assert "disk space" not in caplog.text
         assert self_update.last_skip_reason() is None
 
+    def test_failure_after_a_cross_device_move_restores(self, tmp_path, monkeypatch):
+        install, binary, staged = self._install(tmp_path, monkeypatch, app=False)
+        real_rename = os.rename
+
+        def _move(src, dst):
+            pathlib.Path(dst).write_bytes(pathlib.Path(src).read_bytes())
+            os.unlink(src)
+
+        def _rename(src, dst):
+            if pathlib.Path(src).parent != pathlib.Path(dst).parent:
+                raise OSError(errno.EXDEV, "cross-device link")
+            real_rename(src, dst)
+
+        def _chmod(*a, **k):
+            raise OSError(errno.EIO, "chmod failed")
+
+        monkeypatch.setattr(self_update.shutil, "move", _move)
+        monkeypatch.setattr(self_update.os, "rename", _rename)
+        monkeypatch.setattr(self_update.os, "chmod", _chmod)
+
+        assert apply_update("tray", staged, restart=False) is False
+
+        self._assert_restored(install, binary)
+
     def test_failing_to_move_the_original_aside_leaves_it(self, tmp_path, monkeypatch):
         install, binary, staged = self._install(tmp_path, monkeypatch, app=False)
 

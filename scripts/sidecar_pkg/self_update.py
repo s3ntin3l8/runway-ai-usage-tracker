@@ -680,7 +680,12 @@ def _restore_previous(install: pathlib.Path, incoming: pathlib.Path) -> None:
             else:
                 # The move completed and a later step failed: hand the build back,
                 # which for a rollback is the only copy of the backup.
-                os.rename(install, incoming)
+                try:
+                    os.rename(install, incoming)
+                except OSError as exc:
+                    if exc.errno != errno.EXDEV:
+                        raise
+                    _rm(install)  # staged on another filesystem: a disposable download
         os.rename(previous, install)
     except OSError:
         logger.error(
