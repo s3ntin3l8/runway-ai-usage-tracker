@@ -23,8 +23,9 @@ from app.services.latest_usage_contributions import (
     upsert_contribution,
 )
 
-# Re-exported so existing imports and patches of app.services.accumulator
-# keep resolving the moved card and contribution helpers.
+# Re-exported so existing imports from app.services.accumulator keep working.
+# A patch must target the module whose code reads the name, which is not
+# necessarily this one.
 __all__ = [
     "upsert_contribution",
     "backfill_latest_usage_contributions",

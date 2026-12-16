@@ -444,6 +444,7 @@ Each module is one read view.
 | `app/services/event_identity_migration.py` | Retagging rows onto the provider-scoped event identity. |
 | `app/services/identity_lookup.py` | Resolving the account behind a credential. |
 | `app/services/accumulator.py` | The live card view: merge, ownership, staleness. |
+| `app/services/latest_usage_cards.py` | Pure card-merge and source-id helpers, the bottom of the accumulator modules. |
 | `app/services/period_rollups.py` | Rollup aggregation. |
 | `app/services/project_label.py` | The host-independent project derivation. |
 | `app/services/account_canonicalization.py`, `account_identity.py` | Canonical provider ids and account identity. |
