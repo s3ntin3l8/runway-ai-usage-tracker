@@ -205,7 +205,9 @@ class KeychainStore:
 def read_secret(service: str, account: str | None = None, *, group: str) -> bytes | None:
     """Read-only entrypoint shared by background discovery sources."""
     if service == "Claude Code-credentials" or service.startswith("Claude Code-credentials-"):
-        group = "claude-code"
+        from scripts.sidecar_pkg.keychain_client import CLAUDE_CODE_GROUP
+
+        group = CLAUDE_CODE_GROUP
     from scripts.sidecar_pkg import source_consent as consent
 
     ticket = consent.service_ticket(service)

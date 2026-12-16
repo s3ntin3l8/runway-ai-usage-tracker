@@ -359,15 +359,32 @@ def _is_revoked(config: dict[str, Any], remote: dict[str, Any], source_id: str) 
 
 def access_group(source_id: str, service: str) -> str:
     """Map a catalog source ID and Keychain service name to its KeychainClient access group."""
+    from scripts.sidecar_pkg.keychain_client import (
+        CLAUDE_CODE_GROUP,
+        GITHUB_CLI_GROUP,
+        storage_group,
+    )
+
     if source_id == "anthropic.claude-code":
-        return "claude-code"
+        return CLAUDE_CODE_GROUP
     if source_id == "github.gh-cli":
-        return "github-cli"
-    return "storage:" + service
+        return GITHUB_CLI_GROUP
+    return storage_group(service)
 
 
 def _source_groups(source_id: str, services: tuple[str, ...]) -> list[str]:
-    return [access_group(source_id, service) for service in services]
+    """Every access group a reader of this source can block.
+
+    A source's Keychain service can also be read through a generic ``keychain``
+    registry rule, which blocks under its own group.
+    """
+    from scripts.sidecar_pkg.keychain_client import registry_group
+
+    return [
+        group
+        for service in services
+        for group in (access_group(source_id, service), registry_group(service))
+    ]
 
 
 def _state_reason(source_id: str, services: tuple[str, ...], state: str) -> str | None:
