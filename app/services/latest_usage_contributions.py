@@ -13,12 +13,16 @@ from typing import Any
 from sqlmodel import Session, col, select
 
 from app.core.utils import with_failing_prefix
+from app.services.latest_usage_cards import (
+    contribution_source_id,
+    is_error_card_json,
+    merge_card_json,
+    parse_source_id,
+)
 
 
 def _latest_usage_sidecar_id(contributions: Iterable[Any], *, provider_id: str) -> str:
     """Select the materialized owner from contributions ordered oldest first."""
-    from app.services.accumulator import parse_source_id
-
     latest_owner = "local"
     latest_fresh_sidecar_id: str | None = None
     has_fresh_server_source = False
@@ -51,7 +55,6 @@ def rebuild_latest_usage_slot(
 ) -> None:
     """Materialize one logical card from the sources that still report it."""
     from app.models.db import LatestUsage, LatestUsageContribution
-    from app.services.accumulator import merge_card_json
 
     contributions = session.exec(
         select(LatestUsageContribution)
@@ -121,7 +124,6 @@ def upsert_contribution(
     session: Session, *, source_id: str, card: Any, account_id: str, card_json: dict
 ) -> None:
     from app.models.db import LatestUsageContribution
-    from app.services.accumulator import merge_card_json
 
     row = session.exec(
         select(LatestUsageContribution).where(
@@ -161,7 +163,6 @@ def upsert_contribution(
 def backfill_latest_usage_contributions(session: Session) -> int:
     """Seed producer ownership from existing current cards on upgrade."""
     from app.models.db import LatestUsage, LatestUsageContribution
-    from app.services.accumulator import contribution_source_id, is_error_card_json
 
     rows = session.exec(select(LatestUsage)).all()
     inserted = 0

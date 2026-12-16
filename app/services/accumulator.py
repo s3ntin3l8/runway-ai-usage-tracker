@@ -7,24 +7,34 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, delete, select
 
 from app.core.date_utils import parse_iso8601_utc
-from app.core.utils import is_error_card_dict
 from app.services import accumulator_upsert
+from app.services.latest_usage_cards import (
+    contribution_source_id,
+    is_error_card_json,
+    merge_card_json,
+    parse_source_id,
+)
 from app.services.latest_usage_contributions import (
     backfill_latest_usage_contributions,
     mark_latest_usage_source_stale,
     prune_orphan_latest_usage_contributions,
+    rebuild_latest_usage_slot,
     reconcile_latest_usage_snapshot,
     upsert_contribution,
 )
 
-# Re-exported so existing imports and patches of app.services.accumulator
-# keep resolving the moved contribution helpers.
+# Re-exported so existing imports from app.services.accumulator keep working.
+# A patch must target the module whose code reads the name, which is not
+# necessarily this one.
 __all__ = [
     "upsert_contribution",
     "backfill_latest_usage_contributions",
+    "contribution_source_id",
     "evict_orphan_error_rows",
+    "is_error_card_json",
     "mark_latest_usage_source_stale",
     "merge_card_json",
+    "parse_source_id",
     "prune_orphan_latest_usage_contributions",
     "prune_stale_latest_usage",
     "reconcile_latest_usage_snapshot",
@@ -36,37 +46,6 @@ logger = logging.getLogger(__name__)
 
 # Keep ORM model imports inside persistence functions so importing the
 # accumulator during application startup does not eagerly register DB models.
-
-
-def contribution_source_id(provider_id: str, sidecar_id: str) -> str:
-    return (
-        f"sidecar:{sidecar_id}:{provider_id}" if sidecar_id != "local" else f"server:{provider_id}"
-    )
-
-
-def parse_source_id(source_id: str) -> tuple[str, str, str]:
-    """Return (producer kind, producer scope, provider id)."""
-    parts = source_id.split(":", 2)
-    if len(parts) == 2 and parts[0] == "server":
-        return "server", "local", parts[1]
-    if len(parts) == 3 and parts[0] == "sidecar":
-        return "sidecar", parts[1], parts[2]
-    raise ValueError(f"Invalid LatestUsage source id: {source_id!r}")
-
-
-def _join_distinct(
-    a: str | None, b: str | None, *, drop: frozenset[str] = frozenset()
-) -> str | None:
-    if not drop:
-        if a == b or b is None:
-            return a
-    parts = dict.fromkeys(p for s in (a, b) for p in (s or "").split(",") if p and p not in drop)
-    return ",".join(parts) or None
-
-
-# Quota fields that must stay unit-consistent — don't let a token-unit enrichment
-# source overwrite percentage-unit quota data from the web collector, or vice versa.
-_QUOTA_FIELDS = frozenset({"used_value", "limit_value", "pct_used", "unit_type", "currency"})
 
 
 def record_quota_snapshot(
@@ -113,79 +92,70 @@ def record_quota_snapshot(
         pass
 
 
-def merge_card_json(existing: str | None, incoming: dict) -> str:
-    """Merge an incoming card payload into an existing row's JSON; pass partial dicts, not full model_dump()."""
-    if not existing:
-        return json.dumps(incoming)
-
-    existing_dict = json.loads(existing)
-    merged = {**existing_dict}
-
-    existing_unit = existing_dict.get("unit_type")
-    incoming_unit = incoming.get("unit_type")
-    # When units conflict (e.g. local enrichment sends tokens into a percent-based
-    # quota row) protect the quota fields so the existing quota data is preserved.
-    unit_mismatch = bool(existing_unit and incoming_unit and existing_unit != incoming_unit)
-
-    # Error cards represent transient poll failures — don't let them overwrite the
-    # source provenance of a previously successful card. Any other fields (health,
-    # detail, error_type) still merge so the UI surfaces the error state.
-    is_error_card = incoming.get("data_source") == "error" or incoming.get("remaining") == "ERR"
-
-    # Recovery clear: a fresh non-error card carrying quota data wipes residual error
-    # stamps left over from a prior failed poll. Collectors use exclude_none=True so
-    # error_type=None is never sent — without this, a once-set error_type sticks
-    # forever and the frontend hero filter keeps excluding the (now-healthy) row.
-    incoming_has_fresh_quota = any(
-        incoming.get(k) is not None for k in ("used_value", "limit_value", "pct_used")
-    )
-    if not is_error_card and incoming_has_fresh_quota:
-        merged.pop("error_type", None)
-        # Sticky stale/collection_failing: full model_dump(exclude_none=True)
-        # always emits stale=False + collection_failing=False (bool defaults are
-        # not None), so the loop below already clears them on the real upsert
-        # path. The pops cover partial dicts (merge_card_json's documented API)
-        # that carry fresh quota but omit the keys entirely — without them,
-        # residual stale=True / collection_failing=True would stick.
-        merged.pop("stale", None)
-        merged.pop("collection_failing", None)
-        # Sticky billing evidence: a card the account has since published
-        # carries no billing_evidence key at all, so the "placeholder" a
-        # previous poll wrote would live forever and keep the account
-        # unpriceable long after it started publishing its own windows.
-        merged.pop("billing_evidence", None)
-        if merged.get("data_source") == "error":
-            merged.pop("data_source", None)
-        if merged.get("remaining") == "ERR":
-            merged.pop("remaining", None)
-
-    for key, value in incoming.items():
-        if key == "by_model":
-            # {} means "not populated by this source" — legitimate empty resets are unrepresentable
-            if isinstance(value, dict) and value:
-                merged[key] = value
-        elif key in ("data_source", "input_source"):
-            if is_error_card:
-                pass  # preserve existing provenance; don't join "error"/"unknown" in
-            else:
-                # Drop stale "error" tokens accumulated from past failure cards.
-                merged[key] = _join_distinct(
-                    existing_dict.get(key), value, drop=frozenset({"error"})
-                )
-        elif value is not None:
-            if unit_mismatch and key in _QUOTA_FIELDS:
-                continue
-            merged[key] = value
-
-    return json.dumps(merged)
-
-
-def is_error_card_json(card_json: str | None) -> bool:
+def _write_contribution(session: Session, prepared: accumulator_upsert.PreparedLatestUsage) -> None:
+    """Record this source's card and rebuild the merged slot."""
+    if prepared.is_error:
+        return
+    card = prepared.card
+    canonical_account_id = prepared.canonical_account_id
     try:
-        data = json.loads(card_json or "{}")
-    except (json.JSONDecodeError, TypeError):
-        return False
-    return is_error_card_dict(data)
+        upsert_contribution(
+            session,
+            source_id=prepared.contribution_source_id,
+            card=card,
+            account_id=canonical_account_id,
+            card_json=prepared.incoming_partial,
+        )
+        rebuild_latest_usage_slot(
+            session,
+            provider_id=card.provider_id,
+            account_id=canonical_account_id,
+            window_type=card.window_type,
+            variant=prepared.variant,
+            model_id=prepared.model_id,
+        )
+    except Exception as exc:
+        logger.warning(
+            "LatestUsage contribution write failed for %s/%s/%s: %s",
+            card.provider_id,
+            canonical_account_id,
+            card.window_type,
+            exc,
+        )
+
+
+def _append_quota_snapshot(
+    session: Session, prepared: accumulator_upsert.PreparedLatestUsage
+) -> None:
+    """Append a quota snapshot when the card carries a usable percentage."""
+    card = prepared.card
+    # Append quota snapshot for % used history (only when quota data is present).
+    # Derive pct_used from used_value when unit_type=percent (e.g. Claude web scraper)
+    # or from used_value/limit_value ratio when both are present.
+    effective_pct = card.pct_used
+    if effective_pct is None and card.used_value is not None:
+        if card.unit_type == "percent":
+            effective_pct = card.used_value
+        elif card.limit_value and card.limit_value > 0:
+            effective_pct = (card.used_value / card.limit_value) * 100.0
+
+    if effective_pct is not None:
+        reset_at_dt = None
+        if card.reset_at:
+            try:
+                reset_at_dt = parse_iso8601_utc(card.reset_at)
+            except Exception:
+                logger.debug("Failed to parse reset_at for snapshot", exc_info=True)
+        record_quota_snapshot(
+            session,
+            provider_id=card.provider_id,
+            account_id=prepared.canonical_account_id,
+            window_type=card.window_type,
+            variant=prepared.variant,
+            model_id=prepared.model_id,
+            pct_used=effective_pct,
+            reset_at=reset_at_dt,
+        )
 
 
 def upsert_latest_usage(
@@ -227,11 +197,11 @@ def upsert_latest_usage(
         return
     if not accumulator_upsert.savepoint_upsert(session, prepared):
         return
-    accumulator_upsert.write_contribution(session, prepared)
+    _write_contribution(session, prepared)
     accumulator_upsert.evict_stale_raw_account(session, prepared)
     accumulator_upsert.evict_superseded_error_rows(session, prepared)
     accumulator_upsert.evict_stale_aggregate_error(session, prepared)
-    accumulator_upsert.append_quota_snapshot(session, prepared)
+    _append_quota_snapshot(session, prepared)
 
 
 def prune_stale_latest_usage(

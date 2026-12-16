@@ -52,7 +52,7 @@ and `db_claude_cloud.py`; `app/models/db.py` re-exports them.
 | `usage_events` | Per-message events, unique on `(provider_id, event_id)`. `kind` is `message` or `error`. Carries `cwd`, an indexed `project`, `git_branch`, `tool_names`, `session_id`, `request_id`, `subagent_type`, `query_source`, the client app `source_app` and, for per-request providers, `turn_id`. See [project labels](collection_logic.md#project-labels). |
 | `usage_period_rollup` | Hour / day / month / year / lifetime rollups by model and sidecar, updated incrementally on ingest. |
 | `usage_windows` | Closed-window archive: totals frozen at each authoritative `reset_at` by `app/services/window_closer.py`. |
-| `latest_usage` | Live gauge cards (`pct_used`, `limit_value`, `reset_at`), merged by `merge_card_json` in `app/services/accumulator.py`. |
+| `latest_usage` | Live gauge cards (`pct_used`, `limit_value`, `reset_at`), merged by `merge_card_json` in `app/services/latest_usage_cards.py`. |
 | `latest_usage_contributions` | Per-source last-good payload behind a merged card, so one producer cannot retire another's. See [reconciliation](collection_logic.md#current-card-reconciliation). |
 | `quota_snapshots` | Append-only `pct_used` / `reset_at` series; backs the history chart and the Theil-Sen forecast. |
 | `provider_pricing` | Time-versioned per-model prices used by `cost_calculator.py`, so historical cost is stable across price changes. A row may carry a time-of-day schedule (`rate_schedule`, `rate_schedule_multiplier`; windows in `pricing_schedule.py`, UTC): inside the window every rate is multiplied, outside it the base rates apply. DeepSeek direct (2x peak) and Ollama `deepseek-v4*` (0.5x off-peak) use it; CN holidays are not modelled, so DeepSeek peak is slightly overcounted on those days. The Python calculator and `maintenance/sql_cost.py` apply the same window; re-cost history with the Data Health `stale_priced_models` fix. A row may also carry service-tier multipliers (`fast_multiplier`, `batch_multiplier`; `pricing_tier.py`): an event with `speed=fast` (or `service_tier=batch`) bills every rate, long-prompt tier included, at that factor (OpenAI Fast 2x, `gpt-5.5` 2.5x; Anthropic fast mode 2x; Batch 0.5x). Fast keys on `speed`, never on `service_tier=priority`, which for Anthropic is the Priority Tier commitment. NULL means the provider publishes no such tier: the event bills standard and Data Health `unpriced_tier_events` reports it. Factors live in `pricing_seed._TIER_MULTIPLIERS` and are backfilled onto existing rows only while NULL. |
@@ -444,6 +444,7 @@ Each module is one read view.
 | `app/services/event_identity_migration.py` | Retagging rows onto the provider-scoped event identity. |
 | `app/services/identity_lookup.py` | Resolving the account behind a credential. |
 | `app/services/accumulator.py` | The live card view: merge, ownership, staleness. |
+| `app/services/latest_usage_cards.py` | Pure card-merge and source-id helpers, the bottom of the accumulator modules. |
 | `app/services/period_rollups.py` | Rollup aggregation. |
 | `app/services/project_label.py` | The host-independent project derivation. |
 | `app/services/account_canonicalization.py`, `account_identity.py` | Canonical provider ids and account identity. |
