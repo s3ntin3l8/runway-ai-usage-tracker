@@ -1021,8 +1021,6 @@ async def test_keep_alive_is_not_applicable_without_a_refresh_token(engine, cach
 
 async def _offline_login(session, provider, host, *, keep_alive, token_types):
     """A machine-sourced credential with no live bundle (expired and withheld, or server restart)."""
-    import json
-
     session.add(SidecarRegistry(sidecar_id=host, hostname=host, keep_alive=keep_alive))
     session.commit()
     _source(

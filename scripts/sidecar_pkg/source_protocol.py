@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import hashlib
 import hmac
@@ -84,7 +85,7 @@ class SourceClient:
         self.sync_state = "not_synced_yet"
         self.sync_reason: str | None = None
         self._last_logged_reason: tuple[str, str] | None = None
-        try:
+        with contextlib.suppress(FileNotFoundError):
             info = path.stat()
             if path.is_symlink() or (
                 os.name != "nt" and (info.st_uid != os.getuid() or info.st_mode & 0o077)
@@ -93,8 +94,6 @@ class SourceClient:
             value = json.loads(path.read_text())
             if value.get("scope") == list(self.scope) and isinstance(value.get("state"), dict):
                 self.state = value["state"]
-        except FileNotFoundError:
-            pass
         self.apply_runtime(config)
 
     def persist(self) -> None:
@@ -107,10 +106,8 @@ class SourceClient:
                 os.fsync(output.fileno())
             os.replace(temporary, self.path)
         finally:
-            try:
+            with contextlib.suppress(FileNotFoundError):
                 os.unlink(temporary)
-            except FileNotFoundError:
-                pass
 
     def apply_runtime(self, config: dict[str, Any]) -> None:
         for source_id in catalog():

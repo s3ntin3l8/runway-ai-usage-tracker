@@ -229,7 +229,6 @@ class TestRefreshOAuthTokenGemini:
     async def test_falls_back_to_id_token_aud_for_client_id(self, monkeypatch):
         """Gemini CLI tokens carry the client_id only as the JWT aud claim."""
         import base64
-        import json
 
         from app.services import token_refresher
 

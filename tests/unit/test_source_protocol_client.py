@@ -148,7 +148,7 @@ def test_current_controls_protect_fresh_process_after_another_process_acknowledg
     ]
     fresh.receive(local, response)
     assert source_consent.POLICY.ticket("anthropic.claude-code") is None
-    restarted = source_protocol.SourceClient(local, tmp_path / "fresh.json")
+    source_protocol.SourceClient(local, tmp_path / "fresh.json")
     assert source_consent.POLICY.ticket("anthropic.claude-code") is None
 
 

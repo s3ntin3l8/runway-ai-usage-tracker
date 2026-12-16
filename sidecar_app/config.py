@@ -1,5 +1,6 @@
 """Re-export config helpers from scripts/sidecar.py and add write_template_config."""
 
+import contextlib
 import json
 import os
 import pathlib
@@ -88,7 +89,5 @@ def save_local_config(path: pathlib.Path, config: dict) -> None:
             os.fsync(output.fileno())
         os.replace(temporary, path)
     finally:
-        try:
+        with contextlib.suppress(FileNotFoundError):
             os.unlink(temporary)
-        except FileNotFoundError:
-            pass

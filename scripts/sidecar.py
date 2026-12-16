@@ -1727,7 +1727,7 @@ def _open_directory(path: Path) -> int:
 
 
 # Re-exported names that tests and callers reach as ``sidecar.<name>``.
-from scripts.sidecar_pkg.offline_queue import (  # noqa: E402,F401
+from scripts.sidecar_pkg.offline_queue import (  # noqa: E402
     _TOKEN_ONLY_UNITS,
     _check_queue_snapshot,
     _open_queue_file,
@@ -2164,17 +2164,30 @@ __all__ = [
     "SOURCE_BLOCK_REASONS",
     "BrowserCookieExtractor",
     "_BlockedCookieStore",
+    "_TOKEN_ONLY_UNITS",
+    "_check_queue_snapshot",
     "_cookie_store_advice",
     "_cookie_store_blocked",
     "_cookie_store_detail",
     "_cookie_store_reason",
     "_cookie_store_remedy",
+    "_open_queue_file",
+    "_queue_limit_mb",
+    "_queue_names",
     "_record_cookie_store_block",
+    "_replay_queue_lines",
+    "_sanitize_queue_line",
+    "_secure_queue_dir",
     "_session_cookie_env_var",
+    "_unlink_queue_file",
     "blocked_source_entries",
     "decrypt_chromium_cookie",
+    "queue_flush",
+    "queue_push",
+    "queue_rotate",
     "report_cookie_stores",
     "reset_cookie_store_tracking",
+    "strip_credentials",
 ]
 
 
@@ -3845,7 +3858,9 @@ class GenericCollector:
                                             )
                                         )
                             except (KeychainError, UnicodeError):
-                                pass
+                                # Fails closed. Never log the exception: a decode
+                                # error can carry secret bytes.
+                                logging.debug("Keychain credential unavailable")
                         continue
                     try:
                         cmd = rule.get("command")

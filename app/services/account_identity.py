@@ -39,16 +39,12 @@ def is_placeholder_label(label: str | None) -> bool:
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[a-zA-Z]{2,}$")
 HASH_RE = re.compile(r"^[0-9a-f]{64}$", re.IGNORECASE)
 _EMAIL_RE = EMAIL_RE
-_HASH_RE = HASH_RE
 
 # OpenCode's subscription, Zen, and free usage streams have distinct provider
 # IDs in the event store, but share one OpenCode account identity/config.
 # OpenCode's extractor explicitly keeps opencode-zen as its own usage stream
 # in scripts/sidecar_pkg/event_extractors/opencode.py:_OC_PROVIDER_MAP, while
 # scripts/sidecar_pkg/event_extractors/hermes.py folds it to opencode.
-_OPENCODE_TIER_PROVIDER_IDS = frozenset({"opencode-free", "opencode-zen"})
-_OPENCODE_ACCOUNT_USAGE_PROVIDER_IDS = frozenset({"opencode", "opencode-free", "opencode-zen"})
-
 _USAGE_TO_CONFIG_PROVIDER_MAP: dict[str, str] = {
     "opencode-free": "opencode",
     "opencode-zen": "opencode",

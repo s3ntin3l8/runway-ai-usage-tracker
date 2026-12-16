@@ -381,8 +381,6 @@ async def test_both_views_agree_a_machines_rotating_login_has_no_server_refresh(
     """A machine-owned Claude login is renewed by that machine's CLI: neither view offers a
     server Refresh, both still call it "valid" between rolls (an 8h access token must not
     sit at "expiring"), and the inventory says who renews it."""
-    import time
-
     from sqlmodel.orm.session import Session
 
     from app.models.db import CredentialSource
@@ -449,8 +447,6 @@ async def test_both_views_agree_on_the_servers_own_credentials(monkeypatch):
     rejected reads invalid, a plain key is valid — in Token Health's ``server`` rows and in
     the inventory's server sources alike (the inventory used to say "valid" for all three)."""
     import base64
-    import json
-    import time
 
     def jwt(payload: dict) -> str:
         def b64(d: dict) -> str:

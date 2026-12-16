@@ -111,13 +111,13 @@ class FleetRegistryService:
     def set_pending_trigger(self, sidecar_id: str) -> None:
         """Schedule an immediate collection cycle for the given sidecar."""
         self._pending_triggers.add(sidecar_id)
-        logger.info(f"Remote trigger queued for sidecar '{sidecar_id}'")
+        logger.info(f"Remote trigger queued for sidecar '{scrub_log(sidecar_id)}'")
 
     def consume_pending_trigger(self, sidecar_id: str) -> bool:
         """Return True (and clear the flag) if a trigger is pending for this sidecar."""
         if sidecar_id in self._pending_triggers:
             self._pending_triggers.discard(sidecar_id)
-            logger.info(f"Remote trigger delivered to sidecar '{sidecar_id}'")
+            logger.info(f"Remote trigger delivered to sidecar '{scrub_log(sidecar_id)}'")
             return True
         return False
 
@@ -246,7 +246,7 @@ class FleetRegistryService:
                 row.login_dirs_report = login_dirs_report.model_dump_json()
             if identity_sources is not None:
                 row.identity_sources = json.dumps(identity_sources)
-            logger.debug(f"Updated sidecar '{sidecar_id}'")
+            logger.debug(f"Updated sidecar '{scrub_log(sidecar_id)}'")
         else:
             row = SidecarRegistry(
                 sidecar_id=sidecar_id,
@@ -274,7 +274,9 @@ class FleetRegistryService:
                 else None,
             )
             session.add(row)
-            logger.info(f"Registered new sidecar: '{sidecar_id}' from {source_ip}")
+            logger.info(
+                f"Registered new sidecar: '{scrub_log(sidecar_id)}' from {scrub_log(source_ip)}"
+            )
         if safari_access is not None:
             row.safari_access = safari_access.model_dump_json()
         session.commit()

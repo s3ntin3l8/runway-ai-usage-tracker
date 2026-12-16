@@ -23,17 +23,20 @@ def test_server_image_includes_the_static_catalog_only(tmp_path):
         shutil.copyfile(ROOT / source, package / filename)
     # Use Python namespace packages, exactly as in the image. No sidecar
     # __init__, credential adapter, native framework, or host home is needed.
+    probe = (
+        "import sys; sys.path.insert(0, sys.argv[1]); "
+        "from scripts.sidecar_pkg.source_catalog import catalog; "
+        "assert 'anthropic.claude-code' in catalog(); "
+        "assert all(source.platforms == ('darwin',) for source in catalog().values()); "
+        "assert set(name for name in sys.modules if name.startswith('scripts.sidecar_pkg.')) "
+        "== {'scripts.sidecar_pkg.source_catalog', 'scripts.sidecar_pkg.source_catalog_data'}"
+    )
     result = subprocess.run(
         [
             sys.executable,
             "-I",
             "-c",
-            "import sys; sys.path.insert(0, sys.argv[1]); "
-            "from scripts.sidecar_pkg.source_catalog import catalog; "
-            "assert 'anthropic.claude-code' in catalog(); "
-            "assert all(source.platforms == ('darwin',) for source in catalog().values()); "
-            "assert set(name for name in sys.modules if name.startswith('scripts.sidecar_pkg.')) "
-            "== {'scripts.sidecar_pkg.source_catalog', 'scripts.sidecar_pkg.source_catalog_data'}",
+            probe,
             str(tmp_path),
         ],
         cwd=tmp_path,

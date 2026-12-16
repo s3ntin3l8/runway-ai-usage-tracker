@@ -393,8 +393,6 @@ class TestServerLogLevel:
     """The dashboard can raise the sidecar's log level without a restart."""
 
     def _reset(self, monkeypatch, base="INFO"):
-        import logging
-
         from scripts import sidecar
 
         monkeypatch.setattr(sidecar, "_BASE_LOG_LEVEL", base)
@@ -406,8 +404,6 @@ class TestServerLogLevel:
     def test_the_server_level_applies_immediately_and_null_restores_the_startup_level(
         self, monkeypatch
     ):
-        import logging
-
         sidecar, root = self._reset(monkeypatch, base="WARNING")
         assert sidecar._apply_server_log_level("debug") is True
         assert root.level == logging.DEBUG and sidecar._effective_log_level() == "DEBUG"
@@ -432,8 +428,6 @@ class TestServerLogLevel:
         assert sidecar._effective_log_level() == "INFO"
 
     def test_setup_logging_records_the_configured_level_as_the_fallback(self, monkeypatch):
-        import logging
-
         sidecar, root = self._reset(monkeypatch)
         monkeypatch.setattr(sidecar, "ensure_dirs", lambda: None)
         sidecar.setup_logging("error", False)
