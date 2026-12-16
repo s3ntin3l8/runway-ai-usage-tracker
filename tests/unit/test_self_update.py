@@ -9,6 +9,7 @@ regression there bricks the launch entirely (see the "can't be opened"
 incident this guards against) rather than merely failing an update.
 """
 
+import errno
 import hashlib
 import io
 import json
@@ -684,6 +685,102 @@ class TestApplyUpdateMacOSExecBit:
 # ---------------------------------------------------------------------------
 
 
+def _fail_move(monkeypatch, code, exc=None):
+    """``shutil.move`` leaves a partial destination behind, then raises."""
+    monkeypatch.setattr(self_update, "_last_skip_reason", None)
+
+    def _move(src, dst):
+        src, dst = pathlib.Path(src), pathlib.Path(dst)
+        if src.is_dir():
+            (dst / "Contents").mkdir(parents=True)
+            (dst / "Contents" / "partial").write_bytes(b"par")
+        else:
+            dst.write_bytes(b"par")
+        raise exc or OSError(code, os.strerror(code))
+
+    monkeypatch.setattr(self_update.shutil, "move", _move)
+
+
+def _assert_disk_full_reported_once(caplog, directory):
+    lines = [r for r in caplog.records if "not enough free disk space" in r.getMessage()]
+    assert len(lines) == 1
+    assert str(directory) in lines[0].getMessage()
+    assert not any(r.exc_info for r in caplog.records)
+    assert "swap failed" not in caplog.text
+    assert "disk space" in (self_update.last_skip_reason() or "")
+
+
+class TestSwapFailureRestoresInstall:
+    def _install(self, tmp_path, monkeypatch, *, app):
+        monkeypatch.setattr(sys, "platform", "darwin" if app else "linux")
+        root = tmp_path / "Applications"
+        root.mkdir()
+        staged = tmp_path / "staged"
+        staged.mkdir()
+        if app:
+            install = root / "Runway Sidecar.app"
+            binary = install / "Contents" / "MacOS" / "runway-sidecar"
+            new = staged / install.name / "Contents" / "MacOS" / "runway-sidecar"
+            binary.parent.mkdir(parents=True)
+            new.parent.mkdir(parents=True)
+        else:
+            install = binary = root / "runway-sidecar-cli"
+            new = staged / install.name
+        binary.write_bytes(b"v1")
+        new.write_bytes(b"v2")
+        monkeypatch.setattr(self_update, "_install_path", lambda: install)
+        return install, binary, staged
+
+    def _assert_restored(self, install, binary):
+        assert binary.read_bytes() == b"v1"
+        assert not (install / "Contents" / "partial").exists()
+        assert not install.with_name(install.name + ".previous").exists()
+
+    @pytest.mark.parametrize("app", [False, True])
+    @pytest.mark.parametrize("code", [errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)])
+    def test_full_disk(self, tmp_path, monkeypatch, caplog, app, code):
+        install, binary, staged = self._install(tmp_path, monkeypatch, app=app)
+        _fail_move(monkeypatch, code)
+
+        assert apply_update("tray", staged, restart=False) is False
+
+        self._assert_restored(install, binary)
+        _assert_disk_full_reported_once(caplog, install.parent)
+
+    def test_full_disk_during_a_bundle_copy(self, tmp_path, monkeypatch, caplog):
+        # What copytree really raises: no errno, only each file's error text.
+        install, binary, staged = self._install(tmp_path, monkeypatch, app=True)
+        why = str(OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), "x"))
+        _fail_move(monkeypatch, errno.ENOSPC, shutil.Error([("src", "dst", why)]))
+
+        assert apply_update("tray", staged, restart=False) is False
+
+        self._assert_restored(install, binary)
+        _assert_disk_full_reported_once(caplog, install.parent)
+
+    @pytest.mark.parametrize("code", [errno.EIO, errno.EACCES])
+    def test_other_errors_restore_without_a_disk_report(self, tmp_path, monkeypatch, caplog, code):
+        install, binary, staged = self._install(tmp_path, monkeypatch, app=False)
+        _fail_move(monkeypatch, code)
+
+        assert apply_update("tray", staged, restart=False) is False
+
+        self._assert_restored(install, binary)
+        assert "disk space" not in caplog.text
+        assert self_update.last_skip_reason() is None
+
+    def test_failing_to_move_the_original_aside_leaves_it(self, tmp_path, monkeypatch):
+        install, binary, staged = self._install(tmp_path, monkeypatch, app=False)
+
+        def _rename(src, dst):
+            raise OSError(errno.EIO, "rename failed")
+
+        monkeypatch.setattr(self_update.os, "rename", _rename)
+
+        assert apply_update("tray", staged, restart=False) is False
+        assert binary.read_bytes() == b"v1"
+
+
 class TestRunningFromDiskImage:
     @pytest.mark.parametrize(
         "exe",
@@ -774,6 +871,35 @@ class TestRollback:
         assert self_update.rollback_available() is None
         assert self_update.rollback("1.0.0", restart=False) is False
         assert cli_install.read_bytes() == b"v1"
+
+    def test_rollback_on_a_full_disk_keeps_install_and_backup(
+        self, tmp_path, cli_install, monkeypatch, caplog
+    ):
+        apply_update("cli", self._stage(tmp_path, b"v2"), restart=False, current_version="1.0.0")
+        _fail_move(monkeypatch, errno.ENOSPC)
+
+        assert self_update.rollback("2.0.0", restart=False) is False
+
+        assert cli_install.read_bytes() == b"v2"
+        assert cli_install.with_name("runway-sidecar-cli.previous").read_bytes() == b"v1"
+        assert not cli_install.with_name("runway-sidecar-cli.rollback").exists()
+        assert self_update.rollback_available() == "1.0.0"
+        _assert_disk_full_reported_once(caplog, cli_install.parent)
+
+    def test_rollback_failing_after_the_move_keeps_the_backup(
+        self, tmp_path, cli_install, monkeypatch
+    ):
+        apply_update("cli", self._stage(tmp_path, b"v2"), restart=False, current_version="1.0.0")
+
+        def _boom(*a, **k):
+            raise OSError(errno.EIO, "chmod failed")
+
+        monkeypatch.setattr(self_update.os, "chmod", _boom)
+
+        assert self_update.rollback("2.0.0", restart=False) is False
+
+        assert cli_install.read_bytes() == b"v2"
+        assert cli_install.with_name("runway-sidecar-cli.previous").read_bytes() == b"v1"
 
     def test_rollback_unavailable_when_not_self_updatable(self, cli_install, monkeypatch):
         cli_install.with_name("runway-sidecar-cli.previous").write_bytes(b"v0")

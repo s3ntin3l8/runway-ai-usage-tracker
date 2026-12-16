@@ -7,6 +7,7 @@ still replaces the release lookup ``_get_release_json`` performs.
 
 from __future__ import annotations
 
+import errno
 import logging
 import os
 import pathlib
@@ -66,6 +67,16 @@ _TIMEOUT_SECONDS = 60
 _MAX_ATTEMPTS = 3  # 1 try + 2 retries
 _BACKOFF_BASE_SECONDS = 2  # 2s, 4s → worst-case ~6s added latency
 _RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
+
+
+# A full disk (or exhausted quota) will not clear within the backoff window.
+# ``EDQUOT`` is looked up defensively: not every platform's ``errno`` defines it.
+_DISK_FULL_ERRNOS = frozenset({errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)})
+
+
+def is_disk_full(exc: BaseException) -> bool:
+    """True when *exc* says there is no room left to write."""
+    return isinstance(exc, OSError) and exc.errno in _DISK_FULL_ERRNOS
 
 
 def _attempt_budget() -> int:

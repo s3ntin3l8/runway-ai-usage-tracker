@@ -35,6 +35,7 @@ there bricks the launch entirely rather than merely failing an update.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import logging
@@ -85,6 +86,7 @@ from scripts.sidecar_pkg.self_update_fetch import (
     _get_json,
     _github_ssl_context,
     _with_retries,
+    is_disk_full,
     verify_sha256,
 )
 from scripts.sidecar_pkg.self_update_supervisor import (
@@ -640,6 +642,55 @@ def apply_update(
     )
 
 
+def _move_ran_out_of_space(exc: OSError) -> bool:
+    """``is_disk_full`` for a failed ``shutil.move``.
+
+    Copying a ``.app`` bundle across filesystems goes through ``copytree``, which
+    collects per-file failures into a ``shutil.Error`` that has no ``errno``, only
+    each failure's text.
+    """
+    if isinstance(exc, shutil.Error) and exc.args and isinstance(exc.args[0], list):
+        return any(
+            str(why).startswith(f"[Errno {code}]")
+            for *_, why in exc.args[0]
+            for code in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC))
+        )
+    return is_disk_full(exc)
+
+
+def _report_swap_disk_full(directory: pathlib.Path) -> None:
+    """Log one line naming the full disk and keep it for ``last_skip_reason()``."""
+    global _last_skip_reason
+    try:
+        have = f"{shutil.disk_usage(directory).free // 1_000_000} MB"
+    except OSError:
+        have = "unknown space"
+    detail = f"not enough free disk space (have {have} on {directory}); free some space and retry"
+    logger.error("Self-update skipped: %s", detail)
+    _last_skip_reason = f"Update skipped: {detail}."
+
+
+def _restore_previous(install: pathlib.Path, incoming: pathlib.Path) -> None:
+    """Undo a swap that failed after the original was moved to ``.previous``."""
+    previous = _previous_path(install)
+    try:
+        if os.path.lexists(install):
+            if incoming.exists():
+                _rm(install)  # a partial copy; the source is still intact
+            else:
+                # The move completed and a later step failed: hand the build back,
+                # which for a rollback is the only copy of the backup.
+                os.rename(install, incoming)
+        os.rename(previous, install)
+    except OSError:
+        logger.error(
+            "Self-update could not restore %s; the previous build is at %s",
+            install,
+            previous,
+            exc_info=True,
+        )
+
+
 def _swap_posix(
     target: str,
     install: pathlib.Path,
@@ -652,10 +703,12 @@ def _swap_posix(
     """POSIX (Linux + macOS) swap: move the running file/bundle to ``.previous``
     and *incoming* into place. A running file's open inode survives the move."""
     previous = _previous_path(install)
+    moved_aside = False
     try:
         if previous.exists():
             _rm(previous)
         os.rename(install, previous)
+        moved_aside = True
         shutil.move(str(incoming), str(install))
         if install.is_file():
             # Owner-only rwx: the binary is re-exec'd as the user that runs it,
@@ -674,20 +727,17 @@ def _swap_posix(
                 for entry in macos_dir.rglob("*"):
                     if entry.is_file():
                         os.chmod(entry, 0o700)
-    except PermissionError:
-        logger.error(
-            "Self-update aborted: install path %s is not writable; update manually", install
-        )
-        # Best-effort restore if we moved the original aside.
-        if not install.exists() and previous.exists():
-            try:
-                os.rename(previous, install)
-            except OSError:
-                # Restore is best-effort; nothing more we can do if it also fails.
-                pass
-        return False
-    except OSError:
-        logger.exception("Self-update swap failed")
+    except OSError as exc:
+        if _move_ran_out_of_space(exc):
+            _report_swap_disk_full(install.parent)
+        elif isinstance(exc, PermissionError):
+            logger.error(
+                "Self-update aborted: install path %s is not writable; update manually", install
+            )
+        else:
+            logger.exception("Self-update swap failed")
+        if moved_aside:
+            _restore_previous(install, incoming)
         return False
 
     _write_previous_version(install, backup_version)
@@ -827,8 +877,11 @@ def rollback(current_version: str, *, restart: bool = True) -> bool:
     """Swap the kept ``.previous`` build back in (and keep the current one as
     the new ``.previous``, so a rollback can itself be undone).
 
-    Returns False when there is nothing to roll back to or the swap fails.
+    Returns False when there is nothing to roll back to or the swap fails; a full
+    disk is named by ``last_skip_reason()``.
     """
+    global _last_skip_reason
+    _last_skip_reason = None
     if not self_update_supported():
         logger.info("Rollback skipped: not a self-updatable install")
         return False
