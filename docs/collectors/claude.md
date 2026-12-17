@@ -123,6 +123,7 @@ The 1h cache-write portion bills at `cache_create_1h_per_mtok` (falling back to 
 | `app/services/collectors/anthropic_oauth.py` | OAuth bearer strategy and refresh |
 | `app/services/collectors/anthropic_web.py` | claude.ai web session strategy |
 | `app/services/collectors/anthropic_console.py` | Console prepaid balance |
+| `app/services/claude_console.py` | Console URL, headers, error type and balance parser, shared with verification |
 | `app/services/collectors/anthropic_common.py` | Shared window names and card shaping |
 | `app/services/collectors/oauth_base.py` | Shared OAuth token handling |
 | `app/services/claude_cloud_collector.py` | Cloud-runner session collector |

@@ -415,7 +415,7 @@ Each module is one read view.
 | `events.py`, `sessions.py`, `windows.py` | the event feed, session rows, closed windows |
 | `source_apps.py` | which client app spent the quota |
 | `top_hosts.py`, `top_models.py`, `top_projects.py`, `top_sessions.py`, `top_tools.py` | the rankings |
-| `shared.py` | helpers shared by the views |
+| `shared.py`, `time_buckets.py` | helpers shared by the views |
 
 ### Repairs and health
 
