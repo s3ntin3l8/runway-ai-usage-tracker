@@ -415,7 +415,7 @@ Each module is one read view.
 | `events.py`, `sessions.py`, `windows.py` | the event feed, session rows, closed windows |
 | `source_apps.py` | which client app spent the quota |
 | `top_hosts.py`, `top_models.py`, `top_projects.py`, `top_sessions.py`, `top_tools.py` | the rankings |
-| `shared.py` | helpers shared by the views |
+| `shared.py`, `time_buckets.py` | helpers shared by the views |
 
 ### Repairs and health
 
@@ -424,7 +424,7 @@ Each module is one read view.
 | `app/services/maintenance/` | The repair implementations. |
 | `app/services/data_health/` | The read-only checks, a dependency-ordered registry (`blocked_by` gating) and the single-flight job registry. |
 | `app/services/source_controls.py` | The durable device and source consent model: per-device consent state, revocation and encrypted credential contributions. The authorisation backbone of the sidecar credential path. |
-| `app/services/account_merges.py` | Merge and unmerge execution and the journal. |
+| `app/services/account_merges.py` | Merge records; re-exports the journal (`account_merge_journal.py`) and the unmerge (`account_unmerge.py`). |
 
 ### Collection
 

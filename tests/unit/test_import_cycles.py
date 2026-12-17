@@ -22,6 +22,12 @@ ACYCLIC_MODULES = [
     "app.services.token_cache",
     "app.services.token_cache_sources",
     "app.services.token_cache_store",
+    "app.services.account_merges",
+    "app.services.account_unmerge",
+    "app.services.queries.chart_percent",
+    "app.services.queries.snapshots",
+    "app.services.claude_verification",
+    "app.services.collectors.anthropic_console",
 ]
 
 

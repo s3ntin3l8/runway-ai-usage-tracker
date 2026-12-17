@@ -11,7 +11,7 @@ from sqlalchemy import text
 from sqlmodel import Session, select
 
 from app.models.utc_datetime import iso_utc
-from app.services.queries.snapshots import bucket_seconds_for, parse_sqlite_dt
+from app.services.queries.time_buckets import bucket_seconds_for, parse_sqlite_dt
 
 _CHART_PERCENT_SQL = text(
     # Bucket aggregate is MAX(pct_used), not the latest sample in the bucket.
