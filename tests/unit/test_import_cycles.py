@@ -17,6 +17,11 @@ ACYCLIC_MODULES = [
     "app.services.accumulator",
     "app.services.accumulator_upsert",
     "app.services.latest_usage_contributions",
+    "app.services.source_commands",
+    "app.services.source_controls",
+    "app.services.token_cache",
+    "app.services.token_cache_sources",
+    "app.services.token_cache_store",
 ]
 
 

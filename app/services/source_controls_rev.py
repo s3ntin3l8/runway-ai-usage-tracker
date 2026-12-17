@@ -1,7 +1,7 @@
-"""Writer reservation, revision bumps, and per-device source state reads.
+"""Writer reservation, revision bumps, source state reads and secret withdrawal.
 
-These primitives stay free of the command queue and of contribution writes so
-both sides can import them without a cycle.
+Both the command queue and the contribution writes use these primitives, so this
+module imports neither of them.
 """
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ from __future__ import annotations
 from sqlalchemy import text
 from sqlmodel import Session, select
 
-from app.models.db import SidecarSourceState
+from app.models.db import SidecarSourceContribution, SidecarSourceState
 
 
 def reserve_source_writes(session: Session) -> None:
@@ -36,3 +36,15 @@ def bump(session: Session) -> None:
         text("INSERT OR IGNORE INTO sidecar_source_revision (id, revision) VALUES (1, 0)")
     )
     session.execute(text("UPDATE sidecar_source_revision SET revision = revision + 1 WHERE id = 1"))
+
+
+def withdraw(session: Session, device_id: str, source_id: str) -> None:
+    for row in session.exec(
+        select(SidecarSourceContribution).where(
+            SidecarSourceContribution.device_id == device_id,
+            SidecarSourceContribution.scraper_id == source_id,
+        )
+    ).all():
+        row.payload_encrypted = None
+        session.add(row)
+    bump(session)
