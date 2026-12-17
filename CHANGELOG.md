@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0-beta.21](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.0.0-beta.20...v3.0.0-beta.21) (2026-12-17)
+
+
+### Features
+
+* **pricing:** list unpriced service tiers in Data Health ([abeec3a](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/abeec3a51949f5c157152da44953104bed5431b4)), closes [#1516](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1516)
+
+
+### Bug Fixes
+
+* **security:** pick up the shadow fix and except CVE-2026-119586 ([#1526](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1526)) ([3c03c8a](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/3c03c8aef101093c3ca6284c4ebd4094c5124f39))
+* **sidecar:** clear the Antigravity collector's Keychain block after a successful authorize ([c15d7ba](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/c15d7ba2813f8d7be5cc9d4056bc448c03924833))
+* **sidecar:** keep MiniMax Code's default session workspace out of project labels ([a101217](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/a1012171a731bbcc65e8cf579196586ac31aaf74))
+* **sidecar:** log the daily update-check result and why auto-update did not install ([c677b69](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/c677b69faa075f98b0185097c53483cd377e232b))
+* **sidecar:** log why Keychain authorization fails and say when a run is already in progress ([ff0d0ab](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/ff0d0ab3d72b5f6914024004f53103e1f3b84fff))
+* **sidecar:** offer newer stable releases on the beta update channel ([a408544](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/a408544b6c733dd014f16285c8864f22a9ff5e73))
+* **sidecar:** report a full disk during self-update instead of retrying and failing silently ([cb741bb](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/cb741bbf3e332f384ff1876010d675b0b7367cbd))
+* **sidecar:** restore the install when the self-update swap fails on a full disk ([59164d5](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/59164d5cc65a58a69c63724a62e3570456f5ed7e))
+
 ## [3.0.0-beta.20](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.0.0-beta.19...v3.0.0-beta.20) (2026-12-15)
 
 
