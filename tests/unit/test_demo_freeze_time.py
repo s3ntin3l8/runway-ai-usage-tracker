@@ -101,7 +101,8 @@ def test_python_runs_through_freeze_time_only_when_the_clock_is_fixed() -> None:
     assert instance._python(["-m", "uvicorn"], frozen=False, still=True)[1:] == ["-m", "uvicorn"]
 
 
-def test_the_still_server_runs_without_the_rate_limiter() -> None:
+def test_the_still_server_runs_without_the_rate_limiter(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DEMO_NO_RATELIMIT", raising=False)
     # Its windows expire on the wall clock, which stands still in the server: they would never reset.
     env = {"PATH": "/usr/bin"}
     assert instance._server_env(env, frozen=True) == {
@@ -117,8 +118,9 @@ def test_a_ticking_demo_drops_the_rate_limiter_only_on_request(
     env = {"PATH": "/usr/bin"}
     monkeypatch.setenv("DEMO_NO_RATELIMIT", "1")
     assert instance._server_env(env, frozen=False) == {**env, "RATELIMIT_ENABLED": "false"}
-    monkeypatch.setenv("DEMO_NO_RATELIMIT", "0")
-    assert instance._server_env(env, frozen=False) == env
+    for off in ("0", "false", "off", "no", ""):
+        monkeypatch.setenv("DEMO_NO_RATELIMIT", off)
+        assert instance._server_env(env, frozen=False) == env
 
 
 def test_an_invalid_demo_now_stops_the_demo_before_anything_starts(

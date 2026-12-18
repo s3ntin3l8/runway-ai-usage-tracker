@@ -357,7 +357,13 @@ def _server_env(env: dict[str, str], *, frozen: bool) -> dict[str, str]:
     A run with a ticking clock can ask for the same with `DEMO_NO_RATELIMIT=1` in the launching
     environment (the demo's own environment is built from scratch, so `RATELIMIT_ENABLED` set there
     never arrives): the UX suite loads ~25 pages from one IP and overruns the usage routes' buckets."""
-    off = frozen or os.environ.get("DEMO_NO_RATELIMIT", "") not in ("", "0")
+    requested = os.environ.get("DEMO_NO_RATELIMIT", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+    off = frozen or requested
     return {**env, "RATELIMIT_ENABLED": "false"} if off else env
 
 
