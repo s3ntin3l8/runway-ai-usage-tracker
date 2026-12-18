@@ -111,6 +111,16 @@ def test_the_still_server_runs_without_the_rate_limiter() -> None:
     assert instance._server_env(env, frozen=False) == env
 
 
+def test_a_ticking_demo_drops_the_rate_limiter_only_on_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = {"PATH": "/usr/bin"}
+    monkeypatch.setenv("DEMO_NO_RATELIMIT", "1")
+    assert instance._server_env(env, frozen=False) == {**env, "RATELIMIT_ENABLED": "false"}
+    monkeypatch.setenv("DEMO_NO_RATELIMIT", "0")
+    assert instance._server_env(env, frozen=False) == env
+
+
 def test_an_invalid_demo_now_stops_the_demo_before_anything_starts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

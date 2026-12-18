@@ -352,8 +352,13 @@ def _server_env(env: dict[str, str], *, frozen: bool) -> dict[str, str]:
     """The server's environment. With the clock fixed the server's clock stands still at DEMO_NOW
     (see freeze_time), and the rate limiter expires its windows on that same wall clock: they would
     never reset, and every limited route would refuse a visual run after its first 30-odd requests.
-    A throwaway demo on loopback has nothing to limit, so slowapi is switched off."""
-    return {**env, "RATELIMIT_ENABLED": "false"} if frozen else env
+    A throwaway demo on loopback has nothing to limit, so slowapi is switched off.
+
+    A run with a ticking clock can ask for the same with `DEMO_NO_RATELIMIT=1` in the launching
+    environment (the demo's own environment is built from scratch, so `RATELIMIT_ENABLED` set there
+    never arrives): the UX suite loads ~25 pages from one IP and overruns the usage routes' buckets."""
+    off = frozen or os.environ.get("DEMO_NO_RATELIMIT", "") not in ("", "0")
+    return {**env, "RATELIMIT_ENABLED": "false"} if off else env
 
 
 def start_demo(*, keep: bool = False) -> Demo:

@@ -109,7 +109,8 @@ reset, so on a ticking clock it drifts with the server's uptime, and a page rend
 a minute later (a slower start, or visual-kit rendering scenes in parallel) would show
 a different projection. The monotonic clock still runs, so asyncio timers and the
 response cache expire as usual; the rate limiter, which expires its windows on the
-wall clock, is switched off (`RATELIMIT_ENABLED=false`) for that server.
+wall clock, is switched off (`RATELIMIT_ENABLED=false`) for that server. A run with a ticking clock gets the
+same with `DEMO_NO_RATELIMIT=1` in the launching environment (the UX suite sets it).
 
 ## Related Files
 

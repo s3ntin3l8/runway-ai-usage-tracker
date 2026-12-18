@@ -20,7 +20,9 @@ export default defineConfig({
       // The demo only switches slowapi off when its clock is frozen, and this suite runs
       // unfrozen: its ~25 page loads from one loopback IP overrun the 30/minute buckets on
       // the usage routes, and the page under test then renders without its data (429).
-      command: 'RATELIMIT_ENABLED=false PYTHONPATH=. .venv/bin/python -m scripts.demo.instance',
+      // The demo builds its server's environment from scratch, so it takes this flag, not
+      // RATELIMIT_ENABLED itself.
+      command: 'DEMO_NO_RATELIMIT=1 PYTHONPATH=. .venv/bin/python -m scripts.demo.instance',
       cwd: '../',
       url: 'http://127.0.0.1:3965/',
       // The demo seeds the database, and it rebuilds the SPA when the
