@@ -65,6 +65,18 @@ def _apply_login_dirs(config: dict) -> None:
         logging.warning("Could not apply login-dir config", exc_info=True)
 
 
+def _apply_auto_update_local(config: dict) -> None:
+    """Mirror config.json's `auto_update` onto scripts.sidecar like the CLI daemon does,
+    so the heartbeat reports the effective value, not the server's. Never fatal."""
+    try:
+        from sidecar_app.daemon import _sidecar
+
+        local = config.get("auto_update")
+        _sidecar._AUTO_UPDATE_LOCAL = None if local is None else bool(local)
+    except Exception:
+        logging.warning("Could not apply auto_update config", exc_info=True)
+
+
 def main() -> None:  # noqa: PLR0915 — known-debt: tray-app bootstrap entrypoint, splits poorly
     from app.core.console import force_utf8_console
     from scripts.sidecar_pkg.runtime_cleanup import release_retired_runtime
@@ -122,6 +134,7 @@ def main() -> None:  # noqa: PLR0915 — known-debt: tray-app bootstrap entrypoi
             config = dict(_FALLBACK_CONFIG)
 
     _apply_login_dirs(config)
+    _apply_auto_update_local(config)
 
     # 3. Inject runtime metadata into config before handing to daemon
     config["sidecar_version"] = __version__
@@ -189,6 +202,7 @@ def main() -> None:  # noqa: PLR0915 — known-debt: tray-app bootstrap entrypoi
         config.clear()
         config.update(new_config)
         _apply_login_dirs(new_config)
+        _apply_auto_update_local(new_config)
 
         credentials_changed = (new_key != old_key) or (new_url != old_url)
         if credentials_changed:
