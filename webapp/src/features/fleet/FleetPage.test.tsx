@@ -1405,3 +1405,89 @@ describe('Fleet settings dialog shell', () => {
     expect(await dialog.findByRole('region', { name: 'Keychain sources' })).toBeInTheDocument();
   });
 });
+
+describe('FleetPage Update all', () => {
+  const behind = (id: string) => sidecar({ sidecar_id: id, hostname: id, update_available: true });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(api.fetchUntaggedCredentials).mockReset().mockResolvedValue({
+      items: [],
+      counts_by_sidecar: {},
+    });
+    vi.mocked(api.fetchProviderConfigs).mockReset().mockResolvedValue({ providers: [] });
+    vi.mocked(api.fetchAppConfig).mockReset().mockResolvedValue({ env_timezone: 'UTC' });
+    vi.mocked(api.triggerSidecarUpdate)
+      .mockReset()
+      .mockResolvedValue({ status: 'queued' } as never);
+  });
+
+  const confirm = async () => {
+    renderWithProviders(<FleetPage />);
+    await userEvent.click(await screen.findByRole('button', { name: /update all \(1\)/i }));
+    const dialog = await screen.findByRole('dialog');
+    const buttons = within(dialog).getAllByRole('button');
+    await userEvent.click(buttons[buttons.length - 1]);
+  };
+
+  it('re-reads the list after the release check and queues every sidecar behind', async () => {
+    vi.mocked(api.fetchSidecars)
+      .mockResolvedValueOnce({ sidecars: [behind('a'), sidecar({ sidecar_id: 'b' })] })
+      .mockResolvedValue({ sidecars: [behind('a'), behind('b')] });
+    // The check settles only once released; the refetch must wait for it.
+    let releaseCheck!: () => void;
+    vi.mocked(api.checkForUpdates).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          releaseCheck = () => resolve({ update_available: false, current_version: '1' } as never);
+        }),
+    );
+    renderWithProviders(<FleetPage />);
+    await userEvent.click(await screen.findByRole('button', { name: /update all \(1\)/i }));
+    const dialog = await screen.findByRole('dialog');
+    const buttons = within(dialog).getAllByRole('button');
+    await userEvent.click(buttons[buttons.length - 1]);
+    await waitFor(() => expect(api.checkForUpdates).toHaveBeenCalled());
+    const fetchesBeforeCheck = vi.mocked(api.fetchSidecars).mock.calls.length;
+    // Give a premature refetch the chance to happen.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(vi.mocked(api.fetchSidecars).mock.calls.length).toBe(fetchesBeforeCheck);
+    expect(api.triggerSidecarUpdate).not.toHaveBeenCalled();
+    releaseCheck();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('2 sidecars queued for update'));
+    expect(api.triggerSidecarUpdate).toHaveBeenCalledWith('a');
+    expect(api.triggerSidecarUpdate).toHaveBeenCalledWith('b');
+    expect(vi.mocked(api.fetchSidecars).mock.calls.length).toBeGreaterThan(fetchesBeforeCheck);
+  });
+
+  it('blames the list refresh, not the release check, when only the refetch fails', async () => {
+    vi.mocked(api.fetchSidecars)
+      .mockResolvedValueOnce({ sidecars: [behind('a')] })
+      .mockRejectedValue(new Error('boom'));
+    vi.mocked(api.checkForUpdates).mockResolvedValue({
+      update_available: false,
+      current_version: '1',
+    } as never);
+    await confirm();
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        expect.stringMatching(/1 sidecar queued.*list could not be refreshed/),
+      ),
+    );
+    expect(toast.success).not.toHaveBeenCalledWith(expect.stringMatching(/release check failed/));
+    expect(api.triggerSidecarUpdate).toHaveBeenCalledWith('a');
+  });
+
+  it('falls back to the current list and says so when the release check fails', async () => {
+    vi.mocked(api.fetchSidecars).mockResolvedValue({ sidecars: [behind('a')] });
+    vi.mocked(api.checkForUpdates).mockRejectedValue(new Error('github down'));
+    await confirm();
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        expect.stringMatching(/1 sidecar queued.*release check failed/),
+      ),
+    );
+    expect(api.triggerSidecarUpdate).toHaveBeenCalledTimes(1);
+    expect(api.triggerSidecarUpdate).toHaveBeenCalledWith('a');
+  });
+});
