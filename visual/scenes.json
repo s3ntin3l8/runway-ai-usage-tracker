@@ -98,6 +98,7 @@
         { "click": "role=dialog >> role=button[name=/^Claude/] >> nth=0" },
         { "wait": 600 },
         { "click": "role=button[name=\"Connect a credential later\"]" },
+        { "waitFor": "role=dialog >> #wiz-later-id" },
         { "wait": 600 }
       ]
     },
