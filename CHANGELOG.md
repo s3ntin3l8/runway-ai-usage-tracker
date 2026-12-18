@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.0.0-beta.21...v3.0.0) (2026-12-18)
+
+
+### Bug Fixes
+
+* **fleet:** refresh the release check before Update all queues sidecars ([a2a9732](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/a2a9732d88d69e42d5405d3004e3440cf53f22ee))
+
 ## [3.0.0-beta.21](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.0.0-beta.20...v3.0.0-beta.21) (2026-12-17)
 
 
