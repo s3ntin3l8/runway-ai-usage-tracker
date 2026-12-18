@@ -115,21 +115,41 @@ export function FleetPage() {
   });
 
   // Fan the per-sidecar update endpoint out over every sidecar with a pending
-  // update. allSettled so one failure doesn't abort the rest; we report the tally.
+  // update. The server's release check only polls GitHub daily, so force a
+  // check and re-read the list first: the dialog's list may be stale. If the
+  // check fails, fall back to that list. allSettled so one failure doesn't
+  // abort the rest; we report the tally.
   const updateAll = useMutation({
     mutationFn: async () => {
+      let targets = updatable;
+      let checkFailed = false;
+      try {
+        await checkForUpdates();
+        const fresh = await queryClient.fetchQuery({
+          queryKey: ['fleet', 'sidecars'],
+          queryFn: fetchSidecars,
+          staleTime: 0,
+        });
+        targets = fresh.sidecars.filter((s) => s.update_available);
+        void queryClient.invalidateQueries({ queryKey: ['system', 'settings'] });
+      } catch {
+        checkFailed = true;
+      }
       const results = await Promise.allSettled(
-        updatable.map((s) => triggerSidecarUpdate(s.sidecar_id)),
+        targets.map((s) => triggerSidecarUpdate(s.sidecar_id)),
       );
       const updated_count = results.filter((r) => r.status === 'fulfilled').length;
-      return { updated_count, failed_count: results.length - updated_count };
+      return { updated_count, failed_count: results.length - updated_count, checkFailed };
     },
-    onSuccess: ({ updated_count, failed_count }) => {
+    onSuccess: ({ updated_count, failed_count, checkFailed }) => {
       void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      const note = checkFailed ? ' (the release check failed, so the list may be out of date)' : '';
       if (failed_count === 0) {
-        toast.success(`${updated_count} sidecar${updated_count === 1 ? '' : 's'} queued for update`);
+        toast.success(
+          `${updated_count} sidecar${updated_count === 1 ? '' : 's'} queued for update${note}`,
+        );
       } else {
-        toast.error(`Updated ${updated_count}, failed ${failed_count}`);
+        toast.error(`Updated ${updated_count}, failed ${failed_count}${note}`);
       }
       setConfirmUpdateAll(false);
     },

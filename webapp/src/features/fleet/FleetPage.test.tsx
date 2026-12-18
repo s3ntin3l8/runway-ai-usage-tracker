@@ -1405,3 +1405,53 @@ describe('Fleet settings dialog shell', () => {
     expect(await dialog.findByRole('region', { name: 'Keychain sources' })).toBeInTheDocument();
   });
 });
+
+describe('FleetPage Update all', () => {
+  const behind = (id: string) =>
+    sidecar({ sidecar_id: id, hostname: id, update_available: true });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(api.fetchUntaggedCredentials).mockReset().mockResolvedValue({
+      items: [],
+      counts_by_sidecar: {},
+    });
+    vi.mocked(api.fetchProviderConfigs).mockReset().mockResolvedValue({ providers: [] });
+    vi.mocked(api.fetchAppConfig).mockReset().mockResolvedValue({ env_timezone: 'UTC' });
+    vi.mocked(api.triggerSidecarUpdate).mockReset().mockResolvedValue({ status: 'queued' } as never);
+  });
+
+  const confirm = async () => {
+    renderWithProviders(<FleetPage />);
+    await userEvent.click(await screen.findByRole('button', { name: /update all \(1\)/i }));
+    const dialog = await screen.findByRole('dialog');
+    const buttons = within(dialog).getAllByRole('button');
+    await userEvent.click(buttons[buttons.length - 1]);
+  };
+
+  it('re-reads the list after the release check and queues every sidecar behind', async () => {
+    vi.mocked(api.fetchSidecars)
+      .mockResolvedValueOnce({ sidecars: [behind('a'), sidecar({ sidecar_id: 'b' })] })
+      .mockResolvedValue({ sidecars: [behind('a'), behind('b')] });
+    vi.mocked(api.checkForUpdates).mockResolvedValue({
+      update_available: false,
+      current_version: '1',
+    } as never);
+    await confirm();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('2 sidecars queued for update'));
+    expect(api.checkForUpdates).toHaveBeenCalled();
+    expect(api.triggerSidecarUpdate).toHaveBeenCalledWith('a');
+    expect(api.triggerSidecarUpdate).toHaveBeenCalledWith('b');
+  });
+
+  it('falls back to the current list and says so when the release check fails', async () => {
+    vi.mocked(api.fetchSidecars).mockResolvedValue({ sidecars: [behind('a')] });
+    vi.mocked(api.checkForUpdates).mockRejectedValue(new Error('github down'));
+    await confirm();
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/1 sidecar queued.*release check failed/)),
+    );
+    expect(api.triggerSidecarUpdate).toHaveBeenCalledTimes(1);
+    expect(api.triggerSidecarUpdate).toHaveBeenCalledWith('a');
+  });
+});
