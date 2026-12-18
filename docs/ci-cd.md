@@ -149,9 +149,13 @@ The release job runs `docker-publish.yml` with `push-release: true` (the
 `release-channel` input selects stable or beta) and `sidecar-build.yml` for the
 sidecar assets. The sidecar assets carry `SHA256SUMS.txt` and Sigstore keyless
 bundles; the image is signed with cosign by the shared workflow. Verification
-commands are in [`SECURITY.md`](SECURITY.md). While
-`release-please-config.json` sets `prerelease: true`, every release is a beta;
-promoting a stable release means removing prerelease mode first.
+commands are in [`SECURITY.md`](SECURITY.md). Releases are stable: the
+`3.0.0-beta.N` series ended when `release-please-config.json` left prerelease
+mode. Until `3.0.0` ships, the config pins `"release-as": "3.0.0"` so Release
+Please does not derive the version from `3.0.0-beta.N`; the pin is removed in
+the next change after the release, and later versions follow Conventional
+Commits. The beta channel and its `:beta` image tag stay for a future
+prerelease, but nothing publishes them now.
 
 ### The release PR's checks
 
