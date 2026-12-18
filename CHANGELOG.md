@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.1](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.0.0...v3.0.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **sidecar:** tray app reports the server's auto-update flag to the dashboard, ignoring config.json ([1e5162a](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/1e5162a9875293fca6a4c05d3220d3492b51a0b8))
+* **webapp:** charts stay at their old width when the window narrows ([f241a3b](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/f241a3ba2c096bdfba14dfbb5dfc6f2535393032))
+
 ## [3.0.0](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.0.0-beta.21...v3.0.0) (2026-12-18)
 
 
