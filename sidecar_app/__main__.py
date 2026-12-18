@@ -77,6 +77,13 @@ def _apply_auto_update_local(config: dict) -> None:
         logging.warning("Could not apply auto_update config", exc_info=True)
 
 
+def _apply_config_overrides(config: dict) -> None:
+    """Config-driven sidecar settings applied at startup and on every reload, so the
+    two paths cannot drift apart."""
+    _apply_login_dirs(config)
+    _apply_auto_update_local(config)
+
+
 def main() -> None:  # noqa: PLR0915 — known-debt: tray-app bootstrap entrypoint, splits poorly
     from app.core.console import force_utf8_console
     from scripts.sidecar_pkg.runtime_cleanup import release_retired_runtime
@@ -133,8 +140,7 @@ def main() -> None:  # noqa: PLR0915 — known-debt: tray-app bootstrap entrypoi
         except Exception:
             config = dict(_FALLBACK_CONFIG)
 
-    _apply_login_dirs(config)
-    _apply_auto_update_local(config)
+    _apply_config_overrides(config)
 
     # 3. Inject runtime metadata into config before handing to daemon
     config["sidecar_version"] = __version__
@@ -201,8 +207,7 @@ def main() -> None:  # noqa: PLR0915 — known-debt: tray-app bootstrap entrypoi
 
         config.clear()
         config.update(new_config)
-        _apply_login_dirs(new_config)
-        _apply_auto_update_local(new_config)
+        _apply_config_overrides(new_config)
 
         credentials_changed = (new_key != old_key) or (new_url != old_url)
         if credentials_changed:

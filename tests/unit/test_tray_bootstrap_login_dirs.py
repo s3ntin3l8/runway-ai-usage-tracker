@@ -1,4 +1,4 @@
-"""The tray bootstrap must honour claude_config_dirs / codex_home like the CLI daemon."""
+"""The tray bootstrap must honour claude_config_dirs / codex_home / auto_update like the CLI daemon."""
 
 from unittest.mock import MagicMock
 
@@ -39,13 +39,13 @@ def test_tray_auto_update_config_beats_server_flag_across_reload(monkeypatch):
     monkeypatch.setattr(_sidecar, "_AUTO_UPDATE_SERVER", True)
     monkeypatch.setattr(_sidecar, "_UPDATE_CHANNEL", "stable")
 
-    tray_main._apply_auto_update_local({"auto_update": False})
+    tray_main._apply_config_overrides({"auto_update": False})
     assert _sidecar._reported_update_settings()[1] is False
 
     # Hot reload with the same value keeps it; removing the key defers to the server.
-    tray_main._apply_auto_update_local({"auto_update": False})
+    tray_main._apply_config_overrides({"auto_update": False})
     assert _sidecar._reported_update_settings()[1] is False
-    tray_main._apply_auto_update_local({})
+    tray_main._apply_config_overrides({})
     assert _sidecar._reported_update_settings()[1] is True
-    tray_main._apply_auto_update_local({"auto_update": False})
+    tray_main._apply_config_overrides({"auto_update": False})
     assert _sidecar._reported_update_settings()[1] is False
