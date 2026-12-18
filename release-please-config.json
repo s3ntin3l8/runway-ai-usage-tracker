@@ -4,7 +4,6 @@
   "include-component-in-tag": false,
   "packages": {
     ".": {
-      "release-as": "3.0.0",
       "extra-files": [
         "pyproject.toml",
         "app/__init__.py"
