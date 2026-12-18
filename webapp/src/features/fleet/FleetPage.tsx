@@ -2,38 +2,44 @@
 // the pause/resume/rename/delete controls. Also hosts the
 // silent-listener "Untagged credentials" banner + per-card badge (PR #288).
 
-import { useEffect, useRef, useState } from 'react';
-import { useLocation, useSearchParams } from 'react-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CircleArrowUp, CircleAlert, Plus, RefreshCw, Server } from 'lucide-react';
-import { toast } from 'sonner';
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useSearchParams } from "react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  CircleArrowUp,
+  CircleAlert,
+  Plus,
+  RefreshCw,
+  Server,
+} from "lucide-react";
+import { toast } from "sonner";
 import {
   checkForUpdates,
   fetchSidecars,
   fetchUntaggedCredentials,
   triggerSidecarUpdate,
-} from '@/api/endpoints';
-import type { Sidecar, UntaggedCredential } from '@/api/types';
-import { PageHeader } from '@/components/layout/PageHeader';
-import { Button } from '@/components/ui/Button';
-import { EmptyState } from '@/components/ui/EmptyState';
-import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog';
-import { Skeleton, SkeletonRegion } from '@/components/ui/Skeleton';
-import { AddSidecarCard } from './AddSidecarCard';
-import { DeleteSidecarDialog } from './DeleteSidecarDialog';
-import { isOnline } from './isOnline';
-import { PendingUsageEventsCard } from './PendingUsageEventsCard';
-import { buildSidecarNameMap } from './queries';
-import { SidecarCard } from './SidecarCard';
-import { SidecarSettingsDialog } from './SidecarSettingsDialog';
-import { UntaggedBanner } from './UntaggedBanner';
-import { UntaggedCredentialsDialog } from './UntaggedCredentialsDialog';
-import { UpdateSidecarDialog } from './UpdateSidecarDialog';
+} from "@/api/endpoints";
+import type { Sidecar, UntaggedCredential } from "@/api/types";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
+import { Skeleton, SkeletonRegion } from "@/components/ui/Skeleton";
+import { AddSidecarCard } from "./AddSidecarCard";
+import { DeleteSidecarDialog } from "./DeleteSidecarDialog";
+import { isOnline } from "./isOnline";
+import { PendingUsageEventsCard } from "./PendingUsageEventsCard";
+import { buildSidecarNameMap } from "./queries";
+import { SidecarCard } from "./SidecarCard";
+import { SidecarSettingsDialog } from "./SidecarSettingsDialog";
+import { UntaggedBanner } from "./UntaggedBanner";
+import { UntaggedCredentialsDialog } from "./UntaggedCredentialsDialog";
+import { UpdateSidecarDialog } from "./UpdateSidecarDialog";
 
 export function FleetPage() {
   const queryClient = useQueryClient();
   const sidecars = useQuery({
-    queryKey: ['fleet', 'sidecars'],
+    queryKey: ["fleet", "sidecars"],
     queryFn: fetchSidecars,
     refetchInterval: 60_000,
   });
@@ -41,7 +47,7 @@ export function FleetPage() {
   // cadence as the sidecar list so the banner and per-card badge stay
   // current without forcing a fresh sidecar heartbeat on the wire.
   const untagged = useQuery({
-    queryKey: ['fleet', 'untagged_credentials', 'all'],
+    queryKey: ["fleet", "untagged_credentials", "all"],
     queryFn: () => fetchUntaggedCredentials(),
     refetchInterval: 60_000,
   });
@@ -52,13 +58,15 @@ export function FleetPage() {
   const [showAdd, setShowAdd] = useState(false);
   // Silent-listener dialog selection. `undefined` means no single credential
   // is selected; `null` opens all pending credentials; an entry opens that row.
-  const [tagDialogEntry, setTagDialogEntry] = useState<UntaggedCredential | null | undefined>(
-    undefined,
-  );
+  const [tagDialogEntry, setTagDialogEntry] = useState<
+    UntaggedCredential | null | undefined
+  >(undefined);
   // Set when the resolver should list every untagged credential of one sidecar.
   const [tagDialogSidecar, setTagDialogSidecar] = useState<string | null>(null);
 
-  const updatable = (sidecars.data?.sidecars ?? []).filter((s) => s.update_available);
+  const updatable = (sidecars.data?.sidecars ?? []).filter(
+    (s) => s.update_available,
+  );
 
   // Deep links from other pages (`/fleet#sidecar-<id>`)
   // land on the sidecar's card once the list has loaded.
@@ -76,35 +84,42 @@ export function FleetPage() {
     } catch {
       // A malformed escape: fall back to the raw fragment.
     }
-    document.getElementById(id)?.scrollIntoView?.({ block: 'center' });
+    document.getElementById(id)?.scrollIntoView?.({ block: "center" });
   }, [hash, sidecarsLoaded]);
 
   // `/fleet?settings=<id>` opens that sidecar's settings (the Credentials keep-alive note links
   // here). Once per value, so closing the dialog isn't undone by the next poll.
   const [searchParams, setSearchParams] = useSearchParams();
-  const settingsParam = searchParams.get('settings');
+  const settingsParam = searchParams.get("settings");
   const handledSettings = useRef<string | null>(null);
   useEffect(() => {
-    if (!settingsParam || !sidecarsLoaded || handledSettings.current === settingsParam) return;
+    if (
+      !settingsParam ||
+      !sidecarsLoaded ||
+      handledSettings.current === settingsParam
+    )
+      return;
     handledSettings.current = settingsParam;
     setSettingsId(settingsParam);
     setSearchParams(
       (prev) => {
-        prev.delete('settings');
+        prev.delete("settings");
         return prev;
       },
       { replace: true },
     );
   }, [settingsParam, sidecarsLoaded, setSearchParams]);
-  const settingsSidecar = (sidecars.data?.sidecars ?? []).find((s) => s.sidecar_id === settingsId) ?? null;
+  const settingsSidecar =
+    (sidecars.data?.sidecars ?? []).find((s) => s.sidecar_id === settingsId) ??
+    null;
 
   // Force a GitHub release poll, then refresh both the sidecar badges and the
   // server-update banner (both read the same server-side cache).
   const check = useMutation({
     mutationFn: checkForUpdates,
     onSuccess: (res) => {
-      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
-      void queryClient.invalidateQueries({ queryKey: ['system', 'settings'] });
+      void queryClient.invalidateQueries({ queryKey: ["fleet", "sidecars"] });
+      void queryClient.invalidateQueries({ queryKey: ["system", "settings"] });
       toast.success(
         res.update_available
           ? `Runway v${res.latest_version} is available`
@@ -123,30 +138,56 @@ export function FleetPage() {
     mutationFn: async () => {
       let targets = updatable;
       let checkFailed = false;
+      let refreshFailed = false;
       try {
         await checkForUpdates();
-        const fresh = await queryClient.fetchQuery({
-          queryKey: ['fleet', 'sidecars'],
-          queryFn: fetchSidecars,
-          staleTime: 0,
+        void queryClient.invalidateQueries({
+          queryKey: ["system", "settings"],
         });
-        targets = fresh.sidecars.filter((s) => s.update_available);
-        void queryClient.invalidateQueries({ queryKey: ['system', 'settings'] });
       } catch {
         checkFailed = true;
+      }
+      // Re-read even when the check failed: the list may still have moved.
+      if (!checkFailed) {
+        try {
+          const fresh = await queryClient.fetchQuery({
+            queryKey: ["fleet", "sidecars"],
+            queryFn: fetchSidecars,
+            staleTime: 0,
+          });
+          targets = fresh.sidecars.filter((s) => s.update_available);
+        } catch {
+          refreshFailed = true;
+        }
       }
       const results = await Promise.allSettled(
         targets.map((s) => triggerSidecarUpdate(s.sidecar_id)),
       );
-      const updated_count = results.filter((r) => r.status === 'fulfilled').length;
-      return { updated_count, failed_count: results.length - updated_count, checkFailed };
+      const updated_count = results.filter(
+        (r) => r.status === "fulfilled",
+      ).length;
+      return {
+        updated_count,
+        failed_count: results.length - updated_count,
+        checkFailed,
+        refreshFailed,
+      };
     },
-    onSuccess: ({ updated_count, failed_count, checkFailed }) => {
-      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
-      const note = checkFailed ? ' (the release check failed, so the list may be out of date)' : '';
+    onSuccess: ({
+      updated_count,
+      failed_count,
+      checkFailed,
+      refreshFailed,
+    }) => {
+      void queryClient.invalidateQueries({ queryKey: ["fleet", "sidecars"] });
+      const note = checkFailed
+        ? " (the release check failed, so the list may be out of date)"
+        : refreshFailed
+          ? " (the sidecar list could not be refreshed, so it may be out of date)"
+          : "";
       if (failed_count === 0) {
         toast.success(
-          `${updated_count} sidecar${updated_count === 1 ? '' : 's'} queued for update${note}`,
+          `${updated_count} sidecar${updated_count === 1 ? "" : "s"} queued for update${note}`,
         );
       } else {
         toast.error(`Updated ${updated_count}, failed ${failed_count}${note}`);
@@ -170,7 +211,7 @@ export function FleetPage() {
             {(sidecars.data?.sidecars.length ?? 0) > 0 ? (
               <Button
                 size="sm"
-                variant={showAdd ? 'primary' : 'secondary'}
+                variant={showAdd ? "primary" : "secondary"}
                 aria-expanded={showAdd}
                 onClick={() => setShowAdd((v) => !v)}
               >
@@ -218,7 +259,11 @@ export function FleetPage() {
             icon={CircleAlert}
             title="Could not load the sidecars"
             description={sidecars.error.message}
-            action={<Button size="sm" onClick={() => void sidecars.refetch()}>Retry</Button>}
+            action={
+              <Button size="sm" onClick={() => void sidecars.refetch()}>
+                Retry
+              </Button>
+            }
           />
         ) : (sidecars.data?.sidecars.length ?? 0) === 0 ? (
           <>
@@ -252,7 +297,9 @@ export function FleetPage() {
                 <SidecarCard
                   key={s.sidecar_id}
                   sidecar={s}
-                  untaggedCount={untagged.data?.counts_by_sidecar[s.sidecar_id] ?? 0}
+                  untaggedCount={
+                    untagged.data?.counts_by_sidecar[s.sidecar_id] ?? 0
+                  }
                   onSettings={() => setSettingsId(s.sidecar_id)}
                   onUpdate={() => setUpdating(s)}
                   onResolveUntagged={() => {
@@ -278,8 +325,14 @@ export function FleetPage() {
           setDeleting(sc);
         }}
       />
-      <DeleteSidecarDialog sidecar={deleting} onClose={() => setDeleting(null)} />
-      <UpdateSidecarDialog sidecar={updating} onClose={() => setUpdating(null)} />
+      <DeleteSidecarDialog
+        sidecar={deleting}
+        onClose={() => setDeleting(null)}
+      />
+      <UpdateSidecarDialog
+        sidecar={updating}
+        onClose={() => setUpdating(null)}
+      />
       <UntaggedCredentialsDialog
         open={tagDialogEntry !== undefined || tagDialogSidecar !== null}
         singleEntry={tagDialogEntry ?? undefined}
@@ -295,13 +348,15 @@ export function FleetPage() {
           if (!open) setConfirmUpdateAll(false);
         }}
         title="Push update to all?"
-        description={`${updatable.length} sidecar${updatable.length === 1 ? '' : 's'} with a pending update`}
+        description={`${updatable.length} sidecar${updatable.length === 1 ? "" : "s"} with a pending update`}
       >
         <p className="text-sm text-fg-muted">
-          Queues the latest build for{' '}
-          {updatable.map((s) => s.custom_name || s.hostname || s.sidecar_id).join(', ')}. Each
-          downloads, verifies, and installs the update on its next check-in, then restarts itself.
-          Collection resumes automatically.
+          Queues the latest build for{" "}
+          {updatable
+            .map((s) => s.custom_name || s.hostname || s.sidecar_id)
+            .join(", ")}
+          . Each downloads, verifies, and installs the update on its next
+          check-in, then restarts itself. Collection resumes automatically.
         </p>
         <div className="mt-4 flex justify-end gap-2">
           <Button onClick={() => setConfirmUpdateAll(false)}>Cancel</Button>
