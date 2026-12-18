@@ -78,12 +78,12 @@ export function InsightsPage() {
 
         <TopModelsCard range={range} />
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <TopProjectsCard range={range} />
           <TopToolsCard range={range} />
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <TopSessionsCard range={range} />
           <TopHostsCard range={range} />
         </div>

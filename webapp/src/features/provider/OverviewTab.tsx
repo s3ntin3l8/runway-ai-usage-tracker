@@ -188,7 +188,7 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
         excludeCache={excludeCache}
       />
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Token mix · {scopeLabel}</CardTitle>
@@ -242,7 +242,7 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
       {kind === 'quota' && (
         <>
           <h2 className="-mb-2 text-sm font-semibold text-fg">Current quota window</h2>
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>
                 <CardTitle>Quota windows</CardTitle>
