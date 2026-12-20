@@ -232,6 +232,11 @@ class EventIngestor:
         first statement of the transaction, because ``ingest`` reads before it
         inserts and a prior WAL read snapshot cannot upgrade once another
         connection commits.
+
+        ``ingest`` commits the transaction on success (and rolls back on
+        error), which releases that reservation. Callers with further database
+        work afterwards must commit if needed and call
+        ``reserve_source_writes`` again before their next read.
         """
         result = IngestResult(events_received=len(pushes))
         redirects: dict[str, tuple[str, str] | None] = {}

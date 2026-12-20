@@ -439,6 +439,10 @@ def _promote_pending_event_rows(
     # the promotion loop reads or inserts so contention waits on busy_timeout.
     session.commit()
     reserve_source_writes(session)
+    # Track whether EventIngestor.ingest just committed and released the writer
+    # reservation; re-take it before the next read/refresh/ingest so no
+    # subsequent transaction upgrades an unreserved WAL read snapshot.
+    needs_reserve = False
     pushes_by_sidecar: dict[str, list[UsageEventPush]] = {}
     event_key_counts: dict[tuple[str, str], int] = {}
     for row in rows:
@@ -446,6 +450,9 @@ def _promote_pending_event_rows(
         event_key_counts[event_key] = event_key_counts.get(event_key, 0) + 1
     ingestor = EventIngestor(session)
     for row in rows:
+        if needs_reserve:
+            reserve_source_writes(session)
+            needs_reserve = False
         redirected = target_provider_id != account_config_provider_id(row.provider_id)
         payload = UsageEventPush.model_validate_json(row.payload_json).model_copy(
             update={"account_id": account_id, "account_source": "tag"}
@@ -492,11 +499,19 @@ def _promote_pending_event_rows(
             # Keep duplicate replays sequential: a later copy must observe
             # the first promoted row and reuse its sidecar identity.
             ingestor.ingest([payload], sidecar_id=promotion_sidecar)
+            needs_reserve = True
         else:
             pushes_by_sidecar.setdefault(promotion_sidecar, []).append(payload)
     for sidecar_id, pushes in pushes_by_sidecar.items():
+        if needs_reserve:
+            reserve_source_writes(session)
+            needs_reserve = False
         ingestor.ingest(pushes, sidecar_id=sidecar_id)
+        needs_reserve = True
     if clear_pending:
+        if needs_reserve:
+            reserve_source_writes(session)
+            needs_reserve = False
         for row in rows:
             session.delete(row)
         session.commit()

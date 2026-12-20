@@ -320,6 +320,10 @@ def _commit(
                 .ingest(events, sidecar_id=support.CLOUD_SIDECAR_ID)
                 .events_inserted
             )
+            # EventIngestor.ingest commits and releases the writer reservation;
+            # re-take it before the checkpoint SELECT so contention waits on
+            # busy_timeout instead of failing the read-snapshot upgrade.
+            reserve_source_writes(session)
         row = session.exec(
             select(ClaudeCloudSessionCheckpoint).where(
                 ClaudeCloudSessionCheckpoint.account_id == account,
