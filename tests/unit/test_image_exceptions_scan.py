@@ -35,7 +35,15 @@ ARCHITECTURES = ("amd64", "arm64")
 # (`apt-get upgrade -y`) before a new published image is recorded in
 # `published-release.json`. Keep this empty unless a point release lands
 # between releases on a package with an active `wont-fix` exception (#1130).
-CANDIDATE_POINT_RELEASE_EXCEPTIONS: frozenset[tuple[str, str, str, str, str]] = frozenset()
+CANDIDATE_POINT_RELEASE_EXCEPTIONS: frozenset[tuple[str, str, str, str, str]] = frozenset(
+    {
+        # Published after the recorded scan; drop at the next renewal (#1164).
+        ("CVE-2026-154739", "debian:distro:debian:13", "libsqlite3-0", "3.46.1-7+deb13u2", "amd64"),
+        ("CVE-2026-154739", "debian:distro:debian:13", "libsqlite3-0", "3.46.1-7+deb13u2", "arm64"),
+        ("CVE-2026-154740", "debian:distro:debian:13", "libsqlite3-0", "3.46.1-7+deb13u2", "amd64"),
+        ("CVE-2026-154740", "debian:distro:debian:13", "libsqlite3-0", "3.46.1-7+deb13u2", "arm64"),
+    }
+)
 
 
 def _scan() -> dict:
