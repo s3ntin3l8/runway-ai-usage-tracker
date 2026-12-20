@@ -21,6 +21,7 @@ from app.models.db_credentials import (
     ProviderAccountMerge,
     ProviderConfig,
 )
+from app.models.db_opencode_console import OpenCodeConsoleState
 from app.models.db_sidecar import (
     SidecarDevice,
     SidecarPairingCode,
@@ -64,6 +65,7 @@ __all__ = [
     "encryption_service",
     "LatestUsage",
     "LatestUsageContribution",
+    "OpenCodeConsoleState",
     "PendingCredentialTag",
     "PendingUsageEvent",
     "ProviderAccountLabel",

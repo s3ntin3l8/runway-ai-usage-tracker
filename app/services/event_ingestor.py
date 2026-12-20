@@ -18,6 +18,7 @@ from app.core.date_utils import parse_iso8601_utc
 from app.core.source_apps import CLAUDE_CODE
 from app.models.db import PendingUsageEvent, ProviderConfig, UsageEvent
 from app.models.schemas import UsageEventPush
+from app.services import opencode_console_coverage
 from app.services.account_identity import (
     account_config_provider_id,
     canonical_account_id,
@@ -42,6 +43,18 @@ class IngestResult:
     # Already stored under another account and moved to the pushed one.
     events_reattributed: int = 0
     windows_closed: int = 0
+
+
+def _may_be_console_covered(push: UsageEventPush, sidecar_id: str | None) -> bool:
+    """A sidecar's Go-tier OpenCode event: the one kind the console request log also reports.
+
+    A request routed elsewhere (a different ``raw_provider_id``, e.g. Zen) is not in the Go log.
+    """
+    return (
+        push.provider_id == "opencode"
+        and sidecar_id != opencode_console_coverage.CONSOLE_SIDECAR_ID
+        and push.raw_provider_id in (None, "opencode-go")
+    )
 
 
 # Everything a re-attributed row takes from the re-push. Identity columns
@@ -237,8 +250,21 @@ class EventIngestor:
         native_accounts: dict[str, set[str]] = {}
         # One read per batch: the same operator patterns label every event.
         worktree_patterns = get_worktree_patterns(self.session)
+        console_coverage = None
         try:
             for push in pushes:
+                if _may_be_console_covered(push, sidecar_id):
+                    if console_coverage is None:
+                        console_coverage = opencode_console_coverage.console_coverage(self.session)
+                    if console_coverage.covers(
+                        push.account_id,
+                        int(parse_iso8601_utc(push.ts).timestamp() * 1000),
+                        account_known=canonical_account_id(push.account_id) != "default",
+                    ):
+                        # The OpenCode console log lists this request under its account; the
+                        # sidecar's copy would count it twice.
+                        result.events_duplicate += 1
+                        continue
                 if is_redirect_source_provider(push.provider_id):
                     if push.provider_id not in redirects:
                         tag = CredentialTagRepo.get_redirect(

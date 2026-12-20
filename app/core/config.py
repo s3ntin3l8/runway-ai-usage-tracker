@@ -182,6 +182,10 @@ class Settings(BaseSettings):
     # docs/collection_logic.md and docs/claude-cloud-event-contract.md.
     CLAUDE_CLOUD_COLLECTOR_ENABLED: bool = True
     CLAUDE_CLOUD_COLLECTOR_INTERVAL_SECONDS: int = 1800
+    # Usage events read from each OpenCode account's console request log. A no-op for an account
+    # without console cookies. See app/services/opencode_console_events.py.
+    OPENCODE_CONSOLE_EVENTS_ENABLED: bool = True
+    OPENCODE_CONSOLE_EVENTS_INTERVAL_SECONDS: int = 300
 
     KEYCHAIN_PROMPT_MODE: str = "always"
 

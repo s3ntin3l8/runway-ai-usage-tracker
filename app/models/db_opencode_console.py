@@ -1,0 +1,20 @@
+from sqlmodel import Field, SQLModel
+
+
+class OpenCodeConsoleState(SQLModel, table=True):  # type: ignore[call-arg]
+    """Per-account progress and outcome of the OpenCode console usage-event collector."""
+
+    __tablename__ = "opencode_console_state"
+    account_id: str = Field(primary_key=True)
+    # ``startedAt`` (epoch ms) of the newest request an earlier cycle ingested; the next cycle
+    # reads back to here, so a request still in flight is never skipped.
+    high_water_ms: int = 0
+    # Start (epoch ms) of the window the console log has covered since the first good cycle. The
+    # sidecar's own events from before it are not in the console and stay.
+    covered_since_ms: int = 0
+    cycles: int = 0
+    last_cycle_at: float = 0
+    last_outcome: str = "never_run"
+    last_events: int = 0
+    # Cycles in a row that failed; 0 after a successful one.
+    consecutive_failures: int = 0

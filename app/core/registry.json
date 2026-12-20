@@ -367,7 +367,7 @@
       "api_key_label": "OpenCode Go API Key (api)",
       "api_key_help": "Sidecar discovers opencode-go keys from auth.json; keys without a known account identity must be tagged in Settings.",
       "session_cookie_label": "Session Cookies (web fallback)",
-      "session_cookie_help": "Paste both the 'auth' and '__Host-console_session' cookies from opencode.ai",
+      "session_cookie_help": "Paste both the 'auth' and '__Host-console_session' cookies from opencode.ai. Also gives this account its own per-request usage history (exact when several keys share a host).",
       "rules": [
         {
           "type": "file",

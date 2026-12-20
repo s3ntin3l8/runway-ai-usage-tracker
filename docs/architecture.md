@@ -97,6 +97,12 @@ share a unit.
 | `audit_log` | Append-only record of admin mutations. Diagnostic, not legal-grade. |
 | `api_keys` | Named, revocable scoped API keys (`usage:read`); SHA-256 of the secret only. |
 
+### OpenCode console
+
+| Table | Role |
+|---|---|
+| `opencode_console_state` | The console usage-event collector's per-account watermark, covered window and last outcome. See [OpenCode](collectors/opencode.md#usage-events-console). |
+
 ### Claude cloud
 
 | Table | Role |

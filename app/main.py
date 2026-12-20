@@ -23,6 +23,7 @@ from app.core.http_security import BrowserBoundaryMiddleware
 from app.core.rate_limit import limiter
 from app.services.claude_cloud_collector import ClaudeCloudCollector
 from app.services.collector_manager import manager
+from app.services.opencode_console_events import OpenCodeConsoleEvents
 from app.services.poller import poller
 from app.services.sidecar_version_checker import sidecar_version_checker
 from app.services.token_auto_refresher import token_auto_refresher
@@ -193,6 +194,13 @@ async def lifespan(app: FastAPI):
     if cloud_enabled:
         claude_cloud_collector.start()
 
+    opencode_console_events = OpenCodeConsoleEvents(
+        settings.OPENCODE_CONSOLE_EVENTS_INTERVAL_SECONDS
+    )
+    app.state.opencode_console_events = opencode_console_events
+    if settings.OPENCODE_CONSOLE_EVENTS_ENABLED:
+        opencode_console_events.start()
+
     yield
     # Shutdown logic
     preview_cleanup_task.cancel()
@@ -204,6 +212,7 @@ async def lifespan(app: FastAPI):
     await token_auto_refresher.stop()
     await sidecar_version_checker.stop()
     await claude_cloud_collector.stop()
+    await opencode_console_events.stop()
     await manager.close()
 
 
