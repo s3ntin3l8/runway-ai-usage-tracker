@@ -166,3 +166,15 @@ class TestIngestPolicy:
         session.commit()
         left = session.exec(select(PendingUsageEvent)).all()
         assert [p.event_id for p in left] == ["held-old"]
+
+
+def test_retiring_held_events_spares_a_request_the_go_log_never_lists(session, monkeypatch):
+    monkeypatch.setattr(coverage.time, "time", lambda: 1_800_000_000.0)
+    account(session, "a@example.com")
+    # Held while the console is not reading yet: one Go request and one routed to Zen.
+    ingest(session, push("go"), push("zen", raw_provider_id="opencode"))
+    assert {p.event_id for p in session.exec(select(PendingUsageEvent)).all()} == {"go", "zen"}
+    state(session, "a@example.com", since_ms=int(1_700_000_000 * 1000))
+    assert coverage.retire_superseded_pending(session, coverage.console_coverage(session)) == 1
+    session.commit()
+    assert {p.event_id for p in session.exec(select(PendingUsageEvent)).all()} == {"zen"}

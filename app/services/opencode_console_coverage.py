@@ -9,6 +9,7 @@ until then it might belong to one that is not.
 
 from __future__ import annotations
 
+import json
 import time
 from dataclasses import dataclass, field
 
@@ -22,7 +23,7 @@ PROVIDER_ID = "opencode"
 CONSOLE_SIDECAR_ID = "opencode-console"
 # A console account that has not read cleanly for this long no longer supersedes the sidecar.
 FRESH_SECONDS = 2 * 24 * 3600
-_GOOD_OUTCOMES = frozenset({"ok", "truncated"})
+GOOD_OUTCOMES = frozenset({"ok", "truncated"})
 
 
 @dataclass(frozen=True)
@@ -44,7 +45,7 @@ def console_coverage(session: Session, *, now: float | None = None) -> Coverage:
     healthy = {
         canonical_account_id(row.account_id): row.covered_since_ms
         for row in session.exec(select(OpenCodeConsoleState)).all()
-        if row.last_outcome in _GOOD_OUTCOMES
+        if row.last_outcome in GOOD_OUTCOMES
         and row.last_cycle_at >= cutoff
         and row.covered_since_ms
     }
@@ -89,6 +90,19 @@ def retire_superseded_pending(session: Session, coverage: Coverage) -> int:
             col(PendingUsageEvent.ts) >= since,
         )
     ).all()
+    retired = 0
     for row in rows:
-        session.delete(row)
-    return len(rows)
+        if _in_go_log(row.payload_json):
+            session.delete(row)
+            retired += 1
+    return retired
+
+
+def _in_go_log(payload_json: str | None) -> bool:
+    """Whether a held event is a Go-tier request, the only kind the console log lists."""
+    try:
+        payload = json.loads(payload_json) if payload_json else {}
+    except (TypeError, ValueError):
+        return False
+    raw = payload.get("raw_provider_id") if isinstance(payload, dict) else None
+    return raw in (None, "opencode-go")

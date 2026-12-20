@@ -7,6 +7,7 @@ from sqlmodel.pool import StaticPool
 
 from app.core.db import SQLITE_CONNECT_ARGS, configure_sqlite_engine
 from app.models.db import OpenCodeConsoleState, UsageEvent
+from app.models.schemas import UsageEventPush
 from app.services import opencode_console_events as console
 from app.services.credential_provider import credential_provider
 
@@ -331,3 +332,95 @@ class TestConsoleWorkspaceId:
         collector = self.collector(monkeypatch, [], {})
         with pytest.raises(LookupError, match="no_workspace"):
             await collector.console_workspace_id(None, {})
+
+
+def since_of(calls):
+    return [int(c.url.params["since"]) for c in calls if c.url.path.endswith("/request-logs")]
+
+
+def sidecar_event(account="a@example.com", *, ts_ms=NOW_MS - 3600_000):
+    from datetime import UTC, datetime
+
+    return UsageEventPush(
+        provider_id="opencode",
+        source_app="opencode",
+        account_id=account,
+        account_source="local",
+        event_id="msg_local",
+        ts=datetime.fromtimestamp(ts_ms / 1000, tz=UTC).isoformat(),
+        model_id="m",
+        tokens_input=5,
+    )
+
+
+class TestRestartPoint:
+    """The console owns only the period after a restart: nothing older is read twice."""
+
+    async def test_an_account_with_sidecar_events_is_read_from_now_on(self, engine):
+        from app.services.event_ingestor import EventIngestor
+
+        with Session(engine) as session:
+            EventIngestor(session).ingest([sidecar_event()], sidecar_id="hermes-01")
+        calls: list[httpx.Request] = []
+        pages = {None: {"items": [item("a", started=NOW_MS - 1000)]}}
+        async with client_for(pages, calls) as client:
+            await console.collect_account(client, FakeCollector())
+        assert since_of(calls) == [NOW_MS]
+        events, state = stored(engine)
+        assert state.covered_since_ms == NOW_MS
+        # the cycle moved on although the window held nothing it kept: the next one resumes here
+        assert state.high_water_ms >= NOW_MS - 1000
+
+    async def test_an_account_without_sidecar_events_is_backfilled(self, engine):
+        calls: list[httpx.Request] = []
+        async with client_for({None: {"items": []}}, calls) as client:
+            await console.collect_account(client, FakeCollector())
+        assert since_of(calls) == [NOW_MS - console.RETENTION_MS]
+        assert stored(engine)[1].covered_since_ms == NOW_MS - console.RETENTION_MS
+
+    async def test_an_empty_cycle_still_advances_the_mark(self, engine):
+        async with client_for({None: {"items": []}}, []) as client:
+            await console.collect_account(client, FakeCollector())
+        assert stored(engine)[1].high_water_ms == NOW_MS - console.RETENTION_MS
+
+    async def test_recovering_from_a_failure_restarts_from_now(self, engine):
+        calls: list[httpx.Request] = []
+        good = {None: {"items": [item("a", started=NOW_MS - 5000)]}}
+        async with client_for(good, calls) as client:
+            await console.collect_account(client, FakeCollector())
+        async with client_for({}, [], status=401) as client:
+            await console.collect_account(client, FakeCollector())
+        async with client_for(good, calls) as client:
+            await console.collect_account(client, FakeCollector())
+        assert since_of(calls)[-1] == NOW_MS
+        assert stored(engine)[1].covered_since_ms == NOW_MS
+
+    async def test_a_long_pause_restarts_from_now(self, engine, monkeypatch):
+        calls: list[httpx.Request] = []
+        good = {None: {"items": [item("a", started=NOW_MS - 5000)]}}
+        async with client_for(good, calls) as client:
+            await console.collect_account(client, FakeCollector())
+            later = NOW_MS / 1000 + console.coverage_mod.FRESH_SECONDS + 60
+            monkeypatch.setattr(console.time, "time", lambda: later)
+            await console.collect_account(client, FakeCollector())
+        assert since_of(calls)[-1] == int(later * 1000)
+
+    async def test_losing_the_cookies_ends_coverage_at_once(self, engine):
+        pages = {None: {"items": [item("a", started=NOW_MS - 5000)]}}
+        async with client_for(pages, []) as client:
+            await console.collect_account(client, FakeCollector())
+            report = await console.collect_account(client, FakeCollector(headers={}))
+        assert report.outcome == "no_cookies"
+        assert stored(engine)[1].last_outcome == "no_cookies"
+        with Session(engine) as session:
+            cov = console.coverage_mod.console_coverage(session, now=NOW_MS / 1000)
+        assert cov.healthy == {}
+
+
+class TestAbandonedRequests:
+    def test_a_request_unfinished_for_hours_no_longer_holds_the_mark(self):
+        old = item("stuck", started=NOW_MS - 3 * console.ABANDONED_MS, finished=0)
+        fresh = item("done", started=NOW_MS - 1000)
+        events, mark = console.events_from_items([fresh, old], "a", now_ms=NOW_MS)
+        assert [e.event_id for e in events] == ["opencode-console|done"]
+        assert mark == NOW_MS - 1000
