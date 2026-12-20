@@ -95,6 +95,11 @@ def _is_hermes_event(push: UsageEventPush) -> bool:
     return push.event_id.startswith("hermes|")
 
 
+# Providers whose client can hold several keys and switch between them (Hermes'
+# credential pool for OpenCode Go), so the host's reported account is not proof.
+POOLED_KEY_PROVIDERS: frozenset[str] = frozenset({"opencode"})
+
+
 def redirect_push(push: UsageEventPush, target_provider_id: str, account_id: str) -> UsageEventPush:
     """Re-home an event onto an account of a related provider (operator tag).
 
@@ -189,6 +194,8 @@ class EventIngestor:
         accounts = set().union(*accounts_by_provider.values())
         if len(accounts) != 1:
             return None
+        if self._pooled_provider_has_other_accounts(provider_id, accounts, cache):
+            return None
 
         candidate = accounts.pop()
         if any(
@@ -197,6 +204,32 @@ class EventIngestor:
         ):
             return None
         return candidate
+
+    def _pooled_provider_has_other_accounts(
+        self, provider_id: str, native: set[str], cache: dict[str, set[str]]
+    ) -> bool:
+        """True when a pooling client may be using an account this host did not report.
+
+        Hermes can hold several OpenCode Go keys and switch between them, but the
+        sidecar reports only the key it finds on disk. A second account pasted in
+        Settings is therefore invisible to ``sidecar_native_accounts``, and the
+        reported one would be credited with every event. When the provider has more
+        enabled accounts than the host reported, the event is held for assignment.
+        """
+        config_provider = account_config_provider_id(provider_id)
+        if config_provider not in POOLED_KEY_PROVIDERS:
+            return False
+        key = f"configured:{config_provider}"
+        if key not in cache:
+            rows = self.session.exec(
+                select(ProviderConfig.account_id).where(
+                    ProviderConfig.provider_id == config_provider,
+                    ProviderConfig.enabled == True,  # noqa: E712 — SQLModel needs the ==
+                    ProviderConfig.archived == False,  # noqa: E712
+                )
+            ).all()
+            cache[key] = {canonical_account_id(row) for row in rows if row != "default"}
+        return bool(cache[key] - native)
 
     def _drop_pending_copies(self, push: UsageEventPush) -> None:
         """Remove the pending copies of an event that is now stored.
