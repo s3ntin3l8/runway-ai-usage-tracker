@@ -66,6 +66,7 @@ __all__ = [
     "map_hermes_canonical",
     "map_hermes_provider_id",
     "parse_hermes_events",
+    "parse_hermes_session_names",
     "resolve_hermes_provider_and_canonical",
 ]
 
@@ -457,3 +458,79 @@ def parse_hermes_events(
             _compact_hermes_watermark(state_path, watermark_state)
 
     return events
+
+
+def parse_hermes_session_names(db_paths: list[Path]) -> list[dict] | None:
+    """Titles of the Hermes sessions the usage extractor reports events for.
+
+    One ``generated`` record per (provider id, session): a session's usage is retagged
+    per slice (``opencode``, ``xai``, ``hermes-<name>``, ...), so its events and therefore
+    its name live under every provider id the same resolver gives its slices. Only the
+    ``sessions.title`` column is read, never a message. Read-only, like the event
+    extraction. ``None`` means a database could not be read (locked or unreadable), which
+    a caller must not treat as "scanned"; ``[]`` means a successful read with nothing to
+    report. A blank title yields no record, so the dashboard keeps its own fallback.
+    """
+    from scripts.sidecar_pkg import session_names
+
+    records: list[dict] = []
+    for db_path in db_paths:
+        try:
+            conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
+        except Exception:
+            return None
+        try:
+            conn.row_factory = sqlite3.Row
+            cur = conn.cursor()
+            tables = {
+                row[0]
+                for row in cur.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' "
+                    "AND name IN ('sessions', 'session_model_usage')"
+                )
+            }
+            if tables != {"sessions", "session_model_usage"}:
+                continue
+            columns = {info[1] for info in cur.execute("PRAGMA table_info(sessions)")}
+            if "title" not in columns:
+                continue
+            rows = cur.execute(
+                """
+                SELECT smu.session_id, smu.model, smu.billing_provider, smu.billing_base_url,
+                       s.title, s.billing_provider AS session_billing_provider,
+                       s.billing_base_url AS session_billing_base_url,
+                       s.model AS session_model, s.billing_mode AS session_billing_mode,
+                       smu.billing_mode
+                FROM session_model_usage smu
+                JOIN sessions s ON s.id = smu.session_id
+                WHERE s.title IS NOT NULL AND TRIM(s.title) != ''
+                """
+            ).fetchall()
+            seen: set[tuple[str, str]] = set()
+            for row in rows:
+                provider_id, canonical = resolve_hermes_provider_and_canonical(
+                    billing_provider=row["billing_provider"] or "",
+                    billing_base_url=row["billing_base_url"] or "",
+                    model=row["model"] or "",
+                    session_billing_provider=row["session_billing_provider"] or "",
+                    session_billing_base_url=row["session_billing_base_url"] or "",
+                    session_model=row["session_model"] or "",
+                    session_billing_mode=row["session_billing_mode"] or "",
+                )
+                if canonical is not None:
+                    provider_id = canonical[0]
+                key = (provider_id, row["session_id"])
+                if key in seen:
+                    continue
+                seen.add(key)
+                records.append(
+                    session_names.make_record(
+                        provider_id, row["session_id"], row["title"].strip(), "generated", HERMES
+                    )
+                )
+        except Exception:
+            logger.debug("Hermes session titles unreadable: %s", db_path, exc_info=True)
+            return None
+        finally:
+            conn.close()
+    return records

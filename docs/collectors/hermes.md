@@ -53,6 +53,14 @@ per slice and emits only positive deltas. Event id:
 hermes|<profile>|<session_id>|<model>|<task>|c<api_call_count>s<emission_seq>
 ```
 
+### Session names
+
+`parse_hermes_session_names` reads `sessions.title` (never a message) for sessions that have usage rows and
+emits one `generated` record per (provider id, session), using the same provider resolution as the events,
+so a session retagged to `opencode` or `xai` is named there. A blank title yields no record; the dashboard
+then shows the end of the session id, because every Hermes id shares its start. The scan is skipped while
+the database and its WAL are unchanged. See [Session names](../collection_logic.md#session-names).
+
 ### Watermark log
 
 State lives in `hermes_watermark.jsonl` under the sidecar state dir

@@ -2524,6 +2524,27 @@ def _collect_opencode_session_names(out: list[dict[str, Any]]) -> None:
     logging.debug("session names: opencode, %d name(s) found", len(records))
 
 
+def _collect_hermes_session_names(out: list[dict[str, Any]]) -> None:
+    """Titles of the sessions in every Hermes ``state.db`` (kind ``generated``)."""
+    from scripts.sidecar_pkg import session_names
+    from scripts.sidecar_pkg.event_extractors.hermes import parse_hermes_session_names
+
+    db_paths = _discover_hermes_db_paths()
+    # The WAL carries the recent writes, so both files decide whether to rescan.
+    inputs = [path for db in db_paths for path in (db, Path(f"{db}-wal")) if path.exists()]
+    if not inputs or all(session_names.file_unchanged(path) for path in inputs):
+        return
+    signatures = {path: session_names.file_signature(path) for path in inputs}
+    records = parse_hermes_session_names(db_paths)
+    if records is None:
+        # A failed read (locked store) is not a scan: stage nothing, retry next cycle.
+        logging.debug("session names: hermes store not readable")
+        return
+    out.extend(records)
+    session_names.stage_files({p: sig for p, sig in signatures.items() if sig is not None})
+    logging.debug("session names: hermes, %d name(s) found", len(records))
+
+
 def _collect_minimax_code_session_names(out: list[dict[str, Any]]) -> None:
     """Titles from every MiniMax Code runtime store (kind ``generated``)."""
     from scripts.sidecar_pkg import session_names
@@ -2581,6 +2602,7 @@ def _collect_antigravity_session_names(out: list[dict[str, Any]]) -> None:
 _SESSION_NAME_COLLECTORS: dict[str, Callable[[list[dict[str, Any]]], None]] = {
     "anthropic": _collect_claude_session_names,
     "opencode": _collect_opencode_session_names,
+    "hermes": _collect_hermes_session_names,
     # The ledger's scheduling id (always scheduled); its events carry provider "minimax".
     "minimax_code": _collect_minimax_code_session_names,
     # Also under the provider id, so a cycle targeted at ``minimax`` names its sessions too.

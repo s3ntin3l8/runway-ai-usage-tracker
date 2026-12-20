@@ -9,6 +9,7 @@ import { Card, CardContent } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { buildSidecarNameMap, sidecarLabel, useSidecars } from '@/features/fleet/queries';
 import { formatCost, formatCount, formatDuration, formatTokens, timeAgo } from '@/lib/format';
+import { shortSessionId } from '@/lib/sessionId';
 import { useProviderRecentSessions, type DateRange } from './queries';
 import { sessionCachePct, sessionCost, sessionTokens } from './sessionMetrics';
 
@@ -45,12 +46,12 @@ function SessionCard({
                 {/* Free text, rendered as given (any case or length). */}
                 <span className="min-w-0 truncate text-sm">{s.name}</span>
                 <span className="shrink-0 font-mono text-xs text-fg-subtle">
-                  {s.session_id.slice(0, 8)}
+                  {shortSessionId(s.session_id)}
                 </span>
               </span>
             ) : (
               <span className="font-mono text-xs" title={s.session_id}>
-                {s.session_id.slice(0, 8)}
+                {shortSessionId(s.session_id)}
               </span>
             )}
             {sidecarName ? (

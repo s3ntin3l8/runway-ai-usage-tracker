@@ -250,6 +250,7 @@ working directories; the state file holds only hashes.
 |---|---|---|---|
 | Claude Code | `anthropic` / `claude_code` | `agent` and `generated` | `agent-name` and `ai-title` records in `~/.claude/projects` transcripts. Cowork transcripts are not covered. |
 | opencode | per event provider / `opencode` | `generated` | `session.title` (`session_v2.title` after migration) |
+| Hermes | per event provider / `hermes` | `generated` | `sessions.title` in every Hermes `state.db`; a blank title yields no name |
 | MiniMax Code | `minimax` / `minimax_code` | `generated` | `local_runtime_sessions.title`; child background sessions are skipped |
 | Codex | `chatgpt` / `codex` | `agent` | `threads.name` in `state_*.sqlite`, else `session_index.jsonl` |
 | Antigravity (agy) | `antigravity` / `antigravity` | `generated` | `title` in `conversation_summaries.db` |
