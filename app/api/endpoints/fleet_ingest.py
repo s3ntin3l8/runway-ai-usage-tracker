@@ -994,8 +994,17 @@ def _ingest_events(ctx: _IngestContext) -> tuple[Any, bool, int, bool]:
     events_error = False
     if payload.events:
         from app.services.event_ingestor import EventIngestor
+        from app.services.source_controls_rev import reserve_source_writes
 
         try:
+            # The ingest reads (parked mappings, patterns, dedup lookups) and then
+            # inserts. A WAL read snapshot cannot upgrade to the writer once another
+            # writer (the poller) has committed: SQLite fails that at once with
+            # "database is locked" and skips busy_timeout, so the whole batch was
+            # dropped and re-sent every cycle. End any snapshot an earlier step left
+            # open, then take the writer first so contention waits on busy_timeout.
+            session.commit()
+            reserve_source_writes(session)
             ingestor = EventIngestor(session)
             ingest_result = ingestor.ingest(payload.events, sidecar_id=payload.sidecar_id)
             logger.info(
