@@ -225,6 +225,14 @@ class EventIngestor:
         *,
         sidecar_id: str | None = None,
     ) -> IngestResult:
+        """Ingest a batch of usage event pushes into ``usage_events`` and rollups.
+
+        The caller must already hold the SQLite writer reservation (see
+        ``app.services.source_controls_rev.reserve_source_writes``) as the
+        first statement of the transaction, because ``ingest`` reads before it
+        inserts and a prior WAL read snapshot cannot upgrade once another
+        connection commits.
+        """
         result = IngestResult(events_received=len(pushes))
         redirects: dict[str, tuple[str, str] | None] = {}
         # A mapping onto an archived account is *parked*: it resolves the
