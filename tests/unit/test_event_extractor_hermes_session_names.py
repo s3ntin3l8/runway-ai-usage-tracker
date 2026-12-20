@@ -81,3 +81,22 @@ def test_the_sidecar_collects_titles_and_skips_unchanged_stores(tmp_path, monkey
     again: list[dict] = []
     sidecar._collect_session_names_for_provider("hermes", again)
     assert again == []
+
+
+def test_one_unreadable_profile_store_does_not_hide_the_others(tmp_path, monkeypatch):
+    good_dir = tmp_path / "good"
+    good_dir.mkdir()
+    good = _db(good_dir, {"api-sess-kimi-01": "Review the PR"})
+    bad = tmp_path / "bad.db"
+    bad.write_bytes(b"not a sqlite file" * 64)
+    monkeypatch.setattr(sidecar, "_discover_hermes_db_paths", lambda: [bad, good])
+    out: list[dict] = []
+    sidecar._collect_session_names_for_provider("hermes", out)
+    assert [r["name"] for r in out] == ["Review the PR"]
+
+    # only the healthy store is staged: the broken one is retried next cycle
+    session_names.commit(session_names.select_for_push(out))
+    again: list[dict] = []
+    sidecar._collect_session_names_for_provider("hermes", again)
+    assert again == []
+    assert not session_names.file_unchanged(bad)

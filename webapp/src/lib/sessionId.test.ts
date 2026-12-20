@@ -13,6 +13,11 @@ describe('shortSessionId', () => {
     expect(shortSessionId('ses_0123456789abcdef')).toBe('89abcdef');
   });
 
+  it('shows the tail of Hermes dated and cron ids, whose head is a date', () => {
+    expect(shortSessionId('20260618_195518_1e97e822')).toBe('1e97e822');
+    expect(shortSessionId('cron_0a1b2c3d4e5f_20260618_090004')).toBe('8_090004');
+  });
+
   it('returns a short id unchanged', () => {
     expect(shortSessionId('abc123')).toBe('abc123');
     expect(shortSessionId('')).toBe('');

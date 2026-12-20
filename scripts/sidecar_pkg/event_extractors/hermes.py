@@ -499,15 +499,17 @@ def parse_hermes_session_names(db_paths: list[Path]) -> list[dict] | None:
                 SELECT smu.session_id, smu.model, smu.billing_provider, smu.billing_base_url,
                        s.title, s.billing_provider AS session_billing_provider,
                        s.billing_base_url AS session_billing_base_url,
-                       s.model AS session_model, s.billing_mode AS session_billing_mode,
-                       smu.billing_mode
+                       s.model AS session_model, s.billing_mode AS session_billing_mode
                 FROM session_model_usage smu
                 JOIN sessions s ON s.id = smu.session_id
-                WHERE s.title IS NOT NULL AND TRIM(s.title) != ''
+                WHERE s.title IS NOT NULL
                 """
             ).fetchall()
             seen: set[tuple[str, str]] = set()
             for row in rows:
+                title = str(row["title"]).strip()
+                if not title:
+                    continue
                 provider_id, canonical = resolve_hermes_provider_and_canonical(
                     billing_provider=row["billing_provider"] or "",
                     billing_base_url=row["billing_base_url"] or "",
@@ -518,6 +520,8 @@ def parse_hermes_session_names(db_paths: list[Path]) -> list[dict] | None:
                     session_billing_mode=row["session_billing_mode"] or "",
                 )
                 if canonical is not None:
+                    # The same retag the event extractor applies, so a name lands under the
+                    # provider id its events use.
                     provider_id = canonical[0]
                 key = (provider_id, row["session_id"])
                 if key in seen:
@@ -525,7 +529,7 @@ def parse_hermes_session_names(db_paths: list[Path]) -> list[dict] | None:
                 seen.add(key)
                 records.append(
                     session_names.make_record(
-                        provider_id, row["session_id"], row["title"].strip(), "generated", HERMES
+                        provider_id, row["session_id"], title, "generated", HERMES
                     )
                 )
         except Exception:
