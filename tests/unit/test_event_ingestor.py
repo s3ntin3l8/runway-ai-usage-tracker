@@ -1051,6 +1051,56 @@ class TestNativeIdentityResolution:
             "google@example.com",
         ] * 3
 
+    @staticmethod
+    def _config(s, account_id, *, provider_id="opencode", enabled=True, archived=False):
+        s.add(
+            ProviderConfig(
+                provider_id=provider_id,
+                account_id=account_id,
+                enabled=enabled,
+                archived=archived,
+            )
+        )
+        s.commit()
+
+    def test_a_pooled_provider_with_an_unreported_second_account_holds_the_event(self):
+        """Hermes switches between OpenCode Go keys; the host reports only one of them."""
+        s = _seeded_session()
+        self._source(s, provider_id="opencode", account_id="a@example.com")
+        self._config(s, "a@example.com")
+        self._config(s, "b@example.com")
+        push = self._push(provider_id="opencode")
+        EventIngestor(s).ingest([push], sidecar_id="host-a")
+        assert s.exec(select(UsageEvent)).all() == []
+        assert s.exec(select(PendingUsageEvent)).one().event_id == push.event_id
+
+    @pytest.mark.parametrize(
+        ("enabled", "archived"), [(False, False), (True, True)], ids=["disabled", "archived"]
+    )
+    def test_a_retired_second_account_does_not_hold_the_event(self, enabled, archived):
+        s = _seeded_session()
+        self._source(s, provider_id="opencode", account_id="a@example.com")
+        self._config(s, "a@example.com")
+        self._config(s, "b@example.com", enabled=enabled, archived=archived)
+        EventIngestor(s).ingest([self._push(provider_id="opencode")], sidecar_id="host-a")
+        row = s.exec(select(UsageEvent)).one()
+        assert (row.account_id, row.attribution_source) == ("a@example.com", "local")
+
+    def test_a_pooled_provider_with_one_account_still_resolves(self):
+        s = _seeded_session()
+        self._source(s, provider_id="opencode", account_id="a@example.com")
+        self._config(s, "a@example.com")
+        EventIngestor(s).ingest([self._push(provider_id="opencode")], sidecar_id="host-a")
+        assert s.exec(select(UsageEvent)).one().account_id == "a@example.com"
+
+    def test_other_providers_keep_the_per_host_rule(self):
+        s = _seeded_session()
+        self._source(s, provider_id="minimax", account_id="a@example.com")
+        self._config(s, "a@example.com", provider_id="minimax")
+        self._config(s, "b@example.com", provider_id="minimax")
+        EventIngestor(s).ingest([self._push()], sidecar_id="host-a")
+        assert s.exec(select(UsageEvent)).one().account_id == "a@example.com"
+
 
 def test_ingest_prices_a_long_prompt_haiku_55_message_at_the_long_tier():
     s = _seeded_session()

@@ -88,7 +88,10 @@ in `pending_usage_events` rather than polluting a labeled account.
    when exactly one current, enabled, non-rejected credential on this host answers. Operator
    tags always win and archived accounts take no new usage. Only providers whose credential
    carries an identity can resolve this way (Anthropic, xAI); `related_account_provider_ids()`
-   mappings are not consulted.
+   mappings are not consulted. A provider whose client can pool several keys (OpenCode Go)
+   does not resolve this way once it has more enabled, non-archived accounts than this host
+   reported: Hermes may be using the one the sidecar cannot see, so the events are held for
+   assignment (`POOLED_KEY_PROVIDERS` in `app/services/event_ingestor.py`).
 2. **Operator assignment.** Unresolved events appear in Fleet as "Unassigned usage"; assigning
    an account creates a `credential_tags` record scoped to this sidecar. Later cycles receive
    it via `/fleet/config` (`server_account_tag_hints`) and events carry `account_source="tag"`.
