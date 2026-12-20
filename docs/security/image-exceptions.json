@@ -1534,6 +1534,58 @@
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1164",
       "reviewed_at": "2026-12-16T21:33:22Z",
       "expires_at": "2027-01-15T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-154739",
+      "namespace": "debian:distro:debian:13",
+      "package": "libsqlite3-0",
+      "version": "3.46.1-7+deb13u2",
+      "architecture": "amd64",
+      "reason": "Affected component is `fts5ExprNearIsMatch()`, reached only by an FTS5 NEAR query against an FTS5 table created with `pgsz=65536`. Runway defines no FTS5 table, runs no `MATCH` query and opens no SQLite database but its own, so the affected code is not reachable.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-154739",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1164",
+      "reviewed_at": "2026-12-20T13:30:00Z",
+      "expires_at": "2027-01-15T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-154739",
+      "namespace": "debian:distro:debian:13",
+      "package": "libsqlite3-0",
+      "version": "3.46.1-7+deb13u2",
+      "architecture": "arm64",
+      "reason": "Affected component is `fts5ExprNearIsMatch()`, reached only by an FTS5 NEAR query against an FTS5 table created with `pgsz=65536`. Runway defines no FTS5 table, runs no `MATCH` query and opens no SQLite database but its own, so the affected code is not reachable.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-154739",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1164",
+      "reviewed_at": "2026-12-20T13:30:00Z",
+      "expires_at": "2027-01-15T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-154740",
+      "namespace": "debian:distro:debian:13",
+      "package": "libsqlite3-0",
+      "version": "3.46.1-7+deb13u2",
+      "architecture": "amd64",
+      "reason": "Affected component is `fts5MergePrefixLists()`, reached only by a prefix `MATCH` query against an FTS5 index (a crafted database file or SQL that builds a malformed index). Runway defines no FTS5 table, runs no `MATCH` query and opens no SQLite database but its own, so the affected code is not reachable.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-154740",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1164",
+      "reviewed_at": "2026-12-20T13:30:00Z",
+      "expires_at": "2027-01-15T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-154740",
+      "namespace": "debian:distro:debian:13",
+      "package": "libsqlite3-0",
+      "version": "3.46.1-7+deb13u2",
+      "architecture": "arm64",
+      "reason": "Affected component is `fts5MergePrefixLists()`, reached only by a prefix `MATCH` query against an FTS5 index (a crafted database file or SQL that builds a malformed index). Runway defines no FTS5 table, runs no `MATCH` query and opens no SQLite database but its own, so the affected code is not reachable.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-154740",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1164",
+      "reviewed_at": "2026-12-20T13:30:00Z",
+      "expires_at": "2027-01-15T12:00:00Z"
     }
   ]
 }
