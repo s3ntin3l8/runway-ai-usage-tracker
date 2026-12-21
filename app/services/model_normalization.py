@@ -67,11 +67,11 @@ ARGON_MODEL_ID = "gemini-4-argon"
 HYDROGEN_MODEL_ID = "gemini-4-hydrogen"
 CARBON_MODEL_ID = "gemini-4-carbon"
 NEON_MODEL_ID = "gemini-4-neon"
-# Google's own id and heading carry no "4" (`gemini-helium`, "Gemini Helium"),
-# unlike its siblings. It is the canonical id because it is what the CLIs emit
-# and what the normalizers passed through verbatim before Helium was known, so
-# events stored under it price without a retag. `gemini-4-helium` folds into it.
-HELIUM_MODEL_ID = "gemini-helium"
+# Antigravity emits `gemini-4-helium` (what stored events carry, passed through
+# verbatim before Helium was known, so they price without a retag). Google's own
+# pricing page spells it `gemini-helium` and headed "Gemini Helium", with no "4":
+# that spelling folds into the canonical id.
+HELIUM_MODEL_ID = "gemini-4-helium"
 
 # The Antigravity CLI reports raw ids with suffixes like "-trial" or "-preview":
 # those suffixes are not version qualifiers and must not survive into the stored
@@ -154,8 +154,8 @@ def normalize_gemini_model(model_name: str) -> str:
         "gemini-4-hydrogen-preview" → "gemini-4-hydrogen"
         "gemini-4-carbon"           → "gemini-4-carbon"
         "gemini-4-neon"             → "gemini-4-neon"
-        "gemini-helium"             → "gemini-helium"
-        "gemini-4-helium-preview"   → "gemini-helium"
+        "gemini-helium"             → "gemini-4-helium"
+        "gemini-4-helium-preview"   → "gemini-4-helium"
         ""                          → "unknown"
     """
     lower = (model_name or "").lower()
@@ -301,7 +301,7 @@ def normalize_ag_model(raw_model: str, display_name: str, kv: dict[str, str]) ->
         "gemini-4-hydrogen" / "Gemini 4 Hydrogen (Medium)" → "gemini-4-hydrogen"
         "gemini-4-carbon" / "Gemini 4 Carbon (High)" → "gemini-4-carbon"
         "gemini-4-neon" / "Gemini 4 Neon (Medium)" → "gemini-4-neon"
-        "gemini-helium" / "Gemini Helium (High)" → "gemini-helium"
+        "gemini-helium" / "Gemini Helium (High)" → "gemini-4-helium"
         "gpt-oss"                               → "gpt-oss"
         ""                                      → "unknown"
     """
