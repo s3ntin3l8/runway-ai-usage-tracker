@@ -34,6 +34,10 @@ Source: `~/.gemini/tmp/<project>/chats/session-*.jsonl` (plus `~/.gemini/session
 - **Records:** `type: "gemini"` records with a non-empty `tokens` dict (`input`, `output`, `cached`, `thoughts`). `input` includes `cached`, so fresh input is `input - cached`; `cached` is cache read and `thoughts` is reasoning. Gemini has no cache-write billing.
 - **Event id:** the record's own `id`, else `<session>|line_<n>`. The file stem is the session id; the project root comes from the sibling `.project_root` file.
 - **Model:** `normalize_gemini_model` maps raw names to versioned cost buckets (tier and major version), unlike the coarser pro/flash/flash-lite quota cards.
+- **Service tiers (not detectable):** Google publishes Priority (`1.8x`), Batch (`0.5x`), and Flex (`0.5x`) multipliers relative to Standard for `gemini-4-helium`, `gemini-4-hydrogen`, `gemini-4-carbon`, and `gemini-4-neon` (input, output, and cached input; `https://aistudio.google.com/docs/pricing`, checked 2026-12-21). These tiers cannot be detected or priced from local logs, so all Gemini events bill at Standard rates:
+  - **Gemini CLI** (65 JSONL files, 6,044 `type: "gemini"` records in `~/.gemini/tmp`): record keys are strictly `id`, `timestamp`, `type`, `content`, `thoughts`, `tokens`, `model`, `toolCalls`; `tokens` keys are strictly `input`, `output`, `cached`, `thoughts`, `tool`, `total`. No tier, speed, or traffic-type field is emitted.
+  - **Hermes** (4 `state.db` files — default, `coder`, `investigator`, `review-bot` — checked 2026-12-21, matching `tests/fixtures/hermes_fixture.py`): `sessions`, `session_model_usage`, and `messages` have no tier, speed, or traffic-type column (only `billing_provider`, `billing_base_url`, and `billing_mode`).
+  - **Antigravity CLI:** see [antigravity.md](antigravity.md#pricing-notes).
 
 ## Troubleshooting
 
