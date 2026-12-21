@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.0.0...v3.1.0) (2026-12-21)
+
+
+### Features
+
+* **hermes:** name Hermes sessions from their title ([#1565](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1565)) ([2f99951](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/2f999513853cd1194c5a4e4a4eae63e2bae26b13))
+* **opencode:** read each account's console request log as exact per-account usage events ([#1572](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1572)) ([0d7b934](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/0d7b934b76aae370922e5971d53fd61bc0c91d17))
+* **opencode:** read the console request log with the account's workspace API key ([#1573](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1573)) ([59995bd](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/59995bd1a98ed29ffb7b11a4f8ebbec29fd7ffc9)), closes [#1568](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1568)
+* **pricing:** add Gemini Helium rates ([#1582](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1582)) ([fc7fdf3](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/fc7fdf359db93c8d23cd0937f9717154632f05a5))
+
+
+### Bug Fixes
+
+* **fleet:** sidecar event batches no longer fail with 'database is locked' while the poller writes ([#1561](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1561)) ([3c5ba12](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/3c5ba126480b45237f07bf2c059a7f300a4c96b2))
+* **fleet:** take the SQLite writer first on the other read-then-write ingest paths ([861b0d4](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/861b0d45e10a22cee26a5661f199c94a834b460c))
+* **ingest:** hold Hermes OpenCode events when a second account exists ([#1564](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1564)) ([2d6c620](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/2d6c6209aa14c7f513be0a1fac61f4a297845de4))
+* **sidecar:** test_shutdown_interrupts_active_io fails intermittently under full-suite load ([fda27bd](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/fda27bd7127041de0a254c01f9ca9f5185e1087f))
+* **sidecar:** tray app reports the server's auto-update flag to the dashboard, ignoring config.json ([1e5162a](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/1e5162a9875293fca6a4c05d3220d3492b51a0b8))
+* **webapp:** charts stay at their old width when the window narrows ([f241a3b](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/f241a3ba2c096bdfba14dfbb5dfc6f2535393032))
+
 ## [3.0.0](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.0.0-beta.21...v3.0.0) (2026-12-18)
 
 
