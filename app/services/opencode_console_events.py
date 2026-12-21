@@ -163,7 +163,7 @@ def events_from_items(
 async def fetch_items(
     client: httpx.AsyncClient,
     headers: dict[str, str],
-    workspace_id: str,
+    workspace_id: str | None,
     *,
     since_ms: int,
     user_id: str,
@@ -172,7 +172,7 @@ async def fetch_items(
     """Every request since ``since_ms``, newest first. Raises on a failed page."""
     items: list[dict[str, Any]] = []
     cursor: str | None = None
-    request_headers = {**headers, "x-org-id": workspace_id}
+    request_headers = {**headers, **({"x-org-id": workspace_id} if workspace_id else {})}
     for _ in range(MAX_PAGES):
         params = {
             "since": str(since_ms),
@@ -199,14 +199,18 @@ async def fetch_items(
     return items
 
 
-async def _member_id(client: httpx.AsyncClient, headers: dict[str, str], workspace_id: str) -> str:
+async def _member_id(
+    client: httpx.AsyncClient, headers: dict[str, str], workspace_id: str | None
+) -> str:
     """The logged-in member, so a team workspace yields only that member's requests.
 
     Without it the log would hold every member's requests and they would be credited to this
     account, so a missing answer stops the cycle instead of reading unfiltered.
     """
     response = await client.get(
-        f"{_BASE_URL}/orgs/current", headers={**headers, "x-org-id": workspace_id}, timeout=15.0
+        f"{_BASE_URL}/orgs/current",
+        headers={**headers, **({"x-org-id": workspace_id} if workspace_id else {})},
+        timeout=15.0,
     )
     response.raise_for_status()
     body = response.json()
@@ -342,6 +346,33 @@ def _record_failure(account_id: str, outcome: str, state: OpenCodeConsoleState) 
     _commit(account_id, [], update)
 
 
+async def _authenticate(
+    client: httpx.AsyncClient, collector: Any
+) -> tuple[dict[str, str] | None, str | None, str]:
+    """Headers, workspace id and member id for the first credential the console accepts.
+
+    The account's ``oc_sk_`` key is tried first: it names its own workspace, so no workspace id is
+    sent. A key the console refuses (401/403, for instance one created at account level rather
+    than in the workspace) falls through to the console cookies. ``(None, None, "")`` when the
+    account holds neither.
+    """
+    key, _source = await collector.resolve_api_key()
+    if key:
+        auth = key if key.lower().startswith("bearer ") else f"Bearer {key}"
+        headers = {"Authorization": auth, "Accept": "application/json"}
+        try:
+            return headers, None, await _member_id(client, headers, None)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code not in (401, 403):
+                raise
+            logger.debug("OpenCode console events: key refused, trying cookies")
+    cookie_headers, _ = await collector.console_session_headers()
+    if cookie_headers is None:
+        return None, None, ""
+    workspace_id = await collector.console_workspace_id(client, cookie_headers)
+    return cookie_headers, workspace_id, await _member_id(client, cookie_headers, workspace_id)
+
+
 async def collect_account(client: httpx.AsyncClient, collector: Any) -> CycleReport:
     """Read one account's new requests. Failures are recorded, never raised."""
     account_id = canonical_account_id(collector.account_id or "default")
@@ -353,16 +384,14 @@ async def collect_account(client: httpx.AsyncClient, collector: Any) -> CycleRep
         report.outcome = "state_unavailable"
         return report
     try:
-        headers, _source = await collector.console_session_headers()
+        headers, workspace_id, user_id = await _authenticate(client, collector)
         if headers is None:
-            report.outcome = "no_cookies"
+            report.outcome = "no_credentials"
             if state.last_outcome in coverage_mod.GOOD_OUTCOMES:
                 # Coverage must lapse now, not after its freshness window: nothing reads the
                 # console for this account any more.
                 await asyncio.to_thread(_record_failure, account_id, report.outcome, state)
             return report
-        workspace_id = await collector.console_workspace_id(client, headers)
-        user_id = await _member_id(client, headers, workspace_id)
         now_ms = int(time.time() * 1000)
         since_ms, restart, hole = await _window_start(state, account_id, now_ms)
         items = await fetch_items(
