@@ -300,6 +300,7 @@ _DEFERRED_COLUMNS: list[tuple[str, str, str]] = [
     ("claude_cloud_collector_state", "backlog", "INTEGER NOT NULL DEFAULT 0"),
     ("opencode_console_state", "hole_start_ms", "INTEGER NOT NULL DEFAULT 0"),
     ("opencode_console_state", "hole_end_ms", "INTEGER NOT NULL DEFAULT 0"),
+    ("opencode_console_state", "backfill_from_ms", "INTEGER NOT NULL DEFAULT 0"),
     ("sidecar_devices", "last_source_sync_at", "DATETIME"),
     # (table, column, sql_type_with_default)
     ("sidecar_registry", "collection_enabled", "BOOLEAN NOT NULL DEFAULT 1"),

@@ -234,8 +234,21 @@ def _covered_since(
     return max(state.covered_since_ms, oldest_read) if capped else state.covered_since_ms
 
 
-def _commit(account_id: str, events: list[UsageEventPush], update: dict[str, Any]) -> int:
-    """Ingest the events, then move the state (events first: a crash in between replays safely)."""
+def _commit(
+    account_id: str,
+    events: list[UsageEventPush],
+    update: dict[str, Any],
+    replace: tuple[int, int] | None = None,
+) -> int:
+    """Ingest the events, then move the state (events first: a crash in between replays safely).
+
+    ``replace`` is a backfill's window ``[from_ms, to_ms)``: the account's sidecar Go-tier rows in
+    it are deleted in the state's transaction, after the console's copy is stored, so a failure
+    before this point leaves everything as it was.
+    """
+    from app.services.maintenance.opencode_console_overlap import replace_sidecar_window
+    from app.services.maintenance.rollups import rebuild_rollups_for_pairs
+    from app.services.maintenance.windows import rebuild_windows_for_providers
     from app.services.source_controls_rev import reserve_source_writes
 
     with Session(engine) as session:
@@ -256,11 +269,18 @@ def _commit(account_id: str, events: list[UsageEventPush], update: dict[str, Any
             setattr(row, key, value)
         session.add(row)
         session.flush()
+        touched: set[tuple[str, str]] = set()
+        if replace and replace[0] < replace[1]:
+            _deleted, touched = replace_sidecar_window(session, account_id, *replace)
         if row.last_outcome in ("ok", "truncated"):
             # Held sidecar copies of requests the console now supplies would otherwise be listed
             # as unassigned usage, and assigning one would count the request twice.
             coverage_mod.retire_superseded_pending(session, coverage_mod.console_coverage(session))
         session.commit()
+        if touched:
+            rebuild_rollups_for_pairs(session, touched)
+            session.commit()
+            rebuild_windows_for_providers(session, sorted({p for p, _a in touched}))
     return inserted
 
 
@@ -397,15 +417,32 @@ async def collect_account(client: httpx.AsyncClient, collector: Any) -> CycleRep
             return report
         now_ms = int(time.time() * 1000)
         since_ms, restart, hole = await _window_start(state, account_id, now_ms)
+        # A scheduled backfill (Data Health ``opencode_console_overlap``) reads the log back to its
+        # start, whatever the high-water mark says.
+        backfill_from = state.backfill_from_ms if state.covered_since_ms else 0
+        if backfill_from:
+            since_ms = min(since_ms, max(backfill_from, now_ms - RETENTION_MS))
         items = await fetch_items(
             client, headers, workspace_id, since_ms=since_ms, user_id=user_id, report=report
         )
+        oldest_read = min((_int(i.get("startedAt")) for i in items), default=since_ms)
         if hole[1]:
             # Requests inside the hole stay with the sidecar, which stored them meanwhile.
             items = [i for i in items if not hole[0] < _int(i.get("startedAt")) < hole[1]]
         events, high_water = events_from_items(items, account_id, now_ms=now_ms)
         report.events = len(events)
         report.outcome = "truncated" if report.capped else "ok"
+        covered_since = _covered_since(state, items, since_ms, report.capped)
+        replace: tuple[int, int] | None = None
+        extra: dict[str, Any] = {}
+        if backfill_from:
+            # Covered back to the start of the read, or to the oldest request a capped read got
+            # to; the sidecar's rows in the newly covered stretch are replaced.
+            lowered = min(state.covered_since_ms, oldest_read if report.capped else since_ms)
+            if lowered < state.covered_since_ms:
+                replace = (lowered, state.covered_since_ms)
+                covered_since = lowered
+            extra = {"backfill_from_ms": 0}
         report.inserted = await asyncio.to_thread(
             _commit,
             account_id,
@@ -413,7 +450,7 @@ async def collect_account(client: httpx.AsyncClient, collector: Any) -> CycleRep
             {
                 # With nothing finished the mark still moves to where this cycle started reading.
                 "high_water_ms": max(high_water or since_ms, state.high_water_ms),
-                "covered_since_ms": _covered_since(state, items, since_ms, report.capped),
+                "covered_since_ms": covered_since,
                 "hole_start_ms": hole[0],
                 "hole_end_ms": hole[1],
                 "cycles": state.cycles + 1,
@@ -421,7 +458,9 @@ async def collect_account(client: httpx.AsyncClient, collector: Any) -> CycleRep
                 "last_outcome": report.outcome,
                 "last_events": len(events),
                 "consecutive_failures": 0,
+                **extra,
             },
+            replace,
         )
     except LookupError as exc:
         report.outcome = str(exc)
