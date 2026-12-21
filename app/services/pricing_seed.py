@@ -853,8 +853,8 @@ PRICING_SEED: list[dict] = [
     # cache writes cost 1.25x the service tier's base input rate with a default
     # minimum 5-minute TTL; cache reads remain 0.05x (95% discount). Applies to
     # all Gemini 4 models including Gemini Helium. Gemini 4 Argon is absent from
-    # Google's pricing page and is left untouched. Hermes and OTEL can emit
-    # tokens_cache_create for `gemini`; Gemini CLI and Antigravity currently emit 0.
+    # Google's pricing page and is left untouched. Only Hermes emits
+    # tokens_cache_create for `gemini`; Gemini CLI and Antigravity emit 0.
     {
         "provider_id": "gemini",
         "model_id": "gemini-4-hydrogen",
