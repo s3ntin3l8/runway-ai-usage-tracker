@@ -58,7 +58,7 @@ def is_free_tier_model_id(model_id: str | None) -> bool:
     return last_token == "free"
 
 
-# ── Gemini 4 codename families (Argon, Hydrogen, Carbon, Neon) ──
+# ── Gemini 4 codename families (Argon, Hydrogen, Carbon, Neon, Helium) ──
 
 # Google prices each Gemini 4 codename as one family (issue #686 for Argon).
 # The seeded pricing rows are keyed on the canonical id for both the `gemini`
@@ -67,6 +67,11 @@ ARGON_MODEL_ID = "gemini-4-argon"
 HYDROGEN_MODEL_ID = "gemini-4-hydrogen"
 CARBON_MODEL_ID = "gemini-4-carbon"
 NEON_MODEL_ID = "gemini-4-neon"
+# Google's own id and heading carry no "4" (`gemini-helium`, "Gemini Helium"),
+# unlike its siblings. It is the canonical id because it is what the CLIs emit
+# and what the normalizers passed through verbatim before Helium was known, so
+# events stored under it price without a retag. `gemini-4-helium` folds into it.
+HELIUM_MODEL_ID = "gemini-helium"
 
 # The Antigravity CLI reports raw ids with suffixes like "-trial" or "-preview":
 # those suffixes are not version qualifiers and must not survive into the stored
@@ -97,7 +102,16 @@ _GEMINI_4_CODENAMES: tuple[tuple[str, re.Pattern[str], re.Pattern[str]], ...] = 
         re.compile(r"^gemini-4-neon(?:[-.][a-z0-9][-a-z0-9.]*)?$"),
         re.compile(r"\bneon\b", re.IGNORECASE),
     ),
+    (
+        HELIUM_MODEL_ID,
+        re.compile(r"^gemini-(?:4-)?helium(?:[-.][a-z0-9][-a-z0-9.]*)?$"),
+        re.compile(r"\bhelium\b", re.IGNORECASE),
+    ),
 )
+
+# Codenames whose display name ("Gemini Helium (High)") carries no generation
+# token, so the display-only fallback must not require the standalone "4".
+_GEMINI_4_GENERATIONLESS_DISPLAY = frozenset({HELIUM_MODEL_ID})
 
 
 def is_argon_model_id(model_id: str) -> bool:
@@ -140,6 +154,8 @@ def normalize_gemini_model(model_name: str) -> str:
         "gemini-4-hydrogen-preview" → "gemini-4-hydrogen"
         "gemini-4-carbon"           → "gemini-4-carbon"
         "gemini-4-neon"             → "gemini-4-neon"
+        "gemini-helium"             → "gemini-helium"
+        "gemini-4-helium-preview"   → "gemini-helium"
         ""                          → "unknown"
     """
     lower = (model_name or "").lower()
@@ -224,11 +240,13 @@ def _ag_versioned_bucket(family: str, version: str) -> str:
 def _ag_gemini4_bucket(raw: str, display: str) -> str | None:
     """Return the canonical Gemini 4 codename id when raw/display name one.
 
-    The raw id is authoritative — a ``gemini-4-{argon,hydrogen,carbon,neon}*`` slug
-    wins whatever the display says. A display-only match runs only when ``raw`` is
-    empty or a generic placeholder (``gemini``, ``gemini-default``) and ``display``
-    carries both ``gemini`` and a standalone ``4`` generation token (so
-    ``Gemini 4.5 Carbon`` and ``Gemini 5 Neon`` do not fold into Gemini 4).
+    The raw id is authoritative — a ``gemini-4-{argon,hydrogen,carbon,neon}*`` or
+    ``gemini-[4-]helium*`` slug wins whatever the display says. A display-only
+    match runs only when ``raw`` is empty or a generic placeholder (``gemini``,
+    ``gemini-default``) and ``display`` carries ``gemini`` and a standalone ``4``
+    generation token (so ``Gemini 4.5 Carbon`` and ``Gemini 5 Neon`` do not fold
+    into Gemini 4); Helium is the exception, its display has no generation token
+    (``Gemini Helium (High)``).
     """
     if (codename := _match_gemini4_raw(raw)) is not None:
         return codename
@@ -236,10 +254,14 @@ def _ag_gemini4_bucket(raw: str, display: str) -> str | None:
     if raw and lower_raw not in _GEMINI_4_GENERIC_RAW_IDS:
         return None
     lower_display = display.lower()
-    if "gemini" in lower_display and _GEMINI_4_DISPLAY_GEN_RE.search(display):
-        for canonical_id, _, display_re in _GEMINI_4_CODENAMES:
-            if display_re.search(display):
-                return canonical_id
+    if "gemini" not in lower_display:
+        return None
+    has_gen_4 = bool(_GEMINI_4_DISPLAY_GEN_RE.search(display))
+    for canonical_id, _, display_re in _GEMINI_4_CODENAMES:
+        if display_re.search(display) and (
+            has_gen_4 or canonical_id in _GEMINI_4_GENERATIONLESS_DISPLAY
+        ):
+            return canonical_id
     return None
 
 
@@ -279,6 +301,7 @@ def normalize_ag_model(raw_model: str, display_name: str, kv: dict[str, str]) ->
         "gemini-4-hydrogen" / "Gemini 4 Hydrogen (Medium)" → "gemini-4-hydrogen"
         "gemini-4-carbon" / "Gemini 4 Carbon (High)" → "gemini-4-carbon"
         "gemini-4-neon" / "Gemini 4 Neon (Medium)" → "gemini-4-neon"
+        "gemini-helium" / "Gemini Helium (High)" → "gemini-helium"
         "gpt-oss"                               → "gpt-oss"
         ""                                      → "unknown"
     """
