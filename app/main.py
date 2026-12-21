@@ -173,7 +173,8 @@ async def lifespan(app: FastAPI):
 
     # Start background sidecar version checker (polls GitHub once on start +
     # every 24h so the fleet view can flag outdated sidecars).
-    sidecar_version_checker.start()
+    if settings.SIDECAR_VERSION_CHECK_ENABLED:
+        sidecar_version_checker.start()
 
     # On by default: collect usage for Claude Code cloud-runner sessions from the session list.
     # The Claude provider's switch in the app wins over CLAUDE_CLOUD_COLLECTOR_ENABLED; the

@@ -1,5 +1,6 @@
 """Unit tests for SidecarVersionChecker and is_update_available."""
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -352,3 +353,59 @@ class TestCheckNowBeta:
         with patch("app.services.sidecar_version_checker.httpx.AsyncClient", return_value=client):
             await checker.check_now()
         assert checker.get_latest_beta() is None
+
+
+class TestSidecarVersionCheckFlag:
+    def test_enabled_by_default(self, monkeypatch):
+        from app.core.config import Settings
+
+        monkeypatch.delenv("SIDECAR_VERSION_CHECK_ENABLED", raising=False)
+        assert Settings(_env_file=None).SIDECAR_VERSION_CHECK_ENABLED is True
+
+    def test_false_env_disables_it(self, monkeypatch):
+        from app.core.config import Settings
+
+        monkeypatch.setenv("SIDECAR_VERSION_CHECK_ENABLED", "false")
+        assert Settings(_env_file=None).SIDECAR_VERSION_CHECK_ENABLED is False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("enabled", [True, False])
+    async def test_lifespan_starts_checker_only_when_enabled(self, monkeypatch, enabled):
+        from sqlalchemy.pool import StaticPool
+        from sqlmodel import create_engine
+
+        import app.core.db as core_db
+        import app.main as app_main
+        import app.services.accumulator as accumulator
+
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
+        monkeypatch.setattr(core_db, "engine", engine)
+        monkeypatch.setattr(app_main, "init_db", lambda: None)
+        monkeypatch.setattr(app_main, "_expire_pending_quota_previews", lambda: None)
+        monkeypatch.setattr(accumulator, "evict_orphan_error_rows", lambda _session: None)
+
+        async def collect_all() -> list[dict]:
+            return []
+
+        async def nothing() -> None:
+            return None
+
+        started: list[bool] = []
+        monkeypatch.setattr(app_main.manager, "collect_all", collect_all)
+        monkeypatch.setattr(app_main.manager, "close", nothing)
+        monkeypatch.setattr(app_main.poller, "start", lambda: None)
+        monkeypatch.setattr(app_main.poller, "stop", nothing)
+        monkeypatch.setattr(app_main.sidecar_version_checker, "start", lambda: started.append(True))
+        monkeypatch.setattr(app_main.sidecar_version_checker, "stop", nothing)
+        monkeypatch.setattr(app_main.token_auto_refresher, "stop", nothing)
+        monkeypatch.setattr(app_main.settings, "TOKEN_AUTO_REFRESH_ENABLED", False)
+        monkeypatch.setattr(app_main.settings, "CLAUDE_CLOUD_COLLECTOR_ENABLED", False)
+        monkeypatch.setattr(app_main.settings, "OPENCODE_CONSOLE_EVENTS_ENABLED", False)
+        monkeypatch.setattr(app_main.settings, "SIDECAR_VERSION_CHECK_ENABLED", enabled)
+
+        async with app_main.lifespan(app_main.app):
+            await asyncio.sleep(0)
+
+        assert started == ([True] if enabled else [])

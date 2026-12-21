@@ -38,6 +38,7 @@ if not _config_dir or "runway-demo-" not in _config_dir or not Path(_config_dir)
 
 from sqlmodel import Session  # noqa: E402
 
+import app  # noqa: E402
 from app.core.db import engine, init_db  # noqa: E402
 from app.models.db import ProviderConfig, QuotaSnapshot  # noqa: E402
 from app.models.schemas import UsageEventPush  # noqa: E402
@@ -512,7 +513,7 @@ def main() -> None:
                 sidecar_id,
                 "127.0.0.1",
                 s,
-                sidecar_version="3.0.0",
+                sidecar_version=app.__version__,
                 os_platform=platform,
                 keep_alive=True,
             )

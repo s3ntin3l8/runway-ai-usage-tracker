@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+import app
+
 REPO = Path(__file__).resolve().parents[2]
 
 # Import in a subprocess: the seed's scratch-dir guard must run before app.core.db
@@ -132,6 +134,11 @@ with time_machine.travel("2026-10-15T10:00:00Z", tick=False) as clock:
                 ))
             },
         }
+        result["sidecar_versions"] = dict(
+            connection.execute(
+                text("SELECT sidecar_id, sidecar_version FROM sidecar_registry")
+            ).all()
+        )
     print("SEED_RESULT=" + json.dumps(result))
 """
 
@@ -179,6 +186,14 @@ def test_events_carry_claude_tool_names_and_one_host_per_provider(seeded) -> Non
             "opencode": ["demo-workstation"],
             "ollama": ["demo-workstation"],
         },
+    }
+
+
+def test_seeded_sidecars_match_app_version(seeded) -> None:
+    _, baseline = seeded
+    assert baseline["sidecar_versions"] == {
+        "demo-mbp": app.__version__,
+        "demo-workstation": app.__version__,
     }
 
 

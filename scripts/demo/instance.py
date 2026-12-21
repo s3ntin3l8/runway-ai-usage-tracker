@@ -349,10 +349,16 @@ def _python(args: list[str], *, frozen: bool, still: bool = False) -> list[str]:
 
 
 def _server_env(env: dict[str, str], *, frozen: bool) -> dict[str, str]:
-    """The server's environment. With the clock fixed the server's clock stands still at DEMO_NOW
-    (see freeze_time), and the rate limiter expires its windows on that same wall clock: they would
-    never reset, and every limited route would refuse a visual run after its first 30-odd requests.
-    A throwaway demo on loopback has nothing to limit, so slowapi is switched off.
+    """The server's environment. Always disables the background sidecar version
+    checker (`SIDECAR_VERSION_CHECK_ENABLED=false`) so the demo does not poll
+    GitHub releases on startup (the request-triggered `sidecar-downloads` proxy
+    is not opened by default demo scenes).
+
+    With the clock fixed the server's clock stands still at DEMO_NOW (see
+    freeze_time), and the rate limiter expires its windows on that same wall
+    clock: they would never reset, and every limited route would refuse a visual
+    run after its first 30-odd requests. A throwaway demo on loopback has
+    nothing to limit, so slowapi is switched off.
 
     A run with a ticking clock can ask for the same with `DEMO_NO_RATELIMIT=1` in the launching
     environment (the demo's own environment is built from scratch, so `RATELIMIT_ENABLED` set there
@@ -364,7 +370,10 @@ def _server_env(env: dict[str, str], *, frozen: bool) -> dict[str, str]:
         "on",
     )
     off = frozen or requested
-    return {**env, "RATELIMIT_ENABLED": "false"} if off else env
+    out = {**env, "SIDECAR_VERSION_CHECK_ENABLED": "false"}
+    if off:
+        out["RATELIMIT_ENABLED"] = "false"
+    return out
 
 
 def start_demo(*, keep: bool = False) -> Demo:

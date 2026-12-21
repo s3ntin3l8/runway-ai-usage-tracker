@@ -175,6 +175,7 @@ Per-provider credentials and collection paths are in the [collectors index](coll
 | `RUNWAY_CONFIG_DIR`, `DATABASE_PATH` | optional | Where config and the SQLite file live |
 | `SESSION_LIFETIME_HOURS`, `SESSION_REMEMBER_DAYS` | optional | Admin session cookie lifetimes (12 h / 30 d) |
 | `TOKEN_AUTO_REFRESH_ENABLED` | optional | Background OAuth refresh of tokens the server holds (default on) |
+| `SIDECAR_VERSION_CHECK_ENABLED` | optional | Background GitHub release check for sidecar update badges (default on) |
 | `CLAUDE_CLOUD_COLLECTOR_ENABLED` | optional | Claude cloud-runner collector (default on); the Settings → Providers → Claude switch overrides it once set |
 | `RUNWAY_BUILD_SHA` | optional | Commit shown in Settings → About; the official image bakes it in |
 
