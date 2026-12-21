@@ -57,7 +57,35 @@ logger = logging.getLogger("runway.sidecar.hermes")
 # this module, so a patch of those names here still wins. The other names
 # are the public surface; the helpers call them in their own modules, so a
 # patch of them here does not.
-_OPENCODE_TIERS = frozenset({"opencode-go", "opencode-zen", "opencode"})
+_GENERIC_BILLING = frozenset({"", "hermes", "auto", "default", "custom"})
+
+
+def opencode_tier(
+    target_provider_id: str,
+    billing_provider: str,
+    session_billing_provider: str,
+    base_url: str,
+) -> str | None:
+    """``opencode-go`` / ``opencode-zen`` for a call the resolver put on the ``opencode`` provider.
+
+    Read the way the resolver reads the row: the billing provider, else the session's, else the
+    endpoint (``/zen/go`` is the Go plan, any other ``/zen`` path is Zen). ``None`` when the row
+    does not say, which the server treats as Go.
+    """
+    if target_provider_id != "opencode":
+        return None
+    bp = (billing_provider or "").strip().lower()
+    if bp in _GENERIC_BILLING:
+        bp = (session_billing_provider or "").strip().lower()
+    if bp in ("opencode-go", "opencode-zen"):
+        return bp
+    url = (base_url or "").strip().lower()
+    if "/zen/go" in url:
+        return "opencode-go"
+    if "/zen" in url:
+        return "opencode-zen"
+    return None
+
 
 __all__ = [
     "_HERMES_CANONICAL_MAP",
@@ -378,10 +406,11 @@ def parse_hermes_events(
                             ),
                             # The OpenCode tier (go / zen) the call billed to: the server tells a
                             # request the Go console log lists from one it never will.
-                            raw_provider_id=(
-                                billing_provider.strip().lower()
-                                if billing_provider.strip().lower() in _OPENCODE_TIERS
-                                else None
+                            raw_provider_id=opencode_tier(
+                                target_provider_id,
+                                billing_provider,
+                                row["session_billing_provider"] or "",
+                                billing_base_url or row["session_billing_base_url"] or "",
                             ),
                             session_id=session_id,
                             subagent_type=task or None,

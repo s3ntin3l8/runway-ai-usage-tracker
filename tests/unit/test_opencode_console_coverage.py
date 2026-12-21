@@ -225,3 +225,59 @@ def test_an_event_a_tag_resolves_onto_a_covered_account_is_dropped(session, monk
     )
     ingest(session, push("tagged"))
     assert stored(session) == set()
+
+
+@pytest.mark.parametrize(
+    ("target", "bp", "sbp", "url", "tier"),
+    [
+        ("opencode", "opencode-go", "", "", "opencode-go"),
+        ("opencode", "opencode-zen", "", "", "opencode-zen"),
+        ("opencode", "", "opencode-go", "", "opencode-go"),
+        ("opencode", "auto", "", "https://opencode.ai/zen/v1/", "opencode-zen"),
+        ("opencode", "auto", "", "https://opencode.ai/zen/go/v1", "opencode-go"),
+        ("opencode", "opencode", "", "", None),
+        ("opencode-free", "opencode-zen", "", "", None),
+        ("kimi_coding", "kimi", "", "", None),
+    ],
+)
+def test_the_hermes_tier_is_read_the_way_the_resolver_reads_the_row(target, bp, sbp, url, tier):
+    from scripts.sidecar_pkg.event_extractors.hermes import opencode_tier
+
+    assert opencode_tier(target, bp, sbp, url) == tier
+
+
+def test_retiring_held_events_spares_a_hole(session, monkeypatch):
+    from datetime import UTC, datetime
+
+    monkeypatch.setattr(coverage.time, "time", lambda: 1_800_000_000.0)
+    account(session, "a@example.com")
+    ingest(session, push("in-hole"), push("after"))
+    hole_ms = int(datetime.fromisoformat(IN_WINDOW).astimezone(UTC).timestamp() * 1000)
+    session.add(
+        OpenCodeConsoleState(
+            account_id="a@example.com",
+            covered_since_ms=int(1_700_000_000 * 1000),
+            hole_start_ms=hole_ms - 10,
+            hole_end_ms=hole_ms + 10,
+            last_outcome="ok",
+            last_cycle_at=1_800_000_000.0,
+        )
+    )
+    session.commit()
+    # both pushes share one timestamp, inside the hole: neither is retired
+    assert coverage.retire_superseded_pending(session, coverage.console_coverage(session)) == 0
+
+
+def test_the_hole_columns_are_added_to_existing_databases():
+    from app.core.db import _DEFERRED_COLUMNS
+
+    assert (
+        "opencode_console_state",
+        "hole_start_ms",
+        "INTEGER NOT NULL DEFAULT 0",
+    ) in _DEFERRED_COLUMNS
+    assert (
+        "opencode_console_state",
+        "hole_end_ms",
+        "INTEGER NOT NULL DEFAULT 0",
+    ) in _DEFERRED_COLUMNS

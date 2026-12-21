@@ -109,7 +109,10 @@ def retire_superseded_pending(session: Session, coverage: Coverage) -> int:
     ).all()
     retired = 0
     for row in rows:
-        if _in_go_log(row.payload_json):
+        # A hole is a stretch the console skipped on purpose: its held events stay.
+        ts_ms = int(row.ts.timestamp() * 1000)
+        in_hole = any(w.hole_start_ms < ts_ms < w.hole_end_ms for w in coverage.healthy.values())
+        if not in_hole and _in_go_log(row.payload_json):
             session.delete(row)
             retired += 1
     return retired

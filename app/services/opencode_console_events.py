@@ -220,7 +220,6 @@ def _covered_since(
     state: OpenCodeConsoleState,
     items: list[dict[str, Any]],
     since_ms: int,
-    restart: bool,
     capped: bool,
 ) -> int:
     """Start of the window the console log has fully covered since the last restart."""
@@ -382,7 +381,7 @@ async def collect_account(client: httpx.AsyncClient, collector: Any) -> CycleRep
             {
                 # With nothing finished the mark still moves to where this cycle started reading.
                 "high_water_ms": max(high_water or since_ms, state.high_water_ms),
-                "covered_since_ms": _covered_since(state, items, since_ms, restart, report.capped),
+                "covered_since_ms": _covered_since(state, items, since_ms, report.capped),
                 "hole_start_ms": hole[0],
                 "hole_end_ms": hole[1],
                 "cycles": state.cycles + 1,
