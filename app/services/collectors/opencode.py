@@ -235,8 +235,8 @@ class OpenCodeCollector(BaseCollector):
 
     # --- api strategy -----------------------------------------------------
 
-    async def _get_opencode_api(self, client: httpx.AsyncClient) -> list[dict[str, Any]]:
-        """Bearer-authenticated OpenCode Go usage API."""
+    async def resolve_api_key(self) -> tuple[str | None, str]:
+        """The account's ``oc_sk_`` key and where it came from (Settings, sidecar or env)."""
         tokens, input_source = await self._get_credentials()
         api_key = await asyncio.to_thread(
             credential_provider.get_provider_api_key,
@@ -251,6 +251,11 @@ class OpenCodeCollector(BaseCollector):
             api_key = settings.OPENCODE_API_KEY or settings.OPENCODE_GO_API_KEY or None
             if api_key:
                 input_source = "server"
+        return api_key, input_source
+
+    async def _get_opencode_api(self, client: httpx.AsyncClient) -> list[dict[str, Any]]:
+        """Bearer-authenticated OpenCode Go usage API."""
+        api_key, input_source = await self.resolve_api_key()
         if not api_key:
             self._set_error("missing_api_key")
             return []

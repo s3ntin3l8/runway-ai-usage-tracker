@@ -190,6 +190,11 @@ class FakeCollector:
         self.workspaces = [(ORG, "ws")]
         self.go_status: dict[str, object] = {}
 
+    key: str | None = None
+
+    async def resolve_api_key(self):
+        return self.key, "config"
+
     async def console_session_headers(self):
         return (self._headers or None), "config"
 
@@ -254,7 +259,7 @@ class TestCollectAccount:
         calls: list[httpx.Request] = []
         async with client_for({}, calls) as client:
             report = await console.collect_account(client, FakeCollector(headers={}))
-        assert report.outcome == "no_cookies" and calls == []
+        assert report.outcome == "no_credentials" and calls == []
         assert stored(engine) == ([], None)
 
     @pytest.mark.parametrize(("status", "outcome"), [(401, "session_invalid"), (500, "api_error")])
@@ -466,8 +471,8 @@ class TestRestartPoint:
         async with client_for(pages, []) as client:
             await console.collect_account(client, FakeCollector())
             report = await console.collect_account(client, FakeCollector(headers={}))
-        assert report.outcome == "no_cookies"
-        assert stored(engine)[1].last_outcome == "no_cookies"
+        assert report.outcome == "no_credentials"
+        assert stored(engine)[1].last_outcome == "no_credentials"
         with Session(engine) as session:
             cov = console.coverage_mod.console_coverage(session, now=NOW_MS / 1000)
         assert cov.healthy == {}
@@ -480,3 +485,57 @@ class TestAbandonedRequests:
         events, mark = console.events_from_items([fresh, old], "a", now_ms=NOW_MS)
         assert [e.event_id for e in events] == ["opencode-console|done"]
         assert mark == NOW_MS - 1000
+
+
+class TestKeyAuth:
+    """The account's workspace key is tried first and names its own workspace."""
+
+    def spy(self, pages, calls, *, key_status=200):
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls.append(request)
+            bearer = request.headers.get("authorization", "").startswith("Bearer ")
+            if bearer and key_status != 200:
+                return httpx.Response(key_status, json={"_tag": "Forbidden"})
+            if request.url.path.endswith("/orgs/current"):
+                return httpx.Response(200, json={"userId": USER})
+            return httpx.Response(200, json=pages[request.url.params.get("cursor")])
+
+        return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+    async def test_a_key_reads_the_log_without_a_workspace_or_cookies(self, engine):
+        calls: list[httpx.Request] = []
+        collector = FakeCollector(headers={})  # no cookies at all
+        collector.key = "oc_sk_fake"
+        async with self.spy({None: {"items": [item("a", started=NOW_MS - 1000)]}}, calls) as client:
+            report = await console.collect_account(client, collector)
+        assert (report.outcome, report.inserted) == ("ok", 1)
+        assert all(c.headers["authorization"] == "Bearer oc_sk_fake" for c in calls)
+        assert all("x-org-id" not in c.headers for c in calls)
+        assert all("cookie" not in c.headers for c in calls)
+
+    async def test_a_refused_key_falls_back_to_the_cookies(self, engine):
+        calls: list[httpx.Request] = []
+        collector = FakeCollector()
+        collector.key = "oc_sk_account_level"
+        pages = {None: {"items": [item("a", started=NOW_MS - 1000)]}}
+        async with self.spy(pages, calls, key_status=403) as client:
+            report = await console.collect_account(client, collector)
+        assert (report.outcome, report.inserted) == ("ok", 1)
+        assert calls[-1].headers["x-org-id"] == ORG
+        assert calls[-1].headers["cookie"] == "auth=x"
+
+    async def test_a_refused_key_without_cookies_is_a_credential_gap(self, engine):
+        collector = FakeCollector(headers={})
+        collector.key = "oc_sk_account_level"
+        async with self.spy({}, [], key_status=403) as client:
+            report = await console.collect_account(client, collector)
+        assert report.outcome == "no_credentials"
+
+    async def test_a_server_error_on_the_key_is_not_a_reason_to_switch(self, engine):
+        calls: list[httpx.Request] = []
+        collector = FakeCollector()
+        collector.key = "oc_sk_fake"
+        async with self.spy({}, calls, key_status=500) as client:
+            report = await console.collect_account(client, collector)
+        assert report.outcome == "api_error"
+        assert not any("cookie" in c.headers for c in calls)

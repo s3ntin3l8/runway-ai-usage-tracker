@@ -79,7 +79,7 @@ class TestCoverage:
         assert not cov.covers("a", T - 2000, account_known=True)
         assert not cov.covers("b", T, account_known=True)
 
-    @pytest.mark.parametrize("outcome", ["session_invalid", "api_error", "no_cookies"])
+    @pytest.mark.parametrize("outcome", ["session_invalid", "api_error", "no_credentials"])
     def test_a_failing_account_stops_superseding(self, session, outcome):
         account(session, "a")
         state(session, "a", outcome=outcome, since_ms=T - 1000)
