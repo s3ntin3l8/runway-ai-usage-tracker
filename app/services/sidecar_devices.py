@@ -23,9 +23,10 @@ def reserved_registry_id(value: str) -> bool:
     return re.fullmatch(r"device-[a-f0-9]{32}", value) is not None
 
 
-# Source ids the server writes itself (the Claude cloud collector, `CLOUD_SIDECAR_ID`). A sidecar may
-# not claim one: its usage would merge into the server's. A test pins that the two stay equal.
-SERVER_SIDECAR_IDS = frozenset({"anthropic-cloud"})
+# Source ids the server writes itself (the Claude cloud collector's `CLOUD_SIDECAR_ID` and the
+# OpenCode console collector's `CONSOLE_SIDECAR_ID`). A sidecar may not claim one: its usage would
+# merge into the server's. A test pins that they stay in this set.
+SERVER_SIDECAR_IDS = frozenset({"anthropic-cloud", "opencode-console"})
 
 # How long a freshly enrolled device may go without a source sync before that is worth a notice.
 SOURCE_SYNC_GRACE = timedelta(minutes=10)

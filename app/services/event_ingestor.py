@@ -18,6 +18,7 @@ from app.core.date_utils import parse_iso8601_utc
 from app.core.source_apps import CLAUDE_CODE
 from app.models.db import PendingUsageEvent, ProviderConfig, UsageEvent
 from app.models.schemas import UsageEventPush
+from app.services import opencode_console_coverage
 from app.services.account_identity import (
     account_config_provider_id,
     canonical_account_id,
@@ -42,6 +43,18 @@ class IngestResult:
     # Already stored under another account and moved to the pushed one.
     events_reattributed: int = 0
     windows_closed: int = 0
+
+
+def _may_be_console_covered(push: UsageEventPush, sidecar_id: str | None) -> bool:
+    """A sidecar's Go-tier OpenCode event: the one kind the console request log also reports.
+
+    A request routed elsewhere (a different ``raw_provider_id``, e.g. Zen) is not in the Go log.
+    """
+    return (
+        push.provider_id == "opencode"
+        and sidecar_id != opencode_console_coverage.CONSOLE_SIDECAR_ID
+        and push.raw_provider_id in (None, "opencode-go")
+    )
 
 
 # Everything a re-attributed row takes from the re-push. Identity columns
@@ -252,6 +265,29 @@ class EventIngestor:
         ).all():
             self.session.delete(row)
 
+    def _console_covers(
+        self,
+        push: UsageEventPush,
+        sidecar_id: str | None,
+        cache: dict[str, opencode_console_coverage.Coverage],
+        account_id: str,
+        *,
+        known: bool | None = True,
+    ) -> bool:
+        """Whether the OpenCode console log already lists this sidecar event's request.
+
+        ``known=None`` derives it: an account other than ``default`` names an account.
+        """
+        if not _may_be_console_covered(push, sidecar_id):
+            return False
+        if "coverage" not in cache:
+            cache["coverage"] = opencode_console_coverage.console_coverage(self.session)
+        if known is None:
+            known = canonical_account_id(account_id) != "default"
+        return cache["coverage"].covers(
+            account_id, int(parse_iso8601_utc(push.ts).timestamp() * 1000), account_known=known
+        )
+
     def ingest(
         self,
         pushes: list[UsageEventPush],
@@ -270,8 +306,14 @@ class EventIngestor:
         native_accounts: dict[str, set[str]] = {}
         # One read per batch: the same operator patterns label every event.
         worktree_patterns = get_worktree_patterns(self.session)
+        console_cache: dict[str, opencode_console_coverage.Coverage] = {}
         try:
             for push in pushes:
+                if self._console_covers(
+                    push, sidecar_id, console_cache, push.account_id, known=None
+                ):
+                    result.events_duplicate += 1
+                    continue
                 if is_redirect_source_provider(push.provider_id):
                     if push.provider_id not in redirects:
                         tag = CredentialTagRepo.get_redirect(
@@ -357,6 +399,11 @@ class EventIngestor:
                         # any pending copy, so the "Unassigned usage" card stops
                         # listing an event that is already counted.
                         self._drop_pending_copies(push)
+                        # A tag or native identity put the event on an account the console
+                        # reads: its copy of the request is already counted.
+                        if self._console_covers(push, sidecar_id, console_cache, account_id):
+                            result.events_duplicate += 1
+                            continue
                     else:
                         existing = self._stored_event(push.provider_id, push.event_id)
                         if existing is None:

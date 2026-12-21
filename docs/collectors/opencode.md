@@ -51,6 +51,8 @@ To assign a key: paste it in Providers, opencode (tier 1b on the next cycle); ta
 | `GET https://opencode.ai/zen/go/v1/usage` | bearer API key | `{usage: {rolling, weekly, monthly: {percent, status, resetsAt}}}` |
 | `GET https://opencode.ai/console/api/orgs` | cookies | Workspaces `[{id, name}]` |
 | `GET https://opencode.ai/console/api/go/status` | cookies plus `x-org-id` | `access.meters` with used and limit (micro-cents) and `resetsAt` |
+| `GET https://opencode.ai/console/api/orgs/current` | cookies plus `x-org-id` | The logged-in member (`userId`), plan and role |
+| `GET https://opencode.ai/console/api/request-logs` | cookies plus `x-org-id` | One page of the account's requests, newest first (see Usage events (console)) |
 
 A cookie account with one Go workspace uses it automatically. With several, set the workspace id; the collector never guesses from list order. Window keys map to `window_type`: `fiveHour`/`rolling` is `session`, `week`/`weekly` is `weekly`, `month`/`monthly` is `monthly`.
 
@@ -74,6 +76,19 @@ The sidecar reads per-message events and session titles from `opencode.db` (read
 - **Session names:** the sidecar reads `session_v2.title` (v2, which wins even when blank) or `session.title` (v1) for sessions that have assistant messages. See [Session names from the sidecar](../collection_logic.md#session-names).
 - **Repair:** `scripts/reclassify_opencode_providers.py` re-applies the provider mapping to already ingested events and reads both layouts.
 
+## Usage events (console)
+
+An account with console cookies also reads its own request log, which lists every Go request made with that account whatever client sent it (Hermes, the OpenCode CLI). That is the only exact per-account attribution when one host pools several keys, because neither Hermes nor OpenCode records which key served a call.
+
+- **Collector:** `app/services/opencode_console_events.py`, a background loop in the server (`OPENCODE_CONSOLE_EVENTS_ENABLED`, default on; `OPENCODE_CONSOLE_EVENTS_INTERVAL_SECONDS`, default 300). It runs for each live `opencode` account that has both console cookies (`auth` and `__Host-console_session`) and does nothing for one without. The workspace is the saved one, else the only workspace with a Go plan; with several and none saved the cycle stops as `workspace_ambiguous`.
+- **Scope:** only the logged-in member's requests (`userID` from `orgs/current`), so a team workspace does not credit other members to this account. An answer without a member stops the cycle (`member_unknown`).
+- **Paging:** `limit` is at most 100, `cursor` is the previous page's `nextCursor`, and the log keeps 30 days. Later cycles read from the newest request seen minus a 10 minute overlap, so a request that was still running is picked up once it finishes (one unfinished for over an hour is treated as abandoned). A request is read twice harmlessly: the event id is `opencode-console|<requestID>`.
+- **Restart point:** the console owns a request only from the period it covers; before that the sidecar's copy is already stored under another id and reading the request again would count it twice. The first cycle of an account with no stored Go-tier sidecar events reads all 30 days (its Hermes events were held, not stored). The first cycle of an account that already holds some reads from now on. Older held events stay in Unassigned usage for manual assignment.
+- **Hole:** when an account fails (session expired, API error, no cookies) the sidecar's events for it flow again at once. On recovery the console resumes from its last mark but skips the stretch from the failure to the recovery (after a pause of over two days, from the end of the freshness window), which stays with the sidecar. One hole is remembered per account; a late sidecar event inside an earlier, forgotten hole would be stored twice.
+- **Mapping:** `startedAt` and `finishedAt` become the event time and latency, `cost` the cost, the token fields the token counts, `sessionID` the session id (for Hermes a hash of its conversation scope, not its session id), `reasoningEffort` the effort and `userAgent` the source app. A request whose outcome is not `succeeded` becomes an `error` event without tokens or cost. Events carry `account_source="console"` and the source id `opencode-console`, which no sidecar may claim.
+- **Same requests as the sidecar:** while every enabled OpenCode account reads cleanly from the console (the last cycle succeeded in the last two days), the ingestor drops the sidecar's Go-tier `opencode` events (no tier, or `raw_provider_id` of `opencode-go`; the Hermes extractor stamps the tier it billed to, so Zen calls are kept — an older sidecar that does not stamp it is treated as Go) that fall inside the covered window, and retires held copies from the Unassigned queue. An event naming an account is dropped once that account is covered. An account that loses its cookies or fails to read stops superseding at once. An event with no account (Hermes) is dropped only when every enabled account is covered, because until then it could belong to one that is not. A failing or cookie-less account keeps its sidecar events flowing. Session titles are unaffected.
+- **State:** `opencode_console_state` holds each account's watermark, covered window and last outcome (`ok`, `truncated`, `no_cookies`, `session_invalid`, `api_error`, `api_unavailable`, `error`, `state_unavailable`, `workspace_ambiguous`, `no_workspace`, `member_unknown`).
+
 ## Troubleshooting
 
 | Symptom | Fix |
@@ -84,6 +99,7 @@ The sidecar reads per-message events and session titles from `opencode.db` (read
 | Error card "usage API unreachable" | Transient; retried next cycle. |
 | Key appears under Untagged Credentials | Assign it as described under Account identity. |
 | Key tagged but lands on the wrong account | A legacy plain tag is still in force; tag the keyed origin and delete the legacy row under Fleet, Credential mappings. |
+| Events for a second account stay Unassigned | Paste that account's console cookies in Providers, opencode; the console collector then supplies its events and retires the held ones. |
 | No events on a v2 host | Check `OPENCODE_DB` and that the sidecar can read `opencode.db`; a stuck streaming row holds later rows back for up to an hour. |
 
 ## Related files

@@ -260,8 +260,10 @@ def test_legacy_key_cannot_claim_reserved_device_registry(setup):
 
 def test_sidecar_cannot_claim_the_server_owned_cloud_source_id(setup):
     from app.services.claude_cloud_support import CLOUD_SIDECAR_ID
+    from app.services.opencode_console_events import CONSOLE_SIDECAR_ID
 
     assert CLOUD_SIDECAR_ID in sidecar_devices.SERVER_SIDECAR_IDS
+    assert CONSOLE_SIDECAR_ID in sidecar_devices.SERVER_SIDECAR_IDS
     client, session, local = setup
     legacy = {"api_url": local["api_url"], "api_key": local["api_key"]}
     response = post(

@@ -463,8 +463,13 @@ class OpenCodeCollector(BaseCollector):
 
     # --- web strategy -----------------------------------------------------
 
-    async def _get_opencode_web(self, client: httpx.AsyncClient) -> list[dict[str, Any]]:
-        """Cookie-authenticated console handshake (2 steps)."""
+    async def console_session_headers(self) -> tuple[dict[str, str] | None, str]:
+        """Console request headers for this account and where the cookies came from.
+
+        ``None`` when the account holds no complete cookie pair (both ``auth`` and
+        ``__Host-console_session`` are needed). Shared by the quota strategy and the
+        console usage-event collector so they read the same credential.
+        """
         tokens, input_source = await self._get_credentials()
         cookie_session = await asyncio.to_thread(
             credential_provider.get_provider_session_cookie,
@@ -484,9 +489,38 @@ class OpenCodeCollector(BaseCollector):
                 elif part.startswith("auth="):
                     cookie_session = part[5:].strip()
         if not cookie_session or not console_session:
+            return None, input_source
+        return self._build_cookie_headers(cookie_session, console_session), input_source
+
+    async def console_workspace_id(self, client: httpx.AsyncClient, headers: dict[str, str]) -> str:
+        """The account's Go workspace: the saved one, else the only one that holds a Go plan.
+
+        Raises ``LookupError`` (``no_workspace`` / ``workspace_ambiguous``) when none can be
+        chosen without guessing from list order.
+        """
+        selected = await asyncio.to_thread(
+            credential_provider.get_opencode_workspace_id, account_id=self.credential_account_id
+        )
+        if selected:
+            return str(selected)
+        workspaces = await self._fetch_workspaces(client, headers)
+        if len(workspaces) == 1:
+            return workspaces[0][0]
+        usable = [
+            wid
+            for wid, _name in workspaces
+            if await self._fetch_go_status(client, headers, wid) is not None
+        ]
+        if len(usable) == 1:
+            return usable[0]
+        raise LookupError("workspace_ambiguous" if usable else "no_workspace")
+
+    async def _get_opencode_web(self, client: httpx.AsyncClient) -> list[dict[str, Any]]:
+        """Cookie-authenticated console handshake (2 steps)."""
+        headers, input_source = await self.console_session_headers()
+        if headers is None:
             self._set_error("missing_cookies")
             return []
-        headers = self._build_cookie_headers(cookie_session, console_session)
         workspaces = await self._fetch_workspaces(client, headers)
         if not workspaces:
             if self._last_error_reason == "unknown":

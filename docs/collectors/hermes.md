@@ -147,3 +147,7 @@ heuristics when it is missing or generic, such as kimi models and `:free` models
 | `scripts/reclassify_hermes_pending.py` | Reclassify legacy Hermes pending events |
 | `app/services/event_ingestor.py` | Holding back and native-identity resolution |
 | `app/services/credential_sources.py` | `sidecar_native_accounts()` |
+
+## Console events for pooled OpenCode Go keys
+
+Hermes records no credential per call, so with several `opencode-go` keys its events cannot be tied to one. An account that has console cookies is read from the OpenCode console's request log instead, which is exact; once every enabled OpenCode account does, the sidecar's Hermes `opencode` events are superseded and the Unassigned queue empties. See [OpenCode, Usage events (console)](opencode.md#usage-events-console).
