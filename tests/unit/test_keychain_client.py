@@ -177,6 +177,40 @@ def test_shutdown_interrupts_active_io(client_factory):
         assert process.poll() is not None
 
 
+def test_shutdown_does_not_close_streams_while_call_uses_raw_fd(client_factory):
+    import selectors
+
+    client = client_factory("hang", timeout=5)
+    before_read_select = threading.Event()
+    resume_read_select = threading.Event()
+    original_ready = client._ready
+
+    def paused_ready(fd, event, deadline, generation):
+        if event == selectors.EVENT_READ:
+            before_read_select.set()
+            assert resume_read_select.wait(5)
+        return original_ready(fd, event, deadline, generation)
+
+    client._ready = paused_ready
+
+    with ThreadPoolExecutor(1) as pool:
+        future = pool.submit(client.call, "copy", {}, {}, group="code")
+        assert before_read_select.wait(5)
+        process = client._process
+        assert process is not None
+        client.close()
+        assert process.poll() is not None
+        # The in-flight call still owns the pipe descriptors until it exits,
+        # so a concurrent close() cannot release their numbers for reuse.
+        assert not process.stdin.closed
+        assert not process.stdout.closed
+        resume_read_select.set()
+        with pytest.raises(store.KeychainError, match="^cancelled$"):
+            future.result(2)
+        assert process.stdin.closed
+        assert process.stdout.closed
+
+
 def test_waiting_timeout_does_not_kill_another_request(client_factory):
     # The client's deadline is 0.2 s, so the wait for its outcome has to
     # outlast that: on a loaded machine the thread that raises the timeout can

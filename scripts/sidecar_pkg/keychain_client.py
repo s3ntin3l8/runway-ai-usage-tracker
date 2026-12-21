@@ -87,6 +87,7 @@ class KeychainClient:
         self._state_lock = threading.Lock()
         self._blocked: dict[str, str] = {}
         self._process: subprocess.Popen[bytes] | None = None
+        self._in_use: subprocess.Popen[bytes] | None = None
         if self._renewal is not None:
             self._renewal._blocked = self._blocked
             self._renewal._state_lock = self._state_lock
@@ -115,7 +116,14 @@ class KeychainClient:
             self._blocked.pop(group, None)
 
     @staticmethod
-    def _reap(process: subprocess.Popen[bytes]) -> None:
+    def _close_streams(process: subprocess.Popen[bytes]) -> None:
+        for stream in (process.stdin, process.stdout):
+            if stream is not None:
+                with contextlib.suppress(OSError):
+                    stream.close()
+
+    @classmethod
+    def _reap(cls, process: subprocess.Popen[bytes], *, close_streams: bool = True) -> None:
         with contextlib.suppress(OSError):
             process.terminate()
         try:
@@ -124,17 +132,16 @@ class KeychainClient:
             with contextlib.suppress(OSError):
                 process.kill()
             process.wait(timeout=0.5)
-        for stream in (process.stdin, process.stdout):
-            if stream is not None:
-                with contextlib.suppress(OSError):
-                    stream.close()
+        if close_streams:
+            cls._close_streams(process)
 
     def _retire(self, process: subprocess.Popen[bytes]) -> None:
         with self._state_lock:
             if self._process is not process:
                 return  # Another thread already owns teardown.
             self._process = None
-        self._reap(process)
+            owner_active = self._in_use is process
+        self._reap(process, close_streams=not owner_active)
 
     def close(self) -> None:
         with self._state_lock:
@@ -142,8 +149,9 @@ class KeychainClient:
             self._generation += 1
             process = self._process
             self._process = None
+            owner_active = process is not None and self._in_use is process
         if process is not None:
-            self._reap(process)
+            self._reap(process, close_streams=not owner_active)
         if self._renewal is not None:
             self._renewal.close()
 
@@ -179,10 +187,17 @@ class KeychainClient:
                     self._reap(process)
                     raise
                 self._process = process
+            # Mark the process in use before releasing _state_lock so a
+            # concurrent close() kills the child to wake select() but leaves
+            # stdin/stdout open until this call finishes. Otherwise the OS can
+            # close and reuse the raw fd numbers before _read/_write registers
+            # them in a selector, stalling the call until its deadline.
+            self._in_use = self._process
             return self._process
 
-    @staticmethod
-    def _ready(fd: int, event: int, deadline: float) -> None:
+    def _ready(self, fd: int, event: int, deadline: float, generation: int) -> None:
+        if self._cancelled(generation):
+            raise KeychainError("cancelled")
         left = deadline - time.monotonic()
         if left <= 0:
             raise KeychainError("timed_out")
@@ -191,10 +206,10 @@ class KeychainClient:
             if not selector.select(left):
                 raise KeychainError("timed_out")
 
-    def _write(self, fd: int, data: bytes, deadline: float) -> None:
+    def _write(self, fd: int, data: bytes, deadline: float, generation: int) -> None:
         view = memoryview(data)
         while view:
-            self._ready(fd, selectors.EVENT_WRITE, deadline)
+            self._ready(fd, selectors.EVENT_WRITE, deadline, generation)
             try:
                 count = os.write(fd, view)
             except BlockingIOError:
@@ -203,10 +218,10 @@ class KeychainClient:
                 raise KeychainError("unavailable")
             view = view[count:]
 
-    def _read(self, fd: int, size: int, deadline: float) -> bytes:
+    def _read(self, fd: int, size: int, deadline: float, generation: int) -> bytes:
         data = bytearray()
         while len(data) < size:
-            self._ready(fd, selectors.EVENT_READ, deadline)
+            self._ready(fd, selectors.EVENT_READ, deadline, generation)
             try:
                 chunk = os.read(fd, size - len(data))
             except BlockingIOError:
@@ -269,11 +284,15 @@ class KeychainClient:
             assert process.stdin is not None and process.stdout is not None
             if operation != "copy" and (allowed is None or allowed() is not True):
                 raise KeychainError("permission disabled")
-            self._write(process.stdin.fileno(), frame, deadline)
-            size = struct.unpack(">I", self._read(process.stdout.fileno(), 4, deadline))[0]
+            self._write(process.stdin.fileno(), frame, deadline, generation)
+            size = struct.unpack(
+                ">I", self._read(process.stdout.fileno(), 4, deadline, generation)
+            )[0]
             if not 0 < size <= MAX_FRAME:
                 raise KeychainError("unavailable")
-            response = plistlib.loads(self._read(process.stdout.fileno(), size, deadline))
+            response = plistlib.loads(
+                self._read(process.stdout.fileno(), size, deadline, generation)
+            )
             if not isinstance(response, dict) or set(response) not in (
                 {"result"},
                 {"error"},
@@ -306,6 +325,13 @@ class KeychainClient:
                     self._retire(process)
             raise
         finally:
+            if process is not None:
+                with self._state_lock:
+                    if self._in_use is process:
+                        self._in_use = None
+                    detached = self._process is not process
+                if detached:
+                    self._close_streams(process)
             self._request_lock.release()
 
 
