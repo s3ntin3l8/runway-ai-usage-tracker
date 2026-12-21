@@ -232,6 +232,29 @@ class EventIngestor:
         ).all():
             self.session.delete(row)
 
+    def _console_covers(
+        self,
+        push: UsageEventPush,
+        sidecar_id: str | None,
+        cache: dict[str, opencode_console_coverage.Coverage],
+        account_id: str,
+        *,
+        known: bool | None = True,
+    ) -> bool:
+        """Whether the OpenCode console log already lists this sidecar event's request.
+
+        ``known=None`` derives it: an account other than ``default`` names an account.
+        """
+        if not _may_be_console_covered(push, sidecar_id):
+            return False
+        if "coverage" not in cache:
+            cache["coverage"] = opencode_console_coverage.console_coverage(self.session)
+        if known is None:
+            known = canonical_account_id(account_id) != "default"
+        return cache["coverage"].covers(
+            account_id, int(parse_iso8601_utc(push.ts).timestamp() * 1000), account_known=known
+        )
+
     def ingest(
         self,
         pushes: list[UsageEventPush],
@@ -250,21 +273,14 @@ class EventIngestor:
         native_accounts: dict[str, set[str]] = {}
         # One read per batch: the same operator patterns label every event.
         worktree_patterns = get_worktree_patterns(self.session)
-        console_coverage = None
+        console_cache: dict[str, opencode_console_coverage.Coverage] = {}
         try:
             for push in pushes:
-                if _may_be_console_covered(push, sidecar_id):
-                    if console_coverage is None:
-                        console_coverage = opencode_console_coverage.console_coverage(self.session)
-                    if console_coverage.covers(
-                        push.account_id,
-                        int(parse_iso8601_utc(push.ts).timestamp() * 1000),
-                        account_known=canonical_account_id(push.account_id) != "default",
-                    ):
-                        # The OpenCode console log lists this request under its account; the
-                        # sidecar's copy would count it twice.
-                        result.events_duplicate += 1
-                        continue
+                if self._console_covers(
+                    push, sidecar_id, console_cache, push.account_id, known=None
+                ):
+                    result.events_duplicate += 1
+                    continue
                 if is_redirect_source_provider(push.provider_id):
                     if push.provider_id not in redirects:
                         tag = CredentialTagRepo.get_redirect(
@@ -350,6 +366,11 @@ class EventIngestor:
                         # any pending copy, so the "Unassigned usage" card stops
                         # listing an event that is already counted.
                         self._drop_pending_copies(push)
+                        # A tag or native identity put the event on an account the console
+                        # reads: its copy of the request is already counted.
+                        if self._console_covers(push, sidecar_id, console_cache, account_id):
+                            result.events_duplicate += 1
+                            continue
                     else:
                         existing = self._stored_event(push.provider_id, push.event_id)
                         if existing is None:

@@ -178,3 +178,50 @@ def test_retiring_held_events_spares_a_request_the_go_log_never_lists(session, m
     assert coverage.retire_superseded_pending(session, coverage.console_coverage(session)) == 1
     session.commit()
     assert {p.event_id for p in session.exec(select(PendingUsageEvent)).all()} == {"zen"}
+
+
+def test_a_hole_in_the_window_is_not_covered(session):
+    account(session, "a")
+    session.add(
+        OpenCodeConsoleState(
+            account_id="a",
+            covered_since_ms=T - 1000,
+            hole_start_ms=T + 100,
+            hole_end_ms=T + 200,
+            last_outcome="ok",
+            last_cycle_at=NOW,
+        )
+    )
+    session.commit()
+    cov = coverage.console_coverage(session, now=NOW)
+    assert cov.covers("a", T, account_known=True)
+    assert not cov.covers("a", T + 150, account_known=True)
+    assert cov.covers("a", T + 300, account_known=True)
+    assert not cov.covers("x", T + 150, account_known=False)
+
+
+def test_a_hermes_zen_request_is_kept(session, monkeypatch):
+    monkeypatch.setattr(coverage.time, "time", lambda: 1_800_000_000.0)
+    account(session, "a@example.com")
+    state(session, "a@example.com", since_ms=int(1_700_000_000 * 1000))
+    ingest(
+        session,
+        push("zen", raw_provider_id="opencode-zen"),
+        push("go", raw_provider_id="opencode-go"),
+    )
+    assert stored(session) == set()
+    assert {p.event_id for p in session.exec(select(PendingUsageEvent)).all()} == {"zen"}
+
+
+def test_an_event_a_tag_resolves_onto_a_covered_account_is_dropped(session, monkeypatch):
+    monkeypatch.setattr(coverage.time, "time", lambda: 1_800_000_000.0)
+    account(session, "a@example.com")
+    account(session, "b@example.com")
+    state(session, "a@example.com", since_ms=int(1_700_000_000 * 1000))
+    monkeypatch.setattr(
+        EventIngestor,
+        "_resolve_identityless_account",
+        lambda self, push, sidecar_id, parked, native: ("a@example.com", "tag"),
+    )
+    ingest(session, push("tagged"))
+    assert stored(session) == set()

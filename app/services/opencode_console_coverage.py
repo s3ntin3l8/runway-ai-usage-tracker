@@ -27,23 +27,40 @@ GOOD_OUTCOMES = frozenset({"ok", "truncated"})
 
 
 @dataclass(frozen=True)
+class Window:
+    """What the console has read for one account: from ``since_ms`` on, bar one ``hole``."""
+
+    since_ms: int
+    hole_start_ms: int = 0
+    hole_end_ms: int = 0
+
+    def holds(self, ts_ms: int) -> bool:
+        return ts_ms >= self.since_ms and not (self.hole_start_ms < ts_ms < self.hole_end_ms)
+
+
+@dataclass(frozen=True)
 class Coverage:
-    # account id -> start (epoch ms) of the window the console has covered for it
-    healthy: dict[str, int] = field(default_factory=dict)
+    healthy: dict[str, Window] = field(default_factory=dict)
     all_covered: bool = False
 
     def covers(self, account_id: str, ts_ms: int, *, account_known: bool) -> bool:
         """Whether an event at ``ts_ms`` is already in the console log."""
         if account_known:
-            since = self.healthy.get(canonical_account_id(account_id))
-            return since is not None and ts_ms >= since
-        return self.all_covered and ts_ms >= max(self.healthy.values())
+            window = self.healthy.get(canonical_account_id(account_id))
+            return window is not None and window.holds(ts_ms)
+        return self.all_covered and all(w.holds(ts_ms) for w in self.healthy.values())
+
+    @property
+    def newest_start_ms(self) -> int:
+        return max((w.since_ms for w in self.healthy.values()), default=0)
 
 
 def console_coverage(session: Session, *, now: float | None = None) -> Coverage:
     cutoff = (time.time() if now is None else now) - FRESH_SECONDS
     healthy = {
-        canonical_account_id(row.account_id): row.covered_since_ms
+        canonical_account_id(row.account_id): Window(
+            row.covered_since_ms, row.hole_start_ms, row.hole_end_ms
+        )
         for row in session.exec(select(OpenCodeConsoleState)).all()
         if row.last_outcome in GOOD_OUTCOMES
         and row.last_cycle_at >= cutoff
@@ -83,7 +100,7 @@ def retire_superseded_pending(session: Session, coverage: Coverage) -> int:
         return 0
     from datetime import UTC, datetime
 
-    since = datetime.fromtimestamp(max(coverage.healthy.values()) / 1000, tz=UTC)
+    since = datetime.fromtimestamp(coverage.newest_start_ms / 1000, tz=UTC)
     rows = session.exec(
         select(PendingUsageEvent).where(
             PendingUsageEvent.provider_id == PROVIDER_ID,

@@ -57,6 +57,8 @@ logger = logging.getLogger("runway.sidecar.hermes")
 # this module, so a patch of those names here still wins. The other names
 # are the public surface; the helpers call them in their own modules, so a
 # patch of them here does not.
+_OPENCODE_TIERS = frozenset({"opencode-go", "opencode-zen", "opencode"})
+
 __all__ = [
     "_HERMES_CANONICAL_MAP",
     "_discover_hermes_db_paths",
@@ -373,6 +375,13 @@ def parse_hermes_events(
                                 normalize_gemini_model(model)
                                 if target_provider_id == "gemini"
                                 else model
+                            ),
+                            # The OpenCode tier (go / zen) the call billed to: the server tells a
+                            # request the Go console log lists from one it never will.
+                            raw_provider_id=(
+                                billing_provider.strip().lower()
+                                if billing_provider.strip().lower() in _OPENCODE_TIERS
+                                else None
                             ),
                             session_id=session_id,
                             subagent_type=task or None,

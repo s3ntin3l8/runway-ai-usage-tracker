@@ -25,7 +25,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
-from sqlmodel import Session, select
+from sqlalchemy import or_
+from sqlmodel import Session, col, select
 
 from app.core.db import engine
 from app.core.source_apps import HERMES, OPENCODE
@@ -224,7 +225,7 @@ def _covered_since(
 ) -> int:
     """Start of the window the console log has fully covered since the last restart."""
     oldest_read = min((_int(i.get("startedAt")) for i in items), default=since_ms)
-    if restart or not state.covered_since_ms:
+    if not state.covered_since_ms:
         return oldest_read if capped else since_ms
     # A cycle that hit the page cap left its older requests unread: the window starts after them.
     return max(state.covered_since_ms, oldest_read) if capped else state.covered_since_ms
@@ -243,6 +244,8 @@ def _commit(account_id: str, events: list[UsageEventPush], update: dict[str, Any
             inserted = (
                 EventIngestor(session).ingest(events, sidecar_id=CONSOLE_SIDECAR_ID).events_inserted
             )
+        # ingest() commits, which ends the reservation; take the writer again for the state write.
+        reserve_source_writes(session)
         row = session.get(OpenCodeConsoleState, account_id) or OpenCodeConsoleState(
             account_id=account_id
         )
@@ -269,6 +272,10 @@ def _has_stored_sidecar_events(account_id: str, since_ms: int) -> bool:
                     UsageEvent.provider_id == PROVIDER_ID,
                     UsageEvent.account_id == canonical_account_id(account_id),
                     UsageEvent.sidecar_id != CONSOLE_SIDECAR_ID,
+                    or_(
+                        col(UsageEvent.raw_provider_id).is_(None),
+                        col(UsageEvent.raw_provider_id) == "opencode-go",
+                    ),
                     UsageEvent.ts >= cutoff,
                 )
                 .limit(1)
@@ -279,30 +286,39 @@ def _has_stored_sidecar_events(account_id: str, since_ms: int) -> bool:
 
 async def _window_start(
     state: OpenCodeConsoleState, account_id: str, now_ms: int
-) -> tuple[int, bool]:
-    """Where this cycle starts reading, and whether the console takes over from there.
+) -> tuple[int, bool, tuple[int, int]]:
+    """Where this cycle starts reading, whether it starts a new window, and the window's hole.
 
-    The console owns the period from a *restart point* on; everything before it stays with the
-    sidecar. Reading further back would count a request twice (its sidecar copy is already stored
-    under another id), so a restart reads nothing older than now:
+    The console owns a request only from the period it covers; before that the sidecar's copy is
+    already stored under another id and reading the request again would count it twice. So:
 
-    - the first cycle of an account that already holds sidecar events,
-    - the first cycle after a failure or a long pause (the sidecar's events kept flowing meanwhile).
-
-    An account with no stored sidecar events (its Hermes events are held, not stored) is read back
-    over the full retention.
+    - the first cycle of an account that already holds sidecar events reads from now on;
+    - the first cycle after a failure or a long pause keeps the window and reads from the last
+      mark, except for a *hole*: from the instant the sidecar stopped dropping this account's
+      events (the failure, or the end of the freshness window after a pause) until now. Those
+      requests stay with the sidecar;
+    - an account with no stored sidecar events (its Hermes events are held, not stored) is read
+      back over the full retention.
     """
+    hole = (state.hole_start_ms, state.hole_end_ms)
     healthy = state.last_outcome in coverage_mod.GOOD_OUTCOMES
     paused = time.time() - state.last_cycle_at > coverage_mod.FRESH_SECONDS
-    if state.cycles > 0 and (not healthy or paused):
-        return now_ms, True
-    if state.cycles == 0 and await asyncio.to_thread(
-        _has_stored_sidecar_events, account_id, now_ms - RETENTION_MS
-    ):
-        return now_ms, True
+    if state.covered_since_ms and (not healthy or paused):
+        lapse = int(state.last_cycle_at * 1000) + (
+            coverage_mod.FRESH_SECONDS * 1000 if healthy else 0
+        )
+        # An earlier hole that never recovered keeps its start.
+        start = state.hole_start_ms if state.hole_end_ms == 0 and state.hole_start_ms else lapse
+        resume = max(now_ms - RETENTION_MS, state.high_water_ms - OVERLAP_MS)
+        return resume, True, (start, now_ms)
+    if not state.covered_since_ms:
+        # Nothing read yet (or every try failed): the console has covered nothing.
+        if await asyncio.to_thread(_has_stored_sidecar_events, account_id, now_ms - RETENTION_MS):
+            return now_ms, True, (0, 0)
+        return now_ms - RETENTION_MS, False, (0, 0)
     if state.high_water_ms:
-        return max(now_ms - RETENTION_MS, state.high_water_ms - OVERLAP_MS), False
-    return now_ms - RETENTION_MS, False
+        return max(now_ms - RETENTION_MS, state.high_water_ms - OVERLAP_MS), False, hole
+    return now_ms - RETENTION_MS, False, hole
 
 
 def _load_state(account_id: str) -> OpenCodeConsoleState:
@@ -312,24 +328,31 @@ def _load_state(account_id: str) -> OpenCodeConsoleState:
 
 
 def _record_failure(account_id: str, outcome: str, state: OpenCodeConsoleState) -> None:
-    _commit(
-        account_id,
-        [],
-        {
-            "cycles": state.cycles + 1,
-            "last_cycle_at": time.time(),
-            "last_outcome": outcome,
-            "last_events": 0,
-            "consecutive_failures": state.consecutive_failures + 1,
-        },
-    )
+    update: dict[str, Any] = {
+        "cycles": state.cycles + 1,
+        "last_cycle_at": time.time(),
+        "last_outcome": outcome,
+        "last_events": 0,
+        "consecutive_failures": state.consecutive_failures + 1,
+    }
+    if state.last_outcome in coverage_mod.GOOD_OUTCOMES:
+        # The sidecar stops being superseded from here: its events are kept until the console
+        # reads again, and the console skips that stretch.
+        update["hole_start_ms"] = int(time.time() * 1000)
+        update["hole_end_ms"] = 0
+    _commit(account_id, [], update)
 
 
 async def collect_account(client: httpx.AsyncClient, collector: Any) -> CycleReport:
     """Read one account's new requests. Failures are recorded, never raised."""
-    account_id = collector.account_id or "default"
+    account_id = canonical_account_id(collector.account_id or "default")
     report = CycleReport()
-    state = await asyncio.to_thread(_load_state, account_id)
+    try:
+        state = await asyncio.to_thread(_load_state, account_id)
+    except Exception as exc:
+        logger.warning("OpenCode console events: state unreadable: %s", type(exc).__name__)
+        report.outcome = "state_unavailable"
+        return report
     try:
         headers, _source = await collector.console_session_headers()
         if headers is None:
@@ -342,10 +365,13 @@ async def collect_account(client: httpx.AsyncClient, collector: Any) -> CycleRep
         workspace_id = await collector.console_workspace_id(client, headers)
         user_id = await _member_id(client, headers, workspace_id)
         now_ms = int(time.time() * 1000)
-        since_ms, restart = await _window_start(state, account_id, now_ms)
+        since_ms, restart, hole = await _window_start(state, account_id, now_ms)
         items = await fetch_items(
             client, headers, workspace_id, since_ms=since_ms, user_id=user_id, report=report
         )
+        if hole[1]:
+            # Requests inside the hole stay with the sidecar, which stored them meanwhile.
+            items = [i for i in items if not hole[0] < _int(i.get("startedAt")) < hole[1]]
         events, high_water = events_from_items(items, account_id, now_ms=now_ms)
         report.events = len(events)
         report.outcome = "truncated" if report.capped else "ok"
@@ -355,10 +381,10 @@ async def collect_account(client: httpx.AsyncClient, collector: Any) -> CycleRep
             events,
             {
                 # With nothing finished the mark still moves to where this cycle started reading.
-                "high_water_ms": (
-                    since_ms if restart else max(high_water or since_ms, state.high_water_ms)
-                ),
+                "high_water_ms": max(high_water or since_ms, state.high_water_ms),
                 "covered_since_ms": _covered_since(state, items, since_ms, restart, report.capped),
+                "hole_start_ms": hole[0],
+                "hole_end_ms": hole[1],
                 "cycles": state.cycles + 1,
                 "last_cycle_at": time.time(),
                 "last_outcome": report.outcome,
@@ -381,6 +407,15 @@ async def collect_account(client: httpx.AsyncClient, collector: Any) -> CycleRep
         report.outcome = "api_unavailable"
         await asyncio.to_thread(_record_failure, account_id, report.outcome, state)
         logger.warning("OpenCode console events failed: %s", scrub_log(str(exc)))
+    except Exception as exc:
+        # Anything else (a locked database, a bug) must still end coverage: a state stuck at
+        # "ok" would keep dropping sidecar events that nothing replaces.
+        report.outcome = "error"
+        logger.warning("OpenCode console events error: %s", type(exc).__name__)
+        try:
+            await asyncio.to_thread(_record_failure, account_id, report.outcome, state)
+        except Exception:
+            logger.warning("OpenCode console events: failure could not be recorded")
     return report
 
 

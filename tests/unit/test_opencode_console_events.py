@@ -383,27 +383,83 @@ class TestRestartPoint:
             await console.collect_account(client, FakeCollector())
         assert stored(engine)[1].high_water_ms == NOW_MS - console.RETENTION_MS
 
-    async def test_recovering_from_a_failure_restarts_from_now(self, engine):
+    async def test_recovery_resumes_from_the_mark_and_skips_the_hole(self, engine, monkeypatch):
         calls: list[httpx.Request] = []
-        good = {None: {"items": [item("a", started=NOW_MS - 5000)]}}
-        async with client_for(good, calls) as client:
+        t0 = NOW_MS
+        first = {None: {"items": [item("a", started=t0 - 5000)]}}
+        async with client_for(first, calls) as client:
             await console.collect_account(client, FakeCollector())
+        # the account fails 30 s later; the sidecar keeps its events from here
+        monkeypatch.setattr(console.time, "time", lambda: (t0 + 30_000) / 1000)
         async with client_for({}, [], status=401) as client:
             await console.collect_account(client, FakeCollector())
-        async with client_for(good, calls) as client:
-            await console.collect_account(client, FakeCollector())
-        assert since_of(calls)[-1] == NOW_MS
-        assert stored(engine)[1].covered_since_ms == NOW_MS
+        # it recovers an hour later: one request from before the failure, one inside the hole
+        monkeypatch.setattr(console.time, "time", lambda: (t0 + 3_600_000) / 1000)
+        after = {
+            None: {
+                "items": [
+                    item("in-hole", started=t0 + 600_000),
+                    item("pre-failure", started=t0 + 20_000),
+                ]
+            }
+        }
+        async with client_for(after, calls) as client:
+            report = await console.collect_account(client, FakeCollector())
+        assert report.outcome == "ok"
+        events, state = stored(engine)
+        assert {e.event_id for e in events} == {
+            "opencode-console|a",
+            "opencode-console|pre-failure",
+        }
+        assert (state.hole_start_ms, state.hole_end_ms) == (t0 + 30_000, t0 + 3_600_000)
+        assert since_of(calls)[-1] == t0 - 5000 - console.OVERLAP_MS
+        assert state.covered_since_ms == NOW_MS - console.RETENTION_MS
 
-    async def test_a_long_pause_restarts_from_now(self, engine, monkeypatch):
-        calls: list[httpx.Request] = []
-        good = {None: {"items": [item("a", started=NOW_MS - 5000)]}}
-        async with client_for(good, calls) as client:
+    async def test_a_hole_keeps_filtering_on_later_cycles(self, engine, monkeypatch):
+        t0 = NOW_MS
+        async with client_for({None: {"items": [item("a", started=t0 - 5000)]}}, []) as client:
             await console.collect_account(client, FakeCollector())
-            later = NOW_MS / 1000 + console.coverage_mod.FRESH_SECONDS + 60
+        monkeypatch.setattr(console.time, "time", lambda: (t0 + 30_000) / 1000)
+        async with client_for({}, [], status=401) as client:
+            await console.collect_account(client, FakeCollector())
+        monkeypatch.setattr(console.time, "time", lambda: (t0 + 3_600_000) / 1000)
+        late = {None: {"items": [item("in-hole", started=t0 + 3_599_000)]}}
+        async with client_for(late, []) as client:
+            await console.collect_account(client, FakeCollector())
+            monkeypatch.setattr(console.time, "time", lambda: (t0 + 3_660_000) / 1000)
+            await console.collect_account(client, FakeCollector())
+        assert "opencode-console|in-hole" not in {e.event_id for e in stored(engine)[0]}
+
+    async def test_a_long_pause_leaves_the_freshness_window_as_a_hole(self, engine, monkeypatch):
+        t0 = NOW_MS
+        async with client_for({None: {"items": [item("a", started=t0 - 5000)]}}, []) as client:
+            await console.collect_account(client, FakeCollector())
+            later = t0 / 1000 + console.coverage_mod.FRESH_SECONDS + 60
             monkeypatch.setattr(console.time, "time", lambda: later)
             await console.collect_account(client, FakeCollector())
-        assert since_of(calls)[-1] == int(later * 1000)
+        state = stored(engine)[1]
+        assert state.hole_start_ms == t0 + console.coverage_mod.FRESH_SECONDS * 1000
+        assert state.hole_end_ms == int(later * 1000)
+
+    async def test_an_unexpected_error_still_ends_coverage(self, engine):
+        async with client_for({None: {"items": [item("a", started=NOW_MS - 5000)]}}, []) as client:
+            await console.collect_account(client, FakeCollector())
+
+            class Broken(FakeCollector):
+                async def console_workspace_id(self, client, headers):
+                    raise RuntimeError("boom")
+
+            report = await console.collect_account(client, Broken())
+        assert report.outcome == "error"
+        assert stored(engine)[1].last_outcome == "error"
+
+    async def test_a_failed_first_cycle_does_not_claim_coverage(self, engine):
+        async with client_for({}, [], status=401) as client:
+            await console.collect_account(client, FakeCollector())
+        calls: list[httpx.Request] = []
+        async with client_for({None: {"items": []}}, calls) as client:
+            await console.collect_account(client, FakeCollector())
+        assert since_of(calls) == [NOW_MS - console.RETENTION_MS]
 
     async def test_losing_the_cookies_ends_coverage_at_once(self, engine):
         pages = {None: {"items": [item("a", started=NOW_MS - 5000)]}}

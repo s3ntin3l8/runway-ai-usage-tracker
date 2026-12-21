@@ -12,6 +12,10 @@ class OpenCodeConsoleState(SQLModel, table=True):  # type: ignore[call-arg]
     # Start (epoch ms) of the window the console log has covered since the first good cycle. The
     # sidecar's own events from before it are not in the console and stay.
     covered_since_ms: int = 0
+    # A stretch (epoch ms) inside that window the console did not read: the sidecar kept its
+    # events while the account was failing or the server was down. 0 means none.
+    hole_start_ms: int = 0
+    hole_end_ms: int = 0
     cycles: int = 0
     last_cycle_at: float = 0
     last_outcome: str = "never_run"
