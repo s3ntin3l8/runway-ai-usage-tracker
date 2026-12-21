@@ -514,37 +514,47 @@ def _gateway_scope(source: str, session_key: str, generation: int | None) -> str
     return f"gwk_{digest[:24]}"
 
 
-def _is_fork_child(source: str, model_config: str | None, parent_id: str | None) -> bool:
+def _is_fork_child(
+    source: str, model_config: str | None, parent_id: str | None, *, include_reset: bool = False
+) -> bool:
     """Hermes's ``is_explicit_fork_child``: a ``tool`` session, or one whose ``model_config``
-    names its parent in ``_branched_from`` / ``_delegate_from``. Such a session keeps its own
-    id as its scope and never joins its parent's conversation."""
+    names its parent in ``_branched_from`` / ``_delegate_from`` (also ``_reset_from`` with
+    ``include_reset``, which only the compression-lineage walk uses). An orphan with no parent
+    is a fork child when it still carries any marker. Such a session keeps its own id as its
+    scope and never joins its parent's conversation."""
     if source == "tool":
         return True
-    if not model_config or not parent_id:
+    if not model_config:
         return False
     try:
         config = json.loads(model_config)
     except (TypeError, ValueError):
         return False
-    return isinstance(config, dict) and parent_id in (
-        config.get("_branched_from"),
-        config.get("_delegate_from"),
-    )
+    if not isinstance(config, dict):
+        return False
+    markers = [config.get("_branched_from"), config.get("_delegate_from")]
+    if include_reset:
+        markers.append(config.get("_reset_from"))
+    if not parent_id:
+        return any(marker is not None for marker in markers)
+    return parent_id in markers
 
 
-def _lineage_root(session_id: str, links: dict[str, tuple[str | None, bool, str | None]]) -> str:
+def _lineage_root(
+    session_id: str, links: dict[str, tuple[str | None, bool, bool, str | None]]
+) -> str:
     """Follow the compression lineage to its root (cycle-safe).
 
-    ``links`` maps a session id to ``(parent id, is fork child, end_reason)``. A hop counts only
-    when the child is not a fork child and its parent ended by ``compression``, like Hermes's
+    ``links`` maps a session id to ``(parent id, is fork child, is fork or reset child,
+    end_reason)``. A hop counts only when the child is not a fork or reset child and its parent ended by ``compression``, like Hermes's
     ``get_compression_lineage``."""
     seen = {session_id}
     current = session_id
     while True:
-        parent, is_fork, _ = links.get(current, (None, False, None))
+        parent, _, is_fork, _ = links.get(current, (None, False, False, None))
         if not parent or parent in seen or parent not in links:
             return current
-        if is_fork or links[parent][2] != "compression":
+        if is_fork or links[parent][3] != "compression":
             return current
         seen.add(parent)
         current = parent
@@ -605,16 +615,18 @@ def parse_hermes_session_names(db_paths: list[Path]) -> list[dict] | None:
             def col(name: str) -> str:
                 return name if name in columns else "NULL"
 
-            links: dict[str, tuple[str | None, bool, str | None]] = {}
+            links: dict[str, tuple[str | None, bool, bool, str | None]] = {}
             if "parent_session_id" in columns:
                 for r in cur.execute(
                     f"SELECT id, parent_session_id, source, {col('model_config')}, "
                     f"{col('end_reason')} FROM sessions"
                 ):
                     parent = r[1] or None
+                    source = str(r[2] or "").strip()
                     links[str(r[0])] = (
                         parent,
-                        _is_fork_child(str(r[2] or "").strip(), r[3], parent),
+                        _is_fork_child(source, r[3], parent),
+                        _is_fork_child(source, r[3], parent, include_reset=True),
                         r[4],
                     )
             rows = cur.execute(
@@ -657,7 +669,7 @@ def parse_hermes_session_names(db_paths: list[Path]) -> list[dict] | None:
                 source = str(row["source"] or "").strip()
                 # A fork/delegate/tool child keeps its own id as its scope upstream, so it must
                 # not overwrite its parent's conversation or lineage ids.
-                if not links.get(session_id, (None, False, None))[1]:
+                if not links.get(session_id, (None, False, False, None))[1]:
                     if session_key and source:
                         ids.append(
                             _gateway_scope(

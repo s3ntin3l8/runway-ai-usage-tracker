@@ -243,3 +243,27 @@ def test_a_zero_generation_hashes_like_no_generation(tmp_path):
     conn.commit()
     conn.close()
     assert _names(path)[("opencode", _GWK_NO_GENERATION)] == "Gateway chat"
+
+
+def test_a_reset_child_is_its_own_conversation_not_a_lineage_hop(tmp_path):
+    path = _db(tmp_path, {})
+    conn = sqlite3.connect(path)
+    _opencode_session(conn, "root", "Parent", 1.0, end_reason="compression")
+    _opencode_session(
+        conn, "reset", "Reset", 2.0, parent="root", model_config='{"_reset_from": "root"}'
+    )
+    conn.commit()
+    conn.close()
+    assert _names(path)[("opencode", "root")] == "Parent"
+
+
+def test_an_orphaned_fork_marker_keeps_the_child_out_of_the_gwk_scope(tmp_path):
+    path = _db(tmp_path, {})
+    conn = sqlite3.connect(path)
+    _opencode_session(conn, "root", "Parent", 1.0, session_key=_KEY)
+    _opencode_session(
+        conn, "orphan", "Orphan", 2.0, session_key=_KEY, model_config='{"_branched_from": "gone"}'
+    )
+    conn.commit()
+    conn.close()
+    assert _names(path)[("opencode", _GWK_NO_GENERATION)] == "Parent"
