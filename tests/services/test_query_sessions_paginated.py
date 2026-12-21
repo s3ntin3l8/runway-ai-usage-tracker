@@ -400,3 +400,45 @@ def test_name_lookup_is_limited_to_the_page(db_session, monkeypatch):
     monkeypatch.setattr(mod, "resolve_names", spy)
     query_sessions_paginated(db_session, **_kwargs(), page=0, page_size=2, sort_by="recent")
     assert seen == [["s0", "s1"]]
+
+
+def test_console_session_is_named_by_the_hermes_gwk_title(db_session, tmp_path):
+    """A console event's gwk_ sessionID resolves to the title the Hermes sidecar sent."""
+    import sqlite3
+
+    from app.models.schemas import SessionNameIn
+    from app.services.session_names import upsert_session_names
+    from scripts.sidecar_pkg.event_extractors.hermes import parse_hermes_session_names
+    from tests.fixtures.hermes_fixture import make_hermes_db
+
+    path = tmp_path / "state.db"
+    make_hermes_db(str(path)).close()
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "UPDATE sessions SET title = 'Review PR', session_key = 'agent:main:api_server:thread-1', "
+        "billing_provider = 'opencode-go' WHERE id = 'api-sess-kimi-01'"
+    )
+    conn.execute("UPDATE session_model_usage SET billing_provider = 'opencode-go'")
+    conn.commit()
+    conn.close()
+    records = parse_hermes_session_names([path]) or []
+    upsert_session_names(db_session, [SessionNameIn(**r) for r in records])
+
+    gwk = "gwk_fb14c0ea93906eb9e5432e47"
+    ts = _NOW
+    db_session.add(
+        UsageEvent(
+            provider_id="opencode",
+            account_id="acc1",
+            event_id="opencode-console|req-1",
+            session_id=gwk,
+            ts=ts,
+            tokens_input=1,
+            model_id="m",
+            sidecar_id="local",
+            kind="message",
+        )
+    )
+    db_session.commit()
+    rows = query_sessions(db_session, provider_id="opencode", account_id="acc1", since=_SINCE)
+    assert {r["session_id"]: r["name"] for r in rows} == {gwk: "Review PR"}

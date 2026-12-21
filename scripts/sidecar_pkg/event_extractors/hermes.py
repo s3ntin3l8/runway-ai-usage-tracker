@@ -33,6 +33,8 @@ drops or double-counting.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import sqlite3
 import sys
@@ -498,6 +500,66 @@ def parse_hermes_events(
     return events
 
 
+def _gateway_scope(source: str, session_key: str, generation: int | None) -> str:
+    """The ``x-opencode-session`` value Hermes sends for a gateway conversation.
+
+    ``gwk_`` + the first 24 hex characters of ``sha256("<source>|<session_key>|<generation>")``
+    (upstream ``declared_conversation_scope``); the generation is the conversation's boundary
+    counter in ``conversation_generations``, empty when it has no row. Checked against a real
+    gateway ``state.db``: an ``api_server`` session with no generation row hashes with the empty
+    generation.
+    """
+    tail = "" if generation is None else str(generation)
+    digest = hashlib.sha256(f"{source}|{session_key}|{tail}".encode()).hexdigest()
+    return f"gwk_{digest[:24]}"
+
+
+def _is_fork_child(
+    source: str, model_config: str | None, parent_id: str | None, *, include_reset: bool = False
+) -> bool:
+    """Hermes's ``is_explicit_fork_child``: a ``tool`` session, or one whose ``model_config``
+    names its parent in ``_branched_from`` / ``_delegate_from`` (also ``_reset_from`` with
+    ``include_reset``, which only the compression-lineage walk uses). An orphan with no parent
+    is a fork child when it still carries any marker. Such a session keeps its own id as its
+    scope and never joins its parent's conversation."""
+    if source == "tool":
+        return True
+    if not model_config:
+        return False
+    try:
+        config = json.loads(model_config)
+    except (TypeError, ValueError):
+        return False
+    if not isinstance(config, dict):
+        return False
+    markers = [config.get("_branched_from"), config.get("_delegate_from")]
+    if include_reset:
+        markers.append(config.get("_reset_from"))
+    if not parent_id:
+        return any(marker is not None for marker in markers)
+    return parent_id in markers
+
+
+def _lineage_root(
+    session_id: str, links: dict[str, tuple[str | None, bool, bool, str | None]]
+) -> str:
+    """Follow the compression lineage to its root (cycle-safe).
+
+    ``links`` maps a session id to ``(parent id, is fork child, is fork or reset child,
+    end_reason)``. A hop counts only when the child is not a fork or reset child and its parent ended by ``compression``, like Hermes's
+    ``get_compression_lineage``."""
+    seen = {session_id}
+    current = session_id
+    while True:
+        parent, _, is_fork, _ = links.get(current, (None, False, False, None))
+        if not parent or parent in seen or parent not in links:
+            return current
+        if is_fork or links[parent][3] != "compression":
+            return current
+        seen.add(parent)
+        current = parent
+
+
 def parse_hermes_session_names(db_paths: list[Path]) -> list[dict] | None:
     """Titles of the Hermes sessions the usage extractor reports events for.
 
@@ -508,6 +570,12 @@ def parse_hermes_session_names(db_paths: list[Path]) -> list[dict] | None:
     extraction. ``None`` means a database could not be read (locked or unreadable), which
     a caller must not treat as "scanned"; ``[]`` means a successful read with nothing to
     report. A blank title yields no record, so the dashboard keeps its own fallback.
+
+    The OpenCode console names a request by the ``x-opencode-session`` Hermes sent, which is
+    not the physical session id: for a gateway conversation (``sessions.session_key``) it is
+    the ``gwk_`` scope of ``_gateway_scope``, otherwise the compression-lineage root. So each
+    title is also reported under those ids; the most recently started session of a
+    conversation or lineage supplies the title.
     """
     from scripts.sidecar_pkg import session_names
 
@@ -524,26 +592,60 @@ def parse_hermes_session_names(db_paths: list[Path]) -> list[dict] | None:
                 row[0]
                 for row in cur.execute(
                     "SELECT name FROM sqlite_master WHERE type='table' "
-                    "AND name IN ('sessions', 'session_model_usage')"
+                    "AND name IN ('sessions', 'session_model_usage', 'conversation_generations')"
                 )
             }
-            if tables != {"sessions", "session_model_usage"}:
+            if not {"sessions", "session_model_usage"} <= tables:
                 continue
             columns = {info[1] for info in cur.execute("PRAGMA table_info(sessions)")}
             if "title" not in columns:
                 continue
+            key_column = "s.session_key" if "session_key" in columns else "NULL"
+            parent_column = "s.parent_session_id" if "parent_session_id" in columns else "NULL"
+            generations: dict[tuple[str, str], int] = {}
+            if "conversation_generations" in tables:
+                generations = {
+                    (str(r[0]).strip(), str(r[1])): int(r[2])
+                    for r in cur.execute(
+                        "SELECT source, session_key, generation FROM conversation_generations"
+                    )
+                    if r[2] is not None and int(r[2]) > 0
+                }
+
+            def col(name: str) -> str:
+                return name if name in columns else "NULL"
+
+            links: dict[str, tuple[str | None, bool, bool, str | None]] = {}
+            if "parent_session_id" in columns:
+                for r in cur.execute(
+                    f"SELECT id, parent_session_id, source, {col('model_config')}, "
+                    f"{col('end_reason')} FROM sessions"
+                ):
+                    parent = r[1] or None
+                    source = str(r[2] or "").strip()
+                    links[str(r[0])] = (
+                        parent,
+                        _is_fork_child(source, r[3], parent),
+                        _is_fork_child(source, r[3], parent, include_reset=True),
+                        r[4],
+                    )
             rows = cur.execute(
-                """
+                f"""
                 SELECT smu.session_id, smu.model, smu.billing_provider, smu.billing_base_url,
                        s.title, s.billing_provider AS session_billing_provider,
                        s.billing_base_url AS session_billing_base_url,
-                       s.model AS session_model, s.billing_mode AS session_billing_mode
+                       s.model AS session_model, s.billing_mode AS session_billing_mode,
+                       s.source AS source, {key_column} AS session_key,
+                       {parent_column} AS parent_session_id
                 FROM session_model_usage smu
                 JOIN sessions s ON s.id = smu.session_id
                 WHERE s.title IS NOT NULL
+                ORDER BY s.started_at, s.id
                 """
             ).fetchall()
-            seen: set[tuple[str, str]] = set()
+            # Later sessions overwrite earlier ones, so the newest title of a conversation
+            # or lineage wins the shared ids.
+            titles: dict[tuple[str, str], str] = {}
             for row in rows:
                 title = str(row["title"]).strip()
                 if not title:
@@ -561,14 +663,28 @@ def parse_hermes_session_names(db_paths: list[Path]) -> list[dict] | None:
                     # The same retag the event extractor applies, so a name lands under the
                     # provider id its events use.
                     provider_id = canonical[0]
-                key = (provider_id, row["session_id"])
-                if key in seen:
-                    continue
-                seen.add(key)
+                session_id = row["session_id"]
+                ids = [session_id]
+                session_key = str(row["session_key"] or "").strip()
+                source = str(row["source"] or "").strip()
+                # A fork/delegate/tool child keeps its own id as its scope upstream, so it must
+                # not overwrite its parent's conversation or lineage ids.
+                if not links.get(session_id, (None, False, False, None))[1]:
+                    if session_key and source:
+                        ids.append(
+                            _gateway_scope(
+                                source, session_key, generations.get((source, session_key))
+                            )
+                        )
+                    elif not session_key:
+                        root = _lineage_root(session_id, links)
+                        if root != session_id:
+                            ids.append(root)
+                for known_id in ids:
+                    titles[(provider_id, known_id)] = title
+            for (provider_id, known_id), title in titles.items():
                 records.append(
-                    session_names.make_record(
-                        provider_id, row["session_id"], title, "generated", HERMES
-                    )
+                    session_names.make_record(provider_id, known_id, title, "generated", HERMES)
                 )
         except Exception:
             logger.debug("Hermes session titles unreadable: %s", db_path, exc_info=True)
