@@ -116,12 +116,15 @@ def _opencode_session(
     *,
     session_key: str | None = None,
     parent: str | None = None,
+    source: str = "api_server",
+    end_reason: str | None = None,
+    model_config: str | None = None,
 ) -> None:
     conn.execute(
         "INSERT INTO sessions (id, source, model, billing_provider, started_at, title, "
-        "session_key, parent_session_id) VALUES (?, 'api_server', 'deepseek-v4-flash', "
-        "'opencode-go', ?, ?, ?, ?)",
-        (session_id, started_at, title, session_key, parent),
+        "session_key, parent_session_id, end_reason, model_config) "
+        "VALUES (?, ?, 'deepseek-v4-flash', 'opencode-go', ?, ?, ?, ?, ?, ?)",
+        (session_id, source, started_at, title, session_key, parent, end_reason, model_config),
     )
     conn.execute(
         "INSERT INTO session_model_usage (session_id, model, billing_provider) "
@@ -163,8 +166,8 @@ def test_the_gwk_scope_hashes_the_conversation_generation(tmp_path):
 def test_a_lineage_child_names_its_root_and_the_newest_title_wins(tmp_path):
     path = _db(tmp_path, {})
     conn = sqlite3.connect(path)
-    _opencode_session(conn, "root", "Old title", 1.0)
-    _opencode_session(conn, "mid", "Middle", 2.0, parent="root")
+    _opencode_session(conn, "root", "Old title", 1.0, end_reason="compression")
+    _opencode_session(conn, "mid", "Middle", 2.0, parent="root", end_reason="compression")
     _opencode_session(conn, "leaf", "Newest title", 3.0, parent="mid")
     conn.commit()
     conn.close()
@@ -177,3 +180,66 @@ def test_a_lineage_child_names_its_root_and_the_newest_title_wins(tmp_path):
 def test_a_session_without_a_key_or_parent_is_unchanged(tmp_path):
     path = _db(tmp_path, {"api-sess-kimi-01": "Review the PR"})
     assert _names(path) == {("kimi_coding", "api-sess-kimi-01"): "Review the PR"}
+
+
+def test_a_parent_that_did_not_end_by_compression_is_not_a_lineage(tmp_path):
+    path = _db(tmp_path, {})
+    conn = sqlite3.connect(path)
+    _opencode_session(conn, "root", "Parent", 1.0, end_reason="user_exit")
+    _opencode_session(conn, "child", "Child", 2.0, parent="root")
+    conn.commit()
+    conn.close()
+    names = _names(path)
+    assert names[("opencode", "root")] == "Parent"
+    assert names[("opencode", "child")] == "Child"
+
+
+@pytest.mark.parametrize(
+    ("source", "model_config"),
+    [
+        ("tool", None),
+        ("api_server", '{"_branched_from": "root"}'),
+        ("api_server", '{"_delegate_from": "root"}'),
+    ],
+)
+def test_a_fork_child_never_overwrites_its_parents_ids(tmp_path, source, model_config):
+    path = _db(tmp_path, {})
+    conn = sqlite3.connect(path)
+    _opencode_session(conn, "root", "Parent", 1.0, session_key=_KEY, end_reason="compression")
+    _opencode_session(
+        conn,
+        "fork",
+        "Fork",
+        2.0,
+        session_key=_KEY,
+        parent="root",
+        source=source,
+        model_config=model_config,
+    )
+    conn.commit()
+    conn.close()
+    names = _names(path)
+    assert names[("opencode", _GWK_NO_GENERATION)] == "Parent"
+    assert names[("opencode", "fork")] == "Fork"
+
+
+def test_a_fork_child_without_a_key_keeps_the_root_title(tmp_path):
+    path = _db(tmp_path, {})
+    conn = sqlite3.connect(path)
+    _opencode_session(conn, "root", "Parent", 1.0, end_reason="compression")
+    _opencode_session(
+        conn, "fork", "Fork", 2.0, parent="root", model_config='{"_branched_from": "root"}'
+    )
+    conn.commit()
+    conn.close()
+    assert _names(path)[("opencode", "root")] == "Parent"
+
+
+def test_a_zero_generation_hashes_like_no_generation(tmp_path):
+    path = _db(tmp_path, {})
+    conn = sqlite3.connect(path)
+    _opencode_session(conn, "gw-1", "Gateway chat", 1.0, session_key=_KEY)
+    conn.execute("INSERT INTO conversation_generations VALUES ('api_server', ?, 0)", (_KEY,))
+    conn.commit()
+    conn.close()
+    assert _names(path)[("opencode", _GWK_NO_GENERATION)] == "Gateway chat"

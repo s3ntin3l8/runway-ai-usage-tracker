@@ -69,11 +69,16 @@ and `conversation_generations` are read; still no message text):
   `gwk_` + the first 24 hex characters of `sha256("<source>|<session_key>|<generation>")`, where
   `<generation>` is the `conversation_generations` row for `(source, session_key)`, or empty when there is none.
   Checked against a real gateway `state.db` (an `api_server` session with no generation row).
-- Any other session is also named under its compression-lineage root (the end of the `parent_session_id`
-  chain), which is the id Hermes sends in that case. The lineage root's lineage chain is unverified against a
-  real compressed session.
+- A session without a key is also named under its compression-lineage root: the end of the
+  `parent_session_id` chain, where each hop is a non-fork child (not `source = 'tool'`, no
+  `_branched_from` / `_delegate_from` naming the parent in `model_config`) of a parent whose `end_reason` is
+  `compression` (Hermes's `get_compression_lineage`). The lineage rule is not yet checked against a real
+  compressed session.
+- A fork, delegate or tool child keeps its own id upstream, so it is named under its physical id only and never
+  overwrites its parent's `gwk_` or root id. A generation of 0 counts as no generation.
 - When several sessions of one conversation or lineage share an id, the most recently started one supplies
-  the title.
+  the title. Limitation: sessions sharing a `session_key` across `/new` resets all hash with the current
+  generation, so an older generation's title can show until the current session has one.
 
 ### Watermark log
 
