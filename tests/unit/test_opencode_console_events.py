@@ -513,12 +513,13 @@ class TestKeyAuth:
         assert all("x-org-id" not in c.headers for c in calls)
         assert all("cookie" not in c.headers for c in calls)
 
-    async def test_a_refused_key_falls_back_to_the_cookies(self, engine):
+    @pytest.mark.parametrize("refused", [401, 403])
+    async def test_a_refused_key_falls_back_to_the_cookies(self, engine, refused):
         calls: list[httpx.Request] = []
         collector = FakeCollector()
         collector.key = "oc_sk_account_level"
         pages = {None: {"items": [item("a", started=NOW_MS - 1000)]}}
-        async with self.spy(pages, calls, key_status=403) as client:
+        async with self.spy(pages, calls, key_status=refused) as client:
             report = await console.collect_account(client, collector)
         assert (report.outcome, report.inserted) == ("ok", 1)
         assert calls[-1].headers["x-org-id"] == ORG
@@ -539,3 +540,14 @@ class TestKeyAuth:
             report = await console.collect_account(client, collector)
         assert report.outcome == "api_error"
         assert not any("cookie" in c.headers for c in calls)
+
+    async def test_a_key_wins_when_cookies_are_also_saved(self, engine):
+        calls: list[httpx.Request] = []
+        collector = FakeCollector()  # cookies present
+        collector.key = "oc_sk_fake"
+        pages = {None: {"items": [item("a", started=NOW_MS - 1000)]}}
+        async with self.spy(pages, calls) as client:
+            report = await console.collect_account(client, collector)
+        assert report.outcome == "ok"
+        assert all(c.headers["authorization"] == "Bearer oc_sk_fake" for c in calls)
+        assert all("cookie" not in c.headers for c in calls)
