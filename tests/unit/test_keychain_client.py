@@ -211,6 +211,52 @@ def test_shutdown_does_not_close_streams_while_call_uses_raw_fd(client_factory):
         assert process.stdout.closed
 
 
+def test_close_and_reopen_during_inflight_call_preserves_new_worker(client_factory):
+    import selectors
+
+    client = client_factory("echo", timeout=5)
+    before_read_select = threading.Event()
+    resume_read_select = threading.Event()
+    paused = False
+    original_ready = client._ready
+
+    def paused_ready(fd, event, deadline, generation):
+        nonlocal paused
+        if event == selectors.EVENT_READ and not paused:
+            paused = True
+            before_read_select.set()
+            assert resume_read_select.wait(5)
+        return original_ready(fd, event, deadline, generation)
+
+    client._ready = paused_ready
+
+    with ThreadPoolExecutor(1) as pool:
+        future = pool.submit(client.call, "copy", {"index": 0}, {}, group="code")
+        assert before_read_select.wait(5)
+        first_process = client._process
+        assert first_process is not None
+        client.close()
+        client.reopen()
+        assert first_process.poll() is not None
+        assert not first_process.stdin.closed
+        assert not first_process.stdout.closed
+        resume_read_select.set()
+        with pytest.raises(store.KeychainError, match="^cancelled$"):
+            future.result(2)
+        assert first_process.stdin.closed
+        assert first_process.stdout.closed
+        assert client._in_use is None
+
+    result = client.call("copy", {"index": 1}, {}, group="code")
+    new_process = client._process
+    assert result["pid"] != first_process.pid
+    assert new_process is not None
+    assert new_process.pid == result["pid"]
+    assert not new_process.stdin.closed
+    assert not new_process.stdout.closed
+    assert client._in_use is None
+
+
 def test_waiting_timeout_does_not_kill_another_request(client_factory):
     # The client's deadline is 0.2 s, so the wait for its outcome has to
     # outlast that: on a loaded machine the thread that raises the timeout can
