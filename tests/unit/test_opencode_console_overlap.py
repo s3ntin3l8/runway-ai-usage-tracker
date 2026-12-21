@@ -7,7 +7,13 @@ from datetime import UTC, datetime
 import pytest
 from sqlmodel import Session, select
 
-from app.models.db import OpenCodeConsoleState, ProviderConfig, UsageEvent, UsagePeriodRollup
+from app.models.db import (
+    CredentialSource,
+    OpenCodeConsoleState,
+    ProviderConfig,
+    UsageEvent,
+    UsagePeriodRollup,
+)
 from app.services import opencode_console_events as console
 from app.services.data_health.registry import get_check
 from app.services.maintenance.opencode_console_overlap import (
@@ -145,6 +151,24 @@ class TestPlanAndApply:
         session.commit()
         assert plan_opencode_console_overlap(session, now_ms=NOW_MS) == []
         assert not apply_opencode_console_overlap(session, ACCOUNT, now_ms=NOW_MS).scheduled
+
+    def test_a_sidecar_discovered_account_without_a_config_is_listed(self, session):
+        _seed_history(session)
+        _state(session, configured=False)
+        assert plan_opencode_console_overlap(session, now_ms=NOW_MS) == []
+        session.add(
+            CredentialSource(
+                provider_id="opencode",
+                account_id=ACCOUNT,
+                source_id="s1",
+                source_type="sidecar",
+                source_label="dev-01",
+            )
+        )
+        session.commit()
+        assert [p.account_id for p in plan_opencode_console_overlap(session, now_ms=NOW_MS)] == [
+            ACCOUNT
+        ]
 
     def test_the_backfill_column_is_added_to_existing_databases(self):
         from app.core.db import _DEFERRED_COLUMNS

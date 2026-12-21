@@ -24,7 +24,7 @@ from datetime import UTC, datetime
 from sqlalchemy import ColumnElement, and_, delete, func, not_, or_
 from sqlmodel import Session, col, select
 
-from app.models.db import OpenCodeConsoleState, ProviderConfig, UsageEvent
+from app.models.db import CredentialSource, OpenCodeConsoleState, ProviderConfig, UsageEvent
 from app.services import opencode_console_coverage as coverage_mod
 from app.services.account_identity import canonical_account_id
 
@@ -87,17 +87,23 @@ def sidecar_go_where(
 
 
 def enabled_accounts(session: Session) -> set[str]:
-    """OpenCode accounts with a live collector: enabled and not archived."""
-    return {
-        canonical_account_id(account_id)
-        for account_id in session.exec(
-            select(ProviderConfig.account_id).where(
-                ProviderConfig.provider_id == PROVIDER_ID,
-                ProviderConfig.enabled == True,  # noqa: E712 — SQLModel needs the ==
-                ProviderConfig.archived == False,  # noqa: E712
-            )
-        ).all()
-    }
+    """OpenCode accounts the collector manager reads: an enabled, non-archived config, or a
+    sidecar-discovered credential source that is enabled (the set ``console_coverage`` treats as
+    known)."""
+    configured = session.exec(
+        select(ProviderConfig.account_id).where(
+            ProviderConfig.provider_id == PROVIDER_ID,
+            ProviderConfig.enabled == True,  # noqa: E712 — SQLModel needs the ==
+            ProviderConfig.archived == False,  # noqa: E712
+        )
+    ).all()
+    discovered = session.exec(
+        select(CredentialSource.account_id).where(
+            CredentialSource.provider_id == PROVIDER_ID,
+            CredentialSource.enabled == True,  # noqa: E712
+        )
+    ).all()
+    return {canonical_account_id(account_id) for account_id in (*configured, *discovered)}
 
 
 def plan_for_state(
