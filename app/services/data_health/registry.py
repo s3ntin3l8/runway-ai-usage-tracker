@@ -36,6 +36,7 @@ from app.services.data_health.checks.minimax_background_sessions import (
 from app.services.data_health.checks.misidentified_gauge_series import (
     MisidentifiedGaugeSeriesCheck,
 )
+from app.services.data_health.checks.opencode_console_overlap import OpenCodeConsoleOverlapCheck
 from app.services.data_health.checks.openrouter_model_events import OpenRouterModelEventsCheck
 from app.services.data_health.checks.orphan_credential_sources import OrphanCredentialSourcesCheck
 from app.services.data_health.checks.orphan_credential_tags import OrphanCredentialTagsCheck
@@ -60,6 +61,7 @@ REGISTRY: list[Check] = [
     ConfigDefaultKeyedCheck(),
     LegacyProviderIdsCheck(),
     OpenRouterModelEventsCheck(),
+    OpenCodeConsoleOverlapCheck(),
     SupersededDefaultCardsCheck(),
     LoneDefaultEventsCheck(),
     OrphanCredentialTagsCheck(),
