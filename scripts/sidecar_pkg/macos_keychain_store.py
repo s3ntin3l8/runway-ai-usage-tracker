@@ -81,13 +81,15 @@ class _WorkerAPI:
                 operation == "copy" or self._allowed() is True
             )
 
+        client = get_keychain_client()
+        routes = getattr(client, "routes_to_renewal", None)
+        is_renewal = callable(routes) and routes(operation, query) is True
         try:
-            result = get_keychain_client().call(
-                operation, query, values, group=self._group, allowed=permitted
-            )
+            result = client.call(operation, query, values, group=self._group, allowed=permitted)
         except KeychainError as exc:
             if service != RECOVERY_SERVICE or exc.reason != "missing":
-                consent.POLICY.record_block(ticket, exc.reason)
+                reason = "renewal_denied" if is_renewal and exc.reason == "denied" else exc.reason
+                consent.POLICY.record_block(ticket, reason)
             raise
         if (
             operation == "copy"

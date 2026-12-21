@@ -37,7 +37,15 @@ _IDENTITY_KEYS = ("helper_identity", "notified_helper_identity")
 _LEGACY_IDENTITY_KEYS = ("code_identity", "notified_code_identity")
 _OPTIONAL_RECORD_KEYS = set(_IDENTITY_KEYS) | set(_LEGACY_IDENTITY_KEYS)
 _KNOWN_RECORD_KEYS = _REQUIRED_RECORD_KEYS | set(_IDENTITY_KEYS)
-_BLOCK_REASONS = {"denied", "timed_out", "unavailable", "missing", "identity changed", "ambiguous"}
+_BLOCK_REASONS = {
+    "denied",
+    "renewal_denied",
+    "timed_out",
+    "unavailable",
+    "missing",
+    "identity changed",
+    "ambiguous",
+}
 logger = logging.getLogger(__name__)
 
 

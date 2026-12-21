@@ -699,3 +699,22 @@ def test_every_authorization_path_logs_the_class_of_an_exception(monkeypatch, ca
     controller.wait(2)
     assert _warnings(caplog) == ["Keychain authorization for anthropic.chrome raised RuntimeError"]
     assert "synthetic-secret-text" not in caplog.text
+
+
+def test_successful_authorize_clears_claude_code_group_not_renewal_group(monkeypatch):
+    from scripts.sidecar_pkg import keychain_client
+
+    _enabled(monkeypatch)
+    client = keychain_client.KeychainClient(timeout=1)
+    monkeypatch.setattr(keychain_client, "get_keychain_client", lambda: client)
+    try:
+        client.block_access(keychain_client.CLAUDE_CODE_GROUP, "denied")
+        client.block_access(keychain_client.CLAUDE_CODE_RENEWAL_GROUP, "denied")
+        ticket = consent.POLICY.ticket("anthropic.claude-code")
+        assert ticket is not None
+        controller = SetupController(launch=Mock(return_value=True), verify=Mock(return_value=True))
+        controller._finish("anthropic.claude-code", ticket, True)
+        assert not client.access_blocked(keychain_client.CLAUDE_CODE_GROUP)
+        assert client.access_block_reason(keychain_client.CLAUDE_CODE_RENEWAL_GROUP) == "denied"
+    finally:
+        client.close()

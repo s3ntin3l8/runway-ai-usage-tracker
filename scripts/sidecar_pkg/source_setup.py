@@ -327,6 +327,8 @@ class SetupController:
 
                 client = get_keychain_client()
                 services = catalog()[source_id].services
+                # Read-only Authorize only covers kc_helper; _source_groups intentionally
+                # excludes CLAUDE_CODE_RENEWAL_GROUP so renewal worker suppression stays set.
                 for group in _source_groups(source_id, services):
                     client.clear_access(group)
                 for service in services:
