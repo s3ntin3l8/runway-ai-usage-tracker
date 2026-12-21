@@ -349,8 +349,10 @@ def _python(args: list[str], *, frozen: bool, still: bool = False) -> list[str]:
 
 
 def _server_env(env: dict[str, str], *, frozen: bool) -> dict[str, str]:
-    """The server's environment. Always disables live GitHub release checks so
-    the demo is deterministic across releases.
+    """The server's environment. Always disables the background sidecar version
+    checker (`SIDECAR_VERSION_CHECK_ENABLED=false`) so the demo does not poll
+    GitHub releases on startup (the request-triggered `sidecar-downloads` proxy
+    is not opened by default demo scenes).
 
     With the clock fixed the server's clock stands still at DEMO_NOW (see
     freeze_time), and the rate limiter expires its windows on that same wall

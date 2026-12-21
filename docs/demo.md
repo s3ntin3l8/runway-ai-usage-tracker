@@ -80,7 +80,7 @@ provider response; usage events go through the `EventIngestor`, which prices
 them and maintains the rollups; past quota windows are closed with
 `close_window`. Every account gets a `ProviderConfig` row so data-health checks
 do not flag it, and two synthetic sidecars (`demo-mbp`, `demo-workstation`) are
-registered so the fleet view is not empty. The opencode and Ollama events are
+registered at the running app's version (`app.__version__`) so the fleet view is not empty. The opencode and Ollama events are
 pushed by `demo-workstation` and the rest by `demo-mbp`, so Insights ranks two
 hosts. It is whole providers, never a share of one: a provider page splits its
 current window by source rather than by model as soon as that window holds two
@@ -111,6 +111,8 @@ a different projection. The monotonic clock still runs, so asyncio timers and th
 response cache expire as usual; the rate limiter, which expires its windows on the
 wall clock, is switched off (`RATELIMIT_ENABLED=false`) for that server. A run with a ticking clock gets the
 same with `DEMO_NO_RATELIMIT=1` in the launching environment (the UX suite sets it).
+Every demo server also runs with `SIDECAR_VERSION_CHECK_ENABLED=false` so the
+background sidecar version checker does not poll GitHub releases.
 
 ## Related Files
 
