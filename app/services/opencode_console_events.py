@@ -238,12 +238,12 @@ def _commit(
     account_id: str,
     events: list[UsageEventPush],
     update: dict[str, Any],
-    replace: tuple[int, int] | None = None,
+    replace: tuple[int, int, tuple[int, int]] | None = None,
 ) -> int:
     """Ingest the events, then move the state (events first: a crash in between replays safely).
 
-    ``replace`` is a backfill's window ``[from_ms, to_ms)``: the account's sidecar Go-tier rows in
-    it are deleted in the state's transaction, after the console's copy is stored, so a failure
+    ``replace`` is a backfill's window ``(from_ms, to_ms, hole)``: the account's sidecar Go-tier rows
+    in it, bar the hole, are deleted in the state's transaction, after the console's copy is stored, so a failure
     before this point leaves everything as it was.
     """
     from app.services.maintenance.opencode_console_overlap import replace_sidecar_window
@@ -271,7 +271,9 @@ def _commit(
         session.flush()
         touched: set[tuple[str, str]] = set()
         if replace and replace[0] < replace[1]:
-            _deleted, touched = replace_sidecar_window(session, account_id, *replace)
+            _deleted, touched = replace_sidecar_window(
+                session, account_id, replace[0], replace[1], replace[2]
+            )
         if row.last_outcome in ("ok", "truncated"):
             # Held sidecar copies of requests the console now supplies would otherwise be listed
             # as unassigned usage, and assigning one would count the request twice.
@@ -433,15 +435,19 @@ async def collect_account(client: httpx.AsyncClient, collector: Any) -> CycleRep
         report.events = len(events)
         report.outcome = "truncated" if report.capped else "ok"
         covered_since = _covered_since(state, items, since_ms, report.capped)
-        replace: tuple[int, int] | None = None
+        replace: tuple[int, int, tuple[int, int]] | None = None
         extra: dict[str, Any] = {}
         if backfill_from:
             # Covered back to the start of the read, or to the oldest request a capped read got
             # to; the sidecar's rows in the newly covered stretch are replaced.
             lowered = min(state.covered_since_ms, oldest_read if report.capped else since_ms)
+            # Coverage never shrinks: a capped read that stayed newer than it replaces nothing and
+            # leaves it as it was (the check keeps listing the account).
+            covered_since = min(state.covered_since_ms, lowered)
             if lowered < state.covered_since_ms:
-                replace = (lowered, state.covered_since_ms)
-                covered_since = lowered
+                replace = (lowered, state.covered_since_ms, hole)
+            else:
+                logger.warning("OpenCode console events: the backfill read did not reach back")
             extra = {"backfill_from_ms": 0}
         report.inserted = await asyncio.to_thread(
             _commit,

@@ -21,11 +21,12 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import ColumnElement, delete, func, or_
+from sqlalchemy import ColumnElement, and_, delete, func, not_, or_
 from sqlmodel import Session, col, select
 
-from app.models.db import OpenCodeConsoleState, UsageEvent
+from app.models.db import OpenCodeConsoleState, ProviderConfig, UsageEvent
 from app.services import opencode_console_coverage as coverage_mod
+from app.services.account_identity import canonical_account_id
 
 PROVIDER_ID = coverage_mod.PROVIDER_ID
 RETENTION_MS = 30 * 24 * 3600 * 1000
@@ -59,10 +60,20 @@ def _dt(ms: int) -> datetime:
     return datetime.fromtimestamp(ms / 1000, tz=UTC)
 
 
-def sidecar_go_where(account_id: str, from_ms: int, to_ms: int) -> list[ColumnElement[bool]]:
+def sidecar_go_where(
+    account_id: str, from_ms: int, to_ms: int, hole: tuple[int, int] = (0, 0)
+) -> list[ColumnElement[bool]]:
     """The exact rows a backfill replaces: this account's sidecar-reported Go-tier ``opencode``
-    events in ``[from_ms, to_ms)``. Never the console's own rows, Zen rows or another account."""
-    return [
+    events in ``[from_ms, to_ms)``, bar the account's ``hole`` (a stretch the console skipped on
+    purpose, whose sidecar rows stay). Never the console's own rows, Zen rows or another account."""
+    clauses: list[ColumnElement[bool]] = []
+    if hole[0]:
+        # ``hole_end == 0`` is a hole that has not recovered: open-ended.
+        in_hole = col(UsageEvent.ts) > _dt(hole[0])
+        if hole[1]:
+            in_hole = and_(in_hole, col(UsageEvent.ts) < _dt(hole[1]))
+        clauses.append(not_(in_hole))
+    return clauses + [
         col(UsageEvent.provider_id) == PROVIDER_ID,
         col(UsageEvent.account_id) == account_id,
         col(UsageEvent.sidecar_id) != coverage_mod.CONSOLE_SIDECAR_ID,
@@ -75,6 +86,20 @@ def sidecar_go_where(account_id: str, from_ms: int, to_ms: int) -> list[ColumnEl
     ]
 
 
+def enabled_accounts(session: Session) -> set[str]:
+    """OpenCode accounts with a live collector: enabled and not archived."""
+    return {
+        canonical_account_id(account_id)
+        for account_id in session.exec(
+            select(ProviderConfig.account_id).where(
+                ProviderConfig.provider_id == PROVIDER_ID,
+                ProviderConfig.enabled == True,  # noqa: E712 — SQLModel needs the ==
+                ProviderConfig.archived == False,  # noqa: E712
+            )
+        ).all()
+    }
+
+
 def plan_for_state(
     session: Session, state: OpenCodeConsoleState, *, now_ms: int | None = None
 ) -> OverlapPlan | None:
@@ -82,10 +107,14 @@ def plan_for_state(
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     if state.last_outcome not in coverage_mod.GOOD_OUTCOMES or not state.covered_since_ms:
         return None
+    if canonical_account_id(state.account_id) not in enabled_accounts(session):
+        return None  # no collector reads it, so a scheduled backfill would never run
     floor = now_ms - RETENTION_MS
     if state.covered_since_ms <= floor:
         return None  # the console already covers the whole retention
-    where = sidecar_go_where(state.account_id, floor, state.covered_since_ms)
+    where = sidecar_go_where(
+        state.account_id, floor, state.covered_since_ms, (state.hole_start_ms, state.hole_end_ms)
+    )
     events, tokens, cost, oldest = session.execute(
         select(
             func.count(),
@@ -148,12 +177,12 @@ def apply_opencode_console_overlap(
 
 
 def replace_sidecar_window(
-    session: Session, account_id: str, from_ms: int, to_ms: int
+    session: Session, account_id: str, from_ms: int, to_ms: int, hole: tuple[int, int] = (0, 0)
 ) -> tuple[int, set[tuple[str, str]]]:
     """Delete the account's sidecar Go-tier rows in ``[from_ms, to_ms)``; the caller commits and
     rebuilds rollups. Returns the count and the ``(provider, account)`` pairs touched."""
     result = session.execute(
-        delete(UsageEvent).where(*sidecar_go_where(account_id, from_ms, to_ms))
+        delete(UsageEvent).where(*sidecar_go_where(account_id, from_ms, to_ms, hole))
     )
     deleted = int(getattr(result, "rowcount", 0) or 0)
     return deleted, ({(PROVIDER_ID, account_id)} if deleted else set())

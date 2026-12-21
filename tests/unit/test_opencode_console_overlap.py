@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 import pytest
 from sqlmodel import Session, select
 
-from app.models.db import OpenCodeConsoleState, UsageEvent, UsagePeriodRollup
+from app.models.db import OpenCodeConsoleState, ProviderConfig, UsageEvent, UsagePeriodRollup
 from app.services import opencode_console_events as console
 from app.services.data_health.registry import get_check
 from app.services.maintenance.opencode_console_overlap import (
@@ -46,7 +46,14 @@ def _ev(session, event_id, ts_ms, *, account=ACCOUNT, sidecar="dev-01", raw=None
     )
 
 
-def _state(session, **overrides):
+def _enable(session, account=ACCOUNT, **overrides):
+    session.add(ProviderConfig(provider_id="opencode", account_id=account, **overrides))
+    session.commit()
+
+
+def _state(session, *, configured=True, **overrides):
+    if configured:
+        _enable(session)
     base = {
         "account_id": ACCOUNT,
         "high_water_ms": NOW_MS - 1000,
@@ -64,6 +71,7 @@ def _seed_history(session):
         _ev(session, f"sc{i}", NOW_MS - offset * DAY)
     _ev(session, "zen", NOW_MS - 15 * DAY, raw="opencode-zen")
     _ev(session, "console", NOW_MS - 15 * DAY, sidecar="opencode-console")
+    _ev(session, "go-raw", NOW_MS - 14 * DAY, raw="opencode-go")
     _ev(session, "other", NOW_MS - 15 * DAY, account="b@example.com")
     _ev(session, "newer", NOW_MS - 5 * DAY)  # inside the console's window
     _ev(session, "ancient", NOW_MS - 45 * DAY)  # beyond the 30-day retention
@@ -88,8 +96,8 @@ class TestPlanAndApply:
         _seed_history(session)
         _state(session)
         [plan] = plan_opencode_console_overlap(session, now_ms=NOW_MS)
-        assert (plan.account_id, plan.events, plan.tokens) == (ACCOUNT, 3, 300)
-        assert plan.cost_usd == pytest.approx(0.03)
+        assert (plan.account_id, plan.events, plan.tokens) == (ACCOUNT, 4, 400)
+        assert plan.cost_usd == pytest.approx(0.04)
         assert plan.covered_since_ms == COVERED
         assert abs(plan.backfill_from_ms - (NOW_MS - 20 * DAY)) <= 1  # the oldest row it replaces
 
@@ -120,12 +128,23 @@ class TestPlanAndApply:
         _state(session)
         check = get_check("opencode_console_overlap")
         report = check.detect(session)
-        assert (report.total_count, [g.key for g in report.groups]) == (3, [ACCOUNT])
+        assert (report.total_count, [g.key for g in report.groups]) == (4, [ACCOUNT])
         assert report.groups[0].fixable
         plan = check.plan(session, ACCOUNT, {})
-        assert "Replace 3 sidecar event(s)" in plan.summary
+        assert "Replace 4 sidecar event(s)" in plan.summary
         result, hooks = check.apply(session, ACCOUNT, {})
         assert result.counts == {"scheduled": 1} and hooks == []
+
+    def test_a_hole_is_left_alone_and_a_disabled_account_is_not_listed(self, session):
+        _seed_history(session)
+        hole = (NOW_MS - 16 * DAY, NOW_MS - 13 * DAY)  # holds the 15- and 14-day rows
+        _state(session, hole_start_ms=hole[0], hole_end_ms=hole[1])
+        [plan] = plan_opencode_console_overlap(session, now_ms=NOW_MS)
+        assert plan.events == 2  # the 20- and 12-day rows
+        session.get(ProviderConfig, 1).enabled = False
+        session.commit()
+        assert plan_opencode_console_overlap(session, now_ms=NOW_MS) == []
+        assert not apply_opencode_console_overlap(session, ACCOUNT, now_ms=NOW_MS).scheduled
 
     def test_the_backfill_column_is_added_to_existing_databases(self):
         from app.core.db import _DEFERRED_COLUMNS
@@ -161,7 +180,7 @@ class TestCollectorSwap:
         assert (report.outcome, report.inserted) == ("ok", 2)
         since = [int(c.url.params["since"]) for c in calls if c.url.path.endswith("/request-logs")]
         assert since == [BACKFILL]
-        # none of the 3 sidecar rows survive; Zen, console, other account, newer and ancient do
+        # none of the sidecar rows survive; Zen, console, other account, newer and ancient do
         assert _ids(engine) == {
             "zen",
             "console",
@@ -228,3 +247,32 @@ class TestCollectorSwap:
         with Session(engine) as s:
             state = s.get(OpenCodeConsoleState, ACCOUNT)
             assert (state.backfill_from_ms, state.covered_since_ms) == (0, NOW_MS - 14 * DAY)
+
+    async def test_a_capped_read_that_never_reaches_back_keeps_coverage_and_rows(
+        self, engine, monkeypatch
+    ):
+        monkeypatch.setattr(console, "MAX_PAGES", 1)
+        with Session(engine) as s:
+            _seed_history(s)
+            _state(s, backfill_from_ms=BACKFILL)
+        pages = {
+            None: {"items": [item("r1", started=NOW_MS - 5 * DAY)], "nextCursor": "more"},
+            "more": {"items": []},
+        }
+        async with client_for(pages, []) as client:
+            await console.collect_account(client, FakeCollector())
+        assert {"sc0", "sc1", "sc2"} <= _ids(engine)
+        with Session(engine) as s:
+            assert s.get(OpenCodeConsoleState, ACCOUNT).covered_since_ms == COVERED
+
+    async def test_the_swap_leaves_sidecar_rows_inside_a_hole(self, engine):
+        hole = (NOW_MS - 16 * DAY, NOW_MS - 13 * DAY)
+        with Session(engine) as s:
+            _seed_history(s)
+            _state(s, backfill_from_ms=BACKFILL, hole_start_ms=hole[0], hole_end_ms=hole[1])
+        pages = {None: {"items": [item("r1", started=NOW_MS - 18 * DAY)]}}
+        async with client_for(pages, []) as client:
+            await console.collect_account(client, FakeCollector())
+        ids = _ids(engine)
+        assert {"sc1", "go-raw"} <= ids  # 15 and 14 days: in the hole
+        assert not ({"sc0", "sc2"} & ids)
