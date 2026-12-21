@@ -46,6 +46,7 @@ Before pushing, run the full lint/typecheck/test/format gate.
 
 ## Repo specifics
 
+- **File size:** no tracked `.py`, `.ts`, `.tsx`, `.sql` (etc.) file, tests included, may pass 1200 code lines (blank and comment-only lines excluded). The shared [`filelength`](https://github.com/s3ntin3l8/filelength) tool enforces it as the `File length` CI job and the `filelength` pre-commit hook. Files already over are recorded in `.filelength-baseline.json` at their current size and may only shrink, so **new code goes in a sibling file** and a baseline entry is never raised; after a split run `make file-length-update` (needs Go) to lower or drop the entry. The CI job also refuses an added or raised entry relative to the base branch.
 - `main` does *not* require branches to be up to date
   (`required_status_checks.strict = false`, deliberately — see
   [`docs/ci-cd.md`](docs/ci-cd.md)), so a PR that is merely behind still merges
