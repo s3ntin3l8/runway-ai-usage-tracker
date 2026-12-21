@@ -148,42 +148,133 @@ export async function settle({ page, scene }) {
   // left edge) although its canvas was wide. The cause is unknown, and a layout like that holds still, so the
   // steadiness checks accept it. Make every chart lay out again: narrow the viewport by 1 px and restore it, giving
   // the charts' ResizeObserver a frame to call resize() after each change.
+  //
+  // Recurred on 2026-12-20 (#1566) in `insights` ("Top models chart") on e47a0869 (runs 50691601290 and 50692709694):
+  // the legend wrapped one item per line and clipped at canvas x = 0 ("ut", "00M", "oning", "e read", "e create")
+  // with no bars, even after the 1 px relayout nudge above. The same legend geometry reproduces in ECharts 6.1.0 when
+  // the chart lays out at width 0 and its canvas is resized without a completed chart.resize() relayout. The check
+  // below inspects every wide chart canvas after it settles: if no drawn pixel appears past the leftmost 25% of its
+  // width, relayout again (up to 3 retries) and fail loudly naming the scene if it is still degenerate.
   const viewport = page.viewportSize();
   const nextFrames = () =>
     page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  try {
-    await page.setViewportSize({ width: viewport.width - 1, height: viewport.height });
+  const relayout = async () => {
+    try {
+      await page.setViewportSize({ width: viewport.width - 1, height: viewport.height });
+      await nextFrames();
+    } finally {
+      await page.setViewportSize(viewport);
+    }
     await nextFrames();
-  } finally {
-    await page.setViewportSize(viewport);
-  }
-  await nextFrames();
+  };
 
   // The charts are ECharts canvases, animated by the library itself: their drawing is invisible to the box check
   // above. Wait until every canvas has held the same pixels for 1.5 s.
-  await page
-    .evaluate(async () => {
-      const pixels = () =>
-        [...document.querySelectorAll("canvas")]
-          .map((c) => {
-            const data = c.toDataURL();
-            let hash = 5381;
-            for (let i = 0; i < data.length; i += 7) hash = ((hash << 5) + hash + data.charCodeAt(i)) | 0;
-            return `${c.width}x${c.height}:${data.length}:${hash}`;
-          })
-          .join("|");
-      let last = pixels();
-      let steady = 0;
-      for (let i = 0; i < 80; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        const now = pixels();
-        steady = now === last ? steady + 1 : 0;
-        if (steady >= 6) return;
-        last = now;
+  const waitForCanvasesSteady = () =>
+    page
+      .evaluate(async () => {
+        const pixels = () =>
+          [...document.querySelectorAll("canvas")]
+            .map((c) => {
+              const data = c.toDataURL();
+              let hash = 5381;
+              for (let i = 0; i < data.length; i += 7) hash = ((hash << 5) + hash + data.charCodeAt(i)) | 0;
+              return `${c.width}x${c.height}:${data.length}:${hash}`;
+            })
+            .join("|");
+        let last = pixels();
+        let steady = 0;
+        for (let i = 0; i < 80; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 250));
+          const now = pixels();
+          steady = now === last ? steady + 1 : 0;
+          if (steady >= 6) return;
+          last = now;
+        }
+        throw new Error("a chart keeps redrawing");
+      })
+      .catch((err) => {
+        throw new Error(`${scene.name}: ${err.message.split("\n")[0]}`);
+      });
+
+  const findDegenerateCharts = () =>
+    page.evaluate(() => {
+      const MIN_WIDTH = 200;
+      const MIN_HEIGHT = 80;
+      const MIN_INK_RATIO = 0.25;
+      // ECharts stacks multiple <canvas> layers (zlevel) inside one chart container when components like visualMap
+      // are present: the overlay layer holds only its small legend/ramp bar even on a healthy chart. Group by chart
+      // container so we judge the composite chart rather than a single overlay layer.
+      const groups = new Map();
+      const canvases = [...document.querySelectorAll("canvas")];
+      for (let i = 0; i < canvases.length; i++) {
+        const c = canvases[i];
+        const rect = c.getBoundingClientRect();
+        if (rect.width < MIN_WIDTH || rect.height < MIN_HEIGHT || c.width === 0 || c.height === 0) continue;
+        if (getComputedStyle(c).visibility === "hidden") continue;
+        const ctx = c.getContext("2d");
+        if (!ctx) continue;
+        const host = c.closest('[role="img"]') || c.parentElement || c;
+        let group = groups.get(host);
+        if (!group) {
+          group = {
+            label: host.getAttribute?.("aria-label") || `chart #${groups.size}`,
+            width: 0,
+            height: 0,
+            maxInkX: -1,
+          };
+          groups.set(host, group);
+        }
+        const { width, height } = c;
+        group.width = Math.max(group.width, width);
+        group.height = Math.max(group.height, height);
+        const data = ctx.getImageData(0, 0, width, height).data;
+        // ECharts canvases are normally transparent (ink = alpha > 10). Treat a canvas as opaque only if all four
+        // corners are opaque, so a single stray pixel on one corner cannot misclassify the whole canvas.
+        const corners = [0, (width - 1) * 4, ((height - 1) * width) * 4, ((height - 1) * width + width - 1) * 4];
+        const transparent = corners.some((idx) => data[idx + 3] <= 10);
+        const bgIdx = corners[1];
+        const br = data[bgIdx];
+        const bg = data[bgIdx + 1];
+        const bb = data[bgIdx + 2];
+        const isInk = (idx) =>
+          transparent
+            ? data[idx + 3] > 10
+            : Math.abs(data[idx] - br) > 8 ||
+              Math.abs(data[idx + 1] - bg) > 8 ||
+              Math.abs(data[idx + 2] - bb) > 8;
+        let layerMaxInkX = -1;
+        for (let x = width - 1; x >= 0 && layerMaxInkX === -1; x--) {
+          for (let y = 0; y < height; y++) {
+            if (isInk((y * width + x) * 4)) {
+              layerMaxInkX = x;
+              break;
+            }
+          }
+        }
+        if (layerMaxInkX > group.maxInkX) group.maxInkX = layerMaxInkX;
       }
-      throw new Error("a chart keeps redrawing");
-    })
-    .catch((err) => {
-      throw new Error(`${scene.name}: ${err.message.split("\n")[0]}`);
+      const bad = [];
+      for (const group of groups.values()) {
+        if (group.maxInkX < Math.floor(group.width * MIN_INK_RATIO)) {
+          bad.push(`${group.label} (${group.width}x${group.height}, maxInkX=${group.maxInkX})`);
+        }
+      }
+      return bad;
     });
+
+  const MAX_RELAYOUT_RETRIES = 3;
+  await relayout();
+  await waitForCanvasesSteady();
+  let degenerate = await findDegenerateCharts();
+  for (let retry = 0; degenerate.length > 0 && retry < MAX_RELAYOUT_RETRIES; retry++) {
+    await relayout();
+    await waitForCanvasesSteady();
+    degenerate = await findDegenerateCharts();
+  }
+  if (degenerate.length > 0) {
+    throw new Error(
+      `${scene.name}: degenerate chart canvas after ${MAX_RELAYOUT_RETRIES} relayout retries (${degenerate.join(", ")})`,
+    );
+  }
 }
