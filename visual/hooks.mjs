@@ -202,20 +202,38 @@ export async function settle({ page, scene }) {
       const MIN_WIDTH = 200;
       const MIN_HEIGHT = 80;
       const MIN_INK_RATIO = 0.25;
-      const bad = [];
+      // ECharts stacks multiple <canvas> layers (zlevel) inside one chart container when components like visualMap
+      // are present: the overlay layer holds only its small legend/ramp bar even on a healthy chart. Group by chart
+      // container so we judge the composite chart rather than a single overlay layer.
+      const groups = new Map();
       const canvases = [...document.querySelectorAll("canvas")];
       for (let i = 0; i < canvases.length; i++) {
         const c = canvases[i];
         const rect = c.getBoundingClientRect();
-        if (rect.width < MIN_WIDTH || c.width < MIN_WIDTH || c.height < MIN_HEIGHT) continue;
+        if (rect.width < MIN_WIDTH || rect.height < MIN_HEIGHT || c.width === 0 || c.height === 0) continue;
         if (getComputedStyle(c).visibility === "hidden") continue;
         const ctx = c.getContext("2d");
         if (!ctx) continue;
+        const host = c.closest('[role="img"]') || c.parentElement || c;
+        let group = groups.get(host);
+        if (!group) {
+          group = {
+            label: host.getAttribute?.("aria-label") || `chart #${groups.size}`,
+            width: 0,
+            height: 0,
+            maxInkX: -1,
+          };
+          groups.set(host, group);
+        }
         const { width, height } = c;
+        group.width = Math.max(group.width, width);
+        group.height = Math.max(group.height, height);
         const data = ctx.getImageData(0, 0, width, height).data;
-        // ECharts canvases are normally transparent (ink = alpha > 10). If opaque, compare RGB against the top-right corner.
-        const bgIdx = (width - 1) * 4;
-        const transparent = data[bgIdx + 3] <= 10;
+        // ECharts canvases are normally transparent (ink = alpha > 10). Treat a canvas as opaque only if all four
+        // corners are opaque, so a single stray pixel on one corner cannot misclassify the whole canvas.
+        const corners = [0, (width - 1) * 4, ((height - 1) * width) * 4, ((height - 1) * width + width - 1) * 4];
+        const transparent = corners.some((idx) => data[idx + 3] <= 10);
+        const bgIdx = corners[1];
         const br = data[bgIdx];
         const bg = data[bgIdx + 1];
         const bb = data[bgIdx + 2];
@@ -225,20 +243,21 @@ export async function settle({ page, scene }) {
             : Math.abs(data[idx] - br) > 8 ||
               Math.abs(data[idx + 1] - bg) > 8 ||
               Math.abs(data[idx + 2] - bb) > 8;
-        const minX = Math.floor(width * MIN_INK_RATIO);
-        let maxInkX = -1;
-        for (let x = width - 1; x >= 0 && maxInkX === -1; x--) {
+        let layerMaxInkX = -1;
+        for (let x = width - 1; x >= 0 && layerMaxInkX === -1; x--) {
           for (let y = 0; y < height; y++) {
             if (isInk((y * width + x) * 4)) {
-              maxInkX = x;
+              layerMaxInkX = x;
               break;
             }
           }
         }
-        if (maxInkX < minX) {
-          const host = c.closest('[role="img"]');
-          const label = host?.getAttribute("aria-label") || `canvas #${i}`;
-          bad.push(`${label} (${width}x${height}, maxInkX=${maxInkX})`);
+        if (layerMaxInkX > group.maxInkX) group.maxInkX = layerMaxInkX;
+      }
+      const bad = [];
+      for (const group of groups.values()) {
+        if (group.maxInkX < Math.floor(group.width * MIN_INK_RATIO)) {
+          bad.push(`${group.label} (${group.width}x${group.height}, maxInkX=${group.maxInkX})`);
         }
       }
       return bad;
