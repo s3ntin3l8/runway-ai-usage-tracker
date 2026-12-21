@@ -365,7 +365,10 @@ async def _authenticate(
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code not in (401, 403):
                 raise
-            logger.debug("OpenCode console events: key refused, trying cookies")
+            logger.info(
+                "OpenCode console events: key refused (an account-level key cannot read the log), "
+                "trying cookies"
+            )
     cookie_headers, _ = await collector.console_session_headers()
     if cookie_headers is None:
         return None, None, ""
