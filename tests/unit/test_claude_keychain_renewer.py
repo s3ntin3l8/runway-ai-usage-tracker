@@ -9,7 +9,9 @@ import pytest
 from scripts.sidecar_pkg import claude_code_keychain as discovery
 from scripts.sidecar_pkg import claude_keychain_renewer as renewal
 from scripts.sidecar_pkg import keychain_client
-from scripts.sidecar_pkg.macos_keychain_store import KeychainError, KeychainItem
+from scripts.sidecar_pkg.macos_keychain_store import KeychainError, KeychainItem, _WorkerAPI
+
+WORKER_CALL = _WorkerAPI.call
 
 
 class MemoryStore:
@@ -435,3 +437,123 @@ def test_pending_replacement_waits_for_safe_policy_without_another_exchange(env)
     store.check_update = lambda ref: True
     assert restarted.renew()
     assert len(calls) == 1 and store.journal is None
+
+
+def test_renewal_worker_denial_keeps_read_group_unblocked_and_stops_retrying(tmp_path, monkeypatch):
+    import shlex
+    import sys
+
+    from scripts.sidecar_pkg import source_consent, source_settings
+    from scripts.sidecar_pkg.keychain_client import (
+        CLAUDE_CODE_GROUP,
+        CLAUDE_CODE_RENEWAL_GROUP,
+        KeychainClient,
+    )
+    from scripts.sidecar_pkg.macos_keychain_store import RECOVERY_SERVICE, KeychainStore
+
+    if sys.platform == "win32":
+        pytest.skip("Darwin native transport uses POSIX pipes")
+
+    monkeypatch.setattr(renewal.sys, "platform", "darwin")
+    monkeypatch.setattr(renewal, "account_name", lambda: "test-user")
+    monkeypatch.setattr(renewal, "claude_renewal_lock", unlocked)
+    monkeypatch.delenv("CLAUDE_SECURESTORAGE_CONFIG_DIR", raising=False)
+
+    payload = json.dumps(
+        {
+            "claudeAiOauth": {
+                "accessToken": "old-access",
+                "refreshToken": "old-refresh",
+                "expiresAt": 1,
+            }
+        }
+    ).encode()
+    read_calls_log = tmp_path / "read_calls.log"
+    read_worker = tmp_path / "read_worker.py"
+    read_worker.write_text(
+        f"""import plistlib, struct, sys
+from pathlib import Path
+PAYLOAD = {payload!r}
+LOG = Path({str(read_calls_log)!r})
+while True:
+    header = sys.stdin.buffer.read(4)
+    if not header:
+        break
+    req = plistlib.loads(sys.stdin.buffer.read(struct.unpack('>I', header)[0]))
+    q = req['query']
+    with LOG.open('a', encoding='utf-8') as f:
+        print(req['operation'], file=f)
+    if 'persistent' in q:
+        resp = {{'result': {{'service': 'Claude Code-credentials', 'account': 'test-user', 'persistent': q['persistent'], 'data': PAYLOAD}}}}
+    elif q.get('service') == 'Claude Code-credentials':
+        resp = {{'result': [{{'service': 'Claude Code-credentials', 'account': 'test-user', 'persistent': b'exact-ref'}}]}}
+    else:
+        resp = {{'error': 'missing'}}
+    data = plistlib.dumps(resp)
+    sys.stdout.buffer.write(struct.pack('>I', len(data)) + data)
+    sys.stdout.buffer.flush()
+""",
+        encoding="utf-8",
+    )
+    deny_worker = tmp_path / "deny_worker.py"
+    deny_worker.write_text(
+        """import plistlib, struct, sys
+while True:
+    header = sys.stdin.buffer.read(4)
+    if not header:
+        break
+    sys.stdin.buffer.read(struct.unpack('>I', header)[0])
+    data = plistlib.dumps({'error': 'denied'})
+    sys.stdout.buffer.write(struct.pack('>I', len(data)) + data)
+    sys.stdout.buffer.flush()
+""",
+        encoding="utf-8",
+    )
+
+    read_launcher = tmp_path / "read_worker.sh"
+    read_launcher.write_text(
+        f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(read_worker))}\n",
+        encoding="utf-8",
+    )
+    read_launcher.chmod(0o755)
+    monkeypatch.setattr(keychain_client, "native_helper_path", lambda: read_launcher)
+    monkeypatch.setattr(
+        keychain_client, "_python_worker_command", lambda: [sys.executable, str(deny_worker)]
+    )
+    client = KeychainClient(timeout=5)
+    assert client._renewal is not None
+    monkeypatch.setattr(keychain_client, "_CLIENT", client)
+
+    cfg = source_consent.SourcePolicy.change({}, "anthropic.claude-code", read=True)
+    policy = source_consent.SourcePolicy(cfg)
+    policy.configure_state(tmp_path / "source_consent.json")
+    monkeypatch.setattr(source_consent, "POLICY", policy)
+    monkeypatch.setattr(_WorkerAPI, "call", WORKER_CALL)
+
+    try:
+        renewer = renewal.KeychainRenewer(
+            lambda: [],
+            lambda: True,
+            lambda: KeychainStore(allowed=renewer._allowed),
+        )
+        assert not renewer.renew()
+        assert client.access_blocked(CLAUDE_CODE_RENEWAL_GROUP)
+        assert client.access_block_reason(CLAUDE_CODE_RENEWAL_GROUP) == "denied"
+        assert not client.access_blocked(CLAUDE_CODE_GROUP)
+        assert not discovery.access_blocked()
+        assert policy.block_reason("anthropic.claude-code") == "renewal_denied"
+        assert (
+            source_settings._state_reason(
+                "anthropic.claude-code", ("Claude Code-credentials",), "Action required"
+            )
+            == "renewal_denied"
+        )
+        assert client.routes_to_renewal("copy", {"service": RECOVERY_SERVICE})
+
+        read_count_after_first = len(read_calls_log.read_text(encoding="utf-8").splitlines())
+        assert not renewer.due()
+        assert renewer.renew()
+        read_count_after_second = len(read_calls_log.read_text(encoding="utf-8").splitlines())
+        assert read_count_after_second == read_count_after_first
+    finally:
+        client.close()

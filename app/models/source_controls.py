@@ -37,6 +37,7 @@ class ScraperReport(BaseModel):
         Literal[
             "app_updated",
             "denied",
+            "renewal_denied",
             "timed_out",
             "unavailable",
             "missing",

@@ -3,6 +3,7 @@
 import contextlib
 import json
 import os
+import sys
 import time
 from collections.abc import Iterator
 from dataclasses import replace
@@ -414,3 +415,58 @@ def test_claude_candidate_scan_reports_source_outcome(local, tmp_path, monkeypat
         assert state.startswith("Authorized (checked ")
     else:
         assert state == "Action required"
+
+
+@pytest.mark.parametrize(
+    ("operation", "query", "values", "expected_reason"),
+    [
+        ("update", {"persistent": b"ref"}, {"data": b"new"}, "renewal_denied"),
+        ("copy", {"service": "Runway Claude Code renewal"}, {}, "renewal_denied"),
+        ("copy", {"service": "Claude Code-credentials"}, {}, "denied"),
+    ],
+)
+def test_worker_api_records_renewal_denied_separately_from_read_denied(
+    local, tmp_path, monkeypatch, operation, query, values, expected_reason
+):
+    from scripts.sidecar_pkg.keychain_protocol import KeychainError
+
+    if sys.platform == "win32":
+        pytest.skip("Darwin native transport uses POSIX pipes")
+
+    script = tmp_path / "deny.py"
+    script.write_text(
+        "import plistlib, struct, sys\n"
+        "header = sys.stdin.buffer.read(4)\n"
+        "sys.stdin.buffer.read(struct.unpack('>I', header)[0])\n"
+        "data = plistlib.dumps({'error': 'denied'})\n"
+        "sys.stdout.buffer.write(struct.pack('>I', len(data)) + data)\n"
+        "sys.stdout.buffer.flush()\n",
+        encoding="utf-8",
+    )
+    client = keychain_client.KeychainClient(command=[sys.executable, str(script)], timeout=5)
+    renewal = keychain_client.KeychainClient(command=[sys.executable, str(script)], timeout=5)
+    client._renewal = renewal
+    renewal._blocked = client._blocked
+    renewal._state_lock = client._state_lock
+    try:
+        path = tmp_path / "reads.json"
+        policy = source_consent.POLICY
+        policy.configure_state(path)
+        policy.record_read(policy.ticket(SOURCE))
+        monkeypatch.setattr(keychain_client, "get_keychain_client", lambda: client)
+
+        with pytest.raises(KeychainError, match="^denied$"):
+            WORKER_CALL(_WorkerAPI(allowed=lambda: True), operation, query, values)
+
+        assert policy.block_reason(SOURCE) == expected_reason
+        assert row(local)["state"] == "Action required"
+        assert row(local)["state_reason"] == expected_reason
+        assert json.loads(path.read_text())[SOURCE]["last_block_reason"] == expected_reason
+        if expected_reason == "renewal_denied":
+            assert client.access_blocked(keychain_client.CLAUDE_CODE_RENEWAL_GROUP)
+            assert not client.access_blocked(keychain_client.CLAUDE_CODE_GROUP)
+        else:
+            assert client.access_blocked(keychain_client.CLAUDE_CODE_GROUP)
+            assert not client.access_blocked(keychain_client.CLAUDE_CODE_RENEWAL_GROUP)
+    finally:
+        client.close()

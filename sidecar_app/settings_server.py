@@ -417,6 +417,7 @@ async function sourceAction(action, source_id, value, extra) {
 const KC_LABEL = {ok: 'Authorized', need: 'Needs authorization', err: 'Action required', busy: 'Connecting…', wait: 'Waiting', off: 'Off'};
 const KC_REASON_TEXT = {
   denied: 'macOS denied access. Click Authorize and choose Always Allow (not Allow)',
+  renewal_denied: 'Claude Code Keychain renewal / write-back was denied (for example after an app update). Authorize only grants read access, not renewal write-back',
   timed_out: 'macOS did not answer in time. Try again',
   unavailable: 'The Keychain is unavailable',
   missing: 'No usable Keychain item was found. Click Authorize',

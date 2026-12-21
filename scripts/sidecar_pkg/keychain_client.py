@@ -48,6 +48,11 @@ def _python_worker_command() -> list[str]:
 # group. Readers and the clear after a successful authorize both take the names
 # from here (see ``source_settings._source_groups``) so they cannot drift.
 CLAUDE_CODE_GROUP = "claude-code"
+# Renewal writes and recovery records route to ``self._renewal`` (the ad-hoc
+# signed Python worker), not ``kc_helper``. Keep its suppression separate so a
+# renewal denial after an app update never blocks read-only ``kc_helper`` calls
+# and a read-only Authorize never clears renewal suppression.
+CLAUDE_CODE_RENEWAL_GROUP = "claude-code-renewal"
 GITHUB_CLI_GROUP = "github-cli"
 
 
@@ -231,6 +236,17 @@ class KeychainClient:
             data.extend(chunk)
         return bytes(data)
 
+    def routes_to_renewal(self, operation: str, query: dict[str, Any]) -> bool:
+        """Whether this request dispatches to the ad-hoc signed renewal worker."""
+        return self._renewal is not None and (
+            operation != "copy"
+            or query.get("service") == "Runway Claude Code renewal"
+            or (
+                isinstance(query.get("persistent"), bytes)
+                and query["persistent"] in self._renewal_references
+            )
+        )
+
     def call(
         self,
         operation: str,
@@ -248,11 +264,14 @@ class KeychainClient:
         if not self._request_lock.acquire(timeout=max(0, deadline - time.monotonic())):
             raise KeychainError("timed_out")
         process = None
+        effective_group = group
         try:
             if self._cancelled(generation):
                 raise KeychainError("cancelled")
+            is_renewal = self.routes_to_renewal(operation, query)
+            effective_group = CLAUDE_CODE_RENEWAL_GROUP if is_renewal else group
             with self._state_lock:
-                reason = self._blocked.get(group)
+                reason = self._blocked.get(effective_group)
             if reason:
                 raise KeychainError(reason)
             if operation not in OPERATIONS:
@@ -263,16 +282,12 @@ class KeychainClient:
                 operation != "copy" and allowed is None
             ):
                 raise KeychainError("permission disabled")
-            if self._renewal is not None and (
-                operation != "copy"
-                or query.get("service") == "Runway Claude Code renewal"
-                or (
-                    isinstance(query.get("persistent"), bytes)
-                    and query["persistent"] in self._renewal_references
-                )
-            ):
+            if is_renewal:
+                assert self._renewal is not None
                 self._renewal._timeout = max(0, deadline - time.monotonic())
-                result = self._renewal.call(operation, query, values, group=group, allowed=allowed)
+                result = self._renewal.call(
+                    operation, query, values, group=effective_group, allowed=allowed
+                )
                 if operation == "copy" and isinstance(result, list):
                     self._renewal_references.update(
                         item["persistent"]
@@ -312,7 +327,7 @@ class KeychainClient:
         except (OSError, ValueError, TypeError, plistlib.InvalidFileException):
             if self._cancelled(generation):
                 raise KeychainError("cancelled") from None
-            self.block_access(group, "unavailable")
+            self.block_access(effective_group, "unavailable")
             if process is not None:
                 self._retire(process)
             raise KeychainError("unavailable") from None
@@ -320,7 +335,7 @@ class KeychainClient:
             if exc.reason in {"denied", "timed_out", "unavailable"}:
                 if self._cancelled(generation):
                     raise KeychainError("cancelled") from None
-                self.block_access(group, exc.reason)
+                self.block_access(effective_group, exc.reason)
                 if process is not None:
                     self._retire(process)
             raise

@@ -1253,12 +1253,22 @@ const ctx = {
   URLSearchParams, Map, Set, Math, JSON,
 };
 vm.runInNewContext(script, ctx);
-for (const reason of ['denied', 'timed_out', 'unavailable', 'missing', 'identity changed', 'ambiguous']) {
+for (const reason of ['denied', 'renewal_denied', 'timed_out', 'unavailable', 'missing', 'identity changed', 'ambiguous']) {
   const text = ctx.kcReason({ revoked: false, state: 'Action required', state_reason: reason });
   if (!text) {
     console.error('Missing KC_REASON_TEXT for ' + reason);
     process.exit(1);
   }
+}
+const deniedText = ctx.kcReason({ revoked: false, state: 'Action required', state_reason: 'denied' });
+const renewalText = ctx.kcReason({ revoked: false, state: 'Action required', state_reason: 'renewal_denied' });
+if (renewalText === deniedText) {
+  console.error('renewal_denied must differ from denied');
+  process.exit(1);
+}
+if (!/renewal/i.test(renewalText) || /click authorize/i.test(renewalText)) {
+  console.error('Unexpected renewal_denied copy: ' + renewalText);
+  process.exit(1);
 }
 """
     script_file = tmp_path / "page.js"

@@ -15,6 +15,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from scripts.sidecar_pkg import keychain_client
 from scripts.sidecar_pkg.anthropic_renewer import (
     FALLBACK_EXPIRES_IN,
     LEAD_SECONDS,
@@ -100,7 +101,14 @@ class KeychainRenewer:
         self._pending: dict[bytes, dict[str, Any]] = {}
 
     def _allowed(self) -> bool:
-        return sys.platform == "darwin" and self._enabled() is True and not access_blocked()
+        return (
+            sys.platform == "darwin"
+            and self._enabled() is True
+            and not access_blocked()
+            and not keychain_client.get_keychain_client().access_blocked(
+                keychain_client.CLAUDE_CODE_RENEWAL_GROUP
+            )
+        )
 
     def _log(self, target: bytes | str, outcome: str) -> None:
         if self._last_outcome.get(target) != outcome:
@@ -134,14 +142,22 @@ class KeychainRenewer:
                     break
                 try:
                     item = store.find(service, account_name())
-                    if item is not None:
-                        found = True
-                        ok = self._renew_item(store, item) and ok
                 except KeychainError as exc:
                     if exc.reason in {"denied", "timed_out", "unavailable"}:
                         block_access(exc.reason)
                     self._log(service, "permission unavailable" if access_blocked() else exc.reason)
                     ok = False
+                    continue
+                if item is not None:
+                    found = True
+                    try:
+                        ok = self._renew_item(store, item) and ok
+                    except KeychainError as exc:
+                        self._log(
+                            service,
+                            "permission unavailable" if not self._allowed() else exc.reason,
+                        )
+                        ok = False
             else:
                 # Optional login misses must not replace a completed successful
                 # read. Interrupted or failed keep-alive passes retain the block.

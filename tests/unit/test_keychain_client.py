@@ -569,3 +569,87 @@ def test_block_reasons_stay_within_protocol_and_server_contract():
     )
     assert BLOCK_REASONS <= server_reasons
     assert BLOCK_REASONS <= KEYCHAIN_REASONS
+
+
+def test_renewal_denial_suppresses_renewal_without_blocking_reads(client_factory):
+    from scripts.sidecar_pkg.keychain_client import CLAUDE_CODE_GROUP, CLAUDE_CODE_RENEWAL_GROUP
+
+    client = client_factory("echo", timeout=5)
+    renewal = client_factory("deny", timeout=5)
+    client._renewal = renewal
+    renewal._blocked = client._blocked
+    renewal._state_lock = client._state_lock
+
+    with pytest.raises(store.KeychainError, match="^denied$"):
+        client.call(
+            "update",
+            {"persistent": b"ref"},
+            {"data": b"new"},
+            group=CLAUDE_CODE_GROUP,
+            allowed=lambda: True,
+        )
+
+    assert client.access_blocked(CLAUDE_CODE_RENEWAL_GROUP)
+    assert client.access_block_reason(CLAUDE_CODE_RENEWAL_GROUP) == "denied"
+    assert not client.access_blocked(CLAUDE_CODE_GROUP)
+
+    # Subsequent renewal calls are suppressed under the renewal group.
+    with pytest.raises(store.KeychainError, match="^denied$"):
+        client.call(
+            "copy",
+            {"service": "Runway Claude Code renewal"},
+            {},
+            group=CLAUDE_CODE_GROUP,
+            allowed=lambda: True,
+        )
+
+    # Read-only kc_helper copy calls under CLAUDE_CODE_GROUP keep succeeding.
+    result = client.call(
+        "copy",
+        {"service": "Claude Code-credentials"},
+        {},
+        group=CLAUDE_CODE_GROUP,
+        allowed=lambda: True,
+    )
+    assert result["value"] == {"service": "Claude Code-credentials"}
+
+
+@pytest.mark.parametrize(
+    "mode,reason,timeout", [("hang", "timed_out", 0.15), ("eof", "unavailable", 5)]
+)
+def test_renewal_persistent_ref_and_failures_use_renewal_group(
+    client_factory, mode, reason, timeout
+):
+    from scripts.sidecar_pkg.keychain_client import CLAUDE_CODE_GROUP, CLAUDE_CODE_RENEWAL_GROUP
+
+    client = client_factory("echo", timeout=5)
+    renewal = client_factory(mode, timeout=timeout)
+    client._renewal = renewal
+    renewal._blocked = client._blocked
+    renewal._state_lock = client._state_lock
+    client._renewal_references.add(b"journal-ref")
+
+    assert client.routes_to_renewal("copy", {"persistent": b"journal-ref"}) is True
+    assert client.routes_to_renewal("copy", {"service": "Claude Code-credentials"}) is False
+
+    with pytest.raises(store.KeychainError, match=f"^{reason}$"):
+        client.call(
+            "copy",
+            {"persistent": b"journal-ref"},
+            {},
+            group=CLAUDE_CODE_GROUP,
+            allowed=lambda: True,
+        )
+
+    assert client.access_block_reason(CLAUDE_CODE_RENEWAL_GROUP) == reason
+    assert not client.access_blocked(CLAUDE_CODE_GROUP)
+    assert (
+        client.call(
+            "copy",
+            {"service": "Claude Code-credentials"},
+            {},
+            group=CLAUDE_CODE_GROUP,
+            allowed=lambda: True,
+        )["pid"]
+        > 0
+    )
