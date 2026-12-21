@@ -151,7 +151,7 @@ def query_chart_bars(
     # When grouping by provider, segments accumulate per (period, provider) so
     # multiple accounts/models of one provider sum into a single bar segment.
     provider_seg: dict[tuple[str, str], dict[str, object]] = {}
-    normalized_rows = [
+    normalized_rows: list[dict[str, Any]] = [
         {
             "provider_id": r.provider_id,
             "account_id": r.account_id,

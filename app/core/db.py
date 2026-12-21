@@ -632,7 +632,7 @@ def _rebuild_usage_window_table_for_series_identity(conn: Any) -> None:
     columns = [column.name for column in UsageWindow.__table__.columns]  # type: ignore[attr-defined]
     source = Table("usage_windows", MetaData(), autoload_with=conn)
     target = Table("usage_windows_new", MetaData(), autoload_with=conn)
-    select_columns = [
+    select_columns: list[Any] = [
         source.c[name] if name in source.c else literal_column("''").label(name) for name in columns
     ]
     conn.execute(insert(target).from_select(columns, select(*select_columns)))
