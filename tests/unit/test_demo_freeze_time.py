@@ -107,9 +107,13 @@ def test_the_still_server_runs_without_the_rate_limiter(monkeypatch: pytest.Monk
     env = {"PATH": "/usr/bin"}
     assert instance._server_env(env, frozen=True) == {
         "PATH": "/usr/bin",
+        "SIDECAR_VERSION_CHECK_ENABLED": "false",
         "RATELIMIT_ENABLED": "false",
     }
-    assert instance._server_env(env, frozen=False) == env
+    assert instance._server_env(env, frozen=False) == {
+        "PATH": "/usr/bin",
+        "SIDECAR_VERSION_CHECK_ENABLED": "false",
+    }
 
 
 def test_a_ticking_demo_drops_the_rate_limiter_only_on_request(
@@ -117,10 +121,17 @@ def test_a_ticking_demo_drops_the_rate_limiter_only_on_request(
 ) -> None:
     env = {"PATH": "/usr/bin"}
     monkeypatch.setenv("DEMO_NO_RATELIMIT", "1")
-    assert instance._server_env(env, frozen=False) == {**env, "RATELIMIT_ENABLED": "false"}
+    assert instance._server_env(env, frozen=False) == {
+        **env,
+        "SIDECAR_VERSION_CHECK_ENABLED": "false",
+        "RATELIMIT_ENABLED": "false",
+    }
     for off in ("0", "false", "off", "no", ""):
         monkeypatch.setenv("DEMO_NO_RATELIMIT", off)
-        assert instance._server_env(env, frozen=False) == env
+        assert instance._server_env(env, frozen=False) == {
+            **env,
+            "SIDECAR_VERSION_CHECK_ENABLED": "false",
+        }
 
 
 def test_an_invalid_demo_now_stops_the_demo_before_anything_starts(
@@ -173,8 +184,10 @@ def test_start_demo_runs_the_server_on_a_still_clock_without_the_rate_limiter(
     try:
         assert "--still" in server["argv"]
         assert server["env"]["RATELIMIT_ENABLED"] == "false"
+        assert server["env"]["SIDECAR_VERSION_CHECK_ENABLED"] == "false"
         # The seed keeps a ticking clock (its rows need an order) and the default limiter.
         assert "--still" not in seed["argv"]
         assert "RATELIMIT_ENABLED" not in seed["env"]
+        assert "SIDECAR_VERSION_CHECK_ENABLED" not in seed["env"]
     finally:
         demo.stop()

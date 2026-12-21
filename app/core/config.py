@@ -176,6 +176,11 @@ class Settings(BaseSettings):
     TOKEN_AUTO_REFRESH_INTERVAL_SECONDS: int = 300
     TOKEN_AUTO_REFRESH_THRESHOLD_SECONDS: int = 600
 
+    # Background sidecar version checker — polls GitHub Releases on startup and
+    # every 24h so the fleet view can flag outdated sidecars. Disabled in the
+    # demo so captures never depend on live GitHub releases.
+    SIDECAR_VERSION_CHECK_ENABLED: bool = True
+
     # Server-side collector for Claude Code cloud-runner sessions (message and per-turn events
     # from each session's history). On by default; it does nothing without an eligible Code
     # OAuth login. Set CLAUDE_CLOUD_COLLECTOR_ENABLED=false to turn it off. See
