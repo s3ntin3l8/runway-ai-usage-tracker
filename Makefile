@@ -15,7 +15,17 @@ MYPY := $(VENV)/bin/mypy
 # Source .env (if present) into the recipe shell, exporting every var.
 LOAD_ENV := set -a; [ -f .env ] && . ./.env; set +a
 
-.PHONY: help install install-hooks remove-worktree demo screenshots screenshots-landing screenshots-audit visual-check dev dev-all run run-all sidecar sidecar-registry sidecar-app sidecar-dmg sidecar-installer test test-unit test-shard test-cov shard-weights resolve-generated lint format web web-dev web-lint web-test logo secrets secrets-baseline clean
+.PHONY: help file-length file-length-update install install-hooks remove-worktree demo screenshots screenshots-landing screenshots-audit visual-check dev dev-all run run-all sidecar sidecar-registry sidecar-app sidecar-dmg sidecar-installer test test-unit test-shard test-cov shard-weights resolve-generated lint format web web-dev web-lint web-test logo secrets secrets-baseline clean
+
+# The shared file-size ratchet (github.com/s3ntin3l8/filelength). Needs Go; the
+# pre-commit hook and the CI job do not.
+FILELENGTH ?= GOTOOLCHAIN=auto go run github.com/s3ntin3l8/filelength/cmd/filelength@v0.3.0
+
+file-length: ## Check that no file passes 1200 code lines and no baselined file grew
+	$(FILELENGTH)
+
+file-length-update: ## Lower or drop .filelength-baseline.json entries after a split (never raises one)
+	$(FILELENGTH) -update
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'

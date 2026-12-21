@@ -1,0 +1,17 @@
+{
+  "limit": 1200,
+  "note": "The ratchet: each file already over the limit is recorded at its code-line count and may only shrink. Entries are lowered or removed with `filelength -update`, never raised. Code lines exclude blank and comment-only lines.",
+  "files": {
+    "app/api/endpoints/system_provider_config.py": 1625,
+    "app/services/pricing_seed.py": 1706,
+    "scripts/sidecar.py": 4953,
+    "sidecar_app/settings_server.py": 1213,
+    "tests/integration/test_local_card_ingest.py": 1329,
+    "tests/integration/test_pending_identity_verification.py": 1536,
+    "tests/unit/test_cost_calculator.py": 1234,
+    "tests/unit/test_event_extractor_opencode.py": 1358,
+    "tests/unit/test_ollama.py": 1588,
+    "tests/unit/test_self_update.py": 1577,
+    "webapp/src/features/fleet/FleetPage.test.tsx": 1270
+  }
+}
