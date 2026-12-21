@@ -589,6 +589,9 @@ async def assign_pending_usage_events_batch(
                 clear_pending=False,
                 record_audit=False,
             )
+        # Re-take the writer before deleting commit-expired pending rows so the
+        # refresh SELECT does not open an unreserved WAL read snapshot.
+        reserve_source_writes(session)
         for _target, _account_id, rows in validated:
             for row in rows:
                 session.delete(row)

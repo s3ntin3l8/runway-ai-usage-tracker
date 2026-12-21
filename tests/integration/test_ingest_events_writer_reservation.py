@@ -6,6 +6,7 @@ Each read-then-write ingest path ends any open snapshot and reserves the writer
 before its first read.
 """
 
+import asyncio
 import sqlite3
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -16,8 +17,14 @@ from fastapi import Request
 from sqlalchemy import event, text
 from sqlmodel import Session, SQLModel, select
 
+from app.api.endpoints import fleet_pending_events
 from app.api.endpoints.fleet_ingest import _ingest_events, _write_local_cards_sync
-from app.api.endpoints.fleet_pending_events import _promote_pending_event_rows
+from app.api.endpoints.fleet_pending_events import (
+    PendingEventAssignment,
+    PendingEventBatchAssignment,
+    _promote_pending_event_rows,
+    assign_pending_usage_events_batch,
+)
 from app.core.db import create_sqlite_engine
 from app.models.db import (
     ClaudeCloudSessionCheckpoint,
@@ -390,4 +397,88 @@ def test_claude_cloud_commit_reserves_writer_before_first_read(tmp_path, monkeyp
     with Session(engine) as check:
         assert check.exec(select(UsageEvent)).all()
         assert check.exec(select(ClaudeCloudSessionCheckpoint)).all()
+    engine.dispose()
+
+
+def test_assign_pending_usage_events_batch_reserves_writer_before_delete(tmp_path, monkeypatch):
+    db_path = tmp_path / "pending_batch.db"
+    engine = create_sqlite_engine(f"sqlite:///{db_path}")
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as seed:
+        seed_pricing_table(seed)
+        seed.execute(
+            text("INSERT OR IGNORE INTO sidecar_source_revision (id, revision) VALUES (1, 1)")
+        )
+        push = UsageEventPush(
+            provider_id="anthropic",
+            account_id="default",
+            account_source="default",
+            event_id="msg_pending_batch",
+            ts="2026-05-08T14:00:00+00:00",
+            model_id="sonnet",
+            tokens_input=10,
+            tokens_output=5,
+        )
+        seed.add(
+            PendingUsageEvent(
+                provider_id="anthropic",
+                sidecar_id="win-01",
+                event_id=push.event_id,
+                ts=datetime(2026, 5, 8, 14, 0, tzinfo=UTC),
+                model_id=push.model_id,
+                payload_json=push.model_dump_json(),
+            )
+        )
+        seed.commit()
+
+    def _try_concurrent_write_bumps_wal() -> bool:
+        raw = sqlite3.connect(str(db_path), timeout=0)
+        try:
+            raw.execute("UPDATE sidecar_source_revision SET revision = revision + 1 WHERE id = 1")
+            raw.commit()
+            return True
+        except sqlite3.OperationalError:
+            return False
+        finally:
+            raw.close()
+
+    with Session(engine) as session:
+        pending = session.exec(select(PendingUsageEvent)).one()
+        assert pending.id is not None
+
+        async def _fake_validate(_assignments, _session):
+            return [("anthropic", "u@x", [pending])]
+
+        monkeypatch.setattr(
+            fleet_pending_events, "_validate_pending_event_assignments", _fake_validate
+        )
+        monkeypatch.setattr(fleet_pending_events.audit_log, "record", lambda *_a, **_kw: None)
+
+        delete_phase_probes: list[bool] = []
+
+        def _probe_after_execute(_conn, _cursor, statement, _parameters, _context, _executemany):
+            upper = statement.lstrip().upper()
+            if upper.startswith("SELECT") and "PENDING_USAGE_EVENTS" in upper:
+                delete_phase_probes.append(_try_concurrent_write_bumps_wal())
+
+        event.listen(engine, "after_cursor_execute", _probe_after_execute)
+        try:
+            body = PendingEventBatchAssignment(
+                assignments=[PendingEventAssignment(event_ids=[pending.id], account_id="u@x")]
+            )
+            result = asyncio.run(
+                assign_pending_usage_events_batch(cast(Request, None), body, session, None)
+            )
+        finally:
+            event.remove(engine, "after_cursor_execute", _probe_after_execute)
+
+        assert result["assigned"] == 1
+        assert delete_phase_probes, "expected refresh SELECT probe during batch delete phase"
+        assert not any(delete_phase_probes), (
+            f"concurrent write succeeded during pending refresh SELECT: {delete_phase_probes}"
+        )
+        assert session.exec(select(PendingUsageEvent)).all() == []
+        promoted = session.exec(select(UsageEvent)).one()
+        assert promoted.event_id == "msg_pending_batch"
+        assert promoted.account_id == "u@x"
     engine.dispose()
