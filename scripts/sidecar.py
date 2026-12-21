@@ -2524,6 +2524,31 @@ def _collect_opencode_session_names(out: list[dict[str, Any]]) -> None:
     logging.debug("session names: opencode, %d name(s) found", len(records))
 
 
+def _collect_hermes_session_names(out: list[dict[str, Any]]) -> None:
+    """Titles of the sessions in every Hermes ``state.db`` (kind ``generated``)."""
+    from scripts.sidecar_pkg import session_names
+    from scripts.sidecar_pkg.event_extractors.hermes import parse_hermes_session_names
+
+    found = 0
+    # One database at a time: a locked or corrupt profile store must not hide the others' names,
+    # and only its own signature stays unstaged so it is retried next cycle.
+    for db_path in _discover_hermes_db_paths():
+        # The WAL carries the recent writes, so both files decide whether to rescan.
+        inputs = [path for path in (db_path, Path(f"{db_path}-wal")) if path.exists()]
+        if not inputs or all(session_names.file_unchanged(path) for path in inputs):
+            continue
+        signatures = {path: session_names.file_signature(path) for path in inputs}
+        records = parse_hermes_session_names([db_path])
+        if records is None:
+            # A failed read is not a scan: stage nothing for this store.
+            logging.debug("session names: hermes store not readable")
+            continue
+        out.extend(records)
+        found += len(records)
+        session_names.stage_files({p: sig for p, sig in signatures.items() if sig is not None})
+    logging.debug("session names: hermes, %d name(s) found", found)
+
+
 def _collect_minimax_code_session_names(out: list[dict[str, Any]]) -> None:
     """Titles from every MiniMax Code runtime store (kind ``generated``)."""
     from scripts.sidecar_pkg import session_names
@@ -2581,6 +2606,7 @@ def _collect_antigravity_session_names(out: list[dict[str, Any]]) -> None:
 _SESSION_NAME_COLLECTORS: dict[str, Callable[[list[dict[str, Any]]], None]] = {
     "anthropic": _collect_claude_session_names,
     "opencode": _collect_opencode_session_names,
+    "hermes": _collect_hermes_session_names,
     # The ledger's scheduling id (always scheduled); its events carry provider "minimax".
     "minimax_code": _collect_minimax_code_session_names,
     # Also under the provider id, so a cycle targeted at ``minimax`` names its sessions too.

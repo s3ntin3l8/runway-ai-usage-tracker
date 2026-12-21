@@ -14,6 +14,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
 import { buildSidecarNameMap, sidecarLabel, useSidecars } from '@/features/fleet/queries';
 import { cn } from '@/lib/cn';
 import { formatCost, formatCount, formatDuration, formatTokens } from '@/lib/format';
+import { shortSessionId } from '@/lib/sessionId';
 import { DetailSection, Stat } from './detailPrimitives';
 import { bucketCost, sessionCachePct, sessionCost, sessionTokens } from './sessionMetrics';
 
@@ -216,7 +217,7 @@ function SessionRow({
   // The expand control owns the open state, so the state lives on the button
   // (aria-expanded) and points at the detail row it reveals.
   const detailId = useId();
-  const shortId = s.session_id.slice(0, 8);
+  const shortId = shortSessionId(s.session_id);
   return (
     <>
       <TR
