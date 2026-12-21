@@ -823,6 +823,31 @@ PRICING_SEED: list[dict] = [
         "cache_create_per_mtok": 0.0,
         "notes": "Antigravity Gemini 4 Neon",
     },
+    # Gemini Helium (https://aistudio.google.com/docs/pricing, checked
+    # 2026-12-21; GA 2026-12-18). Same rates as Hydrogen. Google's page spells the
+    # id `gemini-helium`; it normalizes to `gemini-4-helium`. Flat pricing, no >200K tier, no promo; the page
+    # lists implicit caching only. effective_from is backdated to the start of
+    # the month (like the rows above), not a confirmed launch date.
+    {
+        "provider_id": "gemini",
+        "model_id": "gemini-4-helium",
+        "effective_from": "2026-12-01",
+        "input_per_mtok": 1.50,
+        "output_per_mtok": 7.50,
+        "cache_read_per_mtok": 0.075,
+        "cache_create_per_mtok": 0.0,
+        "notes": "Gemini Helium",
+    },
+    {
+        "provider_id": "antigravity",
+        "model_id": "gemini-4-helium",
+        "effective_from": "2026-12-01",
+        "input_per_mtok": 1.50,
+        "output_per_mtok": 7.50,
+        "cache_read_per_mtok": 0.075,
+        "cache_create_per_mtok": 0.0,
+        "notes": "Antigravity Gemini Helium",
+    },
     # OpenCode (cost is on each event already; pricing rows here are fallback only)
     # ── MiniMax ──────────────────────────────────────────────────────────────────
     # Pay-as-you-go API rates (USD/Mtok), used to give Coding-Plan subscription

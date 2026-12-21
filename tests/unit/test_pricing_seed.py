@@ -968,6 +968,20 @@ def test_seed_gemini_4_neon_rates():
         ) == (3.00, 15.00, 0.15, 0.0)
 
 
+def test_seed_gemini_helium_rates():
+    s = _make_session()
+    seed_pricing_table(s)
+    for provider in ("gemini", "antigravity"):
+        row = _row(s, provider, "gemini-4-helium", date(2026, 12, 21))
+        assert row is not None
+        assert (
+            row.input_per_mtok,
+            row.output_per_mtok,
+            row.cache_read_per_mtok,
+            row.cache_create_per_mtok,
+        ) == (1.50, 7.50, 0.075, 0.0)
+
+
 @pytest.mark.parametrize(
     ("raw", "canonical"),
     [

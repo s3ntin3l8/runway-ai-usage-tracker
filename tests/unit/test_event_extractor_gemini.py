@@ -220,6 +220,10 @@ def test_normalizes_gemini_4_argon_to_its_own_family():
         ("gemini-4-carbon-trial", "gemini-4-carbon"),
         ("gemini-4-neon", "gemini-4-neon"),
         ("gemini-4-neon-preview", "gemini-4-neon"),
+        ("gemini-helium", "gemini-4-helium"),
+        ("gemini-helium-preview", "gemini-4-helium"),
+        ("gemini-4-helium", "gemini-4-helium"),
+        ("gemini-heliumx", "gemini-heliumx"),
     ],
 )
 def test_normalizes_gemini_4_codenames_to_own_families(raw, expected):
