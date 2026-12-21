@@ -848,6 +848,93 @@ PRICING_SEED: list[dict] = [
         "cache_create_per_mtok": 0.0,
         "notes": "Antigravity Gemini Helium",
     },
+    # Gemini 4 cache writes from 2027-01-12 (https://aistudio.google.com/docs/pricing
+    # and /docs/caching#gemini-4-caching-pricing-changes, checked 2026-12-21):
+    # cache writes cost 1.25x the service tier's base input rate with a default
+    # minimum 5-minute TTL; cache reads remain 0.05x (95% discount). Applies to
+    # all Gemini 4 models including Gemini Helium. Gemini 4 Argon is absent from
+    # Google's pricing page and is left untouched. Only Hermes emits
+    # tokens_cache_create for `gemini`; Gemini CLI and Antigravity emit 0.
+    {
+        "provider_id": "gemini",
+        "model_id": "gemini-4-hydrogen",
+        "effective_from": "2027-01-12",
+        "input_per_mtok": 1.50,
+        "output_per_mtok": 7.50,
+        "cache_read_per_mtok": 0.075,
+        "cache_create_per_mtok": 1.875,
+        "notes": "Gemini 4 Hydrogen, 1.25x cache writes from 2027-01-12",
+    },
+    {
+        "provider_id": "antigravity",
+        "model_id": "gemini-4-hydrogen",
+        "effective_from": "2027-01-12",
+        "input_per_mtok": 1.50,
+        "output_per_mtok": 7.50,
+        "cache_read_per_mtok": 0.075,
+        "cache_create_per_mtok": 1.875,
+        "notes": "Antigravity Gemini 4 Hydrogen, 1.25x cache writes from 2027-01-12",
+    },
+    {
+        "provider_id": "gemini",
+        "model_id": "gemini-4-carbon",
+        "effective_from": "2027-01-12",
+        "input_per_mtok": 4.00,
+        "output_per_mtok": 20.00,
+        "cache_read_per_mtok": 0.20,
+        "cache_create_per_mtok": 5.00,
+        "notes": "Gemini 4 Carbon, 1.25x cache writes from 2027-01-12",
+    },
+    {
+        "provider_id": "antigravity",
+        "model_id": "gemini-4-carbon",
+        "effective_from": "2027-01-12",
+        "input_per_mtok": 4.00,
+        "output_per_mtok": 20.00,
+        "cache_read_per_mtok": 0.20,
+        "cache_create_per_mtok": 5.00,
+        "notes": "Antigravity Gemini 4 Carbon, 1.25x cache writes from 2027-01-12",
+    },
+    {
+        "provider_id": "gemini",
+        "model_id": "gemini-4-neon",
+        "effective_from": "2027-01-12",
+        "input_per_mtok": 3.00,
+        "output_per_mtok": 15.00,
+        "cache_read_per_mtok": 0.15,
+        "cache_create_per_mtok": 3.75,
+        "notes": "Gemini 4 Neon, 1.25x cache writes from 2027-01-12",
+    },
+    {
+        "provider_id": "antigravity",
+        "model_id": "gemini-4-neon",
+        "effective_from": "2027-01-12",
+        "input_per_mtok": 3.00,
+        "output_per_mtok": 15.00,
+        "cache_read_per_mtok": 0.15,
+        "cache_create_per_mtok": 3.75,
+        "notes": "Antigravity Gemini 4 Neon, 1.25x cache writes from 2027-01-12",
+    },
+    {
+        "provider_id": "gemini",
+        "model_id": "gemini-4-helium",
+        "effective_from": "2027-01-12",
+        "input_per_mtok": 1.50,
+        "output_per_mtok": 7.50,
+        "cache_read_per_mtok": 0.075,
+        "cache_create_per_mtok": 1.875,
+        "notes": "Gemini Helium, 1.25x cache writes from 2027-01-12",
+    },
+    {
+        "provider_id": "antigravity",
+        "model_id": "gemini-4-helium",
+        "effective_from": "2027-01-12",
+        "input_per_mtok": 1.50,
+        "output_per_mtok": 7.50,
+        "cache_read_per_mtok": 0.075,
+        "cache_create_per_mtok": 1.875,
+        "notes": "Antigravity Gemini Helium, 1.25x cache writes from 2027-01-12",
+    },
     # OpenCode (cost is on each event already; pricing rows here are fallback only)
     # ── MiniMax ──────────────────────────────────────────────────────────────────
     # Pay-as-you-go API rates (USD/Mtok), used to give Coding-Plan subscription
