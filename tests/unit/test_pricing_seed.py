@@ -983,6 +983,39 @@ def test_seed_gemini_helium_rates():
 
 
 @pytest.mark.parametrize(
+    ("model_id", "input_rate", "output_rate", "cache_read_rate", "cache_create_rate"),
+    [
+        ("gemini-4-hydrogen", 1.50, 7.50, 0.075, 1.875),
+        ("gemini-4-carbon", 4.00, 20.00, 0.20, 5.00),
+        ("gemini-4-neon", 3.00, 15.00, 0.15, 3.75),
+        ("gemini-4-helium", 1.50, 7.50, 0.075, 1.875),
+    ],
+)
+def test_seed_gemini_4_cache_writes_from_2027_01_12(
+    model_id: str,
+    input_rate: float,
+    output_rate: float,
+    cache_read_rate: float,
+    cache_create_rate: float,
+):
+    s = _make_session()
+    seed_pricing_table(s)
+    for provider in ("gemini", "antigravity"):
+        before = _row(s, provider, model_id, date(2027, 1, 11))
+        assert before is not None
+        assert before.cache_create_per_mtok == 0.0
+
+        after = _row(s, provider, model_id, date(2027, 1, 12))
+        assert after is not None
+        assert (
+            after.input_per_mtok,
+            after.output_per_mtok,
+            after.cache_read_per_mtok,
+            after.cache_create_per_mtok,
+        ) == (input_rate, output_rate, cache_read_rate, cache_create_rate)
+
+
+@pytest.mark.parametrize(
     ("raw", "canonical"),
     [
         ("gemini-2.5-flash", "flash-2.5"),
