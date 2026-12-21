@@ -28,6 +28,11 @@ from scripts.sidecar_pkg.claude_code_keychain import (
     service_candidates,
 )
 from scripts.sidecar_pkg.claude_renewal_lock import claude_renewal_lock
+from scripts.sidecar_pkg.keychain_client import (
+    CLAUDE_CODE_GROUP,
+    CLAUDE_CODE_RENEWAL_GROUP,
+    get_keychain_client,
+)
 from scripts.sidecar_pkg.macos_keychain_store import KeychainError, KeychainItem, KeychainStore
 
 logger = logging.getLogger(__name__)
@@ -100,7 +105,12 @@ class KeychainRenewer:
         self._pending: dict[bytes, dict[str, Any]] = {}
 
     def _allowed(self) -> bool:
-        return sys.platform == "darwin" and self._enabled() is True and not access_blocked()
+        return (
+            sys.platform == "darwin"
+            and self._enabled() is True
+            and not access_blocked()
+            and not get_keychain_client().access_blocked(CLAUDE_CODE_RENEWAL_GROUP)
+        )
 
     def _log(self, target: bytes | str, outcome: str) -> None:
         if self._last_outcome.get(target) != outcome:
@@ -134,14 +144,26 @@ class KeychainRenewer:
                     break
                 try:
                     item = store.find(service, account_name())
-                    if item is not None:
-                        found = True
-                        ok = self._renew_item(store, item) and ok
                 except KeychainError as exc:
                     if exc.reason in {"denied", "timed_out", "unavailable"}:
                         block_access(exc.reason)
                     self._log(service, "permission unavailable" if access_blocked() else exc.reason)
                     ok = False
+                    continue
+                if item is not None:
+                    found = True
+                    try:
+                        ok = self._renew_item(store, item) and ok
+                    except KeychainError as exc:
+                        if exc.reason in {"denied", "timed_out", "unavailable"}:
+                            client = get_keychain_client()
+                            if not client.access_blocked(CLAUDE_CODE_GROUP):
+                                client.block_access(CLAUDE_CODE_RENEWAL_GROUP, exc.reason)
+                        self._log(
+                            service,
+                            "permission unavailable" if not self._allowed() else exc.reason,
+                        )
+                        ok = False
             else:
                 # Optional login misses must not replace a completed successful
                 # read. Interrupted or failed keep-alive passes retain the block.
