@@ -79,6 +79,7 @@ HELIUM_MODEL_ID = "gemini-4-helium"
 # separator and by word boundaries on the display name.
 _ARGON_RAW_RE = re.compile(r"^gemini-4-argon(?:[-.][a-z0-9][-a-z0-9.]*)?$")
 _GEMINI_4_DISPLAY_GEN_RE = re.compile(r"(?<![\d.])4(?![\d.])")
+_GEMINI_4_DISPLAY_NUMBER_RE = re.compile(r"\d")
 _GEMINI_4_GENERIC_RAW_IDS = frozenset({"gemini", "gemini-default"})
 
 _GEMINI_4_CODENAMES: tuple[tuple[str, re.Pattern[str], re.Pattern[str]], ...] = (
@@ -257,9 +258,12 @@ def _ag_gemini4_bucket(raw: str, display: str) -> str | None:
     if "gemini" not in lower_display:
         return None
     has_gen_4 = bool(_GEMINI_4_DISPLAY_GEN_RE.search(display))
+    # A generation-less display ("Gemini Helium (High)") must hold no other
+    # numeric token, so "Gemini 5 Helium" / "Gemini 4.5 Helium" stay unknown.
+    no_other_number = not _GEMINI_4_DISPLAY_NUMBER_RE.search(display)
     for canonical_id, _, display_re in _GEMINI_4_CODENAMES:
         if display_re.search(display) and (
-            has_gen_4 or canonical_id in _GEMINI_4_GENERATIONLESS_DISPLAY
+            has_gen_4 or (canonical_id in _GEMINI_4_GENERATIONLESS_DISPLAY and no_other_number)
         ):
             return canonical_id
     return None
