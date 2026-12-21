@@ -100,3 +100,80 @@ def test_one_unreadable_profile_store_does_not_hide_the_others(tmp_path, monkeyp
     sidecar._collect_session_names_for_provider("hermes", again)
     assert again == []
     assert not session_names.file_unchanged(bad)
+
+
+# sha256("api_server|agent:main:api_server:thread-1|")[:24] and the same with generation "2".
+_GWK_NO_GENERATION = "gwk_fb14c0ea93906eb9e5432e47"
+_GWK_GENERATION_2 = "gwk_67a747966371743f2dafb51b"
+_KEY = "agent:main:api_server:thread-1"
+
+
+def _opencode_session(
+    conn: sqlite3.Connection,
+    session_id: str,
+    title: str,
+    started_at: float,
+    *,
+    session_key: str | None = None,
+    parent: str | None = None,
+) -> None:
+    conn.execute(
+        "INSERT INTO sessions (id, source, model, billing_provider, started_at, title, "
+        "session_key, parent_session_id) VALUES (?, 'api_server', 'deepseek-v4-flash', "
+        "'opencode-go', ?, ?, ?, ?)",
+        (session_id, started_at, title, session_key, parent),
+    )
+    conn.execute(
+        "INSERT INTO session_model_usage (session_id, model, billing_provider) "
+        "VALUES (?, 'deepseek-v4-flash', 'opencode-go')",
+        (session_id,),
+    )
+
+
+def _names(path: Path) -> dict[tuple[str, str], str]:
+    return {
+        (r["provider_id"], r["session_id"]): r["name"]
+        for r in parse_hermes_session_names([path]) or []
+    }
+
+
+def test_a_gateway_session_is_also_named_under_its_gwk_scope(tmp_path):
+    path = _db(tmp_path, {})
+    conn = sqlite3.connect(path)
+    _opencode_session(conn, "gw-1", "Gateway chat", 1.0, session_key=_KEY)
+    conn.commit()
+    conn.close()
+    names = _names(path)
+    assert names[("opencode", "gw-1")] == "Gateway chat"
+    assert names[("opencode", _GWK_NO_GENERATION)] == "Gateway chat"
+
+
+def test_the_gwk_scope_hashes_the_conversation_generation(tmp_path):
+    path = _db(tmp_path, {})
+    conn = sqlite3.connect(path)
+    _opencode_session(conn, "gw-1", "Gateway chat", 1.0, session_key=_KEY)
+    conn.execute("INSERT INTO conversation_generations VALUES ('api_server', ?, 2)", (_KEY,))
+    conn.commit()
+    conn.close()
+    names = _names(path)
+    assert names[("opencode", _GWK_GENERATION_2)] == "Gateway chat"
+    assert ("opencode", _GWK_NO_GENERATION) not in names
+
+
+def test_a_lineage_child_names_its_root_and_the_newest_title_wins(tmp_path):
+    path = _db(tmp_path, {})
+    conn = sqlite3.connect(path)
+    _opencode_session(conn, "root", "Old title", 1.0)
+    _opencode_session(conn, "mid", "Middle", 2.0, parent="root")
+    _opencode_session(conn, "leaf", "Newest title", 3.0, parent="mid")
+    conn.commit()
+    conn.close()
+    names = _names(path)
+    assert names[("opencode", "root")] == "Newest title"
+    assert names[("opencode", "leaf")] == "Newest title"
+    assert names[("opencode", "mid")] == "Middle"
+
+
+def test_a_session_without_a_key_or_parent_is_unchanged(tmp_path):
+    path = _db(tmp_path, {"api-sess-kimi-01": "Review the PR"})
+    assert _names(path) == {("kimi_coding", "api-sess-kimi-01"): "Review the PR"}

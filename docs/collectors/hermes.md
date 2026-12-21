@@ -61,6 +61,20 @@ so a session retagged to `opencode` or `xai` is named there. A blank title yield
 then shows the end of the session id, because every Hermes id shares its start. The scan is skipped while
 the database and its WAL are unchanged. See [Session names](../collection_logic.md#session-names).
 
+The OpenCode console names a request by the `x-opencode-session` header Hermes sent, which is not the
+physical session id, so each title is also emitted under that id (`sessions.session_key`, `parent_session_id`
+and `conversation_generations` are read; still no message text):
+
+- A session with a non-empty `session_key` (a gateway conversation) is named under
+  `gwk_` + the first 24 hex characters of `sha256("<source>|<session_key>|<generation>")`, where
+  `<generation>` is the `conversation_generations` row for `(source, session_key)`, or empty when there is none.
+  Checked against a real gateway `state.db` (an `api_server` session with no generation row).
+- Any other session is also named under its compression-lineage root (the end of the `parent_session_id`
+  chain), which is the id Hermes sends in that case. The lineage root's lineage chain is unverified against a
+  real compressed session.
+- When several sessions of one conversation or lineage share an id, the most recently started one supplies
+  the title.
+
 ### Watermark log
 
 State lives in `hermes_watermark.jsonl` under the sidecar state dir

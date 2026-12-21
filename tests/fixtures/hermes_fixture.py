@@ -39,7 +39,16 @@ def make_hermes_db(path: str = ":memory:") -> sqlite3.Connection:
             api_call_count INTEGER DEFAULT 0,
             profile_name TEXT,
             git_branch TEXT,
-            git_repo_root TEXT
+            git_repo_root TEXT,
+            session_key TEXT
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS conversation_generations (
+            source TEXT NOT NULL,
+            session_key TEXT NOT NULL,
+            generation INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (source, session_key)
         )
     """)
     cur.execute("""
