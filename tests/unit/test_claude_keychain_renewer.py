@@ -440,6 +440,7 @@ def test_pending_replacement_waits_for_safe_policy_without_another_exchange(env)
 
 
 def test_renewal_worker_denial_keeps_read_group_unblocked_and_stops_retrying(tmp_path, monkeypatch):
+    import shlex
     import sys
 
     from scripts.sidecar_pkg import source_consent, source_settings
@@ -509,11 +510,18 @@ while True:
         encoding="utf-8",
     )
 
-    client = KeychainClient(command=[sys.executable, str(read_worker)], timeout=5)
-    renewal_client = KeychainClient(command=[sys.executable, str(deny_worker)], timeout=5)
-    renewal_client._blocked = client._blocked
-    renewal_client._state_lock = client._state_lock
-    client._renewal = renewal_client
+    read_launcher = tmp_path / "read_worker.sh"
+    read_launcher.write_text(
+        f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(read_worker))}\n",
+        encoding="utf-8",
+    )
+    read_launcher.chmod(0o755)
+    monkeypatch.setattr(keychain_client, "native_helper_path", lambda: read_launcher)
+    monkeypatch.setattr(
+        keychain_client, "_python_worker_command", lambda: [sys.executable, str(deny_worker)]
+    )
+    client = KeychainClient(timeout=5)
+    assert client._renewal is not None
     monkeypatch.setattr(keychain_client, "_CLIENT", client)
 
     cfg = source_consent.SourcePolicy.change({}, "anthropic.claude-code", read=True)

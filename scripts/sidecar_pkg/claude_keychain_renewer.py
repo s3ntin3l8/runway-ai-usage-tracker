@@ -15,6 +15,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from scripts.sidecar_pkg import keychain_client
 from scripts.sidecar_pkg.anthropic_renewer import (
     FALLBACK_EXPIRES_IN,
     LEAD_SECONDS,
@@ -28,11 +29,6 @@ from scripts.sidecar_pkg.claude_code_keychain import (
     service_candidates,
 )
 from scripts.sidecar_pkg.claude_renewal_lock import claude_renewal_lock
-from scripts.sidecar_pkg.keychain_client import (
-    CLAUDE_CODE_GROUP,
-    CLAUDE_CODE_RENEWAL_GROUP,
-    get_keychain_client,
-)
 from scripts.sidecar_pkg.macos_keychain_store import KeychainError, KeychainItem, KeychainStore
 
 logger = logging.getLogger(__name__)
@@ -109,7 +105,9 @@ class KeychainRenewer:
             sys.platform == "darwin"
             and self._enabled() is True
             and not access_blocked()
-            and not get_keychain_client().access_blocked(CLAUDE_CODE_RENEWAL_GROUP)
+            and not keychain_client.get_keychain_client().access_blocked(
+                keychain_client.CLAUDE_CODE_RENEWAL_GROUP
+            )
         )
 
     def _log(self, target: bytes | str, outcome: str) -> None:
@@ -155,10 +153,6 @@ class KeychainRenewer:
                     try:
                         ok = self._renew_item(store, item) and ok
                     except KeychainError as exc:
-                        if exc.reason in {"denied", "timed_out", "unavailable"}:
-                            client = get_keychain_client()
-                            if not client.access_blocked(CLAUDE_CODE_GROUP):
-                                client.block_access(CLAUDE_CODE_RENEWAL_GROUP, exc.reason)
                         self._log(
                             service,
                             "permission unavailable" if not self._allowed() else exc.reason,
