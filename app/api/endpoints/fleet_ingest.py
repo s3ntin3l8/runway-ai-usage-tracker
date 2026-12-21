@@ -904,6 +904,13 @@ def _write_local_cards_sync(ctx: _IngestContext, local_cards: list[LimitCard]) -
     payload = ctx.payload
     # Store local data cards directly into LatestUsage (unified with server-scraped cards)
     if local_cards or payload.completed_providers:
+        from app.services.source_controls_rev import reserve_source_writes
+
+        # upsert_latest_usage reads (canonicalize_account, suppression checks)
+        # before its first write. End any snapshot an earlier step left open,
+        # then take the writer first so contention waits on busy_timeout.
+        session.commit()
+        reserve_source_writes(session)
         # Track (provider_id, canonical_account_id) → set of
         # (window_type, variant, model_id) for the prune step.
         batch_keys: dict[tuple[str, str], set[tuple[str, str, str]]] = {}

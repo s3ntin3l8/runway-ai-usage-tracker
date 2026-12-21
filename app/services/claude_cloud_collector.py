@@ -59,6 +59,7 @@ from app.services.event_ingestor import EventIngestor
 from app.services.maintenance.cloud_coarse_events import coarse_event_where
 from app.services.probe_mode import probing
 from app.services.session_names import upsert_session_names
+from app.services.source_controls_rev import reserve_source_writes
 
 logger = logging.getLogger(__name__)
 
@@ -309,6 +310,9 @@ def _commit(
 ) -> tuple[int, str | None]:
     """Ingest events, then move the checkpoint (events first: a crash in between replays harmlessly)."""
     with Session(engine) as session:
+        # Take the writer before EventIngestor.ingest and the checkpoint read
+        # so contention waits on busy_timeout instead of failing the upgrade.
+        reserve_source_writes(session)
         inserted = 0
         if events:
             inserted = (
@@ -316,6 +320,10 @@ def _commit(
                 .ingest(events, sidecar_id=support.CLOUD_SIDECAR_ID)
                 .events_inserted
             )
+            # EventIngestor.ingest commits and releases the writer reservation;
+            # re-take it before the checkpoint SELECT so contention waits on
+            # busy_timeout instead of failing the read-snapshot upgrade.
+            reserve_source_writes(session)
         row = session.exec(
             select(ClaudeCloudSessionCheckpoint).where(
                 ClaudeCloudSessionCheckpoint.account_id == account,
