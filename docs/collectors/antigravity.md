@@ -62,10 +62,10 @@ While the token is valid but within 10 minutes of expiry, the sidecar logs a pre
 
 | Proto path | Meaning |
 |---|---|
+| `root.1.4.1` | Model enum (matches `root.1.3`; not a token count) |
 | `root.1.4.2` | Input tokens for the turn |
 | `root.1.4.3` | Output tokens |
-| `root.1.4.1` | Cache-read tokens |
-| `root.1.4.5` | Cumulative total, not used |
+| `root.1.4.5` | Cache-read tokens |
 | `root.1.19` | Raw model id; authoritative when present |
 | `root.1.20` | KV metadata (`used_claude`, `used_claude_conservative`), consulted only when the raw id is empty |
 | `root.1.21` | Display name, for example `Gemini 3.1 Pro (High)` |

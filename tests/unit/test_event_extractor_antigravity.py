@@ -1,10 +1,14 @@
 """Unit tests for the Antigravity event extractor."""
 
+import sqlite3
+from datetime import UTC, datetime
+
 import pytest
 
 from scripts.sidecar_pkg.event_extractors.antigravity import (
     _extract_ag_effort,
     _normalize_ag_model,
+    parse_antigravity_events,
 )
 
 # ---------------------------------------------------------------------------
@@ -450,3 +454,119 @@ def test_lookalike_id_is_not_argon():
 )
 def test_gemini_4_codenames_normalisation(raw, display, expected):
     assert _normalize_ag_model(raw, display, {}) == expected
+
+
+# ---------------------------------------------------------------------------
+# Protobuf gen_metadata parsing — cache-read token field mapping
+# ---------------------------------------------------------------------------
+
+
+def _encode_varint(value: int) -> bytes:
+    out = bytearray()
+    while True:
+        byte = value & 0x7F
+        value >>= 7
+        if value:
+            out.append(byte | 0x80)
+        else:
+            out.append(byte)
+            return bytes(out)
+
+
+def _encode_int_field(field_num: int, value: int) -> bytes:
+    return _encode_varint((field_num << 3) | 0) + _encode_varint(value)
+
+
+def _encode_bytes_field(field_num: int, payload: bytes) -> bytes:
+    return _encode_varint((field_num << 3) | 2) + _encode_varint(len(payload)) + payload
+
+
+def _build_gen_metadata_blob(
+    *,
+    model_enum: int,
+    tokens_input: int,
+    tokens_output: int,
+    tokens_cache_read: int | None = None,
+    raw_model: str = "gemini-4-helium",
+    display_name: str = "Gemini Helium (High)",
+) -> bytes:
+    f4 = bytearray()
+    f4.extend(_encode_int_field(1, model_enum))
+    f4.extend(_encode_int_field(2, tokens_input))
+    f4.extend(_encode_int_field(3, tokens_output))
+    if tokens_cache_read is not None:
+        f4.extend(_encode_int_field(5, tokens_cache_read))
+
+    f1 = bytearray()
+    f1.extend(_encode_int_field(3, model_enum))
+    f1.extend(_encode_bytes_field(4, bytes(f4)))
+    if raw_model:
+        f1.extend(_encode_bytes_field(19, raw_model.encode("utf-8")))
+    if display_name:
+        f1.extend(_encode_bytes_field(21, display_name.encode("utf-8")))
+
+    return _encode_bytes_field(1, bytes(f1))
+
+
+def test_parse_antigravity_events_reads_cache_read_from_field_5(tmp_path):
+    """root.1.4.1 is the model enum; root.1.4.5 carries cache-read tokens."""
+    db_path = tmp_path / "conv-cache-read.db"
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.execute("CREATE TABLE gen_metadata (idx INTEGER, data BLOB)")
+        rows = [
+            # Turn 0: field 5 absent, field 1 holds model enum 1557.
+            (
+                0,
+                _build_gen_metadata_blob(
+                    model_enum=1557,
+                    tokens_input=30200,
+                    tokens_output=512,
+                    tokens_cache_read=None,
+                ),
+            ),
+            # Turn 1: cache hit — field 5 holds cached tokens, field 1 still 1557.
+            (
+                1,
+                _build_gen_metadata_blob(
+                    model_enum=1557,
+                    tokens_input=4100,
+                    tokens_output=640,
+                    tokens_cache_read=27423,
+                ),
+            ),
+            # Turn 2: cache miss / compaction — field 5 drops back to 0.
+            (
+                2,
+                _build_gen_metadata_blob(
+                    model_enum=1557,
+                    tokens_input=79245,
+                    tokens_output=380,
+                    tokens_cache_read=0,
+                ),
+            ),
+        ]
+        conn.executemany("INSERT INTO gen_metadata (idx, data) VALUES (?, ?)", rows)
+        conn.commit()
+    finally:
+        conn.close()
+
+    since = datetime(2020, 1, 1, tzinfo=UTC)
+    events = parse_antigravity_events([db_path], "user@example.com", since)
+
+    assert len(events) == 3
+
+    assert events[0].tokens_input == 30200
+    assert events[0].tokens_output == 512
+    assert events[0].tokens_cache_read == 0
+
+    assert events[1].tokens_input == 4100
+    assert events[1].tokens_output == 640
+    assert events[1].tokens_cache_read == 27423
+
+    assert events[2].tokens_input == 79245
+    assert events[2].tokens_output == 380
+    assert events[2].tokens_cache_read == 0
+
+    assert all(e.model_id == "gemini-4-helium" for e in events)
+    assert all(e.effort == "high" for e in events)
