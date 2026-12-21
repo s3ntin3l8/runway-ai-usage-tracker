@@ -4,12 +4,13 @@ Each conversation is stored as ``~/.gemini/antigravity-cli/conversations/<uuid>.
 The ``gen_metadata`` table holds one row per assistant turn; each row carries a
 protobuf blob with token counts but *no* wall-clock timestamp.
 
-Field mapping (confirmed by MITM + offline decode, 2026-06-18):
+Field mapping (confirmed by MITM + offline decode, 2026-06-18;
+root.1.4.1 / root.1.4.5 corrected against agy 1.6.1):
 
+    root.1.4.1  → model enum (matches root.1.3; NOT a token count)
     root.1.4.2  → tokens_input  (per-turn prompt tokens)
     root.1.4.3  → tokens_output (per-turn completion tokens)
-    root.1.4.1  → tokens_cache_read (cached context reused this turn)
-    root.1.4.5  → cumulative total — do NOT use as per-turn count
+    root.1.4.5  → tokens_cache_read (cached context reused this turn)
     root.1.19   → model id string (e.g. ``gemini-pro-default``, ``claude-sonnet-4-6``)
                   — authoritative when present for cost-bucket selection
     root.1.20   → repeated key-value metadata (``used_claude``, ``used_claude_conservative``)
@@ -245,8 +246,8 @@ def parse_antigravity_events(
 
                     tokens_input = _first_int(f4, 2)
                     tokens_output = _first_int(f4, 3)
-                    tokens_cache_read = _first_int(f4, 1)
-                    # Field 5 is a monotonic cumulative — skip it.
+                    # Field 1 is the model enum (matches root.1.3), not a token count.
+                    tokens_cache_read = _first_int(f4, 5)
 
                     # Skip rows with no token data (non-assistant turns / empty metadata).
                     if tokens_input == 0 and tokens_output == 0:
