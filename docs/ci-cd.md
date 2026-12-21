@@ -78,8 +78,8 @@ Dependabot updates GitHub Actions, pip, npm, pre-commit hooks and Docker weekly.
 ## Merge gate
 
 Required checks on `main`: `test-python / lint`, `test-python / type-and-test`,
-`test-frontend / lint-and-test`, `dependency-review / dependency-review` and
-`CodeQL`. They are **not** required to be up to date with `main`
+`test-frontend / lint-and-test`, `dependency-review / dependency-review`,
+`File length / File length` (the shared `filelength` ratchet) and `CodeQL`. They are **not** required to be up to date with `main`
 (`required_status_checks.strict = false`, deliberately): a PR that is merely
 behind merges without a rebase, so a rebase never re-triggers the
 pull-request workflows. Every conversation must be resolved. Squash-merge only;
