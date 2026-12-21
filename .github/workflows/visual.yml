@@ -20,8 +20,9 @@ on:
       - ".github/workflows/visual.yml"
       - ".github/visual-setup.sh"
   # Every commit on main renders once and caches that render as the base, so a pull request branching from it renders
-  # only its own side. No `paths:` filter here: a pull request's merge base can be any main commit. A main run compares
-  # the commit with its parent (drift-check), fills the cache and publishes the main report.
+  # only its own side. No `paths:` filter here: a pull request's merge base can be any main commit. A main run normally
+  # compares the commit with its parent (drift-check; Release Please commits are exempted below), fills the cache and
+  # publishes the main report.
   push:
     branches: [main]
 
