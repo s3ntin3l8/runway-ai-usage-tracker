@@ -11,8 +11,8 @@
 #
 # These are the versions a fresh install resolves to today. To move one, let
 # Dependabot propose it, or edit the pin and run `make install`.
-fastapi==0.167.0
-uvicorn[standard]==0.56.0
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
 httpx==0.29.0
 # `httpx` requires `certifi`, but only with a floor -- so without this the
 # CI set would resolve a different `certifi` than the shipped set gets from
@@ -21,7 +21,7 @@ certifi==2026.11.20
 # `fastapi` requires `opentelemetry-api` with only a floor, so pin it in both
 # sets (see `pyproject.toml`). A minor release has broken every request before:
 # 1.46.0 moved `_logs` to `logs` and renamed `get_logger()`'s first parameter.
-opentelemetry-api==1.46.1
+opentelemetry-api==1.46.2
 python-dotenv==1.2.4
 aiosqlite==0.22.1
 pydantic==2.14.4
@@ -29,7 +29,7 @@ pydantic-settings==2.16.4
 keyring==25.7.0
 cryptography==51.0.1
 secretstorage==3.5.0
-PyYAML==6.0.4
+PyYAML==6.0.5
 slowapi==0.1.10
-sqlmodel==0.0.50
+sqlmodel==0.0.51
 tzdata==2026.6; sys_platform == "win32"
