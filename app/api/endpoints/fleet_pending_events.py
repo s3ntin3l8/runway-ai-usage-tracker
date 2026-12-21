@@ -511,7 +511,6 @@ def _promote_pending_event_rows(
     if clear_pending:
         if needs_reserve:
             reserve_source_writes(session)
-            needs_reserve = False
         for row in rows:
             session.delete(row)
         session.commit()
