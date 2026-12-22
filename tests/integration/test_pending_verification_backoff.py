@@ -12,14 +12,14 @@ from app.api.endpoints.fleet_ingest import _bundle_holds
 from app.models.db import PendingCredentialTag
 from app.services.collector_manager import MAX_VERIFICATIONS_PER_CYCLE
 from app.services.credential_tags import PendingCredentialTagRepo
-from tests.integration.test_pending_identity_verification import (
+from tests.integration._pending_identity_helpers import (
     BOB,
     CHATGPT_COOKIE,
     SIDECAR,
     _chatgpt,
     _seed,
     _verify,
-    world,  # noqa: F401 — fixture
+    world_fixture,  # noqa: F401 — fixture
 )
 
 COOKIE_KEY = "cookie___Secure-next-auth.session-token"
@@ -68,7 +68,7 @@ def test_backoff_doubles_from_fifteen_minutes_and_caps_at_six_hours():
 
 
 @pytest.mark.asyncio
-async def test_an_unidentifiable_source_is_not_called_again_until_its_backoff_elapses(world):  # noqa: F811
+async def test_an_unidentifiable_source_is_not_called_again_until_its_backoff_elapses(world):
     engine, _ = world
     await _seed(world, "chatgpt", _origin(), {COOKIE_KEY: CHATGPT_COOKIE})
     seen: list[httpx.Request] = []
@@ -94,7 +94,7 @@ async def test_an_unidentifiable_source_is_not_called_again_until_its_backoff_el
 
 
 @pytest.mark.asyncio
-async def test_a_failing_source_backs_off_too(world):  # noqa: F811
+async def test_a_failing_source_backs_off_too(world):
     engine, _ = world
     await _seed(world, "chatgpt", _origin(), {COOKIE_KEY: CHATGPT_COOKIE})
     seen: list[httpx.Request] = []
@@ -114,7 +114,7 @@ async def test_a_failing_source_backs_off_too(world):  # noqa: F811
 
 
 @pytest.mark.asyncio
-async def test_at_most_five_sources_are_verified_per_cycle_never_tried_first(world):  # noqa: F811
+async def test_at_most_five_sources_are_verified_per_cycle_never_tried_first(world):
     engine, _ = world
     total = MAX_VERIFICATIONS_PER_CYCLE + 2
     for n in range(total):
@@ -133,7 +133,7 @@ async def test_at_most_five_sources_are_verified_per_cycle_never_tried_first(wor
 
 
 @pytest.mark.asyncio
-async def test_an_identified_source_leaves_no_retry_state(world):  # noqa: F811
+async def test_an_identified_source_leaves_no_retry_state(world):
     engine, _ = world
     await _seed(world, "chatgpt", _origin(), {COOKIE_KEY: CHATGPT_COOKIE})
 
@@ -143,7 +143,7 @@ async def test_an_identified_source_leaves_no_retry_state(world):  # noqa: F811
 
 
 @pytest.mark.asyncio
-async def test_a_new_secret_resets_the_backoff_but_the_same_secret_does_not(world):  # noqa: F811
+async def test_a_new_secret_resets_the_backoff_but_the_same_secret_does_not(world):
     engine, cache = world
     source_id = await _seed(world, "chatgpt", _origin(), {COOKIE_KEY: CHATGPT_COOKIE})
     await _verify("chatgpt", _chatgpt([], email=None))
@@ -164,7 +164,7 @@ async def test_a_new_secret_resets_the_backoff_but_the_same_secret_does_not(worl
 
 
 @pytest.mark.asyncio
-async def test_a_source_that_was_never_tried_goes_before_one_whose_backoff_just_elapsed(world):  # noqa: F811
+async def test_a_source_that_was_never_tried_goes_before_one_whose_backoff_just_elapsed(world):
     engine, _ = world
     total = MAX_VERIFICATIONS_PER_CYCLE + 2
     for n in range(total):
@@ -190,7 +190,7 @@ async def test_a_source_that_was_never_tried_goes_before_one_whose_backoff_just_
 
 
 @pytest.mark.asyncio
-async def test_sources_with_no_pending_row_still_back_off_instead_of_starving_the_rest(world):  # noqa: F811
+async def test_sources_with_no_pending_row_still_back_off_instead_of_starving_the_rest(world):
     engine, _ = world
     total = MAX_VERIFICATIONS_PER_CYCLE + 2
     for n in range(total):
@@ -216,7 +216,7 @@ async def test_sources_with_no_pending_row_still_back_off_instead_of_starving_th
 
 
 @pytest.mark.asyncio
-async def test_a_rotating_access_token_under_one_refresh_token_is_not_a_new_secret(world):  # noqa: F811
+async def test_a_rotating_access_token_under_one_refresh_token_is_not_a_new_secret(world):
     _, cache = world
     source_id = await _seed(
         world, "chatgpt", _origin(), {"refresh_token": "rt-1", "access_token": "at-1"}
@@ -234,7 +234,7 @@ async def test_a_rotating_access_token_under_one_refresh_token_is_not_a_new_secr
 
 
 @pytest.mark.asyncio
-async def test_one_failing_backoff_write_does_not_lose_the_others(world, monkeypatch):  # noqa: F811
+async def test_one_failing_backoff_write_does_not_lose_the_others(world, monkeypatch):
     engine, _ = world
     for n in range(3):
         await _seed(world, "chatgpt", _origin(n), {COOKIE_KEY: f"{CHATGPT_COOKIE}-{n}"})
