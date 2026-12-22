@@ -40,7 +40,7 @@ _ROWS: dict[str, list[dict]] = {
 }
 
 _RUNS: tuple[tuple[str, int], ...] = (
-    ("anthropic", 11),
+    ("anthropic", 13),
     ("chatgpt", 31),
     ("gemini", 17),
     ("antigravity", 2),
@@ -106,8 +106,8 @@ _SCHEDULE_COLUMNS = ("rate_schedule", "rate_schedule_multiplier")
 # factor per model is exact. Fast is 2x except gpt-5.5 (2.5x); the pro models and
 # gpt-5.4-nano list no Fast tier, gpt-5.3-codex no Batch tier. Fast >272K is not
 # listed for gpt-5.5 / gpt-5.4: the same factor is applied there (unverified).
-# Anthropic: platform.claude.com/docs/en/about-claude/pricing (same date). Fast
-# mode is 2x Fable 5.2, Opus 5.5 and Opus 5 (the unversioned `opus` row prices
+# Anthropic: platform.claude.com/docs/en/about-claude/pricing (2026-12-22). Fast
+# mode is 2x Fable 5.2, Opus 5.6, Opus 5.5 and Opus 5 (the unversioned `opus` row prices
 # Opus 5; it also meets Opus 4.x events, whose research-preview fast mode was
 # billed higher, so those are understated, not 1x). Fast mode applies across the
 # whole context window and is unavailable with Batch. Batch is 0.5x on every
