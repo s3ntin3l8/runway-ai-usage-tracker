@@ -71,6 +71,7 @@ a = Analysis(
         "scripts.sidecar_pkg.source_protocol",
         "scripts.sidecar_pkg.source_setup",
         "scripts.sidecar_pkg.local_paths",
+        "scripts.sidecar_pkg.registry_baked",
         # Classified browser cookie stores (locked / app-bound). Imported at
         # module level in scripts/sidecar.py, which this spec bundles as data,
         # so PyInstaller never scans it.

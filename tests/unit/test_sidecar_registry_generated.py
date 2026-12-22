@@ -30,7 +30,7 @@ def test_baked_registry_equals_generator_output():
 
 def test_baked_block_text_is_what_the_generator_writes():
     """The generated text survives ruff format, so `make sidecar-registry` is a no-op."""
-    source = (ROOT / "scripts" / "sidecar.py").read_text(encoding="utf-8")
+    source = (ROOT / "scripts" / "sidecar_pkg" / "registry_baked.py").read_text(encoding="utf-8")
     assert gen.apply(source) == source, "run `make sidecar-registry`"
     assert gen.main(["--check"]) == 0
 
@@ -110,7 +110,7 @@ def test_fixed_layout_is_checked_and_never_baked():
 
 def test_overlay_notes_become_comments_above_their_rule():
     """The hand-written "why" comments survive regeneration as overlay notes."""
-    source = (ROOT / "scripts" / "sidecar.py").read_text(encoding="utf-8")
+    source = (ROOT / "scripts" / "sidecar_pkg" / "registry_baked.py").read_text(encoding="utf-8")
     block = source[source.index(gen.BEGIN_MARKER) : source.index(gen.END_MARKER)]
     assert OVERLAY["notes"]
     for entry in OVERLAY["notes"]:

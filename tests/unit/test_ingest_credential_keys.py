@@ -10,7 +10,7 @@ from pathlib import Path
 
 from app.api.endpoints.fleet_ingest import _INGEST_CREDENTIAL_KEYS, _is_cookie_key
 
-SIDECAR = Path(__file__).resolve().parents[2] / "scripts" / "sidecar.py"
+SIDECAR = Path(__file__).resolve().parents[2] / "scripts" / "sidecar_pkg" / "registry_baked.py"
 
 # Mapping targets that are identity metadata or have no server-side consumer.
 _NOT_CREDENTIALS = {
