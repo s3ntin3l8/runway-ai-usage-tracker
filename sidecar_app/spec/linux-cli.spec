@@ -76,6 +76,7 @@ a = Analysis(
         "scripts.sidecar_pkg.credential_origin",
         "scripts.sidecar_pkg.registry_baked",
         "scripts.sidecar_pkg.pid_http",
+        "scripts.sidecar_pkg.provider_events",
         # Classified browser cookie stores (locked / app-bound). Imported at
         # module level in scripts/sidecar.py, which this spec bundles as data,
         # so PyInstaller never scans it.
