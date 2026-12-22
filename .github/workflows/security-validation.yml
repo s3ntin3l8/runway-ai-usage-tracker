@@ -171,13 +171,9 @@ jobs:
         # gate.
         run: python -m pip install -r requirements-test.txt
       - name: Native Windows swap, rollback and recovery regressions
-        run: |
-          python -m pytest \
-            tests/unit/test_self_update.py \
-            tests/unit/test_self_update_windows.py \
-            tests/unit/test_self_update_supervision.py \
-            tests/unit/test_windows_native_boundaries.py \
-            --junitxml=native-windows-recovery.xml
+        # One line: this job's shell is PowerShell, which does not continue
+        # a command on a trailing backslash.
+        run: python -m pytest tests/unit/test_self_update.py tests/unit/test_self_update_windows.py tests/unit/test_self_update_supervision.py tests/unit/test_windows_native_boundaries.py --junitxml=native-windows-recovery.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
