@@ -302,7 +302,7 @@ cookies) is declared once in `app/core/registry.json`. The server evaluates the
 `CredentialProvider._server_may_read` checks the raw path before any `~`
 expansion or glob), so it never touches the host home. Every other `file` rule is
 sidecar-only; the sidecar runs them from a **generated copy** of the registry
-between the `INJECTED REGISTRY` markers in `scripts/sidecar.py`.
+between the `INJECTED REGISTRY` markers in `scripts/sidecar_pkg/registry_baked.py`.
 
 - Edit `app/core/registry.json`, then run `make sidecar-registry`. Never edit the
   baked block; `tests/unit/test_sidecar_registry_generated.py` fails on any
