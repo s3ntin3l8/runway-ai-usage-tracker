@@ -852,7 +852,7 @@ def test_seed_xai_unpriced_ids_have_no_row():
 
     This only pins the seed contents — the calculator-level consequence of
     having no row differs per id (grok-4.1 stays $0, grok-4-mini falls back to
-    the grok-4 family rate) and is pinned in test_cost_calculator.py.
+    the grok-4 family rate) and is pinned in test_cost_calculator_antigravity_xai.py.
     """
     s = _make_session()
     seed_pricing_table(s)
