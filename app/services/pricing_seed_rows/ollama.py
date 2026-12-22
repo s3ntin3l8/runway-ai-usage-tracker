@@ -1,4 +1,4 @@
-"""Pricing seed rows for ollama, moved verbatim from pricing_seed."""
+"""Pricing seed rows for ollama, moved verbatim from pricing_seed. A new row in an existing run also needs its count in pricing_seed._RUNS."""
 
 ROWS: list[dict] = [
     # ── Ollama Cloud ──────────────────────────────────────────────────────────

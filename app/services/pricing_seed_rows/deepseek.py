@@ -1,4 +1,4 @@
-"""Pricing seed rows for deepseek, moved verbatim from pricing_seed."""
+"""Pricing seed rows for deepseek, moved verbatim from pricing_seed. A new row in an existing run also needs its count in pricing_seed._RUNS."""
 
 ROWS: list[dict] = [
     # Deliberately given no row — no official current rate found, and a proxy

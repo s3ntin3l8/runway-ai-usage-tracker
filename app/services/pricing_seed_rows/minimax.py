@@ -1,4 +1,4 @@
-"""Pricing seed rows for minimax, moved verbatim from pricing_seed."""
+"""Pricing seed rows for minimax, moved verbatim from pricing_seed. A new row in an existing run also needs its count in pricing_seed._RUNS."""
 
 ROWS: list[dict] = [
     # OpenCode (cost is on each event already; pricing rows here are fallback only)

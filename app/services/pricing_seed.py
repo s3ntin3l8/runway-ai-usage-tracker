@@ -1,7 +1,9 @@
 """Seed provider_pricing with current public rates.
 
 Add new rows (don't modify existing) when prices change — the
-effective_from column is the natural version key.
+effective_from column is the natural version key. The rows live in
+``pricing_seed_rows/<provider>.py``; extending an existing run also
+needs that run's count in ``_RUNS`` or import raises.
 """
 
 from datetime import date

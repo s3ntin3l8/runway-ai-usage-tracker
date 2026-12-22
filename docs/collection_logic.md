@@ -140,7 +140,7 @@ future, and the token and expiry come from the *same* record.
 ### MiniMax Code pricing: no free/paid signal
 
 MiniMax Code events carry no cost, so the server prices them against the
-pay-as-you-go API rates (the MiniMax block in `app/services/pricing_seed.py`).
+pay-as-you-go API rates (the MiniMax block in `app/services/pricing_seed_rows/minimax.py`).
 The result is a **notional** figure — what the usage would have cost on the API
 — not an amount billed. The app's runtime ledger has no free/paid flag: its cost
 column is always 0, usage rows have no model, and no catalog, pricing or billing

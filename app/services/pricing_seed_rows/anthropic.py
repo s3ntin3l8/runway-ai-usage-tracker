@@ -1,4 +1,4 @@
-"""Pricing seed rows for anthropic, moved verbatim from pricing_seed."""
+"""Pricing seed rows for anthropic, moved verbatim from pricing_seed. A new row in an existing run also needs its count in pricing_seed._RUNS."""
 
 ROWS: list[dict] = [
     # Anthropic Claude (Fable 5, Sonnet 4.5, Opus 4.5, Haiku 4.5)

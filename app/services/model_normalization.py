@@ -134,7 +134,7 @@ def normalize_gemini_model(model_name: str) -> str:
 
     Each tier × major-version pair gets its own bucket because Google charges
     distinct rates per https://ai.google.dev/gemini-api/docs/pricing. Pricing
-    rows for these ids live in app/services/pricing_seed.py.
+    rows for these ids live in app/services/pricing_seed_rows/gemini.py.
 
     Quota cards (in app/services/collectors/gemini_api.py) keep the coarser
     pro/flash/flash-lite buckets since the families share Google's quota.
