@@ -4,8 +4,12 @@ Split out of scripts/sidecar.py. Names tests patch on scripts.sidecar
 (get_pid_file_path, get_hostname, _pid_is_alive, _process_start_token) and the
 sidecar module state it writes (_daemon_running, _windows_cred_cache) are read
 and written through the sidecar facade at call time, so patches still reach the
-moved code. This module must not import scripts.sidecar at import time
-(circular import).
+moved code. cleanup() and signal_handler() call the facade and therefore require
+the sidecar module to be loaded; standalone helpers such as build_ssl_context()
+and human_delta() do not. Internal calls between moved helpers
+(_pid_was_recycled -> _pid_id_path, setup_signal_handlers -> signal_handler)
+resolve pid_http's own globals, so tests patch those on pid_http. This module
+must not import scripts.sidecar at import time (circular import).
 """
 
 from __future__ import annotations
