@@ -113,13 +113,14 @@
           }
         },
         {
-          "reason": "The GitHub Copilot CLI keeps its gho_ token in the OS keychain (service copilot-cli); only without a keychain (headless Linux) does it store the token in plaintext in ~/.copilot/config.json, keyed `<host>:<login>`: authTokens[...].token (CLI >= 1.0.88) or copilotTokens[...] as a string (older; copilot_tokens is a speculative spelling kept last). The file has // comment lines, hence jsonc, and holds no token on machines with a working keychain, hence keyless_ok. github.com entries only: the collector calls api.github.com. Sidecar-only; the login inside the key is never captured (the wildcard extracts the token only), so account_id stays unset and the server verifies via /user. Never add an alternative that resolves to a dict: the file branch ships any truthy value as api_key.",
+          "reason": "The GitHub Copilot CLI keeps its gho_ token in the OS keychain (service copilot-cli); only without a keychain (headless Linux) does it store the token in plaintext in ~/.copilot/config.json (or $COPILOT_HOME/config.json when the CLI's state dir is relocated), keyed `<host>:<login>`: authTokens[...].token (CLI >= 1.0.88) or copilotTokens[...] as a string (older; copilot_tokens is a speculative spelling kept last). The file has // comment lines, hence jsonc, and holds no token on machines with a working keychain, hence keyless_ok. github.com entries only: the collector calls api.github.com. Sidecar-only; the login inside the key is never captured (the wildcard extracts the token only), so account_id stays unset and the server verifies via /user. Never add an alternative that resolves to a dict: the file branch ships any truthy value as api_key.",
           "rule": {
             "type": "file",
             "format": "jsonc",
             "keyless_ok": true,
             "paths": [
-              "~/.copilot/config.json"
+              "~/.copilot/config.json",
+              "{{ENV:COPILOT_HOME}}/config.json"
             ],
             "mapping": {
               "authTokens.https://github.com:*.token|copilotTokens.https://github.com:*|copilot_tokens.https://github.com:*": "api_key"

@@ -117,10 +117,13 @@ These are host-side, set in the shell, service unit or launch agent (not the ser
 | `SIDECAR_BOOTSTRAP_DAYS` | How many days of history a provider's first run imports (default `90`; unparsable values fall back to the default). |
 | `CLAUDE_CONFIG_DIR`, `CODEX_HOME` | Extra Claude Code / Codex state directories, searched in addition to `~/.claude` / `~/.codex`. |
 | `OPENCODE_DB` | opencode SQLite event database, when not in the default place. |
+| `COPILOT_HOME` | GitHub Copilot CLI state dir, when not `~/.copilot` (its plaintext `config.json` is read from here too). |
 | `GROK_HOME` | Grok CLI home, when not `~/.grok`. |
 | `HERMES_HOME` | Hermes agent home, when not `~/.hermes` (Hermes is a sidecar-only source). |
 | `MINIMAX_CODE_HOME`, `MINIMAX_DATA_DIR` | MiniMax Code runtime locations. |
 | `RUNWAY_CLAUDE_DESKTOP_CREDENTIALS` | `0`, `false`, `off` or `no` skips the Claude Desktop cookie store on macOS. |
+
+Registry file paths may use `{{ENV:NAME}}` (the value of environment variable `NAME`, e.g. `{{ENV:COPILOT_HOME}}/config.json`) next to `{{CONFIG_DIR:app}}` and `{{DATA_DIR:app}}`; the sidecar skips the path when `NAME` is unset or empty, and the server never evaluates it.
 
 A service does not inherit your shell environment: for services use the `claude_config_dirs` / `codex_home` config keys, or **Login directories** in the machine's Fleet settings (one directory per line, paths relative to the sidecar machine). Fleet additions apply on the next check-in without a restart and are not written to `config.json`. Credentials → **By machine** → *Login directories searched* shows what the last check-in covered.
 

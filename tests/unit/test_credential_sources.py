@@ -919,6 +919,8 @@ def test_every_registry_file_path_names_an_app_on_every_platform(platform):
             continue
         if "{{ENV_DIRS:" in raw:  # user-chosen dir; see test_custom_dir_credentials_*
             continue
+        if "{{ENV:" in raw:  # user-chosen dir (skipped when the variable is unset)
+            continue
         expanded = re.sub(r"\{\{CONFIG_DIR:([^}]+)\}\}", lambda m: config + sep + m[1], raw)
         expanded = re.sub(r"\{\{DATA_DIR:([^}]+)\}\}", lambda m: data + sep + m[1], expanded)
         expanded = expanded.replace("~", home, 1) if expanded.startswith("~") else expanded

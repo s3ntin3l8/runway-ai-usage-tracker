@@ -72,6 +72,8 @@ def hermetic_home(tmp_path, monkeypatch):
     env_dirs = {"CLAUDE_CONFIG_DIR": home / "claude-env", "CODEX_HOME": home / "codex-env"}
     for var, path in env_dirs.items():
         monkeypatch.setenv(var, str(path))
+    copilot_home = home / "copilot-env"  # {{ENV:COPILOT_HOME}}
+    monkeypatch.setenv("COPILOT_HOME", str(copilot_home))
 
     planted: list[Path] = []
     for provider_id, rule in _file_rules():
@@ -80,6 +82,7 @@ def hermetic_home(tmp_path, monkeypatch):
             expanded = raw
             for var, path in env_dirs.items():
                 expanded = expanded.replace("{{ENV_DIRS:" + var + "}}", str(path))
+            expanded = expanded.replace("{{ENV:COPILOT_HOME}}", str(copilot_home))
             target = Path(registry.resolve_path(expanded.replace("*", "x")))
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(payload)

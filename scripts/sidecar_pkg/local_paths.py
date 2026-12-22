@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import platform
+import re
 from pathlib import Path
 from typing import Any
 
@@ -59,3 +61,18 @@ def local_keychain_login_dirs() -> list[Path]:
         *LOGIN_DIR_EXTRAS.get("CLAUDE_CONFIG_DIR", []),
     ]
     return list(dict.fromkeys(Path(os.path.expanduser(value)).resolve() for value in values))
+
+
+def expand_env_placeholders(path_str: str) -> str | None:
+    """Expand ``{{ENV:NAME}}`` to the environment variable ``NAME``.
+
+    ``None`` when ``NAME`` is unset or empty: the caller skips the whole path, since an
+    empty prefix would turn ``{{ENV:X}}/config.json`` into ``/config.json``.
+    """
+    for match in re.finditer(r"{{ENV:([^}]+)}}", path_str):
+        value = os.environ.get(match.group(1), "").strip()
+        if not value:
+            logging.debug("Skipping %s: %s is unset or empty", path_str, match.group(1))
+            return None
+        path_str = path_str.replace(match.group(0), os.path.expanduser(value))
+    return path_str

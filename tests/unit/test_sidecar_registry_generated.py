@@ -159,7 +159,7 @@ def test_github_copilot_cli_token_file_is_sidecar_only_and_never_maps_the_login(
         ]
 
     (rule,) = cli_rules(sidecar.__REGISTRY__["providers"])
-    assert rule["paths"] == ["~/.copilot/config.json"]
+    assert rule["paths"] == ["~/.copilot/config.json", "{{ENV:COPILOT_HOME}}/config.json"]
     assert rule.get("keyless_ok") is True
     assert set(rule["mapping"].values()) == {"api_key"}
     for alternative in next(iter(rule["mapping"])).split("|"):
