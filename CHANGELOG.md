@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.1.0...v3.2.0) (2026-12-22)
+
+
+### Features
+
+* **data-health:** replace sidecar OpenCode events with the console log for accounts that had them before ([#1597](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1597)) ([312c02b](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/312c02bea69e97883234ad38d374e98edebfe0d8))
+* **pricing:** price Gemini 4 cache writes from 2027-01-12 ([#1595](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1595)) ([a2fe70c](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/a2fe70c86da5d10f91f9e9db79e14aeefd452fef))
+* **sidecar:** name console OpenCode sessions with their Hermes title ([#1589](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1589)) ([c6ce980](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/c6ce9809b8ee6921687682363e5b8596393b3f51))
+
+
+### Bug Fixes
+
+* **demo:** seed sidecars at app version and disable live version checks ([93090a6](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/93090a680c975a3823ea8b69997de7aa7bb67489))
+* **security:** except the unpatched Pillow ImageMath crash until 13.1.0 ([#1628](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1628)) ([661a438](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/661a4384d8d038d20d0d88b946e8fb79e1f51857)), closes [#1627](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1627)
+* **sidecar:** read Antigravity cache-read tokens from root.1.4.5 instead of model enum root.1.4.1 ([4e08ae6](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/4e08ae60a5c1f0071d7611ac4033ec5f675503f8)), closes [#1590](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1590)
+* **sidecar:** separate renewal worker denial state from read helper authorization ([83725b1](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/83725b1569a000f8da46037efa2e03e842383fea))
+
 ## [3.1.0](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.0.0...v3.1.0) (2026-12-21)
 
 
