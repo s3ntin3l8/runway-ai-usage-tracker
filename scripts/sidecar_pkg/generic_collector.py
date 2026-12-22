@@ -11,8 +11,6 @@ from __future__ import annotations
 import datetime
 import json
 import logging
-import os
-import platform
 import subprocess
 import time
 from pathlib import Path
@@ -20,8 +18,11 @@ from typing import Any
 
 from scripts.sidecar_pkg import local_paths
 from scripts.sidecar_pkg.local_paths import split_dirs
-from scripts.sidecar_pkg.offline_queue import _sidecar_attr
+from scripts.sidecar_pkg.offline_queue import _FacadeAttr, _sidecar_attr
 from scripts.sidecar_pkg.opencode_credentials import load_auth_view
+
+os = _FacadeAttr("os")
+platform = _FacadeAttr("platform")
 
 # Providers whose server collector can ask the upstream API for the identity
 # of the exact credential source currently pinned in TokenCache. Keep this in
