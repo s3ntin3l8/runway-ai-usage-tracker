@@ -249,11 +249,14 @@ _CREDENTIAL_DISCOVERY_STATE: dict[str, dict[str, float]] = {"last_scanned_at": {
 def _get_credential_cache() -> Any:
     """Lazily build the singleton CredentialCache (defers the import to
     keep the metrics-only path free of new deps)."""
+    global _CREDENTIAL_CACHE
     sidecar = _facade()
     if sidecar._CREDENTIAL_CACHE is None:
         from scripts.sidecar_pkg.credentials import CredentialCache
 
         sidecar._CREDENTIAL_CACHE = CredentialCache(ttl_seconds=600)
+    # Keep this module's copy in sync with the live singleton on ``sidecar``.
+    _CREDENTIAL_CACHE = sidecar._CREDENTIAL_CACHE
     return sidecar._CREDENTIAL_CACHE
 
 

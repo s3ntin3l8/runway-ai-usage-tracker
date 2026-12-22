@@ -55,9 +55,9 @@ def has_unexpired_token(path: Path) -> bool:
         return False
     now = time.time()
     for key, val in data.items():
-        if not _is_expiry_key(str(key)):
+        if not _sidecar_attr("_is_expiry_key")(str(key)):
             continue
-        moment = _expiry_seconds(val)
+        moment = _sidecar_attr("_expiry_seconds")(val)
         if moment is not None and moment > now + 60:
             return True
     for mapping in data.values():
@@ -67,9 +67,9 @@ def has_unexpired_token(path: Path) -> bool:
             if not isinstance(record, dict):
                 continue
             for key, val in record.items():
-                if not _is_expiry_key(str(key)):
+                if not _sidecar_attr("_is_expiry_key")(str(key)):
                     continue
-                moment = _expiry_seconds(val)
+                moment = _sidecar_attr("_expiry_seconds")(val)
                 if moment is not None and moment > now + 60:
                     return True
     return False
@@ -188,13 +188,13 @@ def fingerprinted_credential_origin(
         return base_origin
 
     fingerprint: str | None = None
-    subject_field = _STABLE_SUBJECT_FIELDS.get(provider_id)
+    subject_field = _sidecar_attr("_STABLE_SUBJECT_FIELDS").get(provider_id)
     if subject_field:
         fingerprint = credential_fingerprint(
             jwt_stable_subject(str(candidate_tokens.get(subject_field) or ""))
         )
     if not fingerprint:
-        for key_field in _FINGERPRINT_KEY_FIELDS.get(provider_id, ("api_key",)):
+        for key_field in _sidecar_attr("_FINGERPRINT_KEY_FIELDS").get(provider_id, ("api_key",)):
             fingerprint = credential_fingerprint(str(candidate_tokens.get(key_field) or ""))
             if fingerprint:
                 break
@@ -275,9 +275,9 @@ def _record_expiry(record):
         return None
     best = None
     for key, value in record.items():
-        if not _is_expiry_key(str(key)):
+        if not _sidecar_attr("_is_expiry_key")(str(key)):
             continue
-        moment = _expiry_seconds(value)
+        moment = _sidecar_attr("_expiry_seconds")(value)
         if moment is None:
             continue
         if best is None or moment > best:
