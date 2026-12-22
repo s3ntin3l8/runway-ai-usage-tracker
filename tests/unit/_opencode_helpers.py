@@ -45,21 +45,6 @@ def _build_db(messages: list[dict]) -> Path:
     return db_path
 
 
-def _base_data(**overrides) -> dict:
-    data = {
-        "role": "assistant",
-        "path": {"cwd": "/home/user/project"},
-        "cost": 0.001,
-        "tokens": {"input": 10, "output": 5, "reasoning": 0, "cache": {"read": 0, "write": 0}},
-        "modelID": "claude-3-5-sonnet",
-        "providerID": "opencode-go",
-        "time": {"created": 1746709260000, "completed": 1746709262000},
-        "finish": "end_turn",
-    }
-    data.update(overrides)
-    return data
-
-
 def _byok_message(msg_id: str, model_id: str = "my-local-model") -> dict:
     return {
         "id": msg_id,

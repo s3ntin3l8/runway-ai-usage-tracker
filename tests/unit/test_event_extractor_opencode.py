@@ -14,7 +14,7 @@ from scripts.sidecar_pkg.event_extractors.opencode import (
     map_opencode_provider_id,
     parse_opencode_events,
 )
-from tests.unit._opencode_helpers import _base_data, _build_db, _byok_message, _make_db
+from tests.unit._opencode_helpers import _build_db, _byok_message, _make_db
 
 # ---------------------------------------------------------------------------
 # Basic extraction
@@ -164,6 +164,21 @@ def test_extracts_variant_as_effort():
         assert msg2.effort == "medium"
     finally:
         db_path.unlink(missing_ok=True)
+
+
+def _base_data(**overrides) -> dict:
+    data = {
+        "role": "assistant",
+        "path": {"cwd": "/home/user/project"},
+        "cost": 0.001,
+        "tokens": {"input": 10, "output": 5, "reasoning": 0, "cache": {"read": 0, "write": 0}},
+        "modelID": "claude-3-5-sonnet",
+        "providerID": "opencode-go",
+        "time": {"created": 1746709260000, "completed": 1746709262000},
+        "finish": "end_turn",
+    }
+    data.update(overrides)
+    return data
 
 
 def test_absent_variant_yields_null_effort():
