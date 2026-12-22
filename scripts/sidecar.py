@@ -40,11 +40,12 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from scripts.sidecar_pkg import account_discovery as _account_discovery
 from scripts.sidecar_pkg import config_logging as _config_logging
+from scripts.sidecar_pkg import credential_origin as _credential_origin
 from scripts.sidecar_pkg import local_paths, registry_baked
 from scripts.sidecar_pkg import pid_http as _pid_http
 from scripts.sidecar_pkg import transport as server_http
-from scripts.sidecar_pkg.expiry import expiry_seconds
 from scripts.sidecar_pkg.local_paths import (
     get_sidecar_dir,
     local_keychain_login_dirs,
@@ -212,51 +213,62 @@ http_post_signed_with_retry = _pid_http.http_post_signed_with_retry
 human_delta = _pid_http.human_delta
 _frozen_runtime_missing = _pid_http._frozen_runtime_missing
 
+# Re-exported names moved to sidecar_pkg.account_discovery. Assignments keep
+# sidecar.<name> importable and patchable by existing tests and callers.
+_claude_login_paths = _account_discovery._claude_login_paths
+_codex_login_paths = _account_discovery._codex_login_paths
+_minimax_code_login_paths = _account_discovery._minimax_code_login_paths
+get_windows_credential = _account_discovery.get_windows_credential
+discover_anthropic_email = _account_discovery.discover_anthropic_email
+discover_anthropic_oauth_email = _account_discovery.discover_anthropic_oauth_email
+_decode_id_token_email = _account_discovery._decode_id_token_email
+_gemini_account_email = _account_discovery._gemini_account_email
+_AG_PRE_EXPIRY_WARNING_SECONDS = _account_discovery._AG_PRE_EXPIRY_WARNING_SECONDS
+_ag_account_email = _account_discovery._ag_account_email
+_discover_antigravity_db_paths = _account_discovery._discover_antigravity_db_paths
+_codex_account_email = _account_discovery._codex_account_email
+_ACCOUNT_IDENTITIES = _account_discovery._ACCOUNT_IDENTITIES
+_GLOBAL_RESET_ANCHORS = _account_discovery._GLOBAL_RESET_ANCHORS
+_CREDENTIAL_CACHE = _account_discovery._CREDENTIAL_CACHE
+_CREDENTIAL_DISCOVERY_STATE = _account_discovery._CREDENTIAL_DISCOVERY_STATE
+_get_credential_cache = _account_discovery._get_credential_cache
+_EVENT_WATERMARK_ALIASES = _account_discovery._EVENT_WATERMARK_ALIASES
+_IDENTITY_REPORT = _account_discovery._IDENTITY_REPORT
+_MINIMAX_CODE_STORES_READ = _account_discovery._MINIMAX_CODE_STORES_READ
+_EVENT_PROVIDERS = _account_discovery._EVENT_PROVIDERS
+_EVENT_IDENTITY_PROVIDER = _account_discovery._EVENT_IDENTITY_PROVIDER
+_PASS_THROUGH_EVENT_PROVIDERS = _account_discovery._PASS_THROUGH_EVENT_PROVIDERS
+_PASS_THROUGH_PROVIDER_PREFIX = _account_discovery._PASS_THROUGH_PROVIDER_PREFIX
+_is_pass_through_provider = _account_discovery._is_pass_through_provider
+_LEGACY_EVENT_ACCOUNT_DISCOVERY = _account_discovery._LEGACY_EVENT_ACCOUNT_DISCOVERY
+_collect_claude_session_names = _account_discovery._collect_claude_session_names
+_collect_opencode_session_names = _account_discovery._collect_opencode_session_names
+_collect_hermes_session_names = _account_discovery._collect_hermes_session_names
+_collect_minimax_code_session_names = _account_discovery._collect_minimax_code_session_names
+_collect_codex_session_names = _account_discovery._collect_codex_session_names
+_collect_antigravity_session_names = _account_discovery._collect_antigravity_session_names
+_SESSION_NAME_COLLECTORS = _account_discovery._SESSION_NAME_COLLECTORS
+_collect_session_names_for_provider = _account_discovery._collect_session_names_for_provider
 
-def _claude_login_paths() -> list[Path]:
-    """Every Claude Code credentials file the sidecar pushes, evaluated on each keep-alive tick.
-
-    The same paths as the Claude file rule (``~/.claude``, the platform config dir and every
-    ``CLAUDE_CONFIG_DIR`` / ``claude_config_dirs`` entry), so the renewer keeps exactly the logins
-    the server is shown. A callable, because the login dirs change on a config reload.
-    """
-    rules = __REGISTRY__["providers"].get("anthropic", {}).get("rules", [])
-    paths = [p for rule in rules if rule.get("type") == "file" for p in rule.get("paths", [])]
-    return expand_file_rule_paths(paths)
-
-
-def _codex_login_paths() -> list[Path]:
-    """Every Codex ``auth.json`` the sidecar pushes, evaluated on each keep-alive tick.
-
-    The same paths as the ChatGPT file rule (``~/.codex``, the platform config dir and every
-    ``CODEX_HOME`` / ``codex_home`` entry). A callable, because the login dirs change on reload.
-    """
-    rules = __REGISTRY__["providers"].get("chatgpt", {}).get("rules", [])
-    paths = [p for rule in rules if rule.get("type") == "file" for p in rule.get("paths", [])]
-    return expand_file_rule_paths(paths)
-
-
-def _minimax_code_login_paths() -> list[Path]:
-    """Every MiniMax Code ``auth.json`` the sidecar pushes, evaluated on each keep-alive tick.
-
-    The MiniMax provider's file rules also cover OpenCode's ``auth.json`` (a static coding-plan
-    key), which is not a login this renewer can renew -- only the app's own store
-    (``~/.minimax/auth/*/*/mcode-public/auth.json``) is. The directory name comes from the
-    renewer itself, so a rename there cannot silently leave the discovery empty. A callable,
-    because the login dirs change on reload.
-    """
-    from scripts.sidecar_pkg.minimax_code_renewer import CLIENT_DIR
-
-    rules = __REGISTRY__["providers"].get("minimax", {}).get("rules", [])
-    paths = [
-        p
-        for rule in rules
-        if rule.get("type") == "file"
-        for p in rule.get("paths", [])
-        if CLIENT_DIR in p
-    ]
-    return expand_file_rule_paths(paths)
-
+# Re-exported names moved to sidecar_pkg.credential_origin. Assignments keep
+# sidecar.<name> importable and patchable by existing tests and callers.
+resolve_paths = _credential_origin.resolve_paths
+has_unexpired_token = _credential_origin.has_unexpired_token
+expand_file_rule_paths = _credential_origin.expand_file_rule_paths
+credential_origin_for_provider = _credential_origin.credential_origin_for_provider
+_FINGERPRINT_KEY_FIELDS = _credential_origin._FINGERPRINT_KEY_FIELDS
+_STABLE_SUBJECT_FIELDS = _credential_origin._STABLE_SUBJECT_FIELDS
+fingerprinted_credential_origin = _credential_origin.fingerprinted_credential_origin
+parse_simple_yaml = _credential_origin.parse_simple_yaml
+read_kimi_cli_device_id = _credential_origin.read_kimi_cli_device_id
+_is_expiry_key = _credential_origin._is_expiry_key
+expiry_seconds = _credential_origin.expiry_seconds
+_expiry_seconds = _credential_origin._expiry_seconds
+_record_expiry = _credential_origin._record_expiry
+_key_glob = _credential_origin._key_glob
+_strip_jsonc = _credential_origin._strip_jsonc
+_KEYLESS_FILES_LOGGED = _credential_origin._KEYLESS_FILES_LOGGED
+_log_keyless_file_once = _credential_origin._log_keyless_file_once
 
 # Bound to the current runner, so replacement on local config reload is observed.
 _CLAUDE_KEYCHAIN_PERMISSION: Callable[[], bool] | None = None
@@ -584,93 +596,6 @@ def custom_login_dirs(env_name: str) -> list[Path]:
     return dirs
 
 
-def resolve_paths(path_str: str) -> list[Path]:
-    """Like ``resolve_path``, but ``{{ENV_DIRS:VAR}}`` fans out to one path per
-    directory in ``custom_login_dirs(VAR)`` (none when unset)."""
-    match = re.search(r"{{ENV_DIRS:([^}]+)}}", path_str)
-    if not match:
-        return [p for p in [resolve_path(path_str)] if p]
-    out = [
-        resolve_path(path_str.replace(match.group(0), str(d)))
-        for d in custom_login_dirs(match.group(1))
-    ]
-    return [p for p in out if p]
-
-
-def has_unexpired_token(path: Path) -> bool:
-    """Best-effort freshness probe: True when the file's JSON carries an
-    '*expires*'/'*expiry*' key with a numeric epoch value still in the future
-    (+60s skew). Unknown/absent/unparseable -> False (ordering falls back to
-    mtime).
-
-    A store that keeps several logins in one file nests the expiry inside each
-    record rather than at the top level (the MiniMax Code app does), so a
-    second pass looks one level into those records for the same shape. Both
-    passes share one expiry-key predicate and one epoch reader, so a record
-    the picker accepts is also a record the probe sees — and a millisecond
-    epoch is read as milliseconds, not as a timestamp that is always ahead.
-    """
-    try:
-        data = json.loads(path.read_text())
-    except Exception:
-        return False
-    if not isinstance(data, dict):
-        return False
-    now = time.time()
-    for key, val in data.items():
-        if not _is_expiry_key(str(key)):
-            continue
-        moment = _expiry_seconds(val)
-        if moment is not None and moment > now + 60:
-            return True
-    for mapping in data.values():
-        if not isinstance(mapping, dict):
-            continue
-        for record in mapping.values():
-            if not isinstance(record, dict):
-                continue
-            for key, val in record.items():
-                if not _is_expiry_key(str(key)):
-                    continue
-                moment = _expiry_seconds(val)
-                if moment is not None and moment > now + 60:
-                    return True
-    return False
-
-
-def expand_file_rule_paths(paths: list) -> list:
-    """Expand a file rule's path list to concrete existing files.
-
-    Plain entries resolve exactly (existing behavior). Entries containing glob
-    metacharacters (* ? [) are expanded against the filesystem — this applies
-    to ANY file rule, so a future rule with a literal metachar in a filename
-    would need escaping. Glob matches are sorted by (has_unexpired_token,
-    mtime) ascending — expired files first, valid ones last, mtime ascending
-    within each group. The scrape loop applies each file in order and later
-    matches overwrite earlier ones, so the last file is the freshest *valid*
-    credential (or the freshest expired one when nothing valid remains).
-    """
-    import glob as glob_module
-
-    out: list[Path] = []
-    for path_str in paths:
-        for resolved in resolve_paths(path_str):
-            if resolved in out:  # e.g. CLAUDE_CONFIG_DIR=~/.claude
-                continue
-            if any(c in str(resolved) for c in "*?["):
-                try:
-                    matches = sorted(
-                        (Path(p) for p in glob_module.glob(str(resolved)) if Path(p).is_file()),
-                        key=lambda p: (has_unexpired_token(p), p.stat().st_mtime),
-                    )
-                    out.extend(matches)
-                except OSError:
-                    logging.debug("File rule glob failed for %s", resolved, exc_info=True)
-            elif resolved.exists():
-                out.append(resolved)
-    return out
-
-
 def _file_rule_paths_with_opencode_v2(paths: list) -> list[tuple[Path, Path | None]]:
     """``expand_file_rule_paths`` as ``(path, v2_db)`` pairs, plus superseded opencode paths.
 
@@ -747,443 +672,6 @@ __all__ = [
     "reset_cookie_store_tracking",
     "strip_credentials",
 ]
-
-
-def get_windows_credential(target: str) -> str | None:
-    """Extract credential from Windows Credential Manager with caching.
-
-    Read natively through ``advapi32!CredReadW``. The earlier route shelled
-    out to PowerShell's ``Get-StoredCredential``, which needs the
-    CredentialManager PowerShell module: that module is absent from a stock
-    Windows install, so every lookup silently returned nothing and the rule
-    was dead on the one platform it was written for. Reading the entry
-    directly also spawns no process, so the packaged windowed sidecar cannot
-    flash a console.
-    """
-    if platform.system() != "Windows":
-        return None
-
-    now = time.time()
-    for cached_target, (password, ttl) in _windows_cred_cache.items():
-        if now < ttl and cached_target == target:
-            return password
-
-    from scripts.sidecar_pkg.wincred import read_credential_text
-
-    password = read_credential_text(target)
-    if password:
-        _windows_cred_cache[target] = (
-            password,
-            time.time() + _windows_cred_ttl_seconds,
-        )
-        return password
-    return None
-
-
-# --- Anthropic JSONL Enrichment ---
-
-
-def discover_anthropic_email() -> str:
-    """Attempt to discover account email from credentials file."""
-    custom = [
-        str(d / name)
-        for d in custom_login_dirs("CLAUDE_CONFIG_DIR")
-        for name in (".credentials.json", ".claude.json")
-    ]
-    for creds_path in [
-        *custom,
-        os.path.expanduser("~/.claude/.credentials.json"),
-        os.path.expanduser("~/.config/claude/.credentials.json"),
-        os.path.expanduser("~/.claude.json"),
-    ]:
-        if os.path.exists(creds_path):
-            try:
-                with open(creds_path) as f:
-                    data = json.load(f)
-                oauth_acc = data.get("oauthAccount", {})
-                email = oauth_acc.get("emailAddress", "") or oauth_acc.get("email", "")
-                if email:
-                    return email
-            except Exception:
-                logging.debug("Failed to read Anthropic email from %s", creds_path, exc_info=True)
-    return ""
-
-
-def discover_anthropic_oauth_email(credentials_path: Path) -> str:
-    """Read the account paired with Claude Code's credentials file.
-
-    Claude Code keeps ``claudeAiOauth`` in ``~/.claude/.credentials.json`` and
-    ``oauthAccount`` in ``~/.claude.json``; under ``CLAUDE_CONFIG_DIR=<dir>``
-    both move into ``<dir>`` (``<dir>/.credentials.json`` + ``<dir>/.claude.json``).
-    Other credential files may belong to a different login, so only pair a file
-    with the metadata that sits with it in one of those layouts.
-    """
-    resolved = credentials_path.resolve()
-    metadata_path: Path | None = None
-    if resolved == Path(os.path.expanduser("~/.claude/.credentials.json")).resolve():
-        metadata_path = Path(os.path.expanduser("~/.claude.json"))
-    else:
-        for d in custom_login_dirs("CLAUDE_CONFIG_DIR"):
-            if resolved == (d / ".credentials.json").resolve():
-                metadata_path = d / ".claude.json"
-                break
-    if metadata_path is None:
-        return ""
-    try:
-        with metadata_path.open(encoding="utf-8") as file:
-            account = json.load(file).get("oauthAccount", {})
-        email = account.get("emailAddress") or account.get("email")
-        return email if isinstance(email, str) and "@" in email else ""
-    except (OSError, ValueError, AttributeError):
-        return ""
-
-
-# --- Account Email Helpers (JWT id_token extraction) ---
-
-
-def _decode_id_token_email(id_token: str) -> str | None:
-    """Extract email from a JWT id_token without verifying the signature."""
-    try:
-        import base64 as _base64
-
-        payload_b64 = id_token.split(".")[1]
-        payload_b64 += "=" * (4 - len(payload_b64) % 4)
-        payload = json.loads(_base64.urlsafe_b64decode(payload_b64))
-        email = payload.get("email")
-        if not (isinstance(email, str) and "@" in email):
-            # OpenAI access tokens carry the email in a custom profile claim instead.
-            # Known from the token format, not from a captured token in this repo: if it is
-            # absent the result is None, i.e. the credential stays pending as before.
-            profile = payload.get("https://api.openai.com/profile")
-            email = profile.get("email") if isinstance(profile, dict) else None
-        return email if isinstance(email, str) and "@" in email else None
-    except Exception:
-        return None
-
-
-def _gemini_account_email() -> str:
-    """Read email from ~/.gemini/oauth_creds.json id_token; returns 'default' if unavailable."""
-    cred_path = os.path.expanduser("~/.gemini/oauth_creds.json")
-    try:
-        with open(cred_path) as f:
-            creds = json.load(f)
-        email = _decode_id_token_email(creds.get("id_token", ""))
-        return email or "default"
-    except Exception:
-        return "default"
-
-
-# Warn this long before the agy access token lapses — while quota still flows
-# and the operator can still act — unless keep-alive already owns renewal.
-_AG_PRE_EXPIRY_WARNING_SECONDS = 10 * 60
-
-
-def _ag_account_email() -> str:
-    """Return the unresolved sentinel; this token file has no account claim."""
-    return "default"
-
-
-def _discover_antigravity_db_paths() -> list[Path]:
-    """Return all conversation SQLite DBs under the agy CLI conversations dir."""
-    base = os.path.expanduser("~/.gemini/antigravity-cli/conversations")
-    bp = Path(base)
-    if not bp.is_dir():
-        return []
-    return list(bp.glob("*.db"))
-
-
-def _codex_account_email() -> str:
-    """Read email from ~/.codex/auth.json (or $CODEX_HOME) id_token; 'default' if unavailable."""
-    candidate_paths = [
-        *(str(d / "auth.json") for d in custom_login_dirs("CODEX_HOME")),
-        os.path.expanduser("~/.codex/auth.json"),
-    ]
-    for cred_path in candidate_paths:
-        try:
-            with open(cred_path) as f:
-                creds = json.load(f)
-            tokens = creds.get("tokens", {})
-            if isinstance(tokens, dict):
-                email = _decode_id_token_email(tokens.get("id_token", ""))
-                if email:
-                    return email
-        except Exception:
-            continue
-    return "default"
-
-
-# Global state for server-provided identity mapping and reset anchors
-_ACCOUNT_IDENTITIES: dict[str, str] = {}
-_GLOBAL_RESET_ANCHORS: dict[str, dict[str, str]] = {}
-
-# Module-level credential cache (issue #272). Populated lazily by
-# ``run_collection`` from ``GET /api/v1/fleet/config``; cleared on restart.
-# Lives at module scope so ``run_collection`` (which is the only writer)
-# can share it with the ``DaemonRunner``-level fetch in the heartbeat path.
-_CREDENTIAL_CACHE: Any = None
-# Credential discovery is useful even when quota polling is disabled or the
-# provider has never produced usage events. Keep this scan independent from
-# the normal collection schedule and throttle it to avoid repeatedly walking
-# credential files on every heartbeat.
-_CREDENTIAL_DISCOVERY_STATE: dict[str, dict[str, float]] = {"last_scanned_at": {}}
-
-
-def _get_credential_cache() -> Any:
-    """Lazily build the singleton CredentialCache (defers the import to
-    keep the metrics-only path free of new deps)."""
-    global _CREDENTIAL_CACHE
-    if _CREDENTIAL_CACHE is None:
-        from scripts.sidecar_pkg.credentials import CredentialCache
-
-        _CREDENTIAL_CACHE = CredentialCache(ttl_seconds=600)
-    return _CREDENTIAL_CACHE
-
-
-# (event provider_id, event_id) → (iterating provider_id, account_id) for
-# events whose extractor retags them to another provider (opencode →
-# minimax / ollama / opencode-*). The extractor's watermark is read under the
-# *iterating* key, so after a successful push that key must advance too —
-# otherwise a host whose opencode events all retag re-extracts the whole
-# bootstrap window every cycle. Rebuilt on every extraction.
-_EVENT_WATERMARK_ALIASES: dict[tuple[str, str], tuple[str, str]] = {}
-
-# provider_id → {"account_id", "source"} for the identity this sidecar stamped
-# on each event provider's data in the last collection cycle. ``source`` is
-# "local" (discovered on this host), "tag" (operator tag / auto-hint) or
-# "default" (nothing resolved). Shipped as ``identity_sources`` with the
-# first ingest batch so the Fleet page can show *why* a card lands where
-# it does. Rebuilt every cycle.
-_IDENTITY_REPORT: dict[str, dict[str, str]] = {}
-
-# The MiniMax Code runtime stores already read in this collection cycle.
-#
-# The ledger is scheduled under two ids: ``minimax_code`` (always — the
-# client app is not an account) and ``minimax`` (when the host also has a
-# MiniMax account, the quota provider). Both dispatch the same extractor, so
-# without this the same rows would be read — and every event pushed — twice
-# per cycle. The first id to reach a store collects it; the second finds it
-# already taken. Cleared with the other per-cycle state.
-_MINIMAX_CODE_STORES_READ: set[str] = set()
-
-# Provider IDs that have event extractors. Per-account iteration loops over
-# each of these and stamps events with the resolved ``account_id``.
-_EVENT_PROVIDERS: frozenset[str] = frozenset(
-    {
-        "anthropic",
-        "chatgpt",
-        "gemini",
-        "opencode",
-        "antigravity",
-        "xai",
-        "hermes",
-        "minimax",
-        # MiniMax Code's own runtime ledger. A scheduling id of its own: the
-        # ledger exists on every host that ran the client, while the
-        # ``minimax`` *provider* only exists once the host has a MiniMax
-        # account (a provider config row or a quota card). Sharing the
-        # provider's id tied the ledger's collection to that account, so a
-        # host with neither saw its usage only on full cycles (#928).
-        "minimax_code",
-    }
-)
-
-# The provider whose *identity* an event provider's events belong to, when
-# the two differ. The MiniMax Code ledger is collected under its own
-# scheduling id, but its events carry ``provider_id="minimax"`` and are
-# tagged with the operator's MiniMax account — so the account hint and the
-# taggable credential origin are the ``minimax`` provider's, not the
-# scheduling id's. Without this the events would fall back to "default" and
-# land in "Unassigned usage" the moment the ledger moved to its own id.
-_EVENT_IDENTITY_PROVIDER: dict[str, str] = {"minimax_code": "minimax"}
-
-# Event sources that are not providers: Hermes calls other providers' accounts, so
-# its events belong to the provider each one used, never to a ``hermes`` account.
-# No hint, no untagged origin and no ``provider:hermes`` manifest entry exists for
-# these; the unresolved events report their own provider's origin instead.
-_PASS_THROUGH_EVENT_PROVIDERS: frozenset[str] = frozenset({"hermes"})
-# Hermes names an upstream it cannot map to a Runway provider ``hermes-<name>``
-# (``hermes-nous``, ``hermes-openai``, ...). No provider row can exist for such
-# an id either, so it is a pass-through name too. Mirrored by the server's
-# ``is_pass_through_provider`` (a parity test pins the two together).
-_PASS_THROUGH_PROVIDER_PREFIX = "hermes-"
-
-
-def _is_pass_through_provider(provider_id: str) -> bool:
-    """True for an event source that is never an account an operator can tag."""
-    return provider_id in _PASS_THROUGH_EVENT_PROVIDERS or provider_id.startswith(
-        _PASS_THROUGH_PROVIDER_PREFIX
-    )
-
-
-# Legacy single-account identity discovery, used when the server has no
-# per-account config for a provider (back-compat for older servers and the
-# fallback path). Each entry returns the ``account_id`` to use.
-_LEGACY_EVENT_ACCOUNT_DISCOVERY: dict[str, Any] = {
-    "anthropic": lambda: globals()["discover_anthropic_email"]() or "default",
-    "chatgpt": lambda: globals()["_codex_account_email"]() or "default",
-    "gemini": lambda: globals()["_gemini_account_email"]() or "default",
-    # OpenCode's legacy helper requires a DB path argument, so wrap it.
-    "opencode": (
-        lambda: globals()["_opencode_account_email"](globals()["_discover_opencode_db_path"]())
-    ),
-    "antigravity": lambda: globals()["_ag_account_email"]() or "default",
-    # Grok cards and usage events share email-first, user-ID-second identity.
-    "xai": lambda: globals()["_grok_account_identity"]() or "default",
-    "hermes": lambda: globals()["_hermes_account_identity"]() or "default",
-    # The MiniMax Code auth bundle carries no email (the record is keyed by
-    # an opaque provider id), so the local identity is the sentinel. The
-    # events branch retargets it onto the operator's account through the
-    # server's ``provider:minimax`` auto-hint.
-    "minimax": lambda: globals()["_minimax_code_account_identity"]() or "default",
-    # The MiniMax Code runtime ledger, collected under its own scheduling id
-    # (see ``_EVENT_IDENTITY_PROVIDER``). Same local identity as ``minimax``:
-    # the bundle carries no email either.
-    "minimax_code": lambda: globals()["_minimax_code_account_identity"]() or "default",
-}
-
-
-def _collect_claude_session_names(out: list[dict[str, Any]]) -> None:
-    """Names from the plain ``~/.claude/projects`` transcripts (not cowork)."""
-    from scripts.sidecar_pkg import session_names
-    from scripts.sidecar_pkg.event_extractors.anthropic import parse_anthropic_session_names
-
-    records, scanned = parse_anthropic_session_names(
-        _discover_anthropic_log_paths(), skip=session_names.file_unchanged
-    )
-    out.extend(records)
-    session_names.stage_files(scanned)
-    # Counts only: a name is never logged. A renamed transcript field would
-    # otherwise make this a silent no-op.
-    logging.debug(
-        "session names: %d transcript(s) scanned, %d name(s) found", len(scanned), len(records)
-    )
-
-
-def _collect_opencode_session_names(out: list[dict[str, Any]]) -> None:
-    """Titles of the sessions in ``opencode.db`` (kind ``generated``)."""
-    from scripts.sidecar_pkg import session_names
-    from scripts.sidecar_pkg.event_extractors.opencode import parse_opencode_session_names
-
-    db_path = _discover_opencode_db_path()
-    if db_path is None:
-        return
-    # The WAL carries the recent writes, so both files decide whether to rescan.
-    inputs = [path for path in (db_path, Path(f"{db_path}-wal")) if path.exists()]
-    if inputs and all(session_names.file_unchanged(path) for path in inputs):
-        return
-    signatures = {path: session_names.file_signature(path) for path in inputs}
-    records = parse_opencode_session_names(db_path)
-    if records is None:
-        # A failed read (locked store) is not a scan: stage nothing, retry next cycle.
-        logging.debug("session names: opencode store not readable")
-        return
-    out.extend(records)
-    session_names.stage_files({p: sig for p, sig in signatures.items() if sig is not None})
-    logging.debug("session names: opencode, %d name(s) found", len(records))
-
-
-def _collect_hermes_session_names(out: list[dict[str, Any]]) -> None:
-    """Titles of the sessions in every Hermes ``state.db`` (kind ``generated``)."""
-    from scripts.sidecar_pkg import session_names
-    from scripts.sidecar_pkg.event_extractors.hermes import parse_hermes_session_names
-
-    found = 0
-    # One database at a time: a locked or corrupt profile store must not hide the others' names,
-    # and only its own signature stays unstaged so it is retried next cycle.
-    for db_path in _discover_hermes_db_paths():
-        # The WAL carries the recent writes, so both files decide whether to rescan.
-        inputs = [path for path in (db_path, Path(f"{db_path}-wal")) if path.exists()]
-        if not inputs or all(session_names.file_unchanged(path) for path in inputs):
-            continue
-        signatures = {path: session_names.file_signature(path) for path in inputs}
-        records = parse_hermes_session_names([db_path])
-        if records is None:
-            # A failed read is not a scan: stage nothing for this store.
-            logging.debug("session names: hermes store not readable")
-            continue
-        out.extend(records)
-        found += len(records)
-        session_names.stage_files({p: sig for p, sig in signatures.items() if sig is not None})
-    logging.debug("session names: hermes, %d name(s) found", found)
-
-
-def _collect_minimax_code_session_names(out: list[dict[str, Any]]) -> None:
-    """Titles from every MiniMax Code runtime store (kind ``generated``)."""
-    from scripts.sidecar_pkg import session_names
-    from scripts.sidecar_pkg.event_extractors.minimax_code import (
-        parse_minimax_code_session_names,
-    )
-
-    found = 0
-    for db_path in _discover_minimax_code_db_paths():
-        inputs = [path for path in (db_path, Path(f"{db_path}-wal")) if path.exists()]
-        if inputs and all(session_names.file_unchanged(path) for path in inputs):
-            continue
-        signatures = {path: session_names.file_signature(path) for path in inputs}
-        records = parse_minimax_code_session_names(db_path)
-        if records is None:
-            logging.debug("session names: minimax code store not readable")
-            continue
-        out.extend(records)
-        found += len(records)
-        session_names.stage_files({p: sig for p, sig in signatures.items() if sig is not None})
-    logging.debug("session names: minimax code, %d name(s) found", found)
-
-
-def _collect_codex_session_names(out: list[dict[str, Any]]) -> None:
-    """Names of Codex threads (``threads.name`` / ``session_index.jsonl``)."""
-    from scripts.sidecar_pkg.event_extractors.chatgpt import parse_chatgpt_session_names
-
-    homes = [
-        *custom_login_dirs("CODEX_HOME"),
-        Path(os.path.expanduser("~/.codex")),
-        Path(os.path.expanduser("~/.config/codex")),
-    ]
-    # custom_login_dirs does not drop the standard locations: scan each home once.
-    unique = list(dict.fromkeys(home.resolve() for home in homes if home.is_dir()))
-    records = parse_chatgpt_session_names(unique, _discover_codex_log_paths())
-    out.extend(records)
-    logging.debug("session names: %d codex name(s) found", len(records))
-
-
-def _collect_antigravity_session_names(out: list[dict[str, Any]]) -> None:
-    """Generated titles of agy conversations (``conversation_summaries.db``)."""
-    from scripts.sidecar_pkg.event_extractors.antigravity import parse_antigravity_session_names
-
-    summaries = Path(os.path.expanduser("~/.gemini/antigravity-cli/conversation_summaries.db"))
-    if not summaries.is_file():
-        return
-    records = parse_antigravity_session_names(summaries)
-    out.extend(records)
-    logging.debug("session names: %d agy title(s) found", len(records))
-
-
-#: provider_id -> ``collect(out)`` appending session-name records to ``out``
-#: (``{provider_id, session_id, source_app, name, kind}``). Run once per cycle
-#: right after that provider's events were extracted; see ``session_names.py``.
-_SESSION_NAME_COLLECTORS: dict[str, Callable[[list[dict[str, Any]]], None]] = {
-    "anthropic": _collect_claude_session_names,
-    "opencode": _collect_opencode_session_names,
-    "hermes": _collect_hermes_session_names,
-    # The ledger's scheduling id (always scheduled); its events carry provider "minimax".
-    "minimax_code": _collect_minimax_code_session_names,
-    # Also under the provider id, so a cycle targeted at ``minimax`` names its sessions too.
-    # A cycle running both scans twice; ``select_for_push`` keeps the last record per key.
-    "minimax": _collect_minimax_code_session_names,
-    "chatgpt": _collect_codex_session_names,
-    "antigravity": _collect_antigravity_session_names,
-}
-
-
-def _collect_session_names_for_provider(provider_id: str, out: list[dict[str, Any]]) -> None:
-    """Run the provider's name collector. Best-effort; a name is never logged."""
-    collector = _SESSION_NAME_COLLECTORS.get(provider_id)
-    if collector is None:
-        return
-    try:
-        collector(out)
-    except Exception as exc:
-        logging.warning("  [%s] session names skipped (%s)", provider_id, type(exc).__name__)
 
 
 def _extract_events_for_provider(
@@ -1796,234 +1284,6 @@ def _opencode_local_key_binding(
 
 
 # --- Generic Collector Engine ---
-
-
-def credential_origin_for_provider(provider_id: str) -> str:
-    """Return the stable credential-origin descriptor the sidecar
-    reports for a provider's blocked card.
-
-    Phase 1 (PR #288 / #290): one origin per provider per cycle,
-    ``f"provider:{provider_id}"``. The hint lookup in
-    ``GenericCollector.collect_provider``'s block guard and the
-    ``credential_origin`` field of the manifest ``blocked_origins``
-    entry both go through this helper so the guard and the manifest
-    can't drift apart.
-
-    Phase 2 (#289): widens to a per-rule origin list. The two call
-    sites stay the same; only this helper changes — that's the
-    seam.
-    """
-    return f"provider:{provider_id}"
-
-
-# Which providers get key-scoped origins (and why) is documented on
-# ``FINGERPRINTED_ORIGIN_PROVIDERS`` in ``scripts/sidecar_pkg/identity.py`` —
-# the server mirrors that set so it can answer ``provider:<pid>#<fp>``
-# hints (#347, #349).
-#
-# Which candidate dict field carries that key, in preference order. Every
-# provider in the set reports its credential under ``api_key`` except xai,
-# whose rules map every source's bearer to ``xai_access`` — fingerprint
-# ``api_key`` there and no suffix would be derivable at all.
-#
-# xai is keyed on a *stable claim of the access JWT* (``principal_id`` /
-# ``sub``, see ``jwt_stable_subject``), not on either token: the access JWT
-# expires in about six hours and rotates several times a day, and xAI issues a
-# new refresh token on every refresh (#512) — whether Runway's keep-alive, the
-# Grok / OpenCode CLI, or the server does it. Fingerprinting either token
-# would mint a new origin, and strand the operator tag on the old one, on
-# every renewal (#523). The claim is identical across all of them.
-#
-# Only when the bearer is not a JWT (or carries neither claim) does xai fall
-# back to the refresh token and then the access token, in that order.
-#
-# The server's ``provider:xai#<fp>`` hint for a pasted bearer fingerprints the
-# same claim (``_fingerprinted_credential_hints``), so it now answers file/CLI
-# origins as well as the env candidate.
-_FINGERPRINT_KEY_FIELDS: dict[str, tuple[str, ...]] = {
-    "xai": ("xai_refresh", "xai_access"),
-}
-
-# Providers whose bearer is a JWT carrying a claim that outlives token
-# rotation, mapped to the candidate field holding it. Tried before
-# ``_FINGERPRINT_KEY_FIELDS``.
-_STABLE_SUBJECT_FIELDS: dict[str, str] = {
-    "xai": "xai_access",
-}
-
-
-def fingerprinted_credential_origin(
-    base_origin: str, provider_id: str, candidate_tokens: dict[str, Any]
-) -> str:
-    """Return ``base_origin`` suffixed with the credential fingerprint where
-    the provider needs a key-scoped origin, else ``base_origin`` unchanged.
-
-    See ``FINGERPRINTED_ORIGIN_PROVIDERS`` for why. Callers pass the
-    candidate token dict so the origin can be derived from the exact value
-    that will be shipped; where a provider lists several candidate fields
-    (see ``_FINGERPRINT_KEY_FIELDS``), the first one carrying a value wins.
-    A candidate with none of them leaves the plain origin in place — there
-    is no credential to disambiguate, which is also exactly what keeps
-    non-key candidates (cookies, CLI-OAuth tokens, ``openrouter``'s
-    cosmetic env vars) plain without a per-candidate opt-out.
-    """
-    from scripts.sidecar_pkg.identity import (
-        FINGERPRINTED_ORIGIN_PROVIDERS,
-        credential_fingerprint,
-        jwt_stable_subject,
-        keyed_credential_origin,
-    )
-
-    if provider_id not in FINGERPRINTED_ORIGIN_PROVIDERS:
-        return base_origin
-
-    fingerprint: str | None = None
-    subject_field = _STABLE_SUBJECT_FIELDS.get(provider_id)
-    if subject_field:
-        fingerprint = credential_fingerprint(
-            jwt_stable_subject(str(candidate_tokens.get(subject_field) or ""))
-        )
-    if not fingerprint:
-        for key_field in _FINGERPRINT_KEY_FIELDS.get(provider_id, ("api_key",)):
-            fingerprint = credential_fingerprint(str(candidate_tokens.get(key_field) or ""))
-            if fingerprint:
-                break
-    if not fingerprint:
-        return base_origin
-    return keyed_credential_origin(base_origin, fingerprint)
-
-
-def parse_simple_yaml(text: str) -> dict[str, Any]:
-    """Parse the nested ``key: value`` / ``key:`` block subset of YAML.
-
-    Enough for tools such as gh's ``hosts.yml`` without a YAML dependency:
-    indentation nests, quotes and trailing ``# comments`` on plain values are
-    stripped, and list items (``- x``) are ignored. Unlike a flat line scan,
-    a key under one host can't be confused with the same key under another.
-    """
-    root: dict[str, Any] = {}
-    stack: list[tuple[int, dict[str, Any]]] = [(-1, root)]
-    for raw in text.splitlines():
-        stripped = raw.strip()
-        if not stripped or stripped.startswith("#") or stripped.startswith("- "):
-            continue
-        key, sep, value = stripped.partition(":")
-        if not sep:
-            continue
-        indent = len(raw) - len(raw.lstrip(" "))
-        while len(stack) > 1 and stack[-1][0] >= indent:
-            stack.pop()
-        key = key.strip().strip("\"'")
-        value = value.strip()
-        if not value:
-            child: dict[str, Any] = {}
-            stack[-1][1][key] = child
-            stack.append((indent, child))
-            continue
-        if value[0] in "\"'":
-            closing = value.find(value[0], 1)
-            value = value[1:closing] if closing > 0 else value[1:]
-        elif " #" in value:
-            value = value.split(" #", 1)[0].rstrip()
-        stack[-1][1][key] = value
-    return root
-
-
-def read_kimi_cli_device_id(credential_path: Path) -> str | None:
-    """Read only the device file beside this CLI credential directory."""
-    from app.core.kimi_device import normalize_device_id
-
-    try:
-        with (credential_path.parent.parent / "device_id").open(encoding="ascii") as file:
-            # Read beyond the 256-character limit (plus newline) to reject oversized IDs.
-            value = file.read(259)
-        return normalize_device_id(value)
-    except (OSError, UnicodeError):
-        return None
-
-
-def _is_expiry_key(name):
-    """Whether a key name holds an expiry timestamp."""
-    lowered = name.lower()
-    return "expires" in lowered or "expiry" in lowered
-
-
-#: The epoch reader. The server has its own copy in ``app/core/expiry.py``;
-#: the two are pinned together by
-#: ``tests/unit/test_mapping_resolver_parity.py``.
-_expiry_seconds = expiry_seconds
-
-
-def _record_expiry(record):
-    """The latest expiry a credential *record* carries, in epoch seconds.
-
-    A credential store that keeps several logins in one file nests the expiry
-    inside each record — the MiniMax Code app stores one record per build and
-    region. Returns None when the record carries no expiry at all.
-    """
-    if not isinstance(record, dict):
-        return None
-    best = None
-    for key, value in record.items():
-        if not _is_expiry_key(str(key)):
-            continue
-        moment = _expiry_seconds(value)
-        if moment is None:
-            continue
-        if best is None or moment > best:
-            best = moment
-    return best
-
-
-def _key_glob(pattern: str) -> "re.Pattern[str]":
-    """Compile a mapping-key glob. ``*`` is the only special character and matches zero or
-    more characters (dots and colons included) within ONE dict key. Same rule as
-    ``CredentialProvider._key_glob`` on the server; ``?`` and ``[`` stay literal."""
-    return re.compile(".*".join(re.escape(piece) for piece in pattern.split("*")))
-
-
-def _strip_jsonc(text: str) -> str:
-    """Drop ``//`` and ``/* */`` comments from JSONC, leaving string contents alone (a key
-    like ``https://github.com:login`` contains ``//``)."""
-    out: list[str] = []
-    i, n, in_string = 0, len(text), False
-    while i < n:
-        c = text[i]
-        if in_string:
-            out.append(c)
-            if c == "\\" and i + 1 < n:
-                out.append(text[i + 1])
-                i += 2
-                continue
-            if c == '"':
-                in_string = False
-            i += 1
-        elif c == '"':
-            in_string = True
-            out.append(c)
-            i += 1
-        elif c == "/" and text[i + 1 : i + 2] == "/":
-            while i < n and text[i] not in "\r\n":
-                i += 1
-        elif c == "/" and text[i + 1 : i + 2] == "*":
-            end = text.find("*/", i + 2)
-            i = n if end == -1 else end + 2
-        else:
-            out.append(c)
-            i += 1
-    return "".join(out)
-
-
-_KEYLESS_FILES_LOGGED: set[tuple[str, str]] = set()
-
-
-def _log_keyless_file_once(provider_id: str, path: str) -> None:
-    """INFO-log, once per process, that a rule's file exists but holds no credential."""
-    key = (provider_id, path)
-    if key in _KEYLESS_FILES_LOGGED:
-        return
-    _KEYLESS_FILES_LOGGED.add(key)
-    logging.info(f"  [{provider_id}] {path}: file read but no credential keys found")
 
 
 class GenericCollector:
