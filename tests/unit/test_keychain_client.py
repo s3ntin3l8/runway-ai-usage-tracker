@@ -1,5 +1,6 @@
 """The real transport talks only to synthetic subprocesses, never Security.framework."""
 
+import contextlib
 import os
 import sys
 import threading
@@ -653,3 +654,55 @@ def test_renewal_persistent_ref_and_failures_use_renewal_group(
         )["pid"]
         > 0
     )
+
+
+def test_shutdown_wakes_call_when_pipe_stays_open_after_worker_dies(tmp_path, client_factory):
+    """close() must cancel a blocked call even when the worker's death gives no EOF.
+
+    The fake worker leaves a grandchild holding its stdout write end, so killing
+    the worker never hangs up the pipe: the caller's selector gets no event and,
+    before the fix, slept until the call's own 10 s deadline.
+    """
+    import signal
+    import time
+
+    from scripts.sidecar_pkg.keychain_client import KeychainClient
+
+    grandchild_pid_file = tmp_path / "grandchild.pid"
+    script = tmp_path / "holder.py"
+    script.write_text(f"""import subprocess,sys,time
+sys.stdin.buffer.read(4)
+child=subprocess.Popen([sys.executable,'-c','import time; time.sleep(30)'],
+    stdin=subprocess.DEVNULL, stdout=sys.stdout.fileno(), stderr=subprocess.DEVNULL)
+open({str(grandchild_pid_file)!r},'w').write(str(child.pid))
+time.sleep(20)
+""")
+    timeout = 10
+    client = KeychainClient(command=[sys.executable, str(script)], timeout=timeout)
+    try:
+        with ThreadPoolExecutor(1) as pool:
+            future = pool.submit(client.call, "copy", {}, {}, group="code")
+            deadline = time.monotonic() + 8
+            while not grandchild_pid_file.exists() or not grandchild_pid_file.read_text():
+                assert time.monotonic() < deadline, "the fake worker never spawned its grandchild"
+                time.sleep(0.01)
+            process = client._process
+            assert process is not None
+
+            started = time.monotonic()
+            client.close()
+            with pytest.raises(store.KeychainError) as caught:
+                future.result(timeout)
+            elapsed = time.monotonic() - started
+
+        # (b) the caller got "cancelled", not "timed_out", and well inside its deadline.
+        assert caught.value.reason == "cancelled"
+        assert elapsed < timeout / 2
+        # (a) the worker itself was terminated and reaped.
+        assert process.poll() is not None
+        assert process.stdin.closed and process.stdout.closed
+        assert client._in_use is None
+    finally:
+        client.close()
+        with contextlib.suppress(OSError, ValueError):
+            os.kill(int(grandchild_pid_file.read_text()), signal.SIGKILL)

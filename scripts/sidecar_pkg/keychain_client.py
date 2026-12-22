@@ -27,6 +27,8 @@ from scripts.sidecar_pkg.keychain_protocol import (
 
 BLOCK_REASONS: frozenset[str] = frozenset({"denied", "timed_out", "unavailable"})
 logger = logging.getLogger(__name__)
+# Longest a call blocked on a worker pipe goes without noticing close().
+_CANCEL_POLL_INTERVAL = 0.1
 
 
 def native_helper_path() -> Path:
@@ -203,13 +205,22 @@ class KeychainClient:
     def _ready(self, fd: int, event: int, deadline: float, generation: int) -> None:
         if self._cancelled(generation):
             raise KeychainError("cancelled")
-        left = deadline - time.monotonic()
-        if left <= 0:
-            raise KeychainError("timed_out")
         with selectors.DefaultSelector() as selector:
             selector.register(fd, event)
-            if not selector.select(left):
-                raise KeychainError("timed_out")
+            while True:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise KeychainError("timed_out")
+                # Sleep in short slices rather than until the deadline: close()
+                # kills the worker and relies on the pipe's EOF/HUP to wake us,
+                # but that never arrives while anything else (a grandchild the
+                # worker spawned, a fork racing with Popen) still holds the
+                # other end open. Re-checking the generation bounds the cancel
+                # latency without depending on that wake-up.
+                if selector.select(min(left, _CANCEL_POLL_INTERVAL)):
+                    return
+                if self._cancelled(generation):
+                    raise KeychainError("cancelled")
 
     def _write(self, fd: int, data: bytes, deadline: float, generation: int) -> None:
         view = memoryview(data)
