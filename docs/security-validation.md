@@ -88,7 +88,9 @@ RUNWAY_PROXY_TEST=1 pytest tests/security/test_real_proxy.py
 
 The same job runs `check_workflow_pins.py` (below). The third job,
 `native-windows-recovery`, runs the swap, rollback and recovery regressions in
-`tests/unit/test_self_update.py` and `tests/unit/test_windows_native_boundaries.py`
+`tests/unit/test_self_update.py`, `tests/unit/test_self_update_windows.py`,
+`tests/unit/test_self_update_supervision.py` and
+`tests/unit/test_windows_native_boundaries.py`
 on a native Windows runner.
 
 ## CI references
