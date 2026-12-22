@@ -107,11 +107,11 @@ _SCHEDULE_COLUMNS = ("rate_schedule", "rate_schedule_multiplier")
 # gpt-5.4-nano list no Fast tier, gpt-5.3-codex no Batch tier. Fast >272K is not
 # listed for gpt-5.5 / gpt-5.4: the same factor is applied there (unverified).
 # Anthropic: platform.claude.com/docs/en/about-claude/pricing (2026-12-22). Fast
-# mode is 2x Fable 5.2, Opus 5.6, Opus 5.5 and Opus 5 (the unversioned `opus` row prices
-# Opus 5; it also meets Opus 4.x events, whose research-preview fast mode was
-# billed higher, so those are understated, not 1x). Fast mode applies across the
-# whole context window and is unavailable with Batch. Batch is 0.5x on every
-# model listed, Haiku 5.5's long-prompt tier included.
+# mode is 2x Fable 5.2, Opus 5.6, Opus 5.5 and Opus 5 (the unversioned `opus`
+# row prices Opus 5; it also meets Opus 4.x events, whose research-preview fast
+# mode was billed higher, so those are understated, not 1x). Fast mode applies
+# across the whole context window and is unavailable with Batch. Batch is 0.5x
+# on every model listed, Haiku 5.5's long-prompt tier included.
 _TIER_MULTIPLIERS: dict[tuple[str, str], tuple[float | None, float | None]] = {
     **chatgpt.TIER_MULTIPLIERS,
     **anthropic.TIER_MULTIPLIERS,
