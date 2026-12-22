@@ -52,10 +52,6 @@ def _collect():
     return sc.GenericCollector.collect_provider("github", config)
 
 
-def _origins(results, blocked) -> str:
-    return json.dumps([results, blocked], default=str)
-
-
 @pytest.mark.usefixtures("isolate_host_credentials")
 def test_copilot_home_config_yields_a_candidate(monkeypatch, tmp_path):
     home = tmp_path / "relocated"
@@ -69,7 +65,8 @@ def test_copilot_home_config_yields_a_candidate(monkeypatch, tmp_path):
 
     results, blocked = _collect()
 
-    assert str(home / "config.json") in _origins(results, blocked)
+    assert results, f"no candidate card (blocked: {blocked})"
+    assert str(home / "config.json") in json.dumps(results, default=str)
 
 
 @pytest.mark.usefixtures("isolate_host_credentials")

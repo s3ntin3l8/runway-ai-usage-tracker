@@ -72,8 +72,6 @@ def hermetic_home(tmp_path, monkeypatch):
     env_dirs = {"CLAUDE_CONFIG_DIR": home / "claude-env", "CODEX_HOME": home / "codex-env"}
     for var, path in env_dirs.items():
         monkeypatch.setenv(var, str(path))
-    copilot_home = home / "copilot-env"  # {{ENV:COPILOT_HOME}}
-    monkeypatch.setenv("COPILOT_HOME", str(copilot_home))
 
     planted: list[Path] = []
     for provider_id, rule in _file_rules():
@@ -82,7 +80,6 @@ def hermetic_home(tmp_path, monkeypatch):
             expanded = raw
             for var, path in env_dirs.items():
                 expanded = expanded.replace("{{ENV_DIRS:" + var + "}}", str(path))
-            expanded = expanded.replace("{{ENV:COPILOT_HOME}}", str(copilot_home))
             target = Path(registry.resolve_path(expanded.replace("*", "x")))
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(payload)
@@ -219,6 +216,13 @@ def test_the_static_guard_catches_what_it_is_meant_to(tmp_path):
     )
     # import, expanduser/home/getenv calls, one "~" literal, one os.environ read
     assert len(_violations(bad)) == 7
+
+
+def test_the_server_never_expands_the_env_placeholder(tmp_path, monkeypatch):
+    """``{{ENV:NAME}}`` is a sidecar-only form: the gate rejects it before any expansion."""
+    monkeypatch.setenv("COPILOT_HOME", str(tmp_path))
+    rule = {"type": "file", "id": "copilot", "paths": ["{{ENV:COPILOT_HOME}}/config.json"]}
+    assert not server_may_read(rule)
 
 
 def test_a_rule_the_server_skips_says_why(caplog):
