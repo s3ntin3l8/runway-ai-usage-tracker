@@ -99,7 +99,6 @@ def _worker(case: str, source_root: Path, trace_python: bool = False) -> dict:
         tracemalloc.start()
     started = time.perf_counter()
     from scripts import sidecar
-    from scripts.sidecar_pkg import config_logging
 
     digest = hashlib.sha256()
     count = 0
@@ -172,7 +171,14 @@ def _worker(case: str, source_root: Path, trace_python: bool = False) -> dict:
             with log.open("w") as stream:
                 for i in range(50000):
                     stream.write(f"{i:06d}: " + "fixture" * 14 + "\n")
-            with patch.object(config_logging, "get_log_path", lambda: log):
+            get_log_path_owner: object = sidecar
+            try:
+                from scripts.sidecar_pkg import config_logging
+            except ImportError:
+                pass
+            else:
+                get_log_path_owner = config_logging
+            with patch.object(get_log_path_owner, "get_log_path", lambda: log):
                 for _ in range(20):
                     lines = sidecar._tail_log(20)
                     count += len(lines)
