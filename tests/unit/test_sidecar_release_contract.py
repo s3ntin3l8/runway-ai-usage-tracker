@@ -271,29 +271,25 @@ SIDECAR_PKG_DIR = ROOT / "scripts" / "sidecar_pkg"
 
 
 def _lazy_sidecar_pkg_imports() -> set[str]:
-    """sidecar_pkg modules ``scripts/sidecar.py`` imports inside a function body.
+    """sidecar_pkg modules ``scripts/sidecar.py`` imports, top-level or inside a function body.
 
     The tray specs bundle sidecar.py as data (never scanned) and even the CLI spec's scan is
     insurance, so each of these is declared in every spec's ``hiddenimports``. A module
-    imported only on an opt-in path (``keep_alive``, ``xai_renewer``) is the easy one to miss.
+    imported only on an opt-in path (``keep_alive``, ``xai_renewer``) or a top-level module
+    whose import the native build cannot follow (``registry_baked``) is the easy one to miss.
     """
     import ast
 
     tree = ast.parse((ROOT / "scripts" / "sidecar.py").read_text(encoding="utf-8"))
     found: set[str] = set()
-    for fn in ast.walk(tree):
-        if not isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef):
-            continue
-        for node in ast.walk(fn):
-            if isinstance(node, ast.ImportFrom) and node.module:
-                if node.module == "scripts.sidecar_pkg":
-                    found.update(f"scripts.sidecar_pkg.{a.name}" for a in node.names)
-                elif node.module.startswith("scripts.sidecar_pkg."):
-                    found.add(node.module)
-            elif isinstance(node, ast.Import):
-                found.update(
-                    a.name for a in node.names if a.name.startswith("scripts.sidecar_pkg.")
-                )
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            if node.module == "scripts.sidecar_pkg":
+                found.update(f"scripts.sidecar_pkg.{a.name}" for a in node.names)
+            elif node.module.startswith("scripts.sidecar_pkg."):
+                found.add(node.module)
+        elif isinstance(node, ast.Import):
+            found.update(a.name for a in node.names if a.name.startswith("scripts.sidecar_pkg."))
     return found
 
 
