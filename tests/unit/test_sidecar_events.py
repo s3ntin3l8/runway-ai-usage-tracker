@@ -39,7 +39,7 @@ def test_run_collection_events_use_server_hint_when_local_default(
         so events that retag to minimax land on the labeled card.
       - The extractor test
         (``test_parse_opencode_events_applies_canonical_hint_after_retag``
-        in ``tests/unit/test_event_extractor_opencode.py``) pins the
+        in ``tests/unit/test_event_extractor_opencode_canonical.py``) pins the
         per-event retag.
     """
     from scripts.sidecar_pkg.credentials import CredentialCache
