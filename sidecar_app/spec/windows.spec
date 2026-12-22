@@ -87,6 +87,7 @@ a = Analysis(
         "scripts.sidecar_pkg.config_logging",
         "scripts.sidecar_pkg.account_discovery",
         "scripts.sidecar_pkg.credential_origin",
+        "scripts.sidecar_pkg.generic_collector",
         "scripts.sidecar_pkg.registry_baked",
         "scripts.sidecar_pkg.pid_http",
         "scripts.sidecar_pkg.provider_events",
