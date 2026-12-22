@@ -11,6 +11,7 @@ import pytest
 
 from app.models.schemas import UsageEventPush
 from scripts import sidecar
+from scripts.sidecar_pkg import config_logging
 from scripts.sidecar_pkg.event_extractors import antigravity, hermes, opencode
 from scripts.sidecar_pkg.sqlite_cursor import CursorReadError, iter_cursor
 from sidecar_app import config, daemon, settings_server, updater
@@ -101,7 +102,7 @@ def test_runner_releases_cycle_aliases_even_on_failure(monkeypatch, raises):
 def test_log_tails_preserve_line_contents_and_missing_file_behavior(tmp_path, monkeypatch):
     log = tmp_path / "sidecar.log"
     log.write_bytes(b"old\n" * 500 + b"invalid-\xff\nlast  \n")
-    monkeypatch.setattr(sidecar, "get_log_path", lambda: log)
+    monkeypatch.setattr(config_logging, "get_log_path", lambda: log)
     monkeypatch.setattr(config, "get_log_path", lambda: log)
     assert sidecar._tail_log(2) == ["invalid-\ufffd", "last"]
     handler = object.__new__(settings_server._Handler)

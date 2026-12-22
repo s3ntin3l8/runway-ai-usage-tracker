@@ -11,6 +11,7 @@ from urllib import error
 
 import pytest
 
+from scripts.sidecar_pkg import config_logging
 from scripts.sidecar_pkg import update_check as uc
 from scripts.sidecar_pkg.update_check import (
     GitHubRateLimitError,
@@ -429,7 +430,7 @@ class TestServerLogLevel:
 
     def test_setup_logging_records_the_configured_level_as_the_fallback(self, monkeypatch):
         sidecar, root = self._reset(monkeypatch)
-        monkeypatch.setattr(sidecar, "ensure_dirs", lambda: None)
+        monkeypatch.setattr(config_logging, "ensure_dirs", lambda: None)
         sidecar.setup_logging("error", False)
         try:
             assert sidecar._BASE_LOG_LEVEL == "ERROR" and root.level == logging.ERROR
