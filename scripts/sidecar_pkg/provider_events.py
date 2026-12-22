@@ -13,7 +13,6 @@ from __future__ import annotations
 import datetime
 import json
 import logging
-import os
 import sqlite3
 from collections.abc import Callable
 from pathlib import Path
@@ -522,7 +521,7 @@ def _opencode_account_email(db_path: Path | None) -> str:
     # Local evidence first: the server-propagated identity is fleet-wide and
     # would stamp this host's data with another host's account.
     # 1. Environment variable
-    env_label = os.getenv("OPENCODE_ACCOUNT_LABEL")
+    env_label = _sidecar_attr("os").getenv("OPENCODE_ACCOUNT_LABEL")
     if env_label:
         return env_label
 
