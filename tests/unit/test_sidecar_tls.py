@@ -13,6 +13,7 @@ import certifi
 import pytest
 
 import scripts.sidecar_pkg.tls as tls
+from scripts.sidecar_pkg import pid_http
 from scripts.sidecar_pkg import transport as tls_transport
 from scripts.sidecar_pkg.self_update import _github_ssl_context
 
@@ -225,7 +226,7 @@ def test_queue_flush_config_reaches_the_post(monkeypatch, tmp_path):
         captured["config"] = config
         return True, {"status": "ok"}, 200
 
-    monkeypatch.setattr(sidecar, "http_post_signed", fake_post)
+    monkeypatch.setattr(pid_http, "http_post_signed", fake_post)
     monkeypatch.setattr(sidecar, "get_queue_dir", lambda: tmp_path)
 
     queue_dir = tmp_path
