@@ -64,6 +64,17 @@ ROWS: list[dict] = [
     },
     {
         "provider_id": "anthropic",
+        "model_id": "opus-5.6",
+        "effective_from": "2026-01-01",
+        "input_per_mtok": 4.00,
+        "output_per_mtok": 20.00,
+        "cache_read_per_mtok": 0.20,  # 0.05x input
+        "cache_create_per_mtok": 5.00,  # 5m TTL writes: 1.25x input
+        "cache_create_1h_per_mtok": 8.00,  # 1h TTL writes: 2x input
+        "notes": "Opus 5.6 — same rates as Opus 5.5",
+    },
+    {
+        "provider_id": "anthropic",
         "model_id": "sonnet-5",
         "effective_from": "2026-01-01",
         "input_per_mtok": 2.00,
@@ -84,6 +95,17 @@ ROWS: list[dict] = [
         "cache_create_per_mtok": 2.50,  # 5m TTL writes: 1.25x input
         "cache_create_1h_per_mtok": 4.00,  # 1h TTL writes: 2x input
         "notes": "Sonnet 5.5 — same as Sonnet 5 except cache reads at 0.05x input",
+    },
+    {
+        "provider_id": "anthropic",
+        "model_id": "sonnet-5.6",
+        "effective_from": "2026-01-01",
+        "input_per_mtok": 2.00,
+        "output_per_mtok": 10.00,
+        "cache_read_per_mtok": 0.10,  # 0.05x input
+        "cache_create_per_mtok": 2.50,  # 5m TTL writes: 1.25x input
+        "cache_create_1h_per_mtok": 4.00,  # 1h TTL writes: 2x input
+        "notes": "Sonnet 5.6 — same rates as Sonnet 5.5",
     },
     {
         "provider_id": "anthropic",
@@ -142,9 +164,11 @@ ROWS: list[dict] = [
 TIER_MULTIPLIERS: dict[tuple[str, str], tuple[float | None, float | None]] = {
     ("anthropic", "fable-5.2"): (2.0, 0.5),
     ("anthropic", "opus-5.5"): (2.0, 0.5),
+    ("anthropic", "opus-5.6"): (2.0, 0.5),
     ("anthropic", "opus"): (2.0, 0.5),
     ("anthropic", "sonnet-5"): (None, 0.5),
     ("anthropic", "sonnet-5.5"): (None, 0.5),
+    ("anthropic", "sonnet-5.6"): (None, 0.5),
     ("anthropic", "sonnet"): (None, 0.5),
     ("anthropic", "haiku-5.5"): (None, 0.5),
     ("anthropic", "haiku"): (None, 0.5),
