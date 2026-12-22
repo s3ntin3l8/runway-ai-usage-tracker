@@ -12,6 +12,8 @@ from app.api.endpoints.system_provider_config_apply import (
     _apply_provider_config_update,
     _drop_pasted_key_from_cache,
     _row_exists,
+    _store_manual_config_cache,  # noqa: F401 — re-export
+    _touch_manual_config_source,  # noqa: F401 — re-export
     _update_credential_source_preferences,
 )
 from app.api.endpoints.system_provider_config_claude import (
@@ -19,9 +21,11 @@ from app.api.endpoints.system_provider_config_claude import (
     _claude_account_for_proof,
     _claude_organization_state,
     _held_claude_session_cookie,
+    _normalize_claude_session_cookie,  # noqa: F401 — re-export
     _normalize_pasted_api_key,
     _provable_claude_account,
     _prove_pasted_claude_credential,
+    _refuse_another_organization,  # noqa: F401 — re-export
     _stored_claude_session_cookie,
 )
 from app.api.endpoints.system_provider_config_models import (

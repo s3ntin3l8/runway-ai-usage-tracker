@@ -4,7 +4,6 @@ Moved verbatim out of system_provider_config.
 """
 
 import asyncio
-import logging
 from typing import Any
 from uuid import UUID
 
@@ -23,8 +22,6 @@ from app.services.account_identity import (
     HASH_RE,
 )
 from app.services.claude_credential_proof import ClaudeCredentialProof
-
-logger = logging.getLogger("app.api.endpoints.system_provider_config")
 
 
 def _provable_claude_account(provider_id: str, account_id: str) -> bool:
