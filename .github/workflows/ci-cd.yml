@@ -177,9 +177,15 @@ jobs:
           # backend, and `pyinstaller` builds the shipped binary -- both are
           # pinned so a new release of either cannot change what is built
           # without a pull request.
+          # Editable so the audit can skip the local `runway` distribution,
+          # which is not published on PyPI. Its dependencies are still audited.
           python -m pip install --upgrade pip 'setuptools==84.2.1'
-          python -m pip install -r requirements-dev.txt '.[desktop,sidecar]' 'pyinstaller==6.22.3'
-          pip-audit --skip-editable
+          python -m pip install -r requirements-dev.txt -e '.[desktop,sidecar]' 'pyinstaller==6.22.3'
+          # Same environment audit, plus pip-audit-allowlist.json: an advisory
+          # with no patched release is excused until `expires`. An expired
+          # entry fails the job. Pillow CVE-2026-137940 is the current entry
+          # (#1627); 13.0.0 is the newest release.
+          python -m scripts.pip_audit_allowlist
       - name: Audit frontend including build dependencies
         run: |
           npm --prefix webapp ci
