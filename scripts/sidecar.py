@@ -448,6 +448,7 @@ __REGISTRY__: dict[str, Any] = {
                     "keyless_ok": True,
                     "paths": [
                         "~/.copilot/config.json",
+                        "{{ENV:COPILOT_HOME}}/config.json",
                     ],
                     "mapping": {
                         "authTokens.https://github.com:*.token|copilotTokens.https://github.com:*|copilot_tokens.https://github.com:*": "api_key",
@@ -1911,22 +1912,19 @@ def get_platform_config_dir(app_name: str) -> Path:
     return home / ".config" / app_name
 
 
-def resolve_path(path_str: str) -> Path:
-    """Resolve registry placeholders in path strings."""
+def resolve_path(path_str: str) -> Path | None:
+    """Resolve registry placeholders; ``None`` skips a path whose ``{{ENV:NAME}}`` is unset."""
     if path_str.startswith("~"):
         path_str = os.path.expanduser(path_str)
 
-    if "{{CONFIG_DIR:" in path_str:
-        match = re.search(r"{{CONFIG_DIR:([^}]+)}}", path_str)
-        if match:
-            app_name = match.group(1)
-            path_str = path_str.replace(match.group(0), str(get_platform_config_dir(app_name)))
+    if (path_str := local_paths.expand_env_placeholders(path_str)) is None:
+        return None
 
-    if "{{DATA_DIR:" in path_str:
-        match = re.search(r"{{DATA_DIR:([^}]+)}}", path_str)
-        if match:
-            app_name = match.group(1)
-            path_str = path_str.replace(match.group(0), str(get_platform_data_dir(app_name)))
+    if match := re.search(r"{{CONFIG_DIR:([^}]+)}}", path_str):
+        path_str = path_str.replace(match[0], str(get_platform_config_dir(match[1])))
+
+    if match := re.search(r"{{DATA_DIR:([^}]+)}}", path_str):
+        path_str = path_str.replace(match[0], str(get_platform_data_dir(match[1])))
 
     return Path(path_str)
 
@@ -2033,11 +2031,12 @@ def resolve_paths(path_str: str) -> list[Path]:
     directory in ``custom_login_dirs(VAR)`` (none when unset)."""
     match = re.search(r"{{ENV_DIRS:([^}]+)}}", path_str)
     if not match:
-        return [resolve_path(path_str)]
-    return [
+        return [p for p in [resolve_path(path_str)] if p]
+    out = [
         resolve_path(path_str.replace(match.group(0), str(d)))
         for d in custom_login_dirs(match.group(1))
     ]
+    return [p for p in out if p]
 
 
 def has_unexpired_token(path: Path) -> bool:

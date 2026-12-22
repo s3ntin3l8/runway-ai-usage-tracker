@@ -218,6 +218,13 @@ def test_the_static_guard_catches_what_it_is_meant_to(tmp_path):
     assert len(_violations(bad)) == 7
 
 
+def test_the_server_never_expands_the_env_placeholder(tmp_path, monkeypatch):
+    """``{{ENV:NAME}}`` is a sidecar-only form: the gate rejects it before any expansion."""
+    monkeypatch.setenv("COPILOT_HOME", str(tmp_path))
+    rule = {"type": "file", "id": "copilot", "paths": ["{{ENV:COPILOT_HOME}}/config.json"]}
+    assert not server_may_read(rule)
+
+
 def test_a_rule_the_server_skips_says_why(caplog):
     """A malformed rule must not look like an intentional sidecar-only skip."""
     with caplog.at_level("DEBUG", logger=cp.logger.name):
