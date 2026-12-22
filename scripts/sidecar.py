@@ -31,7 +31,6 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -45,6 +44,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from scripts.sidecar_pkg import config_logging as _config_logging
 from scripts.sidecar_pkg import local_paths, registry_baked
 from scripts.sidecar_pkg import transport as server_http
 from scripts.sidecar_pkg.expiry import expiry_seconds
@@ -191,23 +191,28 @@ _SERVER_IDENTITY_PROVIDERS = frozenset(
 __REGISTRY__ = registry_baked.__REGISTRY__
 
 
-# --- Configuration ---
-
-DEFAULT_CONFIG = {
-    "heartbeat_seconds": 60,
-    "providers": ["all"],
-    "retry_attempts": 3,
-    "retry_backoff_seconds": 5,
-    "queue_max_size_mb": 10,
-    "log_level": "INFO",
-    "log_file_enabled": True,
-    # NOTE: `auto_update` is intentionally NOT defaulted here. It is tri-state:
-    # explicitly true/false in the user's config is a local override, while
-    # absent (the default) defers to the server's fleet-wide `sidecar_auto_update`
-    # flag. See _auto_update_enabled() and scripts/sidecar_pkg/self_update.py.
-}
-
-REQUIRED_CONFIG_FIELDS = ["api_url", "api_key"]
+# Re-exported names moved to sidecar_pkg.config_logging. Assignments keep
+# sidecar.<name> importable and patchable by existing tests and callers.
+DEFAULT_CONFIG = _config_logging.DEFAULT_CONFIG
+REQUIRED_CONFIG_FIELDS = _config_logging.REQUIRED_CONFIG_FIELDS
+LOG_LEVELS = _config_logging.LOG_LEVELS
+get_queue_dir = _config_logging.get_queue_dir
+get_log_path = _config_logging.get_log_path
+_LOG_LINE_LIMIT = _config_logging._LOG_LINE_LIMIT
+_LOG_SECRET_PATTERNS = _config_logging._LOG_SECRET_PATTERNS
+redact_log_text = _config_logging.redact_log_text
+_RedactingFilter = _config_logging._RedactingFilter
+_tail_log = _config_logging._tail_log
+get_pid_file_path = _config_logging.get_pid_file_path
+get_hostname = _config_logging.get_hostname
+ensure_dirs = _config_logging.ensure_dirs
+load_config = _config_logging.load_config
+setup_logging = _config_logging.setup_logging
+_effective_log_level = _config_logging._effective_log_level
+_apply_server_log_level = _config_logging._apply_server_log_level
+get_platform_data_dir = _config_logging.get_platform_data_dir
+get_platform_config_dir = _config_logging.get_platform_config_dir
+resolve_path = _config_logging.resolve_path
 
 
 def _claude_login_paths() -> list[Path]:
@@ -388,7 +393,6 @@ def logged_auto_update_decision(local: Any = None) -> tuple[bool, str] | None:
     return enabled, source
 
 
-LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 # Level the sidecar was started with (config.json "log_level"; the tray app uses INFO).
 _BASE_LOG_LEVEL: str = "INFO"
 # Dashboard override for the level, from the /fleet/ingest response. None = use the base level.
@@ -445,28 +449,6 @@ def _sync_claude_telemetry() -> str:
     return _CLAUDE_TELEMETRY_STATUS
 
 
-def _effective_log_level() -> str:
-    return _LOG_LEVEL_SERVER or _BASE_LOG_LEVEL
-
-
-def _apply_server_log_level(value: Any) -> bool:
-    """Adopt the dashboard's log level (None/unknown = fall back to the startup level).
-
-    Takes effect immediately, without a restart. Returns True when the level changed."""
-    global _LOG_LEVEL_SERVER
-    wanted = value.upper() if isinstance(value, str) and value.upper() in LOG_LEVELS else None
-    before = _effective_log_level()
-    _LOG_LEVEL_SERVER = wanted
-    after = _effective_log_level()
-    if after == before:
-        return False
-    logging.getLogger().setLevel(getattr(logging, after, logging.INFO))
-    logging.info(
-        f"Log level is now {after} ({'set from the dashboard' if wanted else 'startup default'})"
-    )
-    return True
-
-
 def _auto_update_skip_reason() -> str | None:
     """Why an available update is not installed automatically (None = it will be)."""
     enabled, source = auto_update_decision()
@@ -489,271 +471,6 @@ def _reported_update_settings() -> tuple[str | None, bool | None]:
     channel = os.environ.get("RUNWAY_UPDATE_CHANNEL") or _UPDATE_CHANNEL
     auto = _auto_update_enabled() if (synced or _AUTO_UPDATE_LOCAL is not None) else None
     return channel, auto
-
-
-def get_queue_dir() -> Path:
-    """Get the queue directory for offline storage."""
-    return get_sidecar_dir() / "queue"
-
-
-def get_log_path() -> Path:
-    """Get the log file path."""
-    return get_sidecar_dir() / "sidecar.log"
-
-
-_LOG_LINE_LIMIT = 4000
-_LOG_SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 [redacted]"),
-    # key=value / "key": "value" for credential-looking names, incl. pydantic's
-    # `input_value='...'`, which echoes the offending field's contents.
-    (
-        re.compile(
-            r"(?i)(['\"]?\b[\w-]{0,40}(?:api[_-]?key|token|secret|password|passwd|cookie|"
-            r"session|authorization|input_value)[\w-]{0,40}['\"]?\s*[:=]\s*)"
-            r"(?!\d+\b)(?:\"[^\"]*\"|'[^']*'|[^\s,;}\]]+)"
-        ),
-        r"\1[redacted]",
-    ),
-    # CLI flags: --api-key abc, --token=abc
-    (
-        re.compile(r"(?i)(--[\w-]{0,20}(?:key|token|secret|password)[\w-]{0,20}[ =])\S+"),
-        r"\1[redacted]",
-    ),
-    (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*"), "[redacted-jwt]"),
-    (
-        re.compile(r"\b(?:sk|gh[opusr]|github_pat|xai|pk)[-_][A-Za-z0-9_-]{16,}"),
-        "[redacted-key]",
-    ),
-    # Anything else that looks like an opaque token (long, no separators).
-    (re.compile(r"\b[A-Za-z0-9_-]{40,}\b"), "[redacted]"),
-)
-
-
-def redact_log_text(text: str) -> str:
-    """Scrub credential-shaped content from a log line before it is stored or sent.
-
-    Defence in depth: nothing should log a secret, but the sidecar forwards its
-    log tail to the server and writes it to disk, so a stray one must not travel.
-    """
-    # Bounded input keeps the regexes cheap: this runs on every log record.
-    if len(text) > _LOG_LINE_LIMIT:
-        text = text[:_LOG_LINE_LIMIT] + "...[truncated]"
-    for pattern, replacement in _LOG_SECRET_PATTERNS:
-        text = pattern.sub(replacement, text)
-    return text
-
-
-class _RedactingFilter(logging.Filter):
-    """Redacts a record's formatted message in place, for every handler it's on."""
-
-    def filter(self, record: logging.LogRecord) -> bool:
-        try:
-            record.msg = redact_log_text(record.getMessage())
-            record.args = None
-            if record.exc_info:
-                # A traceback's message can carry a secret too (a validation error
-                # echoing its input). Format it here, redact it, and clear exc_info
-                # so the handler's formatter doesn't append the raw one.
-                record.exc_text = redact_log_text(
-                    logging.Formatter().formatException(record.exc_info)
-                )
-                record.exc_info = None
-            elif record.exc_text:
-                record.exc_text = redact_log_text(record.exc_text)
-        except Exception:
-            # Never let a formatting problem drop the record or leak its raw text.
-            record.msg = "[log record could not be redacted]"
-            record.args = None
-            record.exc_info = None
-            record.exc_text = None
-        return True
-
-
-def _tail_log(n: int = 20) -> list[str]:
-    """Return the last *n* lines of the sidecar log file (best-effort, redacted).
-
-    Lines are redacted again here because the file can hold lines written by an
-    older sidecar version that did not redact at write time.
-    """
-    try:
-        path = get_log_path()
-        with open(path, encoding="utf-8", errors="replace") as f:
-            lines = deque(f, maxlen=n)
-        return [redact_log_text(line.rstrip()) for line in lines]
-    except Exception:
-        return []
-
-
-def get_pid_file_path() -> Path:
-    """Get the PID file path."""
-    return get_sidecar_dir() / "sidecar.pid"
-
-
-def get_hostname() -> str:
-    """Get the cached, normalized sidecar id (call gethostname() once).
-
-    Normalized to a stable id (lowercased first DNS label) so a host that flips
-    between its FQDN and `.local`/short name doesn't register as duplicate
-    sidecars. See scripts/sidecar_pkg/identity.py.
-    """
-    global _hostname
-    if _hostname is None:
-        from scripts.sidecar_pkg.identity import normalize_sidecar_id
-
-        _hostname = normalize_sidecar_id(socket.gethostname())
-    return _hostname
-
-
-def ensure_dirs() -> None:
-    """Ensure all required directories exist."""
-    sidecar_dir = get_sidecar_dir()
-    queue_dir = get_queue_dir()
-    if os.name == "nt":
-        sidecar_dir.mkdir(parents=True, exist_ok=True)
-        queue_dir.mkdir(parents=True, exist_ok=True)
-        return
-    # The configured parent is trusted; these two directories are sidecar-owned.
-    sidecar_dir.parent.mkdir(parents=True, exist_ok=True)
-    for path in (sidecar_dir, queue_dir):
-        path.mkdir(mode=0o700, parents=True, exist_ok=True)
-        fd = _open_directory(path)
-        try:
-            os.fchmod(fd, 0o700)
-        finally:
-            os.close(fd)
-
-
-def load_config(config_path: str | None = None) -> dict[str, Any]:
-    """Load configuration from file or create template if missing."""
-    if config_path:
-        config_file = Path(config_path)
-    else:
-        config_file = get_sidecar_dir() / "config.json"
-
-    if not config_file.exists():
-        ensure_dirs()
-        template = {
-            "api_url": "https://your-server",
-            "api_key": "your-secret-key",
-            "heartbeat_seconds": 60,
-            "providers": ["all"],
-            "retry_attempts": 3,
-            "retry_backoff_seconds": 5,
-            "queue_max_size_mb": 10,
-            "log_level": "INFO",
-            "log_file_enabled": True,
-        }
-        # Write with owner-only permissions: the file holds the ingest API
-        # key, so a world-readable default umask (0644) would let any local
-        # user on the box read the secret.
-        body = json.dumps(template, indent=2).encode("utf-8")
-        flags = os.O_CREAT | os.O_WRONLY | os.O_EXCL
-        try:
-            fd = os.open(str(config_file), flags, 0o600)
-        except FileExistsError:
-            # Created by another process between exists() and open(); fall
-            # through to the normal "config exists" path on next call.
-            pass
-        else:
-            with os.fdopen(fd, "wb") as f:
-                f.write(body)
-        try:
-            os.chmod(config_file, 0o600)
-        except OSError:
-            pass  # best-effort on platforms without POSIX perms
-        print(f"ERROR: Config file created at {config_file}")
-        print("Please edit and add your api_url and api_key")
-        sys.exit(1)
-
-    try:
-        with open(config_file) as f:
-            config = json.load(f)
-    except json.JSONDecodeError as e:
-        print(f"ERROR: Invalid JSON in config file: {e}")
-        sys.exit(1)
-    except Exception as e:
-        print(f"ERROR: Cannot read config file: {e}")
-        sys.exit(1)
-
-    # Environment variable overrides (useful for dev / docker / CI without
-    # editing the config file). INGEST_API_KEY is the server-side name for
-    # the same secret, so sourcing the project .env file works for both.
-    if os.environ.get("RUNWAY_API_URL"):
-        config["api_url"] = os.environ["RUNWAY_API_URL"]
-    api_key_env = os.environ.get("RUNWAY_API_KEY") or os.environ.get("INGEST_API_KEY")
-    if api_key_env:
-        config["api_key"] = api_key_env
-
-    # Validate required fields
-    missing = [f for f in REQUIRED_CONFIG_FIELDS if f not in config or not config[f]]
-    if missing:
-        print(f"ERROR: Missing required config fields: {', '.join(missing)}")
-        print(f"Config file: {config_file}")
-        print("Tip: you can also set RUNWAY_API_URL / RUNWAY_API_KEY env vars.")
-        sys.exit(1)
-
-    try:
-        config["api_url"] = server_http.validate_server_url(config["api_url"], base=True)
-    except server_http.ServerURLError as exc:
-        print(f"ERROR: {exc}")
-        sys.exit(1)
-
-    # Apply defaults for optional fields
-    for key, value in DEFAULT_CONFIG.items():
-        if key not in config:
-            config[key] = value
-
-    return config
-
-
-# --- Logging Setup ---
-
-
-def setup_logging(log_level: str, file_enabled: bool) -> None:
-    """Configure logging with console and optional file output."""
-    from logging.handlers import RotatingFileHandler
-
-    # Respect TZ env var so log timestamps render in the user's local zone
-    # rather than the host default. `make sidecar` exports .env into the
-    # process env, so TZ propagates from there; in Docker the container env
-    # provides it; on a bare invocation, the OS-level TZ wins.
-    if hasattr(time, "tzset"):
-        time.tzset()
-
-    handlers: list[logging.Handler] = [logging.StreamHandler(sys.stdout)]
-
-    if file_enabled:
-        ensure_dirs()
-        log_path = get_log_path()
-        file_handler = RotatingFileHandler(
-            # UTF-8 explicitly: the default is the locale code page (cp1252 on
-            # Windows), which cannot encode the warning glyphs and emoji some
-            # log lines carry — a log record would take the process down.
-            log_path,
-            mode="a",
-            maxBytes=5 * 1024 * 1024,
-            backupCount=3,
-            encoding="utf-8",
-        )
-        file_handler.setFormatter(
-            logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
-        )
-        handlers.append(file_handler)
-
-    for handler in handlers:
-        handler.addFilter(_RedactingFilter())
-
-    global _BASE_LOG_LEVEL
-    _BASE_LOG_LEVEL = log_level.upper() if log_level.upper() in LOG_LEVELS else "INFO"
-    logging.basicConfig(
-        level=getattr(logging, _effective_log_level(), logging.INFO),
-        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-        handlers=handlers,
-        force=True,
-    )
-
-
-# --- PID File Management ---
 
 
 def _pid_is_alive(pid: int) -> bool:
@@ -1120,67 +837,6 @@ def human_delta(target_dt):
     if seconds < 3600:
         return f"{seconds // 60}m"
     return f"{seconds // 3600}h {(seconds % 3600) // 60}m"
-
-
-# --- Platform Utilities ---
-
-
-def get_platform_data_dir(app_name: str) -> Path:
-    """Get the platform-specific directory for user data."""
-    system = platform.system()
-    home = Path.home()
-
-    if system == "Windows":
-        local_app_data = os.getenv("LOCALAPPDATA")
-        if local_app_data:
-            return Path(local_app_data) / app_name
-        return home / "AppData/Local" / app_name
-    if system == "Darwin":
-        return home / "Library/Application Support" / app_name
-    xdg_data_home = os.getenv("XDG_DATA_HOME")
-    if xdg_data_home:
-        return Path(xdg_data_home) / app_name
-    return home / ".local/share" / app_name
-
-
-def get_platform_config_dir(app_name: str) -> Path:
-    """Get the platform-specific directory for user configuration."""
-    if app_name == "runway":
-        override = os.getenv("RUNWAY_CONFIG_DIR")
-        if override:
-            return Path(override)
-
-    system = platform.system()
-    home = Path.home()
-
-    if system == "Windows":
-        app_data = os.getenv("APPDATA")
-        if app_data:
-            return Path(app_data) / app_name
-        return home / "AppData/Roaming" / app_name
-    if system == "Darwin":
-        return home / "Library/Application Support" / app_name
-    xdg_config_home = os.getenv("XDG_CONFIG_HOME")
-    if xdg_config_home:
-        return Path(xdg_config_home) / app_name
-    return home / ".config" / app_name
-
-
-def resolve_path(path_str: str) -> Path | None:
-    """Resolve registry placeholders; ``None`` skips a path whose ``{{ENV:NAME}}`` is unset."""
-    if path_str.startswith("~"):
-        path_str = os.path.expanduser(path_str)
-
-    if (path_str := local_paths.expand_env_placeholders(path_str)) is None:
-        return None
-
-    if match := re.search(r"{{CONFIG_DIR:([^}]+)}}", path_str):
-        path_str = path_str.replace(match[0], str(get_platform_config_dir(match[1])))
-
-    if match := re.search(r"{{DATA_DIR:([^}]+)}}", path_str):
-        path_str = path_str.replace(match[0], str(get_platform_data_dir(match[1])))
-
-    return Path(path_str)
 
 
 # CLIs that relocate their whole state dir via an env var. A sidecar running as a

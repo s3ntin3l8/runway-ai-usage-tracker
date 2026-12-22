@@ -26,6 +26,7 @@ from app.core.encryption import EncryptionError, EncryptionService  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models.db import SidecarRegistry  # noqa: E402
 from scripts import sidecar  # noqa: E402
+from scripts.sidecar_pkg import config_logging  # noqa: E402
 
 KEY = "sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdef"  # pragma: allowlist secret
 OAUTH = "ya29.a0AfH6SMBsyntheticaccesstokenvalue1234567890"  # pragma: allowlist secret
@@ -261,7 +262,7 @@ def test_logging_filter_redacts_tracebacks_too(tmp_path):
 def test_log_tail_is_redacted_even_for_lines_written_by_older_versions(tmp_path, monkeypatch):
     log = tmp_path / "sidecar.log"
     log.write_text(f"old line leaking api_key={KEY}\nplain\n")
-    monkeypatch.setattr(sidecar, "get_log_path", lambda: log)
+    monkeypatch.setattr(config_logging, "get_log_path", lambda: log)
 
     tail = sidecar._tail_log(5)
 
