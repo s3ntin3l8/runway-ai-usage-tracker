@@ -1,15 +1,74 @@
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Sequence
-from typing import Any, Literal
+from typing import Any
 from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
 from sqlalchemy import and_, delete, func, or_
 from sqlmodel import Session, col, select
 
+from app.api.endpoints.system_provider_config_apply import (
+    apply_provider_config_update as _apply_provider_config_update,
+)
+from app.api.endpoints.system_provider_config_apply import (
+    drop_pasted_key_from_cache as _drop_pasted_key_from_cache,
+)
+from app.api.endpoints.system_provider_config_apply import row_exists as _row_exists
+from app.api.endpoints.system_provider_config_apply import (
+    store_manual_config_cache as _store_manual_config_cache,  # noqa: F401 — re-export
+)
+from app.api.endpoints.system_provider_config_apply import (
+    touch_manual_config_source as _touch_manual_config_source,  # noqa: F401 — re-export
+)
+from app.api.endpoints.system_provider_config_apply import (
+    update_credential_source_preferences as _update_credential_source_preferences,
+)
+from app.api.endpoints.system_provider_config_claude import (
+    bind_proven_claude_organization as _bind_proven_claude_organization,
+)
+from app.api.endpoints.system_provider_config_claude import (
+    claude_account_for_proof as _claude_account_for_proof,
+)
+from app.api.endpoints.system_provider_config_claude import (
+    claude_organization_state as _claude_organization_state,
+)
+from app.api.endpoints.system_provider_config_claude import (
+    held_claude_session_cookie as _held_claude_session_cookie,
+)
+from app.api.endpoints.system_provider_config_claude import (
+    normalize_claude_session_cookie as _normalize_claude_session_cookie,  # noqa: F401 — re-export
+)
+from app.api.endpoints.system_provider_config_claude import (
+    normalize_pasted_api_key as _normalize_pasted_api_key,
+)
+from app.api.endpoints.system_provider_config_claude import (
+    provable_claude_account as _provable_claude_account,
+)
+from app.api.endpoints.system_provider_config_claude import (
+    prove_pasted_claude_credential as _prove_pasted_claude_credential,
+)
+from app.api.endpoints.system_provider_config_claude import (
+    refuse_another_organization as _refuse_another_organization,  # noqa: F401 — re-export
+)
+from app.api.endpoints.system_provider_config_claude import (
+    stored_claude_session_cookie as _stored_claude_session_cookie,
+)
+from app.api.endpoints.system_provider_config_models import (
+    AccountPreviewRequest as _AccountPreviewRequest,
+)
+from app.api.endpoints.system_provider_config_models import (
+    ConsoleOrganizationsRequest as _ConsoleOrganizationsRequest,
+)
+from app.api.endpoints.system_provider_config_models import (
+    CredentialSourcePreference as _CredentialSourcePreference,
+)
+from app.api.endpoints.system_provider_config_models import (
+    CredentialSourcesUpdate as _CredentialSourcesUpdate,
+)
+from app.api.endpoints.system_provider_config_models import (
+    ProviderConfigUpdate as _ProviderConfigUpdate,
+)
 from app.core.db import get_session
 from app.core.rate_limit import limiter
 from app.core.security import require_admin_key
@@ -35,7 +94,7 @@ from app.services.account_merges import (
     merged_accounts,
 )
 from app.services.billing_type import UNKNOWN, BillingType, detect_billing_type
-from app.services.claude_credential_proof import ClaudeCredentialProof, is_claude_cookie
+from app.services.claude_credential_proof import is_claude_cookie
 from app.services.collector_manager import manager
 from app.services.collectors.anthropic_console import (
     ConsoleAPIError,
@@ -51,64 +110,10 @@ from app.services.credential_sources import (
 )
 from app.services.credential_tags import CredentialTagRepo
 from app.services.identity_lock import manual_config_lock
-from app.services.source_controls_rev import reserve_source_writes
 from app.services.token_cache import OAUTH_TOKEN_VALUE_KEYS, token_cache
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-
-
-class _CredentialSourcePreference(BaseModel):
-    source_id: str
-    enabled: bool
-    # Zero-based ordering rank; duplicate ranks are resolved by source_id.
-    priority: int = Field(ge=0)
-
-
-class _CredentialSourcesUpdate(BaseModel):
-    sources: list[_CredentialSourcePreference]
-    all_machines: bool = False
-
-
-class _ProviderConfigUpdate(BaseModel):
-    enabled: bool | None = None
-    archived: bool | None = None
-    api_key: str | None = None  # empty string = clear, None = no change
-    session_cookie: str | None = None  # empty string = clear, None = no change
-    # Explicit clear flags (PR #287). Mirrors the implicit "empty string = clear"
-    # contract above but lets the UI show a dedicated "Clear stored credential"
-    # button without ambiguous blank-string semantics. When set to True the
-    # corresponding `api_key` / `session_cookie` field is ignored and the
-    # stored credential is wiped. Always wins over a same-field write.
-    clear_api_key: bool | None = None
-    clear_session_cookie: bool | None = None
-    account_label: str | None = None
-    poll_interval_seconds: int | None = None
-    collection_strategies: list[dict] | None = None  # [{"id": "web", "enabled": true}, ...]
-    opencode_workspace_id: str | None = None  # empty string clears; None = no change
-    billing_type: Literal["subscription", "pay_as_you_go", "unknown"] | None = None
-    # Claude (#1427): the organization a claude.ai session that reaches several is bound
-    # to. Proven against the session it comes with, or the session the account holds.
-    organization_id: str | None = None
-
-
-class _AccountPreviewRequest(BaseModel):
-    """Body for POST /provider-config/preview-account (#287).
-
-    The wizard's step 2 debounces keystrokes into this endpoint, derives the
-    canonical ``account_id`` from the credential, and surfaces "this
-    identity already exists" via 409.
-    """
-
-    provider_id: str
-    api_key: str | None = None
-    session_cookie: str | None = None
-    organization_id: str | None = None
-    # Ask the server to prove how the account behind this credential bills.
-    # Off by default: the operator asks for it explicitly ("Detect billing
-    # model"), and a model nobody asked for is never offered as a choice.
-    # (Which account a Claude credential belongs to is proven on every preview.)
-    detect_billing: bool = False
 
 
 def _supported_saved_strategies(
@@ -118,10 +123,6 @@ def _supported_saved_strategies(
         return None
     allowed = {entry.get("id") for entry in supported}
     return [entry for entry in saved if entry.get("id") in allowed]
-
-
-class _ConsoleOrganizationsRequest(BaseModel):
-    session_cookie: str
 
 
 @router.get("/provider-configs", dependencies=[Depends(require_admin_key)])
@@ -596,16 +597,6 @@ def _attach_target_state(session: Session, provider_id: str, account_id: str) ->
         "target_archived": bool(row and row.archived),
         "target_enabled": bool(row and row.enabled),
     }
-
-
-def _provable_claude_account(provider_id: str, account_id: str) -> bool:
-    """Whether a credential's proof can name this account: an email, or an organization."""
-    if provider_id == "anthropic_console":
-        try:
-            return str(UUID(account_id)) == account_id
-        except ValueError:
-            return False
-    return bool(EMAIL_RE.match(account_id))
 
 
 @router.put("/provider-config/{provider_id}/{account_id}")
@@ -1345,198 +1336,6 @@ async def preview_account_identity(
     }
 
 
-def _row_exists(session: Session, provider_id: str, account_id: str) -> bool:
-    """Cheap EXISTS check used by the preview endpoint. Single-row
-    SELECT with LIMIT 1 — faster than loading the full ProviderConfig
-    row when we only need to know whether one is there."""
-    from sqlmodel import func
-
-    stmt = (
-        select(func.count())
-        .select_from(ProviderConfig)
-        .where(
-            ProviderConfig.provider_id == provider_id,
-            ProviderConfig.account_id == account_id,
-        )
-        .limit(1)
-    )
-    return session.exec(stmt).one() > 0
-
-
-def _update_credential_source_preferences(
-    session: Session,
-    provider_id: str,
-    account_id: str,
-    preferences: list[_CredentialSourcePreference],
-    *,
-    all_machines: bool = False,
-) -> dict[str, tuple[bool, int]]:
-    by_id = {item.source_id: item for item in preferences}
-    if len(by_id) != len(preferences):
-        raise HTTPException(status_code=422, detail="Duplicate credential source id")
-    known = {
-        source.source_id: source
-        for source in session.exec(
-            select(CredentialSource).where(
-                CredentialSource.provider_id == provider_id,
-                CredentialSource.account_id == account_id,
-            )
-        ).all()
-    }
-    if set(by_id) - set(known):
-        raise HTTPException(status_code=404, detail="Unknown credential source")
-    if set(known) - set(by_id):
-        raise HTTPException(
-            status_code=422,
-            detail="Credential source preferences must include every known source",
-        )
-    sibling_groups: dict[str, list[CredentialSource]] = {}
-    if all_machines:
-        for source in known.values():
-            if source.credential_origin and source.sidecar_id:
-                sibling_groups.setdefault(source.credential_origin, []).append(source)
-
-    applied_origins: set[str] = set()
-    for item in preferences:
-        source = known[item.source_id]
-        siblings: Sequence[CredentialSource] = [source]
-        if all_machines and source.credential_origin and source.sidecar_id:
-            if source.credential_origin in applied_origins:
-                continue
-            applied_origins.add(source.credential_origin)
-            siblings = sibling_groups[source.credential_origin]
-        for sibling in siblings:
-            sibling_preference = by_id.get(sibling.source_id)
-            if sibling_preference is None:
-                continue
-            sibling.enabled = sibling_preference.enabled
-            sibling.priority = sibling_preference.priority
-            session.add(sibling)
-    return {source_id: (item.enabled, item.priority) for source_id, item in by_id.items()}
-
-
-def _touch_manual_config_source(
-    session: Session, provider_id: str, account_id: str
-) -> dict[str, Any]:
-    """The durable half of keeping dashboard credentials as a source bundle (runs in a thread)."""
-    from app.services.credential_sources import touch_source
-
-    source = touch_source(
-        session,
-        provider_id=provider_id,
-        account_id=account_id,
-        source_id=f"config:{provider_id}:{account_id}",
-        source_type="config",
-        source_label="Manual configuration",
-    )
-    return {"enabled": source.enabled, "priority": source.priority}
-
-
-async def _store_manual_config_cache(
-    provider_id: str, account_id: str, tokens: dict[str, str], preference: dict[str, Any]
-) -> None:
-    """The in-memory half: runs after the durable half has committed."""
-    await token_cache.store(
-        provider_id,
-        tokens,
-        account_id=account_id,
-        source="config",
-        source_id=f"config:{provider_id}:{account_id}",
-        source_metadata={
-            "source_type": "config",
-            "source_label": "Manual configuration",
-            "enabled": preference["enabled"],
-            "priority": preference["priority"],
-        },
-    )
-
-
-async def _drop_pasted_key_from_cache(provider_id: str, account_id: str) -> None:
-    """Forget a dashboard-pasted key without disturbing sidecar-discovered credentials.
-
-    ``token_cache.remove`` would drop the whole account — every sidecar source bundle
-    included, which then sit missing until each machine's next push. Only the pasted
-    key's own ``config:`` source and the merged key fields go.
-    """
-    await token_cache.remove_tokens(provider_id, account_id, {"api_key", "oauth_token"})
-    await token_cache.remove_source(provider_id, account_id, f"config:{provider_id}:{account_id}")
-
-
-async def _prove_pasted_claude_credential(
-    session: Session, account_id: str, body: _ProviderConfigUpdate
-) -> ClaudeCredentialProof | None:
-    """Prove the Claude credential this write stores, or ``None`` when it stores none.
-
-    Only a new value is proven: a label, billing or archive edit, a clear, or a resend of
-    the value already stored asks Claude nothing.
-    """
-    from app.services.claude_credential_proof import (
-        ClaudeProofError,
-        is_claude_cookie,
-        prove_claude_credential,
-    )
-
-    row = await asyncio.to_thread(
-        lambda: session.exec(
-            select(ProviderConfig).where(
-                ProviderConfig.provider_id == "anthropic",
-                ProviderConfig.account_id == account_id,
-            )
-        ).first()
-    )
-    cookie: str | None = None
-    oauth_token: str | None = None
-    if body.api_key and not body.clear_api_key:
-        key = _normalize_pasted_api_key(body.api_key)
-        if key and (row is None or key != row.api_key):
-            if is_claude_cookie(key):
-                cookie = key
-            else:
-                oauth_token = key
-    if body.session_cookie and not body.clear_session_cookie:
-        pasted = _stored_claude_session_cookie(body.session_cookie)
-        if pasted and (row is None or pasted != row.session_cookie):
-            if cookie and cookie != pasted:
-                raise HTTPException(
-                    status_code=422, detail="Enter the Claude session cookie in one field only"
-                )
-            cookie = pasted
-    if not cookie and not oauth_token:
-        if not body.organization_id:
-            return None
-        # Only an organization is chosen (#1427): it is proven against the session the
-        # account already collects from, which must still be this account's.
-        if row is None:
-            raise HTTPException(status_code=404, detail="Claude account not found")
-        cookie = await _held_claude_session_cookie(row)
-        if cookie is None:
-            raise HTTPException(
-                status_code=422,
-                detail="This account holds no claude.ai session to choose an organization for",
-            )
-    try:
-        proof = await prove_claude_credential(
-            cookie=cookie, oauth_token=oauth_token, organization_id=body.organization_id
-        )
-    except ClaudeProofError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-    if row is not None and body.organization_id and proof.identity != account_id:
-        raise HTTPException(
-            status_code=409,
-            detail=f"This account's session now belongs to {proof.identity}, not {account_id}.",
-        )
-    return proof
-
-
-def _claude_organization_state(proof: ClaudeCredentialProof) -> dict[str, Any]:
-    """The organizations a claude.ai session reaches, and whether one must be chosen."""
-    return {
-        "organizations": list(proof.organizations),
-        "organization_id": proof.organization_id,
-        "organization_required": proof.selection_required,
-    }
-
-
 @router.get("/provider-config/anthropic/{account_id}/claude-organizations")
 @limiter.limit("20/minute")
 async def list_claude_account_organizations(
@@ -1585,484 +1384,6 @@ async def list_claude_account_organizations(
     state["organization_required"] = proof.selection_required and not row.claude_organization_id
     state["complete"] = proof.complete
     return state
-
-
-async def _held_claude_session_cookie(row: ProviderConfig) -> str | None:
-    """The claude.ai session a saved account collects from on the server, if any.
-
-    A cookie pasted in Settings first; else the server's own ``CLAUDE_SESSION_TOKEN``,
-    when that session is filed under this account. A sidecar's session is not the
-    server's to prove: its organization is chosen in Fleet.
-    """
-    from app.services.claude_credential_proof import is_claude_cookie
-    from app.services.claude_server_sources import env_session_cookie_for
-
-    if row.session_cookie:
-        return row.session_cookie
-    if row.api_key and is_claude_cookie(row.api_key):
-        return row.api_key
-    return await asyncio.to_thread(env_session_cookie_for, row.account_id)
-
-
-def _claude_account_for_proof(
-    session: Session, account_id: str, proof: ClaudeCredentialProof
-) -> str:
-    """The account a proven Claude credential saves onto, or a 409 when it may not.
-
-    A new account takes the proven identity: a ``default`` or hash placeholder is only a
-    name the wizard suggested before the proof. An existing account keeps its id, so a
-    credential that proves another account never lands on it. An account kept under a
-    placeholder from before identities were proven is not re-keyed here; moving its
-    history is a merge, which the operator runs.
-    """
-    if account_id == proof.identity:
-        _refuse_another_organization(session, account_id, proof)
-        return account_id
-    placeholder = account_id == "default" or bool(HASH_RE.match(account_id))
-    if _row_exists(session, "anthropic", account_id):
-        if placeholder:
-            detail = (
-                f"This credential belongs to {proof.identity}. This account predates verified "
-                f"Claude identities: add the credential as {proof.identity} and merge this "
-                "account into it."
-            )
-        else:
-            detail = f"This credential belongs to {proof.identity}, not {account_id}."
-        raise HTTPException(status_code=409, detail=detail)
-    if placeholder:
-        _refuse_another_organization(session, proof.identity, proof)
-        return proof.identity
-    raise HTTPException(
-        status_code=409, detail=f"This credential belongs to {proof.identity}, not {account_id}."
-    )
-
-
-def _refuse_another_organization(
-    session: Session, account_id: str, proof: ClaudeCredentialProof
-) -> None:
-    """A 409 when the cookie proved another organization than the one the account follows.
-
-    The collectors read only the account's own organization, so a credential bound to a
-    different one would be saved and then never collected. A cookie with several usable
-    organizations proves none of them, and is accepted.
-    """
-    if proof.organization_id is None:
-        return
-    row = session.exec(
-        select(ProviderConfig).where(
-            ProviderConfig.provider_id == "anthropic",
-            ProviderConfig.account_id == account_id,
-        )
-    ).first()
-    if row is not None and row.claude_organization_id not in (None, proof.organization_id):
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                f"This credential belongs to {proof.identity} in another Claude organization "
-                "than the one this account follows."
-            ),
-        )
-
-
-def _bind_proven_claude_organization(
-    session: Session, provider_id: str, account_id: str, organization_id: str
-) -> None:
-    """Remember the organization a pasted cookie proved, unless the account has one.
-
-    An account bound to another organization never gets here: the save was refused
-    before anything was written (``_refuse_another_organization``).
-    """
-    row = session.exec(
-        select(ProviderConfig).where(
-            ProviderConfig.provider_id == provider_id,
-            ProviderConfig.account_id == account_id,
-        )
-    ).first()
-    if row is not None and row.claude_organization_id is None:
-        row.claude_organization_id = organization_id
-        session.add(row)
-        session.commit()
-
-
-def _normalize_pasted_api_key(val: str) -> str:
-    """The value a pasted API key is stored as: a bare bearer token or session key."""
-    if not val:
-        return val
-    if val.lower().startswith("bearer "):
-        return val[7:].strip()
-    if "sessionKey=" in val:
-        # Only truncate if it's NOT a full multi-cookie header.
-        if not ("cf_clearance" in val or "__cf_bm" in val or val.count(";") > 2):
-            for part in val.split(";"):
-                part = part.strip()
-                if part.startswith("sessionKey="):
-                    return part[11:].strip()
-        return val
-    if "__Secure-next-auth.session-token=" in val:
-        for part in val.split(";"):
-            part = part.strip()
-            if part.startswith("__Secure-next-auth.session-token="):
-                return part[32:].strip()
-    return val
-
-
-def _normalize_claude_session_cookie(val: str) -> str | None:
-    """The bare ``sessionKey`` of a short pasted Cookie header, or ``None`` to keep it all.
-
-    A full multi-cookie header (Cloudflare's ``cf_clearance`` among them) is stored whole,
-    because claude.ai needs every cookie in it.
-    """
-    if "cf_clearance" in val or "__cf_bm" in val or val.count(";") > 2:
-        return None
-    for part in val.split(";"):
-        part = part.strip()
-        if part.startswith("sessionKey="):
-            return part[11:].strip()
-    return None
-
-
-def _stored_claude_session_cookie(val: str) -> str:
-    """The value a pasted claude.ai session cookie is stored as."""
-    if val and (";" in val or "=" in val):
-        return _normalize_claude_session_cookie(val) or val
-    return val
-
-
-async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-field validation + persistence, refactor tracked separately
-    session: Session,
-    provider_id: str,
-    account_id: str,
-    body: _ProviderConfigUpdate,
-    *,
-    detected_billing_type: BillingType | None = None,
-) -> None:
-    """Upsert the ``(provider_id, account_id)`` row and propagate credentials
-    to the in-memory token cache under the same ``account_id``.
-
-    Shared core of the provider-config PUT. Callers are responsible for any
-    row-count / account_id guards before invoking this helper.
-
-    ``detected_billing_type`` is a model something *proved* (the account's own
-    published cards), not one a person picked. It is recorded as a detection, so
-    the repair that prices the accounts predating detection never mistakes it
-    for a choice.
-    """
-    # Only a credential write/clear earns a fresh auth verdict; a label / enabled /
-    # archive-only save must not dismiss a live "provider rejected it" flag (during
-    # error backoff that flag is the only signal).
-    credential_changed = (
-        body.api_key is not None
-        or body.session_cookie is not None
-        or bool(body.clear_api_key)
-        or bool(body.clear_session_cookie)
-    )
-
-    # The token cache takes a lock that another task can hold while it waits for SQLite's
-    # writer, so no cache call may run while this request has a write transaction open. The
-    # cache calls are collected here and run after the one commit; the durable steps that
-    # need the row's transaction run inside it.
-    cache_actions: list[Callable[[], Awaitable[None]]] = []
-    sql_steps: list[Callable[[], None]] = []
-
-    def _defer_manual_config_source(tokens: dict[str, str]) -> None:
-        preference: dict[str, Any] = {}
-        sql_steps.append(
-            lambda: preference.update(_touch_manual_config_source(session, provider_id, account_id))
-        )
-        cache_actions.append(
-            lambda: _store_manual_config_cache(provider_id, account_id, tokens, preference)
-        )
-
-    def _load_row() -> tuple[ProviderConfig, bool]:
-        # Take SQLite's writer first: a read snapshot cannot be upgraded to a write later.
-        reserve_source_writes(session)
-        found = session.exec(
-            select(ProviderConfig).where(
-                ProviderConfig.provider_id == provider_id,
-                ProviderConfig.account_id == account_id,
-            )
-        ).first()
-        if found is None:
-            # A new account is only added in the commit step: a request that fails must not
-            # leave an enabled account behind.
-            found = ProviderConfig(
-                provider_id=provider_id,
-                account_id=account_id,
-                enabled=body.enabled if body.enabled is not None else True,
-            )
-            is_new = True
-        else:
-            is_new = False
-        # Short transaction: the writer is not held while the request mutates the row.
-        session.commit()
-        if not is_new:
-            session.refresh(found)
-        return found, is_new
-
-    row, row_is_new = await asyncio.to_thread(_load_row)
-
-    if body.enabled is not None:
-        row.enabled = body.enabled
-    if body.archived is not None:
-        row.archived = body.archived
-        # Archiving a provider should stop collection — the user explicitly
-        # chose to hide it, so no point wasting poll cycles.
-        if body.archived and row.enabled:
-            row.enabled = False
-        # Unarchiving restores collection so the provider is usable again,
-        # but only when the caller did not explicitly state enabled (the
-        # UI's Restore action sends ``{"archived": false}`` alone).
-        elif body.enabled is None and not body.archived and not row.enabled:
-            row.enabled = True
-    # PR #317 round-2 re-review warning: enforce the archive invariant AFTER
-    # both field assignments. A plain ``{"enabled": true}`` PUT on an
-    # archived row (exactly what the dialog's master switch sends for every
-    # disabled account) used to leave the row ``archived=True,
-    # enabled=True`` — re-caching its credential and respawning a collector
-    # while ``archived_pairs`` kept hiding it from the fleet view (invisible
-    # collection). An archived row must never be enabled implicitly; the
-    # only way out is an explicit ``archived: false`` un-archive, which the
-    # assignment above handles before this invariant runs.
-    if row.archived and row.enabled:
-        row.enabled = False
-    if body.account_label is not None:
-        row.account_label = body.account_label or None
-    if body.poll_interval_seconds is not None:
-        row.poll_interval_seconds = (
-            body.poll_interval_seconds if body.poll_interval_seconds > 0 else None
-        )
-    if body.collection_strategies is not None:
-        # None list = reset to defaults; empty list = no strategies (disabled all)
-        supported = {entry.get("id") for entry in manager.get_supported_strategies(provider_id)}
-        normalized = [entry for entry in body.collection_strategies if entry.get("id") in supported]
-        row.strategies = normalized if normalized else None
-    if body.opencode_workspace_id is not None and provider_id == "opencode":
-        row.opencode_workspace_id = body.opencode_workspace_id.strip() or None
-    if body.billing_type is not None:
-        row.billing_type = body.billing_type
-        # A person wrote this value, including a deliberate "unknown": it is
-        # theirs, and a later proof never overwrites it.
-        row.billing_type_source = "operator"
-    elif detected_billing_type is not None:
-        # Something proved this, nobody chose it: the account's own cards
-        # decided. The source column says so, so the repair that prices the
-        # accounts predating detection never mistakes it for a choice.
-        row.billing_type = detected_billing_type
-        row.billing_type_source = "detected"
-    if body.clear_api_key is True:
-        # Explicit-clear flag wins over any same-field write in the body
-        # (the UI sends one or the other, not both). Wipe the stored encrypted
-        # blob and invalidate the token-cache entry so stale creds don't linger
-        # in collectors that hot-path from cache (PR #287).
-        row.api_key = None
-        cache_actions.append(lambda: _drop_pasted_key_from_cache(provider_id, account_id))
-    if body.api_key is not None and body.clear_api_key is not True:
-        # Empty string = clear the stored key; non-empty = encrypt and store
-        val = _normalize_pasted_api_key(body.api_key)
-        row.api_key = val if val else None
-
-        if not val:
-            # Documented empty-string clear (the API/script path — the UI
-            # sends clear_api_key) must invalidate the cache mirror too, or
-            # collectors keep using the removed key until its TTL expires.
-            # Same shape as the clear_api_key branch above (PR #287).
-            cache_actions.append(lambda: _drop_pasted_key_from_cache(provider_id, account_id))
-
-        # Propagate to token_cache if this is also mapped as an OAuth token.
-        # Stamp under the resolved account_id (no longer hard-coded "default")
-        # so the new per-account endpoint keeps credentials and identity aligned.
-        if row.api_key and provider_id in (
-            "chatgpt",
-            "anthropic",
-            "gemini",
-            "ollama",
-            "kimi_coding",
-            "opencode",
-        ):
-            tokens = {"oauth_token": row.api_key}
-
-            # For ChatGPT, try to extract the account_id from the token if it's a JWT
-            if provider_id == "chatgpt":
-                from app.core.utils import IdentityExtractor
-
-                acc_id = IdentityExtractor.get_openai_account_id_from_jwt(row.api_key)
-                if acc_id:
-                    tokens["account_id"] = acc_id
-
-            # If this looks like a Claude session key or bundle, also map it to cookie slots
-            if provider_id == "anthropic" and (
-                "sessionKey=" in row.api_key or row.api_key.startswith("sk-ant-sid")
-            ):
-                tokens["session_cookie"] = row.api_key
-                tokens["cookie_sessionKey"] = row.api_key
-
-            # Ollama reads the API key under the "api_key" token-cache slot.
-            if provider_id == "ollama":
-                tokens["api_key"] = row.api_key
-
-            # Kimi Coding is the same pattern: the collector resolves a
-            # dashboard paste from the api_key slot (issue #343) — without
-            # this mirror an account-keyed row never reaches the collector.
-            if provider_id == "kimi_coding":
-                tokens["api_key"] = row.api_key
-
-            if provider_id == "opencode":
-                tokens["api_key"] = row.api_key
-
-            _defer_manual_config_source(tokens)
-        elif row.api_key and provider_id == "xai":
-            # A dashboard paste is an access bearer, not a refresh token.
-            _defer_manual_config_source({"xai_access": row.api_key})
-    oai_sc_val: str | None = None  # may be extracted from pasted cookie string below
-    if body.clear_session_cookie is True:
-        # Mirror of the clear_api_key path above — wipe both session_cookie
-        # and the oai-sc companion (ChatGPT-only) and invalidate cache.
-        row.session_cookie = None
-        row.oai_sc_cookie = None
-        session_token_keys = {
-            "session_cookie",
-            "cookie_session",
-            "cookie_sessionKey",
-            "cookie___Secure-next-auth.session-token",
-            "console_session",
-            "cookie_oai-sc",
-        }
-        cache_actions.append(
-            lambda: token_cache.remove_tokens(provider_id, account_id, session_token_keys)
-        )
-        cache_actions.append(
-            lambda: token_cache.remove_source_tokens(
-                provider_id, account_id, f"config:{provider_id}:{account_id}", session_token_keys
-            )
-        )
-    if body.session_cookie is not None and body.clear_session_cookie is not True:
-        val = body.session_cookie
-        if val and (";" in val or "=" in val):
-            # Attempt to extract common session tokens from a full cookie string
-            found = None
-            if provider_id == "anthropic":
-                found = _normalize_claude_session_cookie(val)
-            elif provider_id == "chatgpt":
-                # Handle both monolithic and NextAuth.js chunked (.0 / .1) session tokens.
-                # Also extract oai-sc if present — it is required by /api/auth/session.
-                chunk0: str | None = None
-                chunk1: str | None = None
-                for part in val.split(";"):
-                    part = part.strip()
-                    if part.startswith("__Secure-next-auth.session-token.0="):
-                        # len("__Secure-next-auth.session-token.0=") == 35
-                        chunk0 = part[35:]
-                    elif part.startswith("__Secure-next-auth.session-token.1="):
-                        chunk1 = part[35:]
-                    elif part.startswith("__Secure-next-auth.session-token="):
-                        # len("__Secure-next-auth.session-token=") == 33
-                        found = part[33:]
-                    elif part.startswith("oai-sc="):
-                        oai_sc_val = part[7:]
-                if chunk0:
-                    found = chunk0 + (chunk1 or "")
-            elif provider_id == "opencode":
-                # If the pasted string contains __Host-console_session,
-                # keep the FULL string in the DB column — the split below
-                # pulls both cookies out of it. Otherwise (bare auth value
-                # or only the auth cookie) collapse to the bare auth value
-                # for backwards compatibility.
-                if "__Host-console_session=" in val:
-                    found = val
-                else:
-                    for part in val.split(";"):
-                        part = part.strip()
-                        if part.startswith("auth="):
-                            found = part[5:].strip()
-                            break
-
-            if found:
-                val = found
-
-        row.session_cookie = val if val else None
-
-        # Persist oai-sc alongside session cookie (ChatGPT only)
-        if provider_id == "chatgpt":
-            row.oai_sc_cookie = oai_sc_val  # None clears an existing value
-
-        # Propagate to token_cache so collectors can find it immediately.
-        # Stamp under the resolved account_id so dashboard-saved credentials
-        # and the collector's resolved identity stay aligned in the cache.
-        if row.session_cookie and provider_id != "opencode":
-            # Map generic session_cookie to all common provider-specific keys
-            # to ensure the manual override works across various collector implementations.
-            tokens = {
-                "session_cookie": row.session_cookie,
-                "cookie_session": row.session_cookie,
-                "cookie_sessionKey": row.session_cookie,
-                "cookie___Secure-next-auth.session-token": row.session_cookie,
-            }
-            if provider_id == "chatgpt" and oai_sc_val:
-                tokens["cookie_oai-sc"] = oai_sc_val
-
-            _defer_manual_config_source(tokens)
-
-    def _commit_row() -> None:
-        # Take the writer first: the row's changes flush into this transaction, so a read
-        # snapshot is never upgraded. One transaction covers the row, its source and the
-        # archive's retire step.
-        if row_is_new:
-            session.add(row)
-        reserve_source_writes(session)
-        for step in sql_steps:
-            step()
-        if body.archived:
-            # Retire the secret the server still holds at rest for this account:
-            # an enrolled machine's credential lives in a durable contribution, and
-            # the cache reloads every durable bundle on the next revision change —
-            # so the retired account would get it back without this. Part of the
-            # archive transaction: a failed commit leaves the account and its
-            # credential alone.
-            source_controls.retire_contributions_for_account(session, provider_id, account_id)
-        session.commit()
-
-    async with manual_config_lock():
-        await asyncio.to_thread(_commit_row)
-        for cache_action in cache_actions:
-            await cache_action()
-        # A replaced/removed credential deserves a fresh verdict: drop any stale
-        # "provider rejected it" flag so the next collection re-evaluates.
-        if credential_changed:
-            auth_failures.clear(provider_id, account_id)
-        if body.archived:
-            # An archived account holds no live credential: evict its cache entry
-            # the way the Remove path does. Otherwise the retired account keeps a
-            # bundle that only reads "expired" and stays refreshable. Idempotent —
-            # every write that asserts the archived state re-asserts it.
-            #
-            # This runs after the commit and after the credential mirroring above:
-            # a request that archives *and* stores a key would otherwise re-cache
-            # the credential it just archived.
-            await token_cache.remove(provider_id, account_id)
-            auth_failures.clear(provider_id, account_id)
-    # Invalidate server-side fleet/limits caches so archived/restored
-    # providers appear or disappear immediately on the next dashboard poll.
-    from app.core.cache import cache_clear
-
-    cache_clear()
-    # Trigger immediate sync and collection to reflect changes in dashboard
-    # instantly. `force=True` bypasses the 60s throttle so a disable takes
-    # effect now; `collect_one` is skipped when no collector remains for
-    # this provider (every account disabled / archived) so we don't refresh
-    # cards for a provider the user just turned off.
-    try:
-        await manager.sync_collectors(force=True)
-        if any(key.startswith(f"{provider_id}:") for key in manager.smart_collectors):
-            await manager.collect_one(provider_id)
-    except Exception as e:
-        logger.warning(
-            f"Failed to trigger sync after config update for {scrub_log(provider_id)}: {e}"
-        )
-
-    # Wake poller so a per-provider interval change applies on the next tick.
-    from app.services.poller import poller
-
-    poller.wake()
 
 
 __all__ = [
