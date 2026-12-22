@@ -7,7 +7,6 @@
     "scripts/sidecar.py": 4953,
     "sidecar_app/settings_server.py": 1213,
     "tests/integration/test_local_card_ingest.py": 1329,
-    "tests/integration/test_pending_identity_verification.py": 1536,
     "tests/unit/test_cost_calculator.py": 1234,
     "tests/unit/test_event_extractor_opencode.py": 1358,
     "tests/unit/test_ollama.py": 1588,
