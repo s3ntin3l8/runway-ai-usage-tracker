@@ -10,9 +10,9 @@ from uuid import UUID
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
-from app.api.endpoints.system_provider_config_apply import _row_exists
+from app.api.endpoints.system_provider_config_apply import row_exists as _row_exists
 from app.api.endpoints.system_provider_config_models import (
-    _ProviderConfigUpdate,
+    ProviderConfigUpdate as _ProviderConfigUpdate,
 )
 from app.models.db import (
     ProviderConfig,
@@ -248,3 +248,16 @@ def _stored_claude_session_cookie(val: str) -> str:
     if val and (";" in val or "=" in val):
         return _normalize_claude_session_cookie(val) or val
     return val
+
+
+# Public names for the module-boundary rule. The facade re-exports the private names.
+bind_proven_claude_organization = _bind_proven_claude_organization
+claude_account_for_proof = _claude_account_for_proof
+claude_organization_state = _claude_organization_state
+held_claude_session_cookie = _held_claude_session_cookie
+normalize_claude_session_cookie = _normalize_claude_session_cookie
+normalize_pasted_api_key = _normalize_pasted_api_key
+provable_claude_account = _provable_claude_account
+prove_pasted_claude_credential = _prove_pasted_claude_credential
+refuse_another_organization = _refuse_another_organization
+stored_claude_session_cookie = _stored_claude_session_cookie

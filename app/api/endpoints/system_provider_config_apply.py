@@ -12,8 +12,10 @@ from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app.api.endpoints.system_provider_config_models import (
-    _CredentialSourcePreference,
-    _ProviderConfigUpdate,
+    CredentialSourcePreference as _CredentialSourcePreference,
+)
+from app.api.endpoints.system_provider_config_models import (
+    ProviderConfigUpdate as _ProviderConfigUpdate,
 )
 from app.core.utils import scrub_log
 from app.models.db import (
@@ -168,8 +170,10 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
     """
     # Lazy: this module is imported by system_provider_config_claude for _row_exists.
     from app.api.endpoints.system_provider_config_claude import (
-        _normalize_claude_session_cookie,
-        _normalize_pasted_api_key,
+        normalize_claude_session_cookie as _normalize_claude_session_cookie,
+    )
+    from app.api.endpoints.system_provider_config_claude import (
+        normalize_pasted_api_key as _normalize_pasted_api_key,
     )
 
     # Only a credential write/clear earns a fresh auth verdict; a label / enabled /
@@ -488,3 +492,12 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
     from app.services.poller import poller
 
     poller.wake()
+
+
+# Public names for the module-boundary rule. The facade re-exports the private names.
+apply_provider_config_update = _apply_provider_config_update
+drop_pasted_key_from_cache = _drop_pasted_key_from_cache
+row_exists = _row_exists
+store_manual_config_cache = _store_manual_config_cache
+touch_manual_config_source = _touch_manual_config_source
+update_credential_source_preferences = _update_credential_source_preferences

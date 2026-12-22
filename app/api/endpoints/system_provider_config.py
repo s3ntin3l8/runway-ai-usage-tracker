@@ -9,31 +9,65 @@ from sqlalchemy import and_, delete, func, or_
 from sqlmodel import Session, col, select
 
 from app.api.endpoints.system_provider_config_apply import (
-    _apply_provider_config_update,
-    _drop_pasted_key_from_cache,
-    _row_exists,
-    _store_manual_config_cache,  # noqa: F401 — re-export
-    _touch_manual_config_source,  # noqa: F401 — re-export
-    _update_credential_source_preferences,
+    apply_provider_config_update as _apply_provider_config_update,
+)
+from app.api.endpoints.system_provider_config_apply import (
+    drop_pasted_key_from_cache as _drop_pasted_key_from_cache,
+)
+from app.api.endpoints.system_provider_config_apply import row_exists as _row_exists
+from app.api.endpoints.system_provider_config_apply import (
+    store_manual_config_cache as _store_manual_config_cache,  # noqa: F401 — re-export
+)
+from app.api.endpoints.system_provider_config_apply import (
+    touch_manual_config_source as _touch_manual_config_source,  # noqa: F401 — re-export
+)
+from app.api.endpoints.system_provider_config_apply import (
+    update_credential_source_preferences as _update_credential_source_preferences,
 )
 from app.api.endpoints.system_provider_config_claude import (
-    _bind_proven_claude_organization,
-    _claude_account_for_proof,
-    _claude_organization_state,
-    _held_claude_session_cookie,
-    _normalize_claude_session_cookie,  # noqa: F401 — re-export
-    _normalize_pasted_api_key,
-    _provable_claude_account,
-    _prove_pasted_claude_credential,
-    _refuse_another_organization,  # noqa: F401 — re-export
-    _stored_claude_session_cookie,
+    bind_proven_claude_organization as _bind_proven_claude_organization,
+)
+from app.api.endpoints.system_provider_config_claude import (
+    claude_account_for_proof as _claude_account_for_proof,
+)
+from app.api.endpoints.system_provider_config_claude import (
+    claude_organization_state as _claude_organization_state,
+)
+from app.api.endpoints.system_provider_config_claude import (
+    held_claude_session_cookie as _held_claude_session_cookie,
+)
+from app.api.endpoints.system_provider_config_claude import (
+    normalize_claude_session_cookie as _normalize_claude_session_cookie,  # noqa: F401 — re-export
+)
+from app.api.endpoints.system_provider_config_claude import (
+    normalize_pasted_api_key as _normalize_pasted_api_key,
+)
+from app.api.endpoints.system_provider_config_claude import (
+    provable_claude_account as _provable_claude_account,
+)
+from app.api.endpoints.system_provider_config_claude import (
+    prove_pasted_claude_credential as _prove_pasted_claude_credential,
+)
+from app.api.endpoints.system_provider_config_claude import (
+    refuse_another_organization as _refuse_another_organization,  # noqa: F401 — re-export
+)
+from app.api.endpoints.system_provider_config_claude import (
+    stored_claude_session_cookie as _stored_claude_session_cookie,
 )
 from app.api.endpoints.system_provider_config_models import (
-    _AccountPreviewRequest,
-    _ConsoleOrganizationsRequest,
-    _CredentialSourcePreference,
-    _CredentialSourcesUpdate,
-    _ProviderConfigUpdate,
+    AccountPreviewRequest as _AccountPreviewRequest,
+)
+from app.api.endpoints.system_provider_config_models import (
+    ConsoleOrganizationsRequest as _ConsoleOrganizationsRequest,
+)
+from app.api.endpoints.system_provider_config_models import (
+    CredentialSourcePreference as _CredentialSourcePreference,
+)
+from app.api.endpoints.system_provider_config_models import (
+    CredentialSourcesUpdate as _CredentialSourcesUpdate,
+)
+from app.api.endpoints.system_provider_config_models import (
+    ProviderConfigUpdate as _ProviderConfigUpdate,
 )
 from app.core.db import get_session
 from app.core.rate_limit import limiter

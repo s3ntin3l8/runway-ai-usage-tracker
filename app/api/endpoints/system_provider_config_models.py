@@ -64,3 +64,12 @@ class _AccountPreviewRequest(BaseModel):
 
 class _ConsoleOrganizationsRequest(BaseModel):
     session_cookie: str
+
+
+# Public names for the module-boundary rule. Callers that already imported the
+# private names keep doing so from system_provider_config.
+AccountPreviewRequest = _AccountPreviewRequest
+ConsoleOrganizationsRequest = _ConsoleOrganizationsRequest
+CredentialSourcePreference = _CredentialSourcePreference
+CredentialSourcesUpdate = _CredentialSourcesUpdate
+ProviderConfigUpdate = _ProviderConfigUpdate
