@@ -355,13 +355,13 @@ def test_the_sidecar_and_the_probe_share_the_bootstrap_window(monkeypatch):
     """
     import ast
 
-    import scripts.sidecar as sidecar_module
+    from scripts.sidecar_pkg import collection_run
     from scripts.sidecar_pkg.bootstrap import bootstrap_window_days
 
     monkeypatch.setenv("SIDECAR_BOOTSTRAP_DAYS", "3")
     assert probe.bootstrap_window_days() == bootstrap_window_days() == 3
 
-    tree = ast.parse(Path(sidecar_module.__file__).read_text(encoding="utf-8"))
+    tree = ast.parse(Path(collection_run.__file__).read_text(encoding="utf-8"))
     collector = next(
         node
         for node in tree.body
