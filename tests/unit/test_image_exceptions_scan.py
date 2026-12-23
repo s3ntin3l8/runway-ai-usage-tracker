@@ -42,6 +42,25 @@ CANDIDATE_POINT_RELEASE_EXCEPTIONS: frozenset[tuple[str, str, str, str, str]] = 
         ("CVE-2026-154739", "debian:distro:debian:13", "libsqlite3-0", "3.46.1-7+deb13u2", "arm64"),
         ("CVE-2026-154740", "debian:distro:debian:13", "libsqlite3-0", "3.46.1-7+deb13u2", "amd64"),
         ("CVE-2026-154740", "debian:distro:debian:13", "libsqlite3-0", "3.46.1-7+deb13u2", "arm64"),
+        # OpenSSL advisory of 2026-12-22, after the recorded scan (#1421).
+        ("CVE-2026-120664", "debian:distro:debian:13", "libssl3t64", "3.5.10-1~deb13u1", "amd64"),
+        ("CVE-2026-120664", "debian:distro:debian:13", "libssl3t64", "3.5.10-1~deb13u1", "arm64"),
+        ("CVE-2026-120664", "debian:distro:debian:13", "openssl", "3.5.10-1~deb13u1", "amd64"),
+        ("CVE-2026-120664", "debian:distro:debian:13", "openssl", "3.5.10-1~deb13u1", "arm64"),
+        (
+            "CVE-2026-120664",
+            "debian:distro:debian:13",
+            "openssl-provider-legacy",
+            "3.5.10-1~deb13u1",
+            "amd64",
+        ),
+        (
+            "CVE-2026-120664",
+            "debian:distro:debian:13",
+            "openssl-provider-legacy",
+            "3.5.10-1~deb13u1",
+            "arm64",
+        ),
     }
 )
 
