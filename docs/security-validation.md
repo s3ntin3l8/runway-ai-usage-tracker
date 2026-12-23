@@ -28,7 +28,8 @@ evidence, tampered payloads, wrong identity or issuer, bounded bundles and an
 unavailable trust refresh. The updater verifies before extraction or
 installation. Frozen Linux CLI verification accepts the real fixture and rejects
 tampering; the [Frozen Verifier workflow](../.github/workflows/frozen-verifier.yml)
-repeats it for Linux tray, Windows and macOS on pushes to `main` and nightly.
+repeats it for Linux tray and Windows on pushes to `main`, and for those and
+macOS nightly and on a manual run.
 
 Update archive hashing streams 1 MiB chunks. The updater bounds actual response
 bytes before verification (archives 256 MiB, bundles 1 MiB, checksums 4 KiB,
