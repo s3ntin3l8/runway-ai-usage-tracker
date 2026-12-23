@@ -225,3 +225,23 @@ def test_api_key_header(monkeypatch):
     bad = _resolve(_req("8.8.8.8"), x_admin_key="nope")
     assert not bad.authenticated
     assert bad.actor_type == "none"
+
+
+def test_constant_time_equals_handles_non_ascii():
+    assert security.constant_time_equals("geheim-ä", "geheim-ä") is True
+    assert security.constant_time_equals("ä", "secret") is False
+    assert security.constant_time_equals("secret", "ä") is False
+    assert security.constant_time_equals("ä", "ö") is False
+
+
+def test_api_key_header_handles_non_ascii(monkeypatch):
+    monkeypatch.setattr(settings, "ADMIN_API_KEY", "secret")
+    monkeypatch.setattr(settings, "APP_HOST", "0.0.0.0")
+    bad = _resolve(_req("8.8.8.8"), x_admin_key="ä")
+    assert not bad.authenticated
+    assert bad.actor_type == "none"
+
+    monkeypatch.setattr(settings, "ADMIN_API_KEY", "geheim-ä")
+    ok = _resolve(_req("8.8.8.8"), x_admin_key="geheim-ä")
+    assert ok.authenticated
+    assert ok.actor_type == "api-key"

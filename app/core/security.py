@@ -85,6 +85,17 @@ class AuthResult:
         return _ACTOR_LABELS.get(self.actor_type, self.actor_type)
 
 
+def constant_time_equals(a: str, b: str) -> bool:
+    """Compare two strings in constant time using their UTF-8 byte encodings.
+
+    ``hmac.compare_digest(str, str)`` raises ``TypeError`` if either string
+    contains non-ASCII characters. Encoding both sides to UTF-8 bytes keeps
+    the comparison constant-time while returning ``False`` cleanly on any
+    mismatch (or ``True`` when both sides carry the same non-ASCII secret).
+    """
+    return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
+
+
 def _proxy_meta(request: Request) -> dict[str, str] | None:
     """Best-effort identity extras a forward-auth proxy may attach."""
     meta: dict[str, str] = {}
@@ -206,7 +217,7 @@ def resolve_auth(
     if (
         settings.ADMIN_API_KEY
         and x_admin_key is not None
-        and hmac.compare_digest(x_admin_key, settings.ADMIN_API_KEY)
+        and constant_time_equals(x_admin_key, settings.ADMIN_API_KEY)
     ):
         return AuthResult(True, "api-key")
 
@@ -395,7 +406,7 @@ async def validate_ingest_auth(
         key = device_key
         message = sidecar_devices.message(device_id, x_timestamp, purpose, body_bytes)
     expected_sig = hmac.new(key.encode(), message, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(x_signature, expected_sig):
+    if not constant_time_equals(x_signature, expected_sig):
         logger.warning("Sidecar HMAC mismatch")
         raise HTTPException(status_code=401, detail="Invalid HMAC signature")
 
@@ -449,7 +460,7 @@ def verify_config_signature(request: Request, *, session: Session | None = None)
             device_id, x_timestamp, "config", request.url.query.encode()
         )
     expected = hmac.new(key.encode(), message, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(x_signature, expected):
+    if not constant_time_equals(x_signature, expected):
         source = request.client.host if request.client else "unknown"
         logger.warning("fleet/config: HMAC mismatch from %s", scrub_log(source))
         raise HTTPException(status_code=401, detail="Invalid HMAC signature")
