@@ -32,7 +32,7 @@ def _entry(**overrides: str) -> dict:
         "aliases": ["GHSA-rr9w-vmjp-9cg9"],
         "package": "Pillow",
         "reason": "no patched release",
-        "issue": "#1627",
+        "issue": "#1647",
         "expires": "2027-01-16",
     }
     base.update(overrides)

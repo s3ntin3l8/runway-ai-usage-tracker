@@ -34,7 +34,7 @@ ARCHITECTURES = ("amd64", "arm64")
 # Debian 13 point-release packages installed by fresh candidate builds
 # (`apt-get upgrade -y`) before a new published image is recorded in
 # `published-release.json`. Keep this empty unless a point release lands
-# between releases on a package with an active `wont-fix` exception (#1130).
+# between releases on a package with an active `wont-fix` exception (#1647).
 CANDIDATE_POINT_RELEASE_EXCEPTIONS: frozenset[tuple[str, str, str, str, str]] = frozenset(
     {
         # Published after the recorded scan; drop at the next renewal (#1647).
