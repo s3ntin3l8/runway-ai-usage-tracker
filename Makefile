@@ -19,7 +19,7 @@ LOAD_ENV := set -a; [ -f .env ] && . ./.env; set +a
 
 # The shared file-size ratchet (github.com/s3ntin3l8/filelength). Needs Go; the
 # pre-commit hook and the CI job do not.
-FILELENGTH ?= GOTOOLCHAIN=auto go run github.com/s3ntin3l8/filelength/cmd/filelength@v0.3.0
+FILELENGTH ?= GOTOOLCHAIN=auto go run github.com/s3ntin3l8/filelength/cmd/filelength@v0.4.0
 
 file-length: ## Check that no file passes 1200 code lines and no baselined file grew
 	$(FILELENGTH)
