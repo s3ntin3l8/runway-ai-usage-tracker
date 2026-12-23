@@ -36,6 +36,11 @@ check on `main`; everything else is advisory.
 Dependabot updates GitHub Actions, pip, npm, pre-commit hooks and Docker weekly.
 `.secrets.baseline` is tracked in git because CI's detect-secrets gate needs it.
 
+A release-please pull request (opened by `github-actions[bot]`, from a
+`release-please--` branch of this repository) skips `windows/specific` and all
+three `security-validation.yml` jobs: it only changes versions, the changelog
+and lockfiles, and the code was already tested on the way to `main`.
+
 ### CI/CD jobs
 
 - **`test-python`**: the shared `s3ntin3l8/.github` `ci-python.yml`. `lint` runs
