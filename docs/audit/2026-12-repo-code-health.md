@@ -34,7 +34,7 @@ Checked and left alone. A fix here would be a regression.
 - **Ingest.** The writer lock is taken first, each event has its own savepoint, and incremental and rebuilt rollups agree.
 - **Claude transcripts and MiniMax Code.** Their cursors move only after the server has confirmed the events.
 - **Rotating refresh tokens.** The server never renews a login that belongs to a machine.
-- **The sidecar module split (#1637 to #1645).** A static search found no lost behaviour and no dead patch targets.
+- **The sidecar module split (#1637, #1638 and #1640 to #1645).** A static search found no lost behaviour and no dead patch targets.
 - **Layering.** No service, core or model module imports the API layer, and there are no eager import cycles.
 - **Workflows.** Actions are pinned by commit, there is no `pull_request_target`, and releases are serialised and signed before they are published.
 
@@ -75,7 +75,7 @@ Four patterns explain most of the P1 findings:
 
 ## Guardrails
 
-Each issue names a regression test through the real entry point. These checks protect more than one finding:
+Most issues name a regression test through the real entry point; a few CI and cleanup issues rely on a gate or configuration check instead. These checks protect more than one finding:
 
 - a test that every admin route that changes something writes an audit entry (#1702)
 - a test that every route taking `since` rejects a malformed value (#1723)
