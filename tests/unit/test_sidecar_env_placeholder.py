@@ -66,7 +66,9 @@ def test_copilot_home_config_yields_a_candidate(monkeypatch, tmp_path):
     results, blocked = _collect()
 
     assert results, f"no candidate card (blocked: {blocked})"
-    assert str(home / "config.json") in json.dumps(results, default=str)
+    # Compare the field, not serialized JSON: JSON doubles Windows backslashes.
+    origins = [card["metadata"]["credential_origin"] for card in results]
+    assert f"path:{home / 'config.json'}" in origins
 
 
 @pytest.mark.usefixtures("isolate_host_credentials")
