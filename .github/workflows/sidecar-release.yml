@@ -54,10 +54,12 @@ jobs:
     with:
       ref: ${{ needs.resolve.outputs.ref }}
       label: ${{ needs.resolve.outputs.label }}
+      # Publishing to a release ships what built; a build-only run stays strict.
+      allow-partial: ${{ inputs.tag != '' }}
 
   upload:
     needs: [resolve, build]
-    if: ${{ inputs.tag != '' }}
+    if: ${{ !cancelled() && inputs.tag != '' && needs.build.outputs.assets-ready == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -74,3 +76,13 @@ jobs:
           tag_name: ${{ inputs.tag }}
           files: release-assets/*
           fail_on_unmatched_files: true
+
+  verify:
+    needs: upload
+    if: ${{ !cancelled() && inputs.tag != '' }}
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/sidecar-verify-release.yml
+    with:
+      tag: ${{ inputs.tag }}

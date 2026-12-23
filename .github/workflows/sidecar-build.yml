@@ -35,7 +35,7 @@ on:
         required: true
         type: string
       allow-partial:
-        description: Attest/publish whatever built even if a platform leg failed (edge).
+        description: Attest/publish whatever built even if a platform leg failed (edge, releases).
         required: false
         type: boolean
         default: false
@@ -279,7 +279,9 @@ jobs:
       - name: Download build artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: sidecar-*
+          # Build artifacts only: on a re-run, `sidecar-*` would also match the
+          # previous attempt's `sidecar-release-assets`.
+          pattern: sidecar-{macOS,Windows,Linux,Linux-CLI}
           path: release-assets
           merge-multiple: true
 
@@ -333,6 +335,8 @@ jobs:
         with:
           name: sidecar-release-assets
           path: release-assets/*
+          # Re-running a failed leg re-signs the set in the same run.
+          overwrite: true
           if-no-files-found: error
           retention-days: 3
       - id: ready

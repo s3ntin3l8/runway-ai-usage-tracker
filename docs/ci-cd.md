@@ -160,6 +160,14 @@ commands are in [`SECURITY.md`](SECURITY.md). Releases are stable: the
 Conventional Commits. The beta channel and its `:beta` image tag stay for a
 future prerelease, but nothing publishes them now.
 
+A sidecar leg that fails or never gets a runner does not hold back the others
+(`allow-partial`): the platforms that built are signed and published, and
+`sidecar-verify-release.yml` fails the run and opens an issue naming the missing
+files. Within 3 days, `gh run rerun <run id> --failed` builds them and re-signs
+the set; later, use `sidecar-release.yml` with the tag. The issue closes once
+every file is on the release. Until then a sidecar on the missing platform is
+offered an update it cannot download.
+
 ### The release PR's checks
 
 Release Please pushes the release branch with the workflow's own

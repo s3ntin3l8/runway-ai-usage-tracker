@@ -1,0 +1,44 @@
+name: Sidecar Verify Release
+
+# Fails the calling run and opens an issue when a release lacks any sidecar file.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to check.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  expected:
+    runs-on: ubuntu-latest
+    outputs:
+      files: ${{ steps.list.outputs.files }}
+    steps:
+      # The workflow's own commit, not the tag: an older tag may predate the script.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: list
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          files=$(python3 -m scripts.list_release_files "$TAG")
+          { echo 'files<<EOF_FILES'; echo "$files"; echo 'EOF_FILES'; } >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: expected
+    permissions:
+      contents: read
+      issues: write
+    uses: s3ntin3l8/.github/.github/workflows/verify-release-assets.yml@main
+    with:
+      tag: ${{ inputs.tag }}
+      expected-assets: ${{ needs.expected.outputs.files }}
+      recovery-hint: >-
+        Within 3 days of the build, run `gh run rerun <run id> --failed` with the run
+        above. Later, run `gh workflow run sidecar-release.yml -f tag=${{ inputs.tag }}`.
