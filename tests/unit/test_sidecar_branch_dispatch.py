@@ -60,7 +60,9 @@ def test_publishing_callers_cannot_skip_attest(caller):
 
 
 def test_signing_identity_stays_pinned_to_main():
-    assert signatures.SIGNING_IDENTITY.endswith(MAIN_IDENTITY_SUFFIX)
+    assert signatures.SIGNING_IDENTITY == (
+        f"https://github.com/s3ntin3l8/runway-ai-usage-tracker{MAIN_IDENTITY_SUFFIX}"
+    )
     steps = _workflow("sidecar-build.yml")["jobs"]["attest"]["steps"]
     verify = next(s for s in steps if s.get("name") == "Verify signatures")
     assert (
