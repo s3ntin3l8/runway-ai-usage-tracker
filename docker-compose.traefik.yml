@@ -36,7 +36,8 @@
 #
 #  This is TLS-encrypted (ingest payloads carry tokens/cookies) and needs no
 #  inbound ports on the sidecar host. For per-client ingest rate limiting set
-#  TRUSTED_PROXY_IPS to Traefik's IP (see .env.traefik.example). For a same-host
+#  RATE_LIMIT_PROXY_IPS to Traefik's IP (see .env.traefik.example). Set
+#  TRUSTED_PROXY_IPS only if a forward-auth middleware asserts identity. For a same-host
 #  native sidecar that should skip the public round-trip, add a loopback publish
 #  to the runway service: `ports: ["127.0.0.1:8765:8765"]` and use
 #  RUNWAY_API_URL=http://localhost:8765.
@@ -106,6 +107,16 @@ services:
       - "traefik.http.routers.runway.rule=Host(`${RUNWAY_HOST}`)"
       - "traefik.http.routers.runway.entrypoints=websecure"
       - "traefik.http.routers.runway.tls.certresolver=le"
+      # Remove client-sent identity headers (an empty value deletes the header).
+      # With a forward-auth middleware, keep this one FIRST in the list so it
+      # runs before the provider adds its own headers:
+      #   ...routers.runway.middlewares=runway-strip-identity@docker,authentik@docker
+      # See docs/forward-auth.md.
+      - "traefik.http.routers.runway.middlewares=runway-strip-identity@docker"
+      - "traefik.http.middlewares.runway-strip-identity.headers.customrequestheaders.X-Forwarded-User="
+      - "traefik.http.middlewares.runway-strip-identity.headers.customrequestheaders.X-Forwarded-Email="
+      - "traefik.http.middlewares.runway-strip-identity.headers.customrequestheaders.X-Forwarded-Groups="
+      - "traefik.http.middlewares.runway-strip-identity.headers.customrequestheaders.Remote-User="
       - "traefik.http.services.runway.loadbalancer.server.port=8765"
       # Active healthcheck — reuse Runway's own health endpoint
       - "traefik.http.services.runway.loadbalancer.healthcheck.path=/api/v1/system/health"

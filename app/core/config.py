@@ -131,6 +131,12 @@ class Settings(BaseSettings):
     # disabled (default). Without this, anyone could forge the header.
     TRUSTED_PROXY_IPS: str = ""
 
+    # Comma-separated list of reverse-proxy IPs whose X-Forwarded-For is used
+    # to key rate limits. Grants no identity trust and does not satisfy the
+    # ADMIN_API_KEY / TRUSTED_PROXY_IPS startup gate. TRUSTED_PROXY_IPS entries
+    # are honoured for rate limiting too.
+    RATE_LIMIT_PROXY_IPS: str = ""
+
     # Header names the trusted proxy asserts identity in. Defaults match the
     # oauth2-proxy/Authelia convention; point these at Authentik's outpost
     # headers (X-authentik-username / X-authentik-email / X-authentik-groups)
@@ -266,6 +272,12 @@ class Settings(BaseSettings):
     @property
     def trusted_proxy_ips(self) -> set[str]:
         return {ip.strip() for ip in self.TRUSTED_PROXY_IPS.split(",") if ip.strip()}
+
+    @property
+    def rate_limit_proxy_ips(self) -> set[str]:
+        """Source IPs whose X-Forwarded-For keys rate limits (never identity trust)."""
+        extra = {ip.strip() for ip in self.RATE_LIMIT_PROXY_IPS.split(",") if ip.strip()}
+        return self.trusted_proxy_ips | extra
 
     @property
     def forward_auth_enabled(self) -> bool:

@@ -462,6 +462,7 @@ def setup_test_settings(monkeypatch):
     # tests aren't at the mercy of the local environment.
     for field in (
         "TRUSTED_PROXY_IPS",
+        "RATE_LIMIT_PROXY_IPS",
         "FORWARD_AUTH_USER_HEADER",
         "FORWARD_AUTH_EMAIL_HEADER",
         "FORWARD_AUTH_GROUPS_HEADER",
