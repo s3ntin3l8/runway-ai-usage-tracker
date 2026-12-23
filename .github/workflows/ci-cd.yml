@@ -134,6 +134,8 @@ jobs:
     # get. The modules below genuinely need one.
     #
     # Advisory: it is not a required status check.
+    # Skipped on a release-please pull request (see docs/ci-cd.md).
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'release-please--')) }}
     name: windows/specific
     runs-on: windows-latest
     timeout-minutes: 20
