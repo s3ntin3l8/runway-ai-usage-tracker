@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.1](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.3.0...v3.3.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **security:** separate rate-limit proxy trust from identity trust ([#1745](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1745)) ([e8cf076](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/e8cf07613d0844cb0052e279584115830e4efb0f))
+
 ## [3.3.0](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.2.0...v3.3.0) (2026-12-23)
 
 
