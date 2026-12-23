@@ -71,7 +71,8 @@ INGEST_API_KEY=<strong secret>            # for sidecar ingestion
 RUNWAY_HOST=runway.example.com            # public DNS name (Host rule)
 ACME_EMAIL=you@example.com                # Let's Encrypt contact
 ADMIN_API_KEY=<strong secret>             # required unless forward-auth uses TRUSTED_PROXY_IPS
-TRUSTED_PROXY_IPS=<traefik container IP>  # forward-auth trust and per-client rate limiting
+RATE_LIMIT_PROXY_IPS=<traefik container IP>  # per-client rate limiting only
+# TRUSTED_PROXY_IPS=<traefik container IP>   # forward-auth (SSO) only: see forward-auth.md
 
 # Generate the Fernet key:
 python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
@@ -95,9 +96,23 @@ This applies to remote and same-host sidecars alike: the sidecar always runs nat
 Four things to know:
 
 - **Behind SSO, five routes must bypass it.** `/api/v1/fleet/ingest` is not the only path a sidecar calls: `config`, `credentials/manifest`, `source-sync` (an enrolled device's consent sync) and `pair` (one-time-code pairing) are too, and a login redirect on any of them fails quietly (ingest keeps working). The list, a verification probe and the Authentik equivalent are in [forward-auth.md](forward-auth.md#5-production-hardening-split-the-traefik-router).
-- **Rate-limit bucketing.** The ingest limiter keys on client IP. Behind a proxy that is Traefik's IP, so every sidecar shares one bucket unless `TRUSTED_PROXY_IPS` names Traefik's container IP; Runway then honors the `X-Forwarded-For` Traefik sets (this also gates `X-Forwarded-User` admin auth). The match is exact, not CIDR, so pin Traefik to a static IP ([forward-auth.md](forward-auth.md#7-stabilizing-trusted_proxy_ips)).
+- **Rate-limit bucketing.** The ingest limiter keys on client IP. Behind a proxy that is Traefik's IP, so every sidecar shares one bucket unless `RATE_LIMIT_PROXY_IPS` names Traefik's container IP; Runway then honors the `X-Forwarded-For` Traefik sets (IPs in `TRUSTED_PROXY_IPS` are honored too). The match is exact, not CIDR, so pin Traefik to a static IP ([forward-auth.md](forward-auth.md#7-stabilizing-trusted_proxy_ips)).
 - **Same-host shortcut.** To let a native sidecar skip the public DNS and Traefik round trip, publish a loopback port on the `runway` service (`ports: ["127.0.0.1:8765:8765"]`) and point that sidecar at `http://localhost:8765`.
 - **Certificate trust.** The sidecar bundles [`certifi`](https://pypi.org/project/certifi/), so a public certificate verifies out of the box. For a self-signed or internal-CA certificate, give the sidecar your CA chain via `ca_bundle` in its config or `RUNWAY_CA_BUNDLE` / `SSL_CERT_FILE`; `RUNWAY_INSECURE=1` disables verification as a trusted-network last resort. See [sidecar.md](sidecar.md#tls--certificate-errors-certificate_verify_failed).
+
+#### Upgrade note: proxy trust for rate limiting
+
+`TRUSTED_PROXY_IPS` lets the listed proxy say who the user is. Earlier setup guidance also suggested it for per-client rate limiting. If no forward-auth (SSO) middleware sits in front of Runway and you set it only for that:
+
+1. In `.env`, move the value to `RATE_LIMIT_PROXY_IPS` and leave `TRUSTED_PROXY_IPS` blank.
+2. Make sure `ADMIN_API_KEY` is set. The server refuses to start off loopback without it once `TRUSTED_PROXY_IPS` is blank. The dashboard asks for this key at sign-in.
+3. Update your copy of `docker-compose.traefik.yml`, or add the `runway-strip-identity` middleware to your own proxy configuration, so client-sent identity headers are removed.
+4. `docker compose -f docker-compose.traefik.yml up -d` to recreate the containers.
+
+Forward-auth deployments need no `.env` change. Two cases to check in the bundled stack:
+
+- You set your own `traefik.http.routers.runway.middlewares` label: add `runway-strip-identity@docker` as the **first** entry.
+- Identity is added *before* the router runs (an entrypoint-level forward-auth, or another authenticating proxy in front of Traefik) using a default header name: the router middleware would remove it. Move the authentication to the router, after `runway-strip-identity`, or remove that entry and strip client-sent headers at the outer layer instead.
 
 ### Updates and the dev/prod split
 

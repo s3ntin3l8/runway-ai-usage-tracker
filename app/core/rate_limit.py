@@ -10,14 +10,13 @@ def _client_key(request: Request) -> str:
 
     Behind a reverse proxy, `request.client.host` is the proxy itself, so
     every real client would collapse into a single bucket. When the
-    request comes from a trusted proxy IP we honour the left-most entry
-    of X-Forwarded-For (the original client). Untrusted sources can't
-    forge their way into a different bucket because we only consult the
-    header for source IPs in the configured allowlist.
+    request comes from a listed proxy IP (RATE_LIMIT_PROXY_IPS or
+    TRUSTED_PROXY_IPS) we honour the left-most entry of X-Forwarded-For
+    (the original client). Other sources can't pick their own bucket
+    because we only consult the header for source IPs in that allowlist.
     """
     direct = get_remote_address(request)
-    trusted = settings.trusted_proxy_ips
-    if trusted and direct in trusted:
+    if direct in settings.rate_limit_proxy_ips:
         xff = request.headers.get("X-Forwarded-For")
         if xff:
             first = xff.split(",")[0].strip()
