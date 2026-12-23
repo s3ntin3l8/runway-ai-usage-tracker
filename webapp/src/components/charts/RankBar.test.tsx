@@ -304,4 +304,35 @@ describe('RankBar', () => {
     expect(getByText('Input: 30')).toBeInTheDocument();
     expect(getByText('Output: 40')).toBeInTheDocument();
   });
+
+  it('escapes HTML in single-bar tooltip labels and subtitles', () => {
+    const rows: RankRow[] = [{ label: '<img src=x>', value: 50, sub: '<img src=y>' }];
+    render(<RankBar rows={rows} format={format} />, { wrapper });
+    const tooltip = captured.option!.tooltip as {
+      formatter: (params: { name: string; value: number; dataIndex: number }[]) => string;
+    };
+    const result = tooltip.formatter([{ name: '<img src=x>', value: 50, dataIndex: 0 }]);
+    expect(result).toContain('&lt;img');
+    expect(result).not.toContain('<img');
+  });
+
+  it('escapes HTML in stacked-bar tooltip labels, segment names, and subtitles', () => {
+    const rows: RankRow[] = [
+      {
+        label: '<img src=x>',
+        value: 50,
+        sub: '<img src=y>',
+        segments: [{ key: 'in', label: '<img src=z>', color: '#f00', value: 50 }],
+      },
+    ];
+    render(<RankBar rows={rows} format={format} />, { wrapper });
+    const tooltip = captured.option!.tooltip as {
+      formatter: (params: { seriesName: string; value: number; dataIndex: number }[]) => string;
+    };
+    const result = tooltip.formatter([{ seriesName: '<img src=z>', value: 50, dataIndex: 0 }]);
+    expect(result).toContain('<b>&lt;img src=x&gt;</b>');
+    expect(result).toContain('&lt;img src=z&gt;: 50');
+    expect(result).toContain('&lt;img src=y&gt;');
+    expect(result).not.toContain('<img');
+  });
 });
