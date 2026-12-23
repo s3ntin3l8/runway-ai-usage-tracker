@@ -165,6 +165,37 @@ describe('SessionsBrowser', () => {
     );
   });
 
+  it('returns to page 0 when the account or provider changes', async () => {
+    vi.mocked(api.fetchSessionsPaginated).mockResolvedValue(sessionsPaginated(25, 60));
+    const scope = currentPeriod();
+    const { rerender } = renderWithProviders(
+      <SessionsBrowser providerId="anthropic" accountId="acct-a" scope={scope} active />,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: /next page/i }));
+    await waitFor(() =>
+      expect(api.fetchSessionsPaginated).toHaveBeenCalledWith(expect.objectContaining({ page: 1 })),
+    );
+
+    rerender(<SessionsBrowser providerId="anthropic" accountId="acct-b" scope={scope} active />);
+    await waitFor(() =>
+      expect(api.fetchSessionsPaginated).toHaveBeenLastCalledWith(
+        expect.objectContaining({ provider_id: 'anthropic', account_id: 'acct-b', page: 0 }),
+      ),
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: /next page/i }));
+    await waitFor(() =>
+      expect(api.fetchSessionsPaginated).toHaveBeenCalledWith(expect.objectContaining({ page: 1 })),
+    );
+
+    rerender(<SessionsBrowser providerId="openai" accountId="acct-b" scope={scope} active />);
+    await waitFor(() =>
+      expect(api.fetchSessionsPaginated).toHaveBeenLastCalledWith(
+        expect.objectContaining({ provider_id: 'openai', account_id: 'acct-b', page: 0 }),
+      ),
+    );
+  });
+
   it('scopes the query to a past month with since and until', async () => {
     vi.mocked(api.fetchSessionsPaginated).mockResolvedValue(sessionsPaginated(0, 0));
     renderWithProviders(

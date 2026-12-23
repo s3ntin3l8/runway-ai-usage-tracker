@@ -32,9 +32,9 @@ export function EventsTab({
   const [page, setPage] = useState(0);
   const [sidecarId] = useUsageSource();
   const sidecarNames = useSidecarNames();
-  // Reset to the first page whenever the selected scope changes — the old
-  // offset is meaningless against a different window's total.
-  const pageScope = JSON.stringify([scope.key, sidecarId]);
+  // Reset to the first page whenever the account, provider, or selected scope
+  // changes — the old offset is meaningless against a different result set.
+  const pageScope = JSON.stringify([providerId, accountId, scope.key, sidecarId]);
   const [previousScope, setPreviousScope] = useState(pageScope);
   if (pageScope !== previousScope) {
     setPreviousScope(pageScope);
