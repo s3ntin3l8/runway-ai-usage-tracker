@@ -19,11 +19,14 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import inspect
 import logging
 import math
 import re
 import time
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from typing import cast
 
 from fastapi import Cookie, Depends, Header, HTTPException, Request
 from sqlmodel import Session
@@ -31,6 +34,7 @@ from sqlmodel import Session
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.net import LOOPBACK_HOSTS
+from app.core.rate_limit import check_admin_key_rate_limit, record_admin_key_failure
 from app.core.replay import claim_signature
 from app.core.sessions import verify_session
 from app.core.utils import scrub_log
@@ -213,6 +217,53 @@ def resolve_auth(
     return AuthResult(False, "none")
 
 
+def _enforce_admin_key_rate_limit(request: Request, x_admin_key: str | None) -> None:
+    if not x_admin_key:
+        return
+    retry_after = check_admin_key_rate_limit(request)
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many failed admin key attempts. Try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
+def _record_failed_admin_key(request: Request, x_admin_key: str | None) -> None:
+    if x_admin_key:
+        record_admin_key_failure(request)
+
+
+def _resolve_request_session(request: Request) -> tuple[Session, Callable[[], None]]:
+    """Open a DB session honoring FastAPI dependency overrides when present."""
+    app_obj = getattr(request, "app", None)
+    overrides = getattr(app_obj, "dependency_overrides", None)
+    provider = (
+        overrides.get(get_session, get_session) if isinstance(overrides, dict) else get_session
+    )
+    supplied = provider()
+    if inspect.isgenerator(supplied):
+        gen = cast(Iterator[Session], supplied)
+        return next(gen), supplied.close
+    return cast(Session, supplied), lambda: None
+
+
+def _is_valid_scoped_key(request: Request, x_admin_key: str | None) -> bool:
+    """True when *x_admin_key* is a valid, active ``usage:read`` scoped key."""
+    from app.services import api_keys
+
+    if not x_admin_key or not x_admin_key.startswith(api_keys.KEY_PREFIX):
+        return False
+    session, close_session = _resolve_request_session(request)
+    try:
+        return (
+            api_keys.authenticate(session, x_admin_key, api_keys.USAGE_READ, touch=False)
+            is not None
+        )
+    finally:
+        close_session()
+
+
 async def require_admin_key(
     request: Request,
     x_admin_key: str = Header(default=None),
@@ -229,6 +280,7 @@ async def require_admin_key(
     legacy `request.state.admin_actor` string) so the audit log can attribute
     the mutation. See `app.services.audit_log`.
     """
+    _enforce_admin_key_rate_limit(request, x_admin_key)
     result = resolve_auth(
         request,
         x_admin_key=x_admin_key,
@@ -237,6 +289,8 @@ async def require_admin_key(
     request.state.auth = result
     request.state.admin_actor = result.actor
     if not result.authenticated:
+        if not await asyncio.to_thread(_is_valid_scoped_key, request, x_admin_key):
+            _record_failed_admin_key(request, x_admin_key)
         raise HTTPException(status_code=403, detail="Invalid or missing admin key")
 
 
@@ -259,16 +313,26 @@ def require_usage_read(
     only consulted for GET/HEAD, and arrives in the same ``X-Admin-Key``
     header so an existing client just swaps the value.
     """
+    _enforce_admin_key_rate_limit(request, x_admin_key)
     result = resolve_auth(request, x_admin_key=x_admin_key, session_cookie=session_cookie)
-    if not result.authenticated and request.method in _READ_METHODS:
+    is_scoped_key = False
+    if not result.authenticated:
         from app.services import api_keys
 
-        key = api_keys.authenticate(session, x_admin_key, api_keys.USAGE_READ)
-        if key is not None:
-            result = AuthResult(True, "scoped-key", actor_id=f"api-key:{key.name}")
+        if request.method in _READ_METHODS:
+            key = api_keys.authenticate(session, x_admin_key, api_keys.USAGE_READ)
+            if key is not None:
+                result = AuthResult(True, "scoped-key", actor_id=f"api-key:{key.name}")
+        elif (
+            api_keys.authenticate(session, x_admin_key, api_keys.USAGE_READ, touch=False)
+            is not None
+        ):
+            is_scoped_key = True
     request.state.auth = result
     request.state.admin_actor = result.actor
     if not result.authenticated:
+        if not is_scoped_key:
+            _record_failed_admin_key(request, x_admin_key)
         raise HTTPException(status_code=403, detail="Invalid or missing admin key")
 
 
