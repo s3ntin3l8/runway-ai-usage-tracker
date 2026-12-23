@@ -171,7 +171,14 @@ services:
       - traefik.http.routers.runway.middlewares=chain-authentik@file
 ```
 
-The bypass routers carry `runway-strip-identity` too: they skip SSO, so nothing else removes client-sent identity headers there. If your Traefik does not have that middleware (not the bundled compose file), define it with the four default headers set to `""`, as in §2.
+The bypass routers carry `runway-strip-identity` too: they skip SSO, so nothing else removes client-sent identity headers there. If your Traefik does not have that middleware (not the bundled compose file), define it with these labels on the `runway` service:
+
+```yaml
+      - traefik.http.middlewares.runway-strip-identity.headers.customrequestheaders.X-Forwarded-User=
+      - traefik.http.middlewares.runway-strip-identity.headers.customrequestheaders.X-Forwarded-Email=
+      - traefik.http.middlewares.runway-strip-identity.headers.customrequestheaders.X-Forwarded-Groups=
+      - traefik.http.middlewares.runway-strip-identity.headers.customrequestheaders.Remote-User=
+```
 
 `.service=runway` on the extra routers is required — Traefik otherwise assumes a service named after the router (`runway-ingest`, which doesn't exist). The explicit `priority=100` guarantees the path-scoped routers win over the Host-only one regardless of how Traefik's default rule-length priority happens to compute; don't rely on the default.
 
