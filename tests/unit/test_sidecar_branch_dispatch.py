@@ -51,7 +51,9 @@ def test_only_the_tagless_manual_run_is_build_only():
     }
     assert build_only == {"sidecar-release.yml:build": "${{ inputs.tag == '' }}"}
     # The same run publishes nothing: upload needs a tag.
-    assert _workflow("sidecar-release.yml")["jobs"]["upload"]["if"] == "${{ inputs.tag != '' }}"
+    assert _workflow("sidecar-release.yml")["jobs"]["upload"]["if"] == (
+        "${{ !cancelled() && inputs.tag != '' && needs.build.outputs.assets-ready == 'true' }}"
+    )
 
 
 @pytest.mark.parametrize("caller", ["release-please.yml:build-sidecar", "sidecar-edge.yml:build"])
