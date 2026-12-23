@@ -16,6 +16,12 @@ name: Frozen Verifier
 # whether a release ships was never asked there. The release path is
 # unchanged: it is this workflow, dispatched with a release tag.
 #
+# A push to `main` builds Linux and Windows only. macOS runners are scarce,
+# `sidecar-edge.yml` asks for one on the same push, and a runner that never
+# arrives turns `main` red without a defect. The nightly run and a manual
+# dispatch (so every release check) still cover all four builds, which finds a
+# macOS packaging regression within a day.
+#
 # The job is advisory: it never decided whether a pull request merged, so
 # moving it off the pull-request path does not weaken a gate. It still runs
 # on every push to `main` and nightly, and the nightly is the canary for
@@ -66,10 +72,39 @@ jobs:
           name: captured-release-updates
           path: captured-release
           if-no-files-found: error
+  # A job of its own, because an `if:` on steps would still request the runner.
+  plan-matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      include: ${{ steps.plan.outputs.include }}
+    steps:
+      - id: plan
+        shell: python
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          import json
+          import os
+
+          include = [
+              {"os": "ubuntu-latest", "spec": "linux-cli", "platform": "Linux-CLI",
+               "binary": "dist/runway-sidecar-cli"},
+              {"os": "ubuntu-latest", "spec": "linux", "platform": "Linux",
+               "binary": "dist/RunwaySidecar"},
+              {"os": "windows-latest", "spec": "windows", "platform": "Windows",
+               "binary": "dist/RunwaySidecar.exe"},
+              {"os": "macos-latest", "spec": "macos", "platform": "macOS",
+               "binary": "dist/Runway Sidecar.app/Contents/MacOS/RunwaySidecar"},
+          ]
+          if os.environ["EVENT_NAME"] == "push":
+              include = [entry for entry in include if entry["spec"] != "macos"]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"include={json.dumps(include)}\n")
   frozen-verifier:
-    needs: capture-release
+    needs: [capture-release, plan-matrix]
     if: >-
-      always() && !cancelled() &&
+      always() && !cancelled() && needs.plan-matrix.result == 'success' &&
       (needs.capture-release.result == 'success' ||
        (needs.capture-release.result == 'skipped' &&
         (github.event_name != 'workflow_dispatch' || inputs.release-tag == '')))
@@ -77,23 +112,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            spec: linux-cli
-            platform: Linux-CLI
-            binary: dist/runway-sidecar-cli
-          - os: ubuntu-latest
-            spec: linux
-            platform: Linux
-            binary: dist/RunwaySidecar
-          - os: windows-latest
-            spec: windows
-            platform: Windows
-            binary: dist/RunwaySidecar.exe
-          - os: macos-latest
-            spec: macos
-            platform: macOS
-            binary: dist/Runway Sidecar.app/Contents/MacOS/RunwaySidecar
+        include: ${{ fromJSON(needs.plan-matrix.outputs.include) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
