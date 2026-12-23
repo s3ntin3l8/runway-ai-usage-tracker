@@ -20,7 +20,7 @@ def test_cli_prints_the_list_for_a_version_tag(capsys):
     assert capsys.readouterr().out.splitlines() == release_files("v1.0.0")
 
 
-@pytest.mark.parametrize("argv", [["edge"], [""], []])
+@pytest.mark.parametrize("argv", [["edge"], ["vfoo"], ["v"], [""], []])
 def test_cli_rejects_anything_but_a_version_tag(argv, capsys):
     assert main(argv) == 2
     assert capsys.readouterr().out == ""

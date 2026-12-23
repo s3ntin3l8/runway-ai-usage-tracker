@@ -6,6 +6,7 @@ names come from ``asset_names``, so a new platform is checked automatically.
 
 from __future__ import annotations
 
+import re
 import sys
 
 from scripts.sidecar_pkg import asset_names
@@ -22,7 +23,7 @@ def release_files(label: str) -> list[str]:
 def main(argv: list[str]) -> int:
     """Versioned releases only: ``edge`` carries extra ``.build.json`` files."""
     tag = argv[0] if len(argv) == 1 else ""
-    if not tag.startswith("v"):
+    if not re.match(r"v[0-9]", tag):
         print("usage: list_release_files <vX.Y.Z[-beta.N]>", file=sys.stderr)
         return 2
     print("\n".join(release_files(tag)))
