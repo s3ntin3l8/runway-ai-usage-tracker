@@ -78,6 +78,9 @@ that ignores every unfixed finding. A `not-fixed` Debian distro package is
 already recorded rather than blocked; that is the namespace and the fix state
 together, not a licence to ignore a fixable advisory or a Python package.
 
+Every entry names the same Runway issue, #1647, which summarises all exceptions
+and their expiry dates; a change to the document updates it in the same pass.
+
 The document has a single expiry horizon: every entry expires at the same instant,
 so the whole document is re-reviewed on one cycle and there is one deadline to
 track. This is a policy on the document, not a limit on a single entry — the

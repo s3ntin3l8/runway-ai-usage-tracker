@@ -4,7 +4,7 @@
     "aliases": ["GHSA-rr9w-vmjp-9cg9"],
     "package": "pillow",
     "reason": "Pillow 13.0.0 is the newest release on PyPI; pip-audit reports no fixed version. 13.1.0 is scheduled for 2027-01-02. The flaw is an ImageMath integer divide/modulo crash (INT32_MIN / -1) on a crafted mode-I image. Runway never calls ImageMath: Pillow only draws the tray glyph and packs this repo's own icon PNG.",
-    "issue": "#1627",
+    "issue": "#1647",
     "expires": "2027-01-16"
   }
 ]

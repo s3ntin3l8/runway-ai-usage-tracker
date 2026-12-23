@@ -32,7 +32,7 @@ def _entry(**overrides: str) -> dict:
         "aliases": ["GHSA-rr9w-vmjp-9cg9"],
         "package": "Pillow",
         "reason": "no patched release",
-        "issue": "#1627",
+        "issue": "#1647",
         "expires": "2027-01-16",
     }
     base.update(overrides)
@@ -89,7 +89,7 @@ def test_the_shipped_exception_covers_the_current_pillow_finding():
     result = evaluate(_report(_pillow()), load_allowlist(ALLOWLIST_PATH), NOW)
 
     assert result["errors"] == []
-    assert any("#1627" in notice for notice in result["notices"])
+    assert any("#1647" in notice for notice in result["notices"])
 
 
 def test_dependency_audit_uses_the_allowlist_and_skips_the_local_project():
