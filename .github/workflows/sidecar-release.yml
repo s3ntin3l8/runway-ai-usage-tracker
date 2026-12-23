@@ -5,9 +5,11 @@ name: Sidecar Release Build
 # release-please.yml (tag-push/release events don't fire when GITHUB_TOKEN
 # creates the tag/release, hence the explicit call there).
 #
-# * `tag` empty  → build-only: the signed asset set is left as the
-#   `sidecar-release-assets` workflow artifact (handy for testing the .dmg /
-#   setup.exe from a branch before merging).
+# * `tag` empty  → build-only, nothing is published. Run from main, the signed
+#   asset set is left as the `sidecar-release-assets` workflow artifact. Run
+#   from a branch (handy for testing the .dmg / setup.exe before merging),
+#   signing is skipped and only the unsigned per-platform `sidecar-<platform>`
+#   artifacts are left.
 # * `tag` set    → rebuild that tag and (re)upload its assets to the release.
 on:
   workflow_dispatch:
@@ -56,6 +58,7 @@ jobs:
       label: ${{ needs.resolve.outputs.label }}
       # Publishing to a release ships what built; a build-only run stays strict.
       allow-partial: ${{ inputs.tag != '' }}
+      build-only: ${{ inputs.tag == '' }}
 
   upload:
     needs: [resolve, build]

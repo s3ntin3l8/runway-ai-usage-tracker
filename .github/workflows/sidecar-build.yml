@@ -17,6 +17,9 @@ name: Sidecar Build
 # The `attest` job then writes SHA256SUMS.txt and Sigstore keyless signatures
 # (.sigstore.json bundles, GitHub OIDC — no secrets) for every asset, and uploads the whole
 # set as the `sidecar-release-assets` artifact for the caller to publish.
+# The one exception: a `build-only` run from a ref other than main skips
+# `attest` (the pinned identity is main's, so it could never verify) and leaves
+# only the per-platform `sidecar-<platform>` artifacts.
 # Signing is ad-hoc on macOS and absent on Windows (see docs/sidecar.md).
 
 on:
@@ -36,6 +39,11 @@ on:
         type: string
       allow-partial:
         description: Attest/publish whatever built even if a platform leg failed (edge, releases).
+        required: false
+        type: boolean
+        default: false
+      build-only:
+        description: Nothing gets published, so skip `attest` when not running on main.
         required: false
         type: boolean
         default: false
@@ -265,7 +273,9 @@ jobs:
 
   attest:
     needs: build
-    if: ${{ !cancelled() && (needs.build.result == 'success' || inputs.allow-partial) }}
+    # Only a build-only run may skip signing: a publishing caller leaves
+    # `build-only` false, and off main its verification fails instead.
+    if: ${{ !cancelled() && (needs.build.result == 'success' || inputs.allow-partial) && (!inputs.build-only || github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-latest
     outputs:
       assets-ready: ${{ steps.ready.outputs.assets-ready }}
