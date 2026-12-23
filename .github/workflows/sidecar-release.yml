@@ -79,7 +79,8 @@ jobs:
 
   verify:
     needs: upload
-    if: ${{ !cancelled() && inputs.tag != '' }}
+    # Versioned releases only: the rolling `edge` set is published by sidecar-edge.yml.
+    if: ${{ !cancelled() && startsWith(inputs.tag, 'v') }}
     permissions:
       contents: read
       issues: write

@@ -19,5 +19,15 @@ def release_files(label: str) -> list[str]:
     return [*files, asset_names.CHECKSUMS_FILE, f"{asset_names.CHECKSUMS_FILE}.sigstore.json"]
 
 
+def main(argv: list[str]) -> int:
+    """Versioned releases only: ``edge`` carries extra ``.build.json`` files."""
+    tag = argv[0] if len(argv) == 1 else ""
+    if not tag.startswith("v"):
+        print("usage: list_release_files <vX.Y.Z[-beta.N]>", file=sys.stderr)
+        return 2
+    print("\n".join(release_files(tag)))
+    return 0
+
+
 if __name__ == "__main__":
-    print("\n".join(release_files(asset_names.release_label("stable", sys.argv[1]))))
+    raise SystemExit(main(sys.argv[1:]))
