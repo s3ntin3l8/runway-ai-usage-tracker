@@ -104,13 +104,14 @@ touched.
 
 | Audit | Scope | Outcome |
 |---|---|---|
+| [2026-12-repo-code-health.md](2026-12-repo-code-health.md) | Whole repository: stability, bugs, security, maintainability | 85 issues filed under epic #1653; nothing fixed in the report's own change |
 | [2026-10-webapp-ui-ux.md](2026-10-webapp-ui-ux.md) | Webapp UI/UX — accessibility, mobile ergonomics, data honesty | P0 and P1 findings fixed, guardrails added, the P2/P3 backlog filed as issues |
 | [2026-10-sidecar-source-authorization-delivery.md](2026-10-sidecar-source-authorization-delivery.md) | Sidecar sources — the Sources consent model | Frozen snapshot of the delivery plan; the durable reference is [`../source-consent.md`](../source-consent.md) |
 | [2026-10-sidecar-source-renewal-readiness-781.md](2026-10-sidecar-source-renewal-readiness-781.md) | Sidecar sources — renewal readiness | Frozen snapshot: implemented mechanisms against the remaining acceptance gates |
 
 ## Frozen snapshots
 
-The last two rows are **not** maintained reports. They are point-in-time
+The two `2026-10-sidecar-source-*` rows are **not** maintained reports. They are point-in-time
 records — an approved plan and a readiness inventory — frozen at
 the date they were written. Each carries a banner saying so.
 
