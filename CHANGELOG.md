@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.0](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.2.0...v3.3.0) (2026-12-23)
+
+
+### Features
+
+* **github:** read the Copilot CLI keychain entry and honour COPILOT_HOME ([b9c6658](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/b9c66581411750d66325ce44337eef5067880d29))
+* **pricing:** add Sonnet 5.6 and Opus 5.6 rates ([#1639](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1639)) ([b02bf9e](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/b02bf9ebecd38408b15af7c1741490b419ba55ec))
+
+
+### Bug Fixes
+
+* **sidecar:** investigate intermittent Keychain transport shutdown deadline failure ([a657fec](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/a657fecf915edbd4c2ec73756f5220cd7b5473ce))
+
 ## [3.2.0](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.1.0...v3.2.0) (2026-12-22)
 
 
