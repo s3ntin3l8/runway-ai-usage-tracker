@@ -23,6 +23,11 @@ jobs:
       contents: write
       pull-requests: write
     uses: s3ntin3l8/.github/.github/workflows/release-please.yml@main
+    # The release App can tag a release commit that is no longer HEAD; GITHUB_TOKEN
+    # cannot. With either secret unset, the workflow falls back to GITHUB_TOKEN.
+    secrets:
+      RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
   build-docker:
     needs: release-please
