@@ -19,6 +19,8 @@ concurrency:
 
 jobs:
   browser-boundaries:
+    # Skipped on a release-please pull request (see docs/ci-cd.md).
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'release-please--')) }}
     name: Browser boundaries (Chromium, Firefox and WebKit)
     runs-on: ubuntu-24.04
     # The image carries the browsers and their system dependencies, so this
@@ -132,6 +134,8 @@ jobs:
           name: browser-security-report
           path: webapp/playwright-report
   proxy-trust-boundaries:
+    # Skipped on a release-please pull request (see docs/ci-cd.md).
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'release-please--')) }}
     name: Real reverse-proxy trust boundaries
     runs-on: ubuntu-24.04
     # The proxy test needs the Python set and Docker; it needs no browser, so
@@ -159,6 +163,8 @@ jobs:
           export RUNWAY_CONFIG_DIR="$(mktemp -d)"
           .venv/bin/pytest tests/security/test_real_proxy.py
   native-windows-recovery:
+    # Skipped on a release-please pull request (see docs/ci-cd.md).
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.user.login == 'github-actions[bot]' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'release-please--')) }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:

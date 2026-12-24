@@ -21,11 +21,11 @@ check on `main`; everything else is advisory.
 | `image-security-arm64.yml` | PR touching the image inputs, manual | The same candidate scan as a native build on an ARM runner. | no |
 | `release-image-audit.yml` | manual (`image` = `ghcr.io/…@sha256:<digest>`) | Inventory and audit of one immutable released image. | no |
 | `windows-native-suite.yml` | push to `main`, nightly, manual | The whole pytest suite on a native Windows runner in four shards. `scripts/pytest_shard.py` keeps whole modules together and balances by per-platform durations in `tests/shard_durations.{linux,windows}.json`; `make shard-weights` re-measures Linux, the manual `record-weights` input records Windows. | no |
-| `frozen-verifier.yml` | push to `main`, nightly, manual | Builds the sidecar with PyInstaller on each platform and verifies the frozen binary against a signed fixture. Dispatch with `release-tag` to check a released version. | no |
+| `frozen-verifier.yml` | push to `main`, nightly, manual | Builds the sidecar with PyInstaller on each platform and verifies the frozen binary against a signed fixture. A push builds Linux (CLI and tray) and Windows only; the nightly and manual runs add macOS. Dispatch with `release-tag` to check a released version on all four builds. | no |
 | `keychain-synthetic.yml` | manual | macOS Keychain investigation harness: runs one synthetic case (`case` input) against a throwaway keychain. Evidence lives under [`evidence/`](evidence/README.md). | no |
 | `release-please.yml` | push to `main`, manual (`main` only) | Opens/updates the release PR; on release, publishes the image and builds the sidecar. See [Releases](#releases). | no |
-| `sidecar-build.yml` | reusable (`workflow_call`) | The sidecar build matrix: macOS `.dmg`, Windows NSIS `-setup.exe`, `.zip`/`.tar.gz` self-update payloads for all four targets, then an `attest` job writing `SHA256SUMS.txt` and Sigstore keyless `.sigstore.json` bundles. Asset names come from `scripts/sidecar_pkg/asset_names.py`; `tests/unit/test_sidecar_release_contract.py` pins the contract. See [`sidecar-build.md`](sidecar-build.md). | no |
-| `sidecar-release.yml` | manual (`tag` input) | Wrapper around `sidecar-build.yml`; an empty `tag` builds artifacts only (installer testing from a branch), a tag uploads to that release. | no |
+| `sidecar-build.yml` | reusable (`workflow_call`) | The sidecar build matrix: macOS `.dmg`, Windows NSIS `-setup.exe`, `.zip`/`.tar.gz` self-update payloads for all four targets, then an `attest` job writing `SHA256SUMS.txt` and Sigstore keyless `.sigstore.json` bundles (skipped on a build-only run from a ref other than `main`, which leaves only the `sidecar-<platform>` artifacts). Asset names come from `scripts/sidecar_pkg/asset_names.py`; `tests/unit/test_sidecar_release_contract.py` pins the contract. See [`sidecar-build.md`](sidecar-build.md). | no |
+| `sidecar-release.yml` | manual (`tag` input) | Wrapper around `sidecar-build.yml`; an empty `tag` publishes nothing: from `main` it leaves the signed `sidecar-release-assets` artifact, from a branch (installer testing) it skips signing and leaves only the unsigned `sidecar-<platform>` artifacts. A tag uploads to that release. | no |
 | `sidecar-edge.yml` | push to `main` touching sidecar, installer or the bundled `app/` modules | Builds with `label: edge` (version `<base>+edge.<sha>`) and overwrites the `edge` prerelease. `allow-partial` lets one flaky platform leg fail without blocking the rest. `tests/unit/test_sidecar_edge_app_paths.py` fails when the `paths:` filter stops covering the `app/` import closure the bundle carries. | no |
 | `npm-audit-weekly.yml` | Mondays, manual | Audits the whole `webapp/` tree at every severity; the list goes to the job summary and one tracking issue labelled `npm-audit`. | no |
 | `hermes.yml` | PR `opened` / `ready_for_review`, `@s3ntin3l8-hermes Review` comment | Automated PR review, once per PR. No `synchronize` trigger, so pushes never start a review loop. Skips `mullion/task-*` and release-please PRs. | no |
@@ -35,6 +35,11 @@ check on `main`; everything else is advisory.
 
 Dependabot updates GitHub Actions, pip, npm, pre-commit hooks and Docker weekly.
 `.secrets.baseline` is tracked in git because CI's detect-secrets gate needs it.
+
+A release-please pull request (opened by `github-actions[bot]`, from a
+`release-please--` branch of this repository) skips `windows/specific` and all
+three `security-validation.yml` jobs: it only changes versions, the changelog
+and lockfiles, and the code was already tested on the way to `main`.
 
 ### CI/CD jobs
 
@@ -159,6 +164,14 @@ commands are in [`SECURITY.md`](SECURITY.md). Releases are stable: the
 `3.0.0-beta.N` series ended with `v3.0.0`, and versions now follow
 Conventional Commits. The beta channel and its `:beta` image tag stay for a
 future prerelease, but nothing publishes them now.
+
+A sidecar leg that fails or never gets a runner does not hold back the others
+(`allow-partial`): the platforms that built are signed and published, and
+`sidecar-verify-release.yml` fails the run and opens an issue naming the missing
+files. Within 3 days, `gh run rerun <run id> --failed` builds them and re-signs
+the set; later, use `sidecar-release.yml` with the tag. The issue closes once
+every file is on the release. Until then a sidecar on the missing platform is
+offered an update it cannot download.
 
 ### The release PR's checks
 

@@ -40,9 +40,21 @@ export function SessionsBrowser({
   // marked active until the user clicks one.
   const [sortBy, setSortBy] = useState<SessionSortKey | 'recent'>('recent');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
-  // Reset to the first page whenever the scope, a filter, or the sort changes — the
-  // old offset is meaningless against a reordered or differently-sized result.
-  const pageScope = JSON.stringify([scope.key, sidecarId, project, model, branch, hideSubagents, sortBy, sortDir]);
+  // Reset to the first page whenever the account, provider, scope, filter,
+  // or sort changes — the old offset is meaningless against a reordered or
+  // differently-sized result.
+  const pageScope = JSON.stringify([
+    providerId,
+    accountId,
+    scope.key,
+    sidecarId,
+    project,
+    model,
+    branch,
+    hideSubagents,
+    sortBy,
+    sortDir,
+  ]);
   const [previousScope, setPreviousScope] = useState(pageScope);
   if (pageScope !== previousScope) {
     setPreviousScope(pageScope);

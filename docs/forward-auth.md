@@ -4,6 +4,15 @@ Runway has no built-in OIDC client. It trusts an identity header asserted by a f
 
 Other providers: oauth2-proxy and Authelia inject `X-Forwarded-User` (and optionally `X-Forwarded-Email` / `X-Forwarded-Groups`), which already match the defaults of `FORWARD_AUTH_USER_HEADER`, `FORWARD_AUTH_EMAIL_HEADER` and `FORWARD_AUTH_GROUPS_HEADER`. Cloudflare Access and Tailscale terminate identity at the edge; forward the asserted user header from a fixed proxy IP listed in `TRUSTED_PROXY_IPS`. A CGI-style `Remote-User` header is accepted as a fallback only while `FORWARD_AUTH_USER_HEADER` is left at its default.
 
+## When identity headers are honoured
+
+Both must be true:
+
+1. The request comes from an IP in `TRUSTED_PROXY_IPS`.
+2. Forward-auth is in effect. `FORWARD_AUTH_ENABLED=true` or `false` decides it. When unset or blank, it is on only if `FORWARD_AUTH_USER_HEADER` differs from `X-Forwarded-User` (header names are case-insensitive) or `FORWARD_AUTH_ALLOWED_USERS` / `FORWARD_AUTH_ALLOWED_GROUPS` has an entry. Changing only the email or groups header names does not turn it on.
+
+So a provider using the default header names with no allow-list needs `FORWARD_AUTH_ENABLED=true`. The switch does not protect the headers: the proxy must still strip client-sent identity headers. When `TRUSTED_PROXY_IPS` is set but forward-auth is off, the server logs a warning at startup and uses those IPs for rate limiting only.
+
 ## 1. Authentik: Proxy Provider + Outpost
 
 1. In Authentik, create a **Provider** → *Proxy Provider*, mode **"Forward auth (single application)"**, pointed at Runway's external URL (e.g. `https://runway.example.com`).
@@ -24,13 +33,16 @@ services:
       - "traefik.http.routers.runway.rule=Host(`runway.example.com`)"
       - "traefik.http.routers.runway.entrypoints=websecure"
       - "traefik.http.routers.runway.tls.certresolver=le"
-      - "traefik.http.routers.runway.middlewares=authentik@docker"
+      # Strip client-sent identity headers first, then authenticate.
+      - "traefik.http.routers.runway.middlewares=runway-strip-identity@docker,authentik@docker"
       - "traefik.http.services.runway.loadbalancer.server.port=8765"
       # The forward-auth middleware itself, pointed at the Authentik outpost:
       - "traefik.http.middlewares.authentik.forwardauth.address=http://authentik-outpost:9000/outpost.goauthentik.io/auth/traefik"
       - "traefik.http.middlewares.authentik.forwardauth.trustForwardHeader=true"
       - "traefik.http.middlewares.authentik.forwardauth.authResponseHeaders=X-authentik-username,X-authentik-groups,X-authentik-email,X-authentik-uid,X-authentik-name"
 ```
+
+`runway-strip-identity` is defined by the labels in `docker-compose.traefik.yml`; keep those labels. Order matters: Traefik runs the list left to right, so stripping must come before `forwardAuth` or it removes the provider's headers too. It covers the default header names (`X-Forwarded-User`, `-Email`, `-Groups`, `Remote-User`); custom names such as Authentik's need their own stripping, shown below. A router takes its middlewares from one label, so a list of your own replaces the bundled one.
 
 `authResponseHeaders` is what makes the outpost's identity headers actually reach the `runway` container — without it Traefik strips them. Other proxies (nginx `auth_request`, Caddy `forward_auth`) follow the same shape: authenticate against the outpost, then forward its response headers through to the upstream.
 
@@ -39,6 +51,7 @@ services:
 > ```yaml
 > http:
 >   middlewares:
+>     # runway-strip-identity@docker (default header names) comes from the compose labels.
 >     strip-identity:
 >       headers:
 >         customRequestHeaders:
@@ -47,7 +60,7 @@ services:
 >           X-authentik-groups: ""
 >     chain-authentik:
 >       chain:
->         middlewares: [strip-identity, authentik@docker]
+>         middlewares: [runway-strip-identity@docker, strip-identity, authentik@docker]
 > ```
 >
 > Defining the chain once in shared config also means a later security fix is not repeated per app.
@@ -62,7 +75,11 @@ DB_ENCRYPTION_KEY=<fernet-key>
 CORS_ORIGINS=https://runway.example.com
 
 # Trust only Traefik's container/network IP — never a range you don't control.
+# (These IPs also count for per-client rate limiting; RATE_LIMIT_PROXY_IPS is
+# only for proxies that do not authenticate.)
 TRUSTED_PROXY_IPS=10.0.0.2
+# Explicit opt-in (the custom header names below would also imply it).
+FORWARD_AUTH_ENABLED=true
 
 # Authentik's native outpost headers — no proxy-side renaming needed.
 FORWARD_AUTH_USER_HEADER=X-authentik-username
@@ -75,7 +92,7 @@ FORWARD_AUTH_ALLOWED_GROUPS=runway-admins
 
 # Optional but recommended: a break-glass key for scripts, or for recovery if
 # Authentik is ever unreachable. Never entered in the browser once SSO works.
-# Genuinely optional here only because TRUSTED_PROXY_IPS is set above — on a
+# Genuinely optional here only because forward-auth is set up above — on a
 # non-loopback bind, the startup gate requires at least one of the two (see
 # SECURITY.md → Multi-Host Startup Gates).
 ADMIN_API_KEY=<strong secret>
@@ -92,6 +109,7 @@ curl -s https://runway.example.com/api/v1/system/settings | jq '.is_authenticate
 ```
 
 If `is_authenticated` is `false`:
+- If `auth_methods` lacks `forward_auth`, forward-auth is not in effect: see [above](#when-identity-headers-are-honoured).
 - Confirm `TRUSTED_PROXY_IPS` matches the actual source IP Runway sees for proxied requests (log it if unsure — a Docker network IP, not the proxy's public IP).
 - Confirm the outpost's `authResponseHeaders` (or nginx/Caddy equivalent) actually forwards the three headers — inspect them with `curl -v` against the outpost directly, or temporarily log request headers server-side.
 - If `FORWARD_AUTH_ALLOWED_GROUPS`/`_USERS` is set, confirm your Authentik group name matches exactly (case-sensitive, split on `,` or `|`/whitespace).
@@ -136,6 +154,7 @@ services:
       - traefik.http.routers.runway-ingest.tls.certresolver=le
       - traefik.http.routers.runway-ingest.priority=100
       - traefik.http.routers.runway-ingest.service=runway
+      - traefik.http.routers.runway-ingest.middlewares=runway-strip-identity@docker
 
       # Immutable static assets bypass SSO too — no user data, already
       # served with a far-future Cache-Control by Runway's own
@@ -145,6 +164,7 @@ services:
       - traefik.http.routers.runway-static.tls.certresolver=le
       - traefik.http.routers.runway-static.priority=100
       - traefik.http.routers.runway-static.service=runway
+      - traefik.http.routers.runway-static.middlewares=runway-strip-identity@docker
 
       # PWA lifecycle files bypass SSO too — see explanation above. Without
       # this, a client whose SSO session lapses can never receive an updated
@@ -154,12 +174,22 @@ services:
       - traefik.http.routers.runway-pwa.tls.certresolver=le
       - traefik.http.routers.runway-pwa.priority=100
       - traefik.http.routers.runway-pwa.service=runway
+      - traefik.http.routers.runway-pwa.middlewares=runway-strip-identity@docker
 
       # Everything else — the dashboard + admin API — stays SSO-gated.
       - "traefik.http.routers.runway.rule=Host(`runway.example.com`)"
       - traefik.http.routers.runway.entrypoints=websecure
       - traefik.http.routers.runway.tls.certresolver=le
       - traefik.http.routers.runway.middlewares=chain-authentik@file
+```
+
+The bypass routers carry `runway-strip-identity` too: they skip SSO, so nothing else removes client-sent identity headers there. If your Traefik does not have that middleware (not the bundled compose file), define it with these labels on the `runway` service:
+
+```yaml
+      - traefik.http.middlewares.runway-strip-identity.headers.customrequestheaders.X-Forwarded-User=
+      - traefik.http.middlewares.runway-strip-identity.headers.customrequestheaders.X-Forwarded-Email=
+      - traefik.http.middlewares.runway-strip-identity.headers.customrequestheaders.X-Forwarded-Groups=
+      - traefik.http.middlewares.runway-strip-identity.headers.customrequestheaders.Remote-User=
 ```
 
 `.service=runway` on the extra routers is required — Traefik otherwise assumes a service named after the router (`runway-ingest`, which doesn't exist). The explicit `priority=100` guarantees the path-scoped routers win over the Host-only one regardless of how Traefik's default rule-length priority happens to compute; don't rely on the default.
@@ -211,7 +241,7 @@ A large gap points at the forwardAuth round trip, not Runway.
 
 ## 7. Stabilizing `TRUSTED_PROXY_IPS`
 
-`TRUSTED_PROXY_IPS` is an **exact IP match, not a CIDR** (see [SECURITY.md](SECURITY.md#authentication)). If your reverse proxy's container IP isn't pinned on its Docker network, it's assigned in creation order and can drift the next time that container is recreated — silently breaking forward-auth trust (Runway falls back to the admin key / a 403, rather than failing open).
+`TRUSTED_PROXY_IPS` is an **exact IP match, not a CIDR** (see [SECURITY.md](SECURITY.md#authentication)). `RATE_LIMIT_PROXY_IPS` matches the same way, so the pinning below applies to it too. If your reverse proxy's container IP isn't pinned on its Docker network, it's assigned in creation order and can drift the next time that container is recreated — silently breaking forward-auth trust (Runway falls back to the admin key / a 403, rather than failing open).
 
 Fix: pin a static IP for the proxy service on its network. This requires the network to already have a defined subnet (check with `docker network inspect <network> --format '{{json .IPAM}}'` — if it shows a `Subnet`, you're set):
 

@@ -163,7 +163,7 @@ stored Fernet-encrypted in `system_config`, and separate from
 
 When `APP_HOST != 127.0.0.1` the server refuses to start without
 `DB_ENCRYPTION_KEY`, `TLS_TERMINATED=1`, an explicit `CORS_ORIGINS` list, and
-either `ADMIN_API_KEY` or `TRUSTED_PROXY_IPS`. Sidecar payloads carry tokens
+either `ADMIN_API_KEY` or forward-auth. Sidecar payloads carry tokens
 (HMAC is not confidentiality), and the "no key configured" bypass opens only on a
 loopback bind, so at least one real admin gate must exist off-loopback. See
 [SECURITY](SECURITY.md).

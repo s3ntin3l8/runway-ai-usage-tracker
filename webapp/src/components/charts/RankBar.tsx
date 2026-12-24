@@ -3,6 +3,7 @@
 // Shared by the Top Models, Top Projects, Top Sessions and Top Hosts cards.
 
 import { useMemo } from 'react';
+import { format as echartsFormat } from 'echarts/core';
 import { EChart } from './EChart';
 import { AccessibleSummary } from './accessibleSummary';
 import { baseAxisStyle, baseTooltip, useChartTokens } from './theme';
@@ -156,13 +157,13 @@ export function RankBar({
           formatter: (params: { name: string; value: number; dataIndex: number }[]) => {
             const p = params[0];
             const row = sorted[p.dataIndex];
-            const lines = [`${p.name}: ${format(p.value)}`];
+            const lines = [`${echartsFormat.encodeHTML(p.name)}: ${format(p.value)}`];
             const reported = row ? disclosedReported(row, format) : undefined;
             if (reported !== undefined) {
               lines.push(`<span style="opacity:.6">Reported: ${format(reported)}</span>`);
             }
             if (row?.sub) {
-              lines.push(`<span style="opacity:.6">${row.sub}</span>`);
+              lines.push(`<span style="opacity:.6">${echartsFormat.encodeHTML(row.sub)}</span>`);
             }
             return lines.join('<br/>');
           },
@@ -230,11 +231,11 @@ export function RankBar({
           const r = sorted[idx];
           if (!r) return '';
 
-          const lines: string[] = [`<b>${r.label}</b>`];
+          const lines: string[] = [`<b>${echartsFormat.encodeHTML(r.label)}</b>`];
           for (const p of params) {
             const val = p.value;
             if (val > 0) {
-              lines.push(`${p.seriesName}: ${format(val)}`);
+              lines.push(`${echartsFormat.encodeHTML(p.seriesName)}: ${format(val)}`);
             }
           }
           lines.push(`<span style="opacity:.6">Total: ${format(r.value)}</span>`);
@@ -245,7 +246,7 @@ export function RankBar({
             lines.push(`<span style="opacity:.6">Reported: ${format(reported)}</span>`);
           }
           if (r.sub) {
-            lines.push(`<span style="opacity:.6">${r.sub}</span>`);
+            lines.push(`<span style="opacity:.6">${echartsFormat.encodeHTML(r.sub)}</span>`);
           }
           return lines.join('<br/>');
         },
