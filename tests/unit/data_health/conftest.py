@@ -90,6 +90,17 @@ def make_event(session: Session, *, event_id: str = "x", **overrides) -> UsageEv
     return ev
 
 
+def make_side_call(session: Session, *, event_id: str = "x", **overrides) -> UsageEvent:
+    """A Claude Code telemetry side call: a session, but no cwd and no repository."""
+    ev = make_event(
+        session, event_id=event_id, **{"provider_id": "anthropic", "session_id": "s1", **overrides}
+    )
+    ev.event_id = f"otel|{event_id}"
+    session.add(ev)
+    session.commit()
+    return ev
+
+
 def make_config(
     session: Session, *, provider_id: str, account_id: str, **overrides
 ) -> ProviderConfig:

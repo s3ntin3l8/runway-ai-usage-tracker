@@ -200,7 +200,17 @@ what distinguishes a parent folder from a different repository the session
 merely touched.
 
 Rows stored under an older rule are relabelled by the `worktree_project_labels`
-Data Health check, which prefers a session's `project_ref` over its `cwd`.
+Data Health check, which prefers a session's `project_ref` over its `cwd`. A
+session that reported none takes the repository its root directory reported in any
+other session (same host) before falling back to the folder's name. That is the
+mapping `inconsistent_project_labels` uses, so the two repairs never undo each other.
+
+**Claude Code side calls** (`otel|…` events: titles, summaries, suggestions) name a
+session but no `cwd`. At the end of each ingest batch they take the label their
+session carried at that time — the last labelled event at or before the call, else
+the first after it — also when the transcript arrives later than the call
+(`app/services/maintenance/side_call_labels.py`). A session without a labelled event
+leaves them unlabelled.
 
 ### Which events get a `project_ref`
 

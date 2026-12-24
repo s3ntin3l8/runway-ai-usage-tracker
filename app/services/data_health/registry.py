@@ -44,6 +44,9 @@ from app.services.data_health.checks.orphan_gauge_series import OrphanGaugeSerie
 from app.services.data_health.checks.path_shaped_projects import PathShapedProjectsCheck
 from app.services.data_health.checks.pending_events import PendingEventsCheck
 from app.services.data_health.checks.rollup_drift import RollupDriftCheck
+from app.services.data_health.checks.side_call_project_labels import (
+    SideCallProjectLabelsCheck,
+)
 from app.services.data_health.checks.stale_credential_rules import StaleCredentialRulesCheck
 from app.services.data_health.checks.stale_credential_sources import StaleCredentialSourcesCheck
 from app.services.data_health.checks.stale_priced_models import StalePricedModelsCheck
@@ -80,6 +83,7 @@ REGISTRY: list[Check] = [
     PathShapedProjectsCheck(),
     InconsistentProjectLabelsCheck(),
     WorktreeProjectLabelsCheck(),
+    SideCallProjectLabelsCheck(),
     CaseSplitProjectLabelsCheck(),
     CloudCoarseEventsCheck(),
     CloudEventsResetCheck(),

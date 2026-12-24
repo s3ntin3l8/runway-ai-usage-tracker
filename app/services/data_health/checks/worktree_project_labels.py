@@ -9,8 +9,10 @@ stored keep the label they were given until this check relabels them.
 
 The repair is the session relabel in `app/services/maintenance/project_labels.py`
 (shared with `scripts/consolidate_session_projects.py`). A session that reported
-a repository name keeps it: the relabel and `inconsistent_project_labels` agree,
-so applying one leaves nothing for the other.
+a repository name keeps it, and a directory that reported one in any other
+session gives that name: the relabel and `inconsistent_project_labels` read the
+same mapping, so applying one creates no findings for the other. A telemetry side
+call without any label is not in scope; `side_call_project_labels` covers it.
 """
 
 from __future__ import annotations
