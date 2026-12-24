@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.2](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.3.1...v3.3.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **security:** require explicit opt-in for forward-auth identity ([#1756](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1756)) ([3c2eea0](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/3c2eea01a25452bc5313ac50c649781eb69ec1e8))
+* **webapp:** escape chart tooltip labels with format.encodeHTML ([#1743](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1743)) ([347f2fa](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/347f2fa7aae6e936ba2a0ceb305bc1fe2de67242))
+* **webapp:** reset page number when switching provider or account ([#1742](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1742)) ([8b64f89](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/8b64f893d7ef250b0fb6ef46220105212fa64fd8))
+
 ## [3.3.1](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.3.0...v3.3.1) (2026-12-23)
 
 
