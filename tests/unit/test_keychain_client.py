@@ -308,7 +308,7 @@ from scripts.sidecar_pkg import keychain_worker as w
 started=threading.Event()
 exit_now=os._exit
 def exit_once_started(code):
-    started.wait()
+    started.wait(10)
     exit_now(code)
 os._exit=exit_once_started
 class API:
