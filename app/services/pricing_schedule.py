@@ -39,7 +39,7 @@ class Window(NamedTuple):
 
 #: name -> windows in which the row's multiplier applies.
 SCHEDULES: dict[str, tuple[Window, ...]] = {
-    # DeepSeek direct: 2x peak, 01:00-04:00 and 06:00-10:00 UTC, Mon-Fri
+    # DeepSeek direct and MiniMax's resale: 2x peak, 01:00-04:00 and 06:00-10:00 UTC, Mon-Fri
     # (https://api-docs.deepseek.com/quick_start/pricing, checked 2026-11-09).
     "deepseek_peak": (Window(WEEKDAYS, 1, 4), Window(WEEKDAYS, 6, 10)),
     # Ollama Cloud: half price "outside 12:00 and 18:00 UTC on weekdays and
