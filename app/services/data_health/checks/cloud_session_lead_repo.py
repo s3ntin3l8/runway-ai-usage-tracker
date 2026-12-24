@@ -15,8 +15,9 @@ repository* — the `project_ref` its labelled events name most often — is
 applied to its unlabelled events. The evidence is the labels the session
 already carries; the order of the repositories in the session list is
 alphabetical and means nothing, so it is never consulted. A session whose
-leading repositories tie, or that carries no label at all, is left alone and
-listed with the reason.
+leading repositories tie is left alone and listed with the reason. A session
+without any labelled event is not listed: that is usually a remote Cowork
+session, which has no repository.
 
 The finding carries counts only: the session id and the repository names stay
 out of the label and the detail. The repository itself appears in the sample,
@@ -51,7 +52,7 @@ _CONFIRMATION = (
     "I confirm these cloud sessions belong to the repository their labelled events name."
 )
 
-_TIE_REASON = "Two repositories tie for the most events in this session — it is left alone rather than guessed."
+_TIE_REASON = "Several repositories tie for the most events in this session — it is left alone rather than guessed."
 
 
 def _group_label(unlabelled: int) -> str:
@@ -97,9 +98,10 @@ class CloudSessionLeadRepoCheck(Check):
     def detect(self, session: Session) -> CheckReport:
         groups: list[FindingGroup] = []
         for plan in plan_cloud_session_lead_repos(session):
-            if plan.skipped_reason == "no_labelled_events":
-                # Usually a remote Cowork session, which works on documents or
-                # mail and has no repository: no label is its correct state.
+            if not plan.fixable and plan.skipped_reason != "tie":
+                # A tie is the only skip worth showing. The other one, no labelled event, is
+                # usually a remote Cowork session, which works on documents or mail and
+                # has no repository: no label is its correct state.
                 continue
             detail = _group_detail(
                 plan.unlabelled_events, plan.labelled_events, plan.candidate_repos
