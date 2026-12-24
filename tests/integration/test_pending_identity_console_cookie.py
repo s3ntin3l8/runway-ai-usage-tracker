@@ -547,3 +547,84 @@ async def test_console_cookie_manifest_retires_missing_same_store_fingerprint(wo
         assert_console_source_count(1)
     finally:
         env["cleanup"]()
+
+
+@pytest.mark.asyncio
+async def test_ingest_queued_behind_a_promotion_does_not_recreate_the_pending_row(
+    world, monkeypatch
+):
+    """A heartbeat that arrives while the verifier holds the identity lock must see the
+    tag that promotion commits, not the pending state from before it waited (#1759)."""
+    env = _console_cookie_replay_setup(world, monkeypatch)
+    engine, _cache = world
+    org_x, origin, source_id = env["org_x"], env["origin_1"], env["source_id_1"]
+    local, sidecar_id = env["local"], env["sidecar_id"]
+
+    from app.main import app
+    from app.services.collector_claude_identity import CollectorClaudeIdentity
+    from app.services.credential_sources import pending_cache_slot
+    from app.services.identity_lock import identity_lock
+    from scripts.sidecar_pkg.source_protocol import signed_headers
+    from scripts.sidecar_pkg.transport import signing_timestamp
+    from tests.fixtures.test_client import TestClient
+
+    body = json.dumps(
+        {
+            "provider": "sidecar",
+            "sidecar_id": sidecar_id,
+            "metrics": [
+                {
+                    "provider_id": "anthropic_console",
+                    "service_name": "Claude Console",
+                    "remaining": "Token",
+                    "unit": "cookie",
+                    "metadata": {
+                        "credential_origin": origin,
+                        "session_cookie": "sk-ant-sid01-console-old",  # pragma: allowlist secret
+                        "identity_pending": True,
+                        "keychain_consent": env["proof"],
+                    },
+                }
+            ],
+        }
+    ).encode()
+
+    async def ingest() -> httpx.Response:
+        path = "/api/v1/fleet/ingest"
+        headers = signed_headers(
+            local,
+            local["api_url"] + path,
+            local["api_key"],
+            signing_timestamp(),
+            "ingest",
+            body,
+        )
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+        ) as client:
+            return await client.post(path, content=body, headers=headers)
+
+    try:
+        env["sync_chrome_source"](TestClient(app))
+        assert (await ingest()).status_code == 200
+
+        async with identity_lock():
+            queued = asyncio.create_task(ingest())
+            # Let the request run until it parks on the lock.
+            await asyncio.sleep(0.5)
+            assert not queued.done()
+            # The promotion itself, as the verifier commits it under this lock.
+            assert await asyncio.to_thread(
+                CollectorClaudeIdentity()._commit_source_identity,
+                "anthropic_console",
+                pending_cache_slot("anthropic_console", source_id),
+                source_id,
+                org_x,
+            )
+        assert (await queued).status_code == 200
+
+        env["assert_no_pending_slot"](source_id)
+        env["assert_source_and_payload"](source_id, org_x)
+        env["assert_console_source_count"](1)
+    finally:
+        env["cleanup"]()
