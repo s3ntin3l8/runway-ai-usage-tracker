@@ -333,6 +333,18 @@ class TestCollectorSwap:
         assert _ids(engine) == {f"opencode-console|r{i}" for i in (1, 2, 3, 4)}
         assert _progress(engine) == (0, NOW_MS - 30 * DAY)
 
+    async def test_a_flag_with_nothing_left_below_the_window_is_cleared(self, engine):
+        with Session(engine) as s:
+            _seed_history(s)
+            _state(s, backfill_from_ms=COVERED)
+        before = _ids(engine)
+        client, calls = _console_log([NOW_MS - 18 * DAY])
+        async with client:
+            await _cycle(client)
+        assert [c for c in calls if "until" in c] == []
+        assert _ids(engine) == before
+        assert _progress(engine) == (0, COVERED)
+
     async def test_the_swap_leaves_sidecar_rows_inside_a_hole(self, engine):
         hole = (NOW_MS - 16 * DAY, NOW_MS - 13 * DAY)
         with Session(engine) as s:

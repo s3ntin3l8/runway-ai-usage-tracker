@@ -95,7 +95,7 @@ class OpenCodeConsoleOverlapCheck(Check):
             group_key=group_key,
             summary=(
                 f"Replace {plan.events} sidecar event(s) ({plan.tokens} tokens, "
-                f"${plan.cost_usd:.2f}) of {group_key} with the console log on its next read. "
+                f"${plan.cost_usd:.2f}) of {group_key} with the console log over its following reads. "
                 "Nothing is deleted until the console's copy is stored."
             ),
             counts={"events": plan.events, "tokens": plan.tokens},

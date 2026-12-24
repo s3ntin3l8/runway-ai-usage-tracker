@@ -6,8 +6,9 @@ That is what the sidecar cannot offer: neither Hermes nor OpenCode records which
 a call.
 
 ``GET /console/api/request-logs`` takes the console session cookies plus ``x-org-id``; ``since``
-(epoch ms), ``category=inference``, ``limit`` (at most 100), an optional ``userID`` and ``cursor``
-(the previous page's ``nextCursor``). It answers newest first with ``{items, nextCursor,
+(epoch ms), an optional ``until`` (epoch ms, used by the backfill), ``category=inference``,
+``limit`` (at most 100), an optional ``userID`` and ``cursor`` (the previous page's
+``nextCursor``). It answers newest first with ``{items, nextCursor,
 retentionDays}``; the log keeps 30 days.
 
 The pure mapping (:func:`event_from_item`) and the paging are separate from the loop so they can be
