@@ -9,10 +9,10 @@ mis-attributed (before #1564 every Hermes event was stamped on the one account t
 Rows cannot be matched one by one (Hermes reports per-session usage deltas, not per request), so the
 repair replaces by window and account.
 
-``apply`` only *schedules* it: it sets ``OpenCodeConsoleState.backfill_from_ms``. The collector's next
-good cycle reads the log back to that point and, in the transaction that stores the console's copy,
-deletes the sidecar rows of ``[backfill_from_ms, covered_since_ms)`` (see ``replace_sidecar_window``).
-A failing cycle deletes nothing and keeps the flag.
+``apply`` only *schedules* it: it sets ``OpenCodeConsoleState.backfill_from_ms``. The collector's
+following good cycles read the log below ``covered_since_ms`` back to that point, one page-capped step
+each, and in the transaction that stores a step's console copy delete the sidecar rows of the stretch
+it covered (see ``replace_sidecar_window``). A failing step deletes nothing and keeps the flag.
 """
 
 from __future__ import annotations

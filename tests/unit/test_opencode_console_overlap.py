@@ -4,6 +4,7 @@
 
 from datetime import UTC, datetime
 
+import httpx
 import pytest
 from sqlmodel import Session, select
 
@@ -95,6 +96,40 @@ def _ids(source):
         return {e.event_id for e in source.exec(select(UsageEvent)).all()}
     with Session(source) as s:
         return _ids(s)
+
+
+def _console_log(started, *, fail_below=False):
+    """A console holding one request per ``started`` (ms), filtering and paging like the real one:
+    newest first, ``since``/``until``/``limit``, an offset cursor. ``fail_below`` makes reads with
+    ``until`` (the backfill's) answer 500."""
+    log = [item(f"r{i}", started=ts) for i, ts in enumerate(sorted(started, reverse=True), 1)]
+    calls: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/orgs/current"):
+            return httpx.Response(200, json={"userId": "u1"})
+        q = dict(request.url.params)
+        calls.append(q)
+        if fail_below and "until" in q:
+            return httpx.Response(500, json={})
+        found = [
+            i for i in log if int(q["since"]) <= i["startedAt"] < int(q.get("until", NOW_MS + DAY))
+        ]
+        start, limit = int(q.get("cursor", 0)), int(q["limit"])
+        more = str(start + limit) if start + limit < len(found) else None
+        return httpx.Response(200, json={"items": found[start : start + limit], "nextCursor": more})
+
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler)), calls
+
+
+async def _cycle(client):
+    return await console.collect_account(client, FakeCollector())
+
+
+def _progress(engine):
+    with Session(engine) as s:
+        state = s.get(OpenCodeConsoleState, ACCOUNT)
+        return state.backfill_from_ms, state.covered_since_ms
 
 
 class TestPlanAndApply:
@@ -190,20 +225,14 @@ class TestCollectorSwap:
 
             rebuild_rollups_for_pairs(s, {("opencode", ACCOUNT)})
             s.commit()
-        pages = {
-            None: {
-                "items": [
-                    item("r1", started=NOW_MS - 18 * DAY),
-                    item("r2", started=NOW_MS - 14 * DAY),
-                ]
-            }
-        }
-        calls: list = []
-        async with client_for(pages, calls) as client:
-            report = await console.collect_account(client, FakeCollector())
+        client, calls = _console_log([NOW_MS - 18 * DAY, NOW_MS - 14 * DAY])
+        async with client:
+            report = await _cycle(client)
         assert (report.outcome, report.inserted) == ("ok", 2)
-        since = [int(c.url.params["since"]) for c in calls if c.url.path.endswith("/request-logs")]
-        assert since == [BACKFILL]
+        # the normal read, then one step below the covered window
+        [normal, step] = calls
+        assert "until" not in normal
+        assert (int(step["since"]), int(step["until"])) == (BACKFILL, COVERED + 1)
         # none of the sidecar rows survive; Zen, console, other account, newer and ancient do
         assert _ids(engine) == {
             "zen",
@@ -250,53 +279,68 @@ class TestCollectorSwap:
             state = s.get(OpenCodeConsoleState, ACCOUNT)
             assert (state.backfill_from_ms, state.covered_since_ms) == (BACKFILL, COVERED)
 
-    async def test_a_capped_read_lowers_coverage_only_to_the_oldest_request_it_got(
+    async def test_a_capped_backfill_continues_over_cycles_until_it_reaches_the_target(
         self, engine, monkeypatch
     ):
         monkeypatch.setattr(console, "MAX_PAGES", 1)
+        monkeypatch.setattr(console, "PAGE_SIZE", 2)
         with Session(engine) as s:
             _seed_history(s)
             _state(s, backfill_from_ms=BACKFILL)
-        pages = {
-            None: {"items": [item("r1", started=NOW_MS - 14 * DAY)], "nextCursor": "more"},
-            "more": {"items": []},
-        }
-        async with client_for(pages, []) as client:
-            report = await console.collect_account(client, FakeCollector())
-        assert report.outcome == "truncated"
+        client, calls = _console_log([NOW_MS - d * DAY for d in (13, 14, 18)])
+        async with client:
+            await _cycle(client)
+            # one step: back to the 14-day request only, so the 15/20-day rows stay
+            assert _progress(engine) == (BACKFILL, NOW_MS - 14 * DAY)
+            ids = _ids(engine)
+            assert {"sc0", "sc1"} <= ids and "sc2" not in ids
+            await _cycle(client)
+        assert _progress(engine) == (0, BACKFILL)
         ids = _ids(engine)
-        # read back to 14 days only: the 15/20-day rows stay, the 12-day one (newer than the
-        # oldest request read) is replaced
-        assert {"sc0", "sc1"} <= ids and "sc2" not in ids
+        assert not {"sc0", "sc1", "sc2", "go-raw"} & ids
+        assert {f"opencode-console|r{i}" for i in (1, 2, 3)} | {"newer", "ancient"} <= ids
+        # each step reads only below what the last one covered
+        assert [int(c["until"]) for c in calls if "until" in c] == [
+            COVERED + 1,
+            NOW_MS - 14 * DAY + 1,
+        ]
+
+    async def test_a_failing_backfill_step_keeps_the_account_healthy_and_the_rows(self, engine):
+        with Session(engine) as s:
+            _seed_history(s)
+            _state(s, backfill_from_ms=BACKFILL)
+        before = _ids(engine)
+        client, _calls = _console_log([NOW_MS - 18 * DAY], fail_below=True)
+        async with client:
+            report = await _cycle(client)
+        assert report.outcome == "ok"
+        assert _ids(engine) == before
+        assert _progress(engine) == (BACKFILL, COVERED)
         with Session(engine) as s:
             state = s.get(OpenCodeConsoleState, ACCOUNT)
-            assert (state.backfill_from_ms, state.covered_since_ms) == (0, NOW_MS - 14 * DAY)
+            assert (state.last_outcome, state.hole_start_ms) == ("ok", 0)
 
-    async def test_a_capped_read_that_never_reaches_back_keeps_coverage_and_rows(
-        self, engine, monkeypatch
-    ):
+    async def test_a_first_read_cut_short_by_the_cap_backfills_the_rest(self, engine, monkeypatch):
         monkeypatch.setattr(console, "MAX_PAGES", 1)
+        monkeypatch.setattr(console, "PAGE_SIZE", 2)
         with Session(engine) as s:
-            _seed_history(s)
-            _state(s, backfill_from_ms=BACKFILL)
-        pages = {
-            None: {"items": [item("r1", started=NOW_MS - 5 * DAY)], "nextCursor": "more"},
-            "more": {"items": []},
-        }
-        async with client_for(pages, []) as client:
-            await console.collect_account(client, FakeCollector())
-        assert {"sc0", "sc1", "sc2"} <= _ids(engine)
-        with Session(engine) as s:
-            assert s.get(OpenCodeConsoleState, ACCOUNT).covered_since_ms == COVERED
+            _enable(s)
+        client, _calls = _console_log([NOW_MS - d * DAY for d in (2, 9, 17, 25)])
+        async with client:
+            await _cycle(client)
+            assert _progress(engine) == (NOW_MS - 30 * DAY, NOW_MS - 17 * DAY)
+            await _cycle(client)
+        assert _ids(engine) == {f"opencode-console|r{i}" for i in (1, 2, 3, 4)}
+        assert _progress(engine) == (0, NOW_MS - 30 * DAY)
 
     async def test_the_swap_leaves_sidecar_rows_inside_a_hole(self, engine):
         hole = (NOW_MS - 16 * DAY, NOW_MS - 13 * DAY)
         with Session(engine) as s:
             _seed_history(s)
             _state(s, backfill_from_ms=BACKFILL, hole_start_ms=hole[0], hole_end_ms=hole[1])
-        pages = {None: {"items": [item("r1", started=NOW_MS - 18 * DAY)]}}
-        async with client_for(pages, []) as client:
-            await console.collect_account(client, FakeCollector())
+        client, _calls = _console_log([NOW_MS - 18 * DAY])
+        async with client:
+            await _cycle(client)
         ids = _ids(engine)
         assert {"sc1", "go-raw"} <= ids  # 15 and 14 days: in the hole
         assert not ({"sc0", "sc2"} & ids)

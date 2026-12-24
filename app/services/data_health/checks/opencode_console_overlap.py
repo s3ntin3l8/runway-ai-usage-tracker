@@ -59,8 +59,8 @@ class OpenCodeConsoleOverlapCheck(Check):
     )
     recommended_action = (
         "Replace the sidecar's Go-tier events of the last 30 days with the console's exact "
-        "per-account log. The next successful console read does the swap; until then nothing is "
-        "deleted."
+        "per-account log. The swap happens on the following console reads (a large history takes "
+        "several); nothing is deleted before the console's copy is stored."
     )
     severity = Severity.WARN
 

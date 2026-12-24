@@ -168,8 +168,10 @@ async def fetch_items(
     since_ms: int,
     user_id: str,
     report: CycleReport,
+    until_ms: int | None = None,
 ) -> list[dict[str, Any]]:
-    """Every request since ``since_ms``, newest first. Raises on a failed page."""
+    """Every request since ``since_ms`` (and before ``until_ms``), newest first, up to the page
+    cap. Raises on a failed page."""
     items: list[dict[str, Any]] = []
     cursor: str | None = None
     request_headers = {**headers, **({"x-org-id": workspace_id} if workspace_id else {})}
@@ -180,6 +182,8 @@ async def fetch_items(
             "limit": str(PAGE_SIZE),
             "userID": user_id,
         }
+        if until_ms is not None:
+            params["until"] = str(until_ms)
         if cursor:
             params["cursor"] = cursor
         response = await client.get(
@@ -398,6 +402,65 @@ async def _authenticate(
     return cookie_headers, workspace_id, await _member_id(client, cookie_headers, workspace_id)
 
 
+async def _backfill(
+    client: httpx.AsyncClient,
+    headers: dict[str, str],
+    workspace_id: str | None,
+    user_id: str,
+    account_id: str,
+    report: CycleReport,
+) -> None:
+    """One step of a scheduled backfill (Data Health ``opencode_console_overlap``): read the
+    requests *older than* the covered window, down to ``backfill_from_ms``.
+
+    A step the page cap cuts short lowers coverage to the oldest request it read and keeps the
+    flag, so the next cycle continues from there. Run after a good normal cycle; a failure here
+    leaves coverage and the flag as they were, and is not an account failure.
+    """
+    try:
+        state = await asyncio.to_thread(_load_state, account_id)
+        if not state.backfill_from_ms or not state.covered_since_ms:
+            return
+        now_ms = int(time.time() * 1000)
+        since_ms = max(state.backfill_from_ms, now_ms - RETENTION_MS)
+        if since_ms >= state.covered_since_ms:
+            await asyncio.to_thread(_commit, account_id, [], {"backfill_from_ms": 0})
+            return
+        step = CycleReport()
+        items = await fetch_items(
+            client,
+            headers,
+            workspace_id,
+            since_ms=since_ms,
+            # Inclusive of the boundary millisecond; a request read twice dedups on its id.
+            until_ms=state.covered_since_ms + 1,
+            user_id=user_id,
+            report=step,
+        )
+        lowered = since_ms
+        if step.capped:
+            lowered = min((_int(i.get("startedAt")) for i in items), default=state.covered_since_ms)
+        if lowered >= state.covered_since_ms:
+            logger.warning("OpenCode console events: the backfill read did not reach back")
+            return
+        hole = (state.hole_start_ms, state.hole_end_ms)
+        if hole[1]:
+            items = [i for i in items if not hole[0] < _int(i.get("startedAt")) < hole[1]]
+        events, _ = events_from_items(items, account_id, now_ms=now_ms)
+        report.inserted += await asyncio.to_thread(
+            _commit,
+            account_id,
+            events,
+            {
+                "covered_since_ms": lowered,
+                "backfill_from_ms": state.backfill_from_ms if step.capped else 0,
+            },
+            (lowered, state.covered_since_ms, hole),
+        )
+    except Exception as exc:
+        logger.warning("OpenCode console events: backfill step failed: %s", type(exc).__name__)
+
+
 async def collect_account(client: httpx.AsyncClient, collector: Any) -> CycleReport:
     """Read one account's new requests. Failures are recorded, never raised."""
     account_id = canonical_account_id(collector.account_id or "default")
@@ -419,15 +482,9 @@ async def collect_account(client: httpx.AsyncClient, collector: Any) -> CycleRep
             return report
         now_ms = int(time.time() * 1000)
         since_ms, restart, hole = await _window_start(state, account_id, now_ms)
-        # A scheduled backfill (Data Health ``opencode_console_overlap``) reads the log back to its
-        # start, whatever the high-water mark says.
-        backfill_from = state.backfill_from_ms if state.covered_since_ms else 0
-        if backfill_from:
-            since_ms = min(since_ms, max(backfill_from, now_ms - RETENTION_MS))
         items = await fetch_items(
             client, headers, workspace_id, since_ms=since_ms, user_id=user_id, report=report
         )
-        oldest_read = min((_int(i.get("startedAt")) for i in items), default=since_ms)
         if hole[1]:
             # Requests inside the hole stay with the sidecar, which stored them meanwhile.
             items = [i for i in items if not hole[0] < _int(i.get("startedAt")) < hole[1]]
@@ -435,20 +492,11 @@ async def collect_account(client: httpx.AsyncClient, collector: Any) -> CycleRep
         report.events = len(events)
         report.outcome = "truncated" if report.capped else "ok"
         covered_since = _covered_since(state, items, since_ms, report.capped)
-        replace: tuple[int, int, tuple[int, int]] | None = None
-        extra: dict[str, Any] = {}
-        if backfill_from:
-            # Covered back to the start of the read, or to the oldest request a capped read got
-            # to; the sidecar's rows in the newly covered stretch are replaced.
-            lowered = min(state.covered_since_ms, oldest_read if report.capped else since_ms)
-            # Coverage never shrinks: a capped read that stayed newer than it replaces nothing and
-            # leaves it as it was (the check keeps listing the account).
-            covered_since = min(state.covered_since_ms, lowered)
-            if lowered < state.covered_since_ms:
-                replace = (lowered, state.covered_since_ms, hole)
-            else:
-                logger.warning("OpenCode console events: the backfill read did not reach back")
-            extra = {"backfill_from_ms": 0}
+        # A first read the page cap cut short leaves older requests unread: fetch them in later
+        # steps, the same way a scheduled backfill does.
+        extra = (
+            {"backfill_from_ms": since_ms} if report.capped and not state.covered_since_ms else {}
+        )
         report.inserted = await asyncio.to_thread(
             _commit,
             account_id,
@@ -466,8 +514,8 @@ async def collect_account(client: httpx.AsyncClient, collector: Any) -> CycleRep
                 "consecutive_failures": 0,
                 **extra,
             },
-            replace,
         )
+        await _backfill(client, headers, workspace_id, user_id, account_id, report)
     except LookupError as exc:
         report.outcome = str(exc)
         await asyncio.to_thread(_record_failure, account_id, report.outcome, state)
