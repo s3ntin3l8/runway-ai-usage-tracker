@@ -34,7 +34,7 @@ from sqlmodel import Session
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.net import LOOPBACK_HOSTS
-from app.core.rate_limit import check_admin_key_rate_limit, record_admin_key_failure
+from app.core.rate_limit import attempt_admin_key, check_admin_key_rate_limit
 from app.core.replay import claim_signature
 from app.core.sessions import verify_session
 from app.core.utils import scrub_log
@@ -211,21 +211,49 @@ def resolve_auth(
     return AuthResult(False, "none")
 
 
-def _enforce_admin_key_rate_limit(request: Request, x_admin_key: str | None) -> None:
+def _too_many_failed_keys(retry_after: int) -> HTTPException:
+    return HTTPException(
+        status_code=429,
+        detail="Too many failed admin key attempts. Try again later.",
+        headers={"Retry-After": str(retry_after)},
+    )
+
+
+def _resolve_without_key(
+    request: Request, x_admin_key: str | None, session_cookie: str | None
+) -> AuthResult:
+    """Run every rung of `resolve_auth` except the admin key.
+
+    429 when the caller still needs the key it sent and is locked out. A caller
+    who is authenticated some other way, or who sends no key, is never limited.
+    """
+    result = resolve_auth(request, x_admin_key=None, session_cookie=session_cookie)
+    if not result.authenticated and x_admin_key:
+        retry_after = check_admin_key_rate_limit(request)
+        if retry_after is not None:
+            raise _too_many_failed_keys(retry_after)
+    return result
+
+
+def _resolve_key(request: Request, x_admin_key: str | None) -> AuthResult:
+    """Check the admin key, counting a wrong one towards the caller's limit.
+
+    Callers rule out a valid scoped key first: it is not a guess, and looking it
+    up needs the database, which must stay outside the limiter's lock.
+    """
+    result = AuthResult(False, "none")
     if not x_admin_key:
-        return
-    retry_after = check_admin_key_rate_limit(request)
+        return result
+
+    def verify() -> bool:
+        nonlocal result
+        result = resolve_auth(request, x_admin_key=x_admin_key, session_cookie=None)
+        return result.authenticated
+
+    _, retry_after = attempt_admin_key(request, verify)
     if retry_after is not None:
-        raise HTTPException(
-            status_code=429,
-            detail="Too many failed admin key attempts. Try again later.",
-            headers={"Retry-After": str(retry_after)},
-        )
-
-
-def _record_failed_admin_key(request: Request, x_admin_key: str | None) -> None:
-    if x_admin_key:
-        record_admin_key_failure(request)
+        raise _too_many_failed_keys(retry_after)
+    return result
 
 
 def _resolve_request_session(request: Request) -> tuple[Session, Callable[[], None]]:
@@ -258,12 +286,25 @@ def _is_valid_scoped_key(request: Request, x_admin_key: str | None) -> bool:
         close_session()
 
 
+def resolve_auth_limited(
+    request: Request, *, x_admin_key: str | None, session_cookie: str | None
+) -> AuthResult:
+    """`resolve_auth` behind the failed-key limit, for a route that answers
+    unauthenticated callers too. Blocking (may query the database); raises 429
+    for a locked-out caller that sends a key."""
+    result = _resolve_without_key(request, x_admin_key, session_cookie)
+    if result.authenticated or _is_valid_scoped_key(request, x_admin_key):
+        return result
+    return _resolve_key(request, x_admin_key)
+
+
 async def require_admin_key(
     request: Request,
     x_admin_key: str = Header(default=None),
     session_cookie: str = Cookie(default=None, alias=SESSION_COOKIE),
 ) -> None:
-    """Gate a mutation on `resolve_auth`. 403 when the caller isn't authenticated.
+    """Gate a mutation on `resolve_auth`. 403 when the caller isn't authenticated,
+    429 once a client has sent too many wrong keys.
 
     Proxy identity headers are read directly off `request.headers` inside
     `resolve_auth` (their names are configurable), not as FastAPI `Header`
@@ -274,17 +315,14 @@ async def require_admin_key(
     legacy `request.state.admin_actor` string) so the audit log can attribute
     the mutation. See `app.services.audit_log`.
     """
-    _enforce_admin_key_rate_limit(request, x_admin_key)
-    result = resolve_auth(
-        request,
-        x_admin_key=x_admin_key,
-        session_cookie=session_cookie,
-    )
+    result = _resolve_without_key(request, x_admin_key, session_cookie)
+    if not result.authenticated and not await asyncio.to_thread(
+        _is_valid_scoped_key, request, x_admin_key
+    ):
+        result = _resolve_key(request, x_admin_key)
     request.state.auth = result
     request.state.admin_actor = result.actor
     if not result.authenticated:
-        if not await asyncio.to_thread(_is_valid_scoped_key, request, x_admin_key):
-            _record_failed_admin_key(request, x_admin_key)
         raise HTTPException(status_code=403, detail="Invalid or missing admin key")
 
 
@@ -301,32 +339,25 @@ def require_usage_read(
 ) -> None:
     """Gate ``/api/v1/usage/*``: full admin auth, or a ``usage:read`` scoped key.
 
-    The admin ladder (`resolve_auth`) runs first and is untouched — a scoped
+    Every rung of the admin ladder (`resolve_auth`) still applies — a scoped
     key never satisfies `require_admin_key`, so it cannot mint a session
     cookie (`POST /auth/session`) or reach ``/system/*``. A scoped key is
     only consulted for GET/HEAD, and arrives in the same ``X-Admin-Key``
     header so an existing client just swaps the value.
     """
-    _enforce_admin_key_rate_limit(request, x_admin_key)
-    result = resolve_auth(request, x_admin_key=x_admin_key, session_cookie=session_cookie)
-    is_scoped_key = False
+    result = _resolve_without_key(request, x_admin_key, session_cookie)
     if not result.authenticated:
         from app.services import api_keys
 
-        if request.method in _READ_METHODS:
-            key = api_keys.authenticate(session, x_admin_key, api_keys.USAGE_READ)
-            if key is not None:
-                result = AuthResult(True, "scoped-key", actor_id=f"api-key:{key.name}")
-        elif (
-            api_keys.authenticate(session, x_admin_key, api_keys.USAGE_READ, touch=False)
-            is not None
-        ):
-            is_scoped_key = True
+        can_read = request.method in _READ_METHODS
+        key = api_keys.authenticate(session, x_admin_key, api_keys.USAGE_READ, touch=can_read)
+        if key is None:
+            result = _resolve_key(request, x_admin_key)
+        elif can_read:
+            result = AuthResult(True, "scoped-key", actor_id=f"api-key:{key.name}")
     request.state.auth = result
     request.state.admin_actor = result.actor
     if not result.authenticated:
-        if not is_scoped_key:
-            _record_failed_admin_key(request, x_admin_key)
         raise HTTPException(status_code=403, detail="Invalid or missing admin key")
 
 

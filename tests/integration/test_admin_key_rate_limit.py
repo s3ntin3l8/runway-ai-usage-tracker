@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+
+import httpx
 import pytest
 from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
@@ -127,3 +130,74 @@ def test_scoped_usage_read_key_is_not_throttled_as_failure(session):
     for _ in range(15):
         r = client.get("/api/v1/system/audit-log", headers={"X-Admin-Key": scoped_key})
         assert r.status_code == 403
+
+
+SETTINGS = "/api/v1/system/settings"
+
+
+def test_settings_probe_shares_the_failure_limit(session):
+    client = TestClient(app, client=("203.0.113.40", 40000))
+    for _ in range(10):
+        client.get("/api/v1/system/audit-log", headers={"X-Admin-Key": "wrong"})
+
+    # Locked out elsewhere: the probe must not confirm a correct guess.
+    locked = client.get(SETTINGS, headers={"X-Admin-Key": ADMIN_KEY})
+    assert locked.status_code == 429
+    assert int(locked.headers["Retry-After"]) >= 1
+
+    # The anonymous login bootstrap keeps working.
+    anonymous = client.get(SETTINGS)
+    assert anonymous.status_code == 200
+    assert anonymous.json()["is_authenticated"] is False
+
+
+def test_wrong_keys_on_the_settings_probe_count(session):
+    client = TestClient(app, client=("203.0.113.41", 40000))
+    for _ in range(10):
+        r = client.get(SETTINGS, headers={"X-Admin-Key": "wrong"})
+        assert r.status_code == 200
+        assert r.json()["is_authenticated"] is False
+    assert client.get(SETTINGS, headers={"X-Admin-Key": "wrong"}).status_code == 429
+    r = client.get("/api/v1/system/audit-log", headers={"X-Admin-Key": ADMIN_KEY})
+    assert r.status_code == 429
+
+
+def test_session_cookie_still_works_while_locked_out(session, monkeypatch):
+    monkeypatch.setattr("app.core.security.verify_session", lambda token: token == "valid")
+    client = TestClient(app, client=("203.0.113.42", 40000))
+    for _ in range(11):
+        client.get("/api/v1/system/audit-log", headers={"X-Admin-Key": "wrong"})
+    headers = {"X-Admin-Key": "wrong", "Cookie": "runway_session=valid"}
+    assert client.get("/api/v1/system/audit-log", headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/api/v1/system/audit-log", "/api/v1/usage/sessions?provider_id=anthropic&account_id=default"],
+)
+# "rwy_" sends the guess through the scoped-key lookup, which leaves the event loop.
+@pytest.mark.parametrize("prefix", ["bad-", "rwy_"])
+def test_parallel_guesses_do_not_exceed_the_limit(session, tmp_path, path, prefix):
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'keys.db'}", connect_args={"check_same_thread": False}
+    )
+    SQLModel.metadata.create_all(engine)
+
+    def own_session():
+        with Session(engine) as s:
+            yield s
+
+    app.dependency_overrides[get_session] = own_session
+
+    async def burst() -> list[int]:
+        transport = httpx.ASGITransport(app=app, client=("203.0.113.43", 40000))
+        async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+            responses = await asyncio.gather(
+                *(client.get(path, headers={"X-Admin-Key": f"{prefix}{i}"}) for i in range(60))
+            )
+        return [r.status_code for r in responses]
+
+    statuses = asyncio.run(burst())
+    engine.dispose()
+    assert statuses.count(403) == 10
+    assert statuses.count(429) == 50

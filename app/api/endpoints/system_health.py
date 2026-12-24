@@ -17,7 +17,7 @@ from app.core.db import get_session
 from app.core.encryption import encryption_service
 from app.core.log_redaction import redact_secrets, redact_url
 from app.core.rate_limit import limiter
-from app.core.security import SESSION_COOKIE, require_admin_key, resolve_auth
+from app.core.security import SESSION_COOKIE, require_admin_key, resolve_auth_limited
 from app.core.utils import scrub_log
 from app.models.db import (
     AuditLog,
@@ -182,7 +182,8 @@ def get_app_settings(request: Request) -> dict[str, Any]:
     # session cookie, localhost trust, trusted-proxy SSO, or the admin-key
     # header all count. Proxy identity headers are read internally by
     # resolve_auth (their names are configurable via FORWARD_AUTH_*_HEADER).
-    auth = resolve_auth(
+    # A locked-out key gets the same 429 here, or this probe would confirm guesses.
+    auth = resolve_auth_limited(
         request,
         x_admin_key=request.headers.get("X-Admin-Key"),
         session_cookie=request.cookies.get(SESSION_COOKIE),

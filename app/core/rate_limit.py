@@ -23,23 +23,23 @@ def _client_key(request: Request) -> str:
 
     Behind a reverse proxy, `request.client.host` is the proxy itself, so
     every real client would collapse into a single bucket. When the
-    request comes from a trusted proxy IP we walk X-Forwarded-For from the
-    right and pick the first entry that is not itself a trusted proxy — so
-    behind a proxy that appends rather than replaces (e.g. nginx
-    ``$proxy_add_x_forwarded_for``), a client cannot choose a fresh bucket
-    per request by prepending forged entries. Untrusted sources can't forge
-    their way into a different bucket because we only consult the header for
-    source IPs in the configured allowlist.
+    request comes from a listed proxy IP (RATE_LIMIT_PROXY_IPS or
+    TRUSTED_PROXY_IPS) we walk X-Forwarded-For from the right and pick the
+    first entry that is not itself a listed proxy — so behind a proxy that
+    appends rather than replaces (e.g. nginx ``$proxy_add_x_forwarded_for``),
+    a client cannot choose a fresh bucket per request by prepending forged
+    entries. Other sources can't pick their own bucket because we only
+    consult the header for source IPs in that allowlist.
     """
     direct = get_remote_address(request)
     proxies = settings.rate_limit_proxy_ips
     if direct in proxies:
-        xff = request.headers.get("X-Forwarded-For")
-        if xff:
-            for entry in reversed(xff.split(",")):
-                candidate = entry.strip()
-                if candidate and candidate not in proxies:
-                    return candidate
+        # A proxy may append its entry as a second header line, so read them all.
+        entries = ",".join(request.headers.getlist("X-Forwarded-For")).split(",")
+        for entry in reversed(entries):
+            candidate = entry.strip()
+            if candidate and candidate not in proxies:
+                return candidate
     return direct
 
 
@@ -75,32 +75,47 @@ class FailedKeyLimiter:
             return None
         return q
 
+    def _retry_after(self, key: str, now: float) -> int | None:
+        q = self._prune_client(key, now)
+        if q is None or len(q) < self._limit:
+            return None
+        return max(1, math.ceil(q[0] + self._window_seconds - now))
+
     def retry_after_seconds(self, key: str) -> int | None:
         """Return seconds to wait when *key* has reached the failure limit, else None."""
         with self._lock:
-            now = self._clock()
-            q = self._prune_client(key, now)
-            if q is None or len(q) < self._limit:
-                return None
-            return max(1, math.ceil(q[0] + self._window_seconds - now))
+            return self._retry_after(key, self._clock())
 
-    def record_failure(self, key: str) -> None:
-        """Record one failed key attempt for *key*, keeping tracked clients bounded."""
+    def attempt(self, key: str, verify: Callable[[], bool]) -> tuple[bool, int | None]:
+        """Run *verify* for *key* unless it is locked out; return ``(ok, retry_after)``.
+
+        The limit check, *verify* and the failure record are one step under the
+        lock, so parallel requests can't all pass the check before any of them
+        has recorded its failure. *verify* must be quick and must not block.
+        """
         with self._lock:
-            now = self._clock()
-            q = self._prune_client(key, now)
-            if q is None:
-                # Evict expired oldest entries first, then LRU entries if still at cap.
-                while len(self._entries) >= self._max_clients:
-                    oldest_key = next(iter(self._entries))
-                    if self._prune_client(oldest_key, now) is not None:
-                        self._entries.popitem(last=False)
-                q = deque()
-                self._entries[key] = q
-            else:
-                self._entries.move_to_end(key)
-            if len(q) < self._limit:
-                q.append(now)
+            retry_after = self._retry_after(key, self._clock())
+            if retry_after is not None:
+                return False, retry_after
+            if verify():
+                return True, None
+            self._record(key, self._clock())
+            return False, None
+
+    def _record(self, key: str, now: float) -> None:
+        """Record one failed attempt for *key*, keeping tracked clients bounded."""
+        q = self._prune_client(key, now)
+        if q is None:
+            # Evict expired oldest entries first, then LRU entries if still at cap.
+            while len(self._entries) >= self._max_clients:
+                oldest_key = next(iter(self._entries))
+                if self._prune_client(oldest_key, now) is not None:
+                    self._entries.popitem(last=False)
+            q = deque()
+            self._entries[key] = q
+        else:
+            self._entries.move_to_end(key)
+        q.append(now)
 
     def reset(self) -> None:
         """Clear all tracked failure windows."""
@@ -124,11 +139,11 @@ def check_admin_key_rate_limit(request: Request) -> int | None:
     return admin_key_failure_limiter.retry_after_seconds(_client_key(request))
 
 
-def record_admin_key_failure(request: Request) -> None:
-    """Record a failed X-Admin-Key attempt for the caller's resolved client key."""
+def attempt_admin_key(request: Request, verify: Callable[[], bool]) -> tuple[bool, int | None]:
+    """Run *verify* within the caller's failed-key limit; return ``(ok, retry_after)``."""
     if not limiter.enabled:
-        return
-    admin_key_failure_limiter.record_failure(_client_key(request))
+        return verify(), None
+    return admin_key_failure_limiter.attempt(_client_key(request), verify)
 
 
 limiter: Limiter = _RunwayLimiter(key_func=_client_key)

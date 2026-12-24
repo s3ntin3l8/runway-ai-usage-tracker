@@ -36,7 +36,10 @@ every table names the scheme a route accepts.
 - an instance with no `ADMIN_API_KEY` configured and a loopback bind, which is
   open by design.
 
-Anything else is `403` ("Invalid or missing admin key"). See
+Anything else is `403` ("Invalid or missing admin key"). After 10 wrong
+`X-Admin-Key` values within a minute, that client IP gets `429` with
+`Retry-After` for any request that relies on the header, even with the right
+key; other sign-in methods and requests without the header are unaffected. See
 [SECURITY.md](SECURITY.md) and [forward-auth.md](forward-auth.md).
 
 ### Scoped API keys
