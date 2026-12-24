@@ -572,10 +572,35 @@ async def _classify_cards(ctx: _IngestContext) -> tuple[list[_TokenBundle], list
     return tokens_to_store, local_cards
 
 
-async def _store_credentials(ctx: _IngestContext, tokens_to_store: list[_TokenBundle]) -> int:
-    """Store the credential bundles, serialised with identity verification."""
+def _upsert_registry(sidecar_id: str, source_ip: str, session: Session, **reported: Any) -> None:
+    """Record the heartbeat. The upsert reads before it writes, so take SQLite's writer first:
+    a read snapshot cannot be upgraded once another writer has committed."""
+    from app.services.source_controls_rev import reserve_source_writes
+
+    reserve_source_writes(session)
+    fleet_registry.upsert_sidecar(sidecar_id, source_ip, session, **reported)
+
+
+async def _classify_and_store(
+    ctx: _IngestContext,
+) -> tuple[list[_TokenBundle], list[LimitCard], int]:
+    """Classify the cards and store the credential bundles, serialised with identity
+    verification.
+
+    Classification reads the durable verification tags, so it must hold the lock too: a tag
+    read before waiting for it can predate a promotion, and storing that stale "pending"
+    verdict recreates the row the promotion removed.
+    """
+    # No transaction may be open while waiting: its snapshot would predate a promotion that
+    # commits meanwhile (the registry upsert leaves one behind).
+    await asyncio.to_thread(ctx.session.commit)
     async with identity_lock():
-        return await _store_credentials_locked(ctx, tokens_to_store)
+        tokens_to_store, local_cards = await _classify_cards(ctx)
+        await asyncio.to_thread(ctx.session.commit)
+        received = await _store_credentials_locked(ctx, tokens_to_store)
+        if tokens_to_store:
+            await asyncio.to_thread(ctx.session.commit)
+    return tokens_to_store, local_cards, received
 
 
 async def _store_credentials_locked(  # noqa: PLR0915
@@ -1202,15 +1227,12 @@ async def ingest_metrics(
         source_proofs=source_proofs,
     )
 
-    tokens_to_store, local_cards = await _classify_cards(ctx)
-    await asyncio.to_thread(session.commit)
-
     # Register/update sidecar in persistent fleet registry (non-fatal)
     if payload.sidecar_id:
         source_ip = request.client.host if request.client else "unknown"
         try:
             await asyncio.to_thread(
-                fleet_registry.upsert_sidecar,
+                _upsert_registry,
                 payload.sidecar_id,
                 source_ip,
                 session,
@@ -1235,9 +1257,7 @@ async def ingest_metrics(
             # A failed flush leaves the session unusable until it is rolled back.
             await asyncio.to_thread(session.rollback)
 
-    tokens_received_count = await _store_credentials(ctx, tokens_to_store)
-    if tokens_to_store:
-        await asyncio.to_thread(session.commit)
+    tokens_to_store, local_cards, tokens_received_count = await _classify_and_store(ctx)
 
     await _write_local_cards(ctx, local_cards, tokens_to_store)
 

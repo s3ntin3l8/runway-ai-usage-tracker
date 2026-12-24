@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
 
 import httpx
 import pytest
+from sqlalchemy import event
 from sqlmodel import Session, select
 
 from app.models.db import CredentialSource, PendingCredentialTag
@@ -545,5 +547,150 @@ async def test_console_cookie_manifest_retires_missing_same_store_fingerprint(wo
 
         assert_source_and_payload(source_id_2, org_x)
         assert_console_source_count(1)
+    finally:
+        env["cleanup"]()
+
+
+@pytest.mark.asyncio
+async def test_ingest_queued_behind_a_promotion_does_not_recreate_the_pending_row(
+    world, monkeypatch
+):
+    """A heartbeat that arrives while the verifier holds the identity lock must see the
+    tag that promotion commits, not the pending state from before it waited (#1759)."""
+    env = _console_cookie_replay_setup(world, monkeypatch)
+    org_x, origin, source_id = env["org_x"], env["origin_1"], env["source_id_1"]
+    local, sidecar_id = env["local"], env["sidecar_id"]
+
+    from app.main import app
+    from app.services.collector_claude_identity import CollectorClaudeIdentity
+    from app.services.credential_sources import pending_cache_slot
+    from app.services.identity_lock import identity_lock
+    from scripts.sidecar_pkg.source_protocol import signed_headers
+    from scripts.sidecar_pkg.transport import signing_timestamp
+    from tests.fixtures.test_client import TestClient
+
+    body = json.dumps(
+        {
+            "provider": "sidecar",
+            "sidecar_id": sidecar_id,
+            "metrics": [
+                {
+                    "provider_id": "anthropic_console",
+                    "service_name": "Claude Console",
+                    "remaining": "Token",
+                    "unit": "cookie",
+                    "metadata": {
+                        "credential_origin": origin,
+                        "session_cookie": "sk-ant-sid01-console-old",  # pragma: allowlist secret
+                        "identity_pending": True,
+                        "keychain_consent": env["proof"],
+                    },
+                }
+            ],
+        }
+    ).encode()
+
+    async def ingest() -> httpx.Response:
+        path = "/api/v1/fleet/ingest"
+        headers = signed_headers(
+            local,
+            local["api_url"] + path,
+            local["api_key"],
+            signing_timestamp(),
+            "ingest",
+            body,
+        )
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+        ) as client:
+            return await client.post(path, content=body, headers=headers)
+
+    try:
+        env["sync_chrome_source"](TestClient(app))
+        assert (await ingest()).status_code == 200
+
+        async with identity_lock():
+            queued = asyncio.create_task(ingest())
+            # Wait until it is parked on *this* lock, not merely unfinished.
+            for _ in range(500):
+                if identity_lock()._waiters:
+                    break
+                await asyncio.sleep(0.01)
+            assert identity_lock()._waiters, "the ingest never queued on the identity lock"
+            # The promotion itself, as the verifier commits it under this lock.
+            assert await asyncio.to_thread(
+                CollectorClaudeIdentity()._commit_source_identity,
+                "anthropic_console",
+                pending_cache_slot("anthropic_console", source_id),
+                source_id,
+                org_x,
+            )
+        assert (await queued).status_code == 200
+
+        env["assert_no_pending_slot"](source_id)
+        env["assert_source_and_payload"](source_id, org_x)
+        env["assert_console_source_count"](1)
+    finally:
+        env["cleanup"]()
+
+
+@pytest.mark.asyncio
+async def test_the_heartbeat_survives_a_writer_arriving_between_its_read_and_write(
+    world, monkeypatch
+):
+    """The registry upsert reads, then writes. A commit in between would make SQLite refuse
+    the upgrade ("database is locked") at once, unless the upsert holds the writer (#1759)."""
+    env = _console_cookie_replay_setup(world, monkeypatch)
+    engine = world[0]
+
+    from app.models.db import SidecarRegistry
+    from app.services.fleet_registry import fleet_registry
+    from tests.fixtures.test_client import TestClient
+
+    body = {"provider": "sidecar", "sidecar_id": env["sidecar_id"], "metrics": []}
+    in_upsert: list[bool] = []
+    intruder: list[str] = []
+    upsert = type(fleet_registry).upsert_sidecar
+
+    def marked(self, *args, **kwargs):
+        in_upsert.append(True)
+        try:
+            return upsert(self, *args, **kwargs)
+        finally:
+            in_upsert.clear()
+
+    def write_after_the_read(conn, cursor, statement, *args):
+        if intruder or not in_upsert or "FROM sidecar_registry" not in statement:
+            return
+        other = sqlite3.connect(engine.url.database, timeout=0)
+        try:
+            other.execute("UPDATE sidecar_registry SET ingest_count = ingest_count")
+            other.commit()
+            intruder.append("committed")
+        except sqlite3.OperationalError as exc:
+            intruder.append(str(exc))
+        finally:
+            other.close()
+
+    def heartbeats() -> int:
+        with Session(engine) as session:
+            return session.get(SidecarRegistry, env["sidecar_id"]).ingest_count
+
+    try:
+        from app.main import app
+
+        client = TestClient(app)
+        assert env["post"](client, "/api/v1/fleet/ingest", "ingest", body).status_code == 200
+        before = heartbeats()
+
+        monkeypatch.setattr(type(fleet_registry), "upsert_sidecar", marked)
+        event.listen(engine, "after_cursor_execute", write_after_the_read)
+        try:
+            assert env["post"](client, "/api/v1/fleet/ingest", "ingest", body).status_code == 200
+        finally:
+            event.remove(engine, "after_cursor_execute", write_after_the_read)
+
+        assert intruder == ["database is locked"]
+        assert heartbeats() == before + 1
     finally:
         env["cleanup"]()
