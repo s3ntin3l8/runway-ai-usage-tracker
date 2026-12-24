@@ -89,7 +89,7 @@ Open `http://localhost:5173`. `make run-all` serves the built app from the serve
 
 ### Docker
 
-Use the shipped [`docker-compose.yml`](docker-compose.yml) or the [Traefik stack](docs/deployment.md#docker-behind-traefik). Before the first start set `DB_ENCRYPTION_KEY`, `CORS_ORIGINS`, and either `ADMIN_API_KEY` or a forward-auth proxy with `TRUSTED_PROXY_IPS`; `TLS_TERMINATED=1` only when a proxy really terminates TLS. The [deployment guide](docs/deployment.md) has the steps.
+Use the shipped [`docker-compose.yml`](docker-compose.yml) or the [Traefik stack](docs/deployment.md#docker-behind-traefik). Before the first start set `DB_ENCRYPTION_KEY`, `CORS_ORIGINS`, and either `ADMIN_API_KEY` or a forward-auth proxy (`TRUSTED_PROXY_IPS` with `FORWARD_AUTH_ENABLED=true`); `TLS_TERMINATED=1` only when a proxy really terminates TLS. The [deployment guide](docs/deployment.md) has the steps.
 
 > [!IMPORTANT]
 > A container cannot see your desktop keychains or browser cookies. Run a [sidecar](docs/sidecar.md) on every workstation you want to monitor, or provide credentials through environment variables or Settings.

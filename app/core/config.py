@@ -127,9 +127,27 @@ class Settings(BaseSettings):
     PAIRING_CODE_TTL_SECONDS: int = 600
 
     # Comma-separated list of reverse-proxy IPs allowed to assert auth via
-    # X-Forwarded-User / Remote-User headers. Empty = proxy-header auth
-    # disabled (default). Without this, anyone could forge the header.
+    # X-Forwarded-User / Remote-User headers, when forward-auth is in use (see
+    # FORWARD_AUTH_ENABLED). Without this, anyone could forge the header.
     TRUSTED_PROXY_IPS: str = ""
+
+    # Whether a proxy in TRUSTED_PROXY_IPS authenticates users. An explicit
+    # value wins. Unset (or blank) infers it: true only when
+    # FORWARD_AUTH_USER_HEADER is changed or an allow-list is configured.
+    FORWARD_AUTH_ENABLED: bool | None = None
+
+    @field_validator("FORWARD_AUTH_ENABLED", mode="before")
+    @classmethod
+    def _blank_is_unset(cls, v: object) -> object:
+        if isinstance(v, str):
+            return v.strip() or None
+        return v
+
+    # Comma-separated list of reverse-proxy IPs whose X-Forwarded-For is used
+    # to key rate limits. Grants no identity trust and does not satisfy the
+    # ADMIN_API_KEY / forward-auth startup gate. TRUSTED_PROXY_IPS entries
+    # are honoured for rate limiting too.
+    RATE_LIMIT_PROXY_IPS: str = ""
 
     # Header names the trusted proxy asserts identity in. Defaults match the
     # oauth2-proxy/Authelia convention; point these at Authentik's outpost
@@ -268,9 +286,32 @@ class Settings(BaseSettings):
         return {ip.strip() for ip in self.TRUSTED_PROXY_IPS.split(",") if ip.strip()}
 
     @property
+    def rate_limit_proxy_ips(self) -> set[str]:
+        """Source IPs whose X-Forwarded-For keys rate limits (never identity trust)."""
+        extra = {ip.strip() for ip in self.RATE_LIMIT_PROXY_IPS.split(",") if ip.strip()}
+        return self.trusted_proxy_ips | extra
+
+    @property
+    def uses_default_forward_auth_user_header(self) -> bool:
+        """Whether the user header is left at its default (names are case-insensitive)."""
+        default = type(self).model_fields["FORWARD_AUTH_USER_HEADER"].default
+        return self.FORWARD_AUTH_USER_HEADER.strip().lower() == default.lower()
+
+    @property
     def forward_auth_enabled(self) -> bool:
-        """Whether a reverse-proxy trust path is configured at all."""
-        return bool(self.trusted_proxy_ips)
+        """Whether identity headers from a trusted proxy are honoured."""
+        if not self.trusted_proxy_ips:
+            return False
+        if self.FORWARD_AUTH_ENABLED is not None:
+            return self.FORWARD_AUTH_ENABLED
+        # Inferred from settings only an SSO deployment has a reason to change.
+        custom_header = (
+            bool(self.FORWARD_AUTH_USER_HEADER.strip())
+            and not self.uses_default_forward_auth_user_header
+        )
+        return bool(
+            custom_header or self.forward_auth_allowed_users or self.forward_auth_allowed_groups
+        )
 
     @property
     def forward_auth_allowed_groups(self) -> set[str]:
@@ -316,12 +357,12 @@ def _validate_security_invariants(s: Settings) -> None:
     Also: DB_ENCRYPTION_KEY is required whenever ADMIN_API_KEY is set, since
     the admin endpoints mutate state secured by that key.
 
-    4. ADMIN_API_KEY or TRUSTED_PROXY_IPS must be set. `resolve_auth`
+    4. ADMIN_API_KEY must be set, or forward-auth must be in effect. `resolve_auth`
        treats an unset ADMIN_API_KEY as "every caller is admin" — fine on a
        developer's laptop, but on a network-reachable bind it means anyone
        who can reach the server can mint a sidecar pairing code, read
        `/system/debug/raw`, or make any other admin mutation. A forward-auth
-       deployment (TRUSTED_PROXY_IPS configured) is exempt from needing its
+       deployment (`forward_auth_enabled`) is exempt from needing its
        own ADMIN_API_KEY too — the proxy is the gate there.
 
     Raises RuntimeError when any precondition fails. Localhost binds are
@@ -359,13 +400,23 @@ def _validate_security_invariants(s: Settings) -> None:
         )
     if not s.ADMIN_API_KEY and not s.forward_auth_enabled:
         logger.error(
-            "SECURITY ERROR: Server bound to non-localhost with no ADMIN_API_KEY and no "
-            "TRUSTED_PROXY_IPS — every request would be treated as admin."
+            "SECURITY ERROR: Server bound to non-localhost with no ADMIN_API_KEY and "
+            "forward-auth not in effect."
         )
         raise RuntimeError(
-            "ADMIN_API_KEY (or TRUSTED_PROXY_IPS for a forward-auth deployment) must be "
-            "set when binding to non-localhost interfaces. Unset, resolve_auth() treats "
-            "every caller as admin — see docs/SECURITY.md."
+            "Binding to non-localhost interfaces needs a sign-in method: set ADMIN_API_KEY, "
+            "or set FORWARD_AUTH_ENABLED=true (with TRUSTED_PROXY_IPS) if a proxy "
+            "authenticates users and strips client-sent identity headers. See docs/SECURITY.md."
+        )
+
+
+def _warn_about_proxy_trust(s: Settings) -> None:
+    if s.trusted_proxy_ips and not s.forward_auth_enabled:
+        logger.warning(
+            "TRUSTED_PROXY_IPS is set but forward-auth is not in effect: these IPs count only "
+            "for rate limiting and their identity headers are ignored. To enable SSO, set "
+            "FORWARD_AUTH_ENABLED=true if the proxy authenticates users and strips client-sent "
+            "identity headers. For rate limiting alone, use RATE_LIMIT_PROXY_IPS instead."
         )
 
 
@@ -389,4 +440,5 @@ def _warn_about_ingest_key(s: Settings) -> None:
 
 settings = Settings()
 _validate_security_invariants(settings)
+_warn_about_proxy_trust(settings)
 _warn_about_ingest_key(settings)

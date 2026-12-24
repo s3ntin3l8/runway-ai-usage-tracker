@@ -1,7 +1,7 @@
 """Multi-host deployment safety gates.
 
 These tests cover the audit's S3 / S4 / S5 findings, plus the newer
-ADMIN_API_KEY-or-TRUSTED_PROXY_IPS gate:
+ADMIN_API_KEY-or-forward-auth gate:
 
 * Refuse to start when bound to a non-localhost interface without an
   explicit TLS termination assertion. Sidecar payloads carry OAuth tokens
@@ -10,13 +10,13 @@ ADMIN_API_KEY-or-TRUSTED_PROXY_IPS gate:
   explicit CORS_ORIGINS env var. The legacy fallback to `["*"]` combined
   with `allow_credentials=True` is rejected by every browser.
 * Refuse to start when bound to a non-localhost interface with neither
-  ADMIN_API_KEY nor TRUSTED_PROXY_IPS set — `resolve_auth` would otherwise
+  ADMIN_API_KEY nor forward-auth — `resolve_auth` would otherwise
   treat every caller as admin.
 * Standard security headers (CSP, X-Content-Type-Options, Referrer-Policy)
   on every response.
 
 Every "rejects" test below sets an ADMIN_API_KEY so it exercises only the
-one precondition it names — the ADMIN_API_KEY-or-proxy gate has its own
+one precondition it names — the ADMIN_API_KEY-or-forward-auth gate has its own
 tests further down.
 """
 
@@ -133,6 +133,7 @@ def test_validator_accepts_non_localhost_with_trusted_proxy_and_no_key(monkeypat
         APP_HOST="0.0.0.0",
         ADMIN_API_KEY=None,
         TRUSTED_PROXY_IPS="10.0.0.5",
+        FORWARD_AUTH_ENABLED=True,
         DB_ENCRYPTION_KEY="fernet-key-placeholder",
         TLS_TERMINATED=True,
     )

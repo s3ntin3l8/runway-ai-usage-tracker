@@ -66,11 +66,13 @@ When `APP_HOST` is not loopback, the server refuses to start unless all of these
 | `DB_ENCRYPTION_KEY` | Encrypts credentials at rest. |
 | `TLS_TERMINATED=1` | Operator assertion that a proxy terminates TLS in front of Runway. |
 | `CORS_ORIGINS=…` | Explicit allow-list; a wildcard with credentials is rejected by browsers. |
-| `ADMIN_API_KEY` or `TRUSTED_PROXY_IPS` | Off loopback, at least one real gate must exist or every request would be admin. |
+| `ADMIN_API_KEY`, or forward-auth in effect | Off loopback, at least one real gate must exist or every request would be admin. |
 
 A misconfiguration fails at import time with a clear `RuntimeError`. Blank values count as unset, and a malformed `DB_ENCRYPTION_KEY` also fails at startup rather than falling back to plaintext. If encryption fails at runtime, credential writes return 503 and nothing is stored in plaintext. Local mode requires Host to name a loopback address (DNS-rebinding protection); network deployments need an explicit CORS allow-list, and requests with a foreign Origin are rejected before handlers run.
 
-If you launch uvicorn yourself, pass `--no-proxy-headers`. The built-in server already ignores forwarded headers, so trusted-proxy decisions use the immediate socket peer: set `TRUSTED_PROXY_IPS` to the proxy, strip client identity headers there, and never infer the trusted hop from `X-Forwarded-For`.
+If you launch uvicorn yourself, pass `--no-proxy-headers`. The built-in server already ignores forwarded headers, so trusted-proxy decisions use the immediate socket peer: set `TRUSTED_PROXY_IPS` and `FORWARD_AUTH_ENABLED=true` for a proxy only when it authenticates users, strip client identity headers there, and never infer the trusted hop from `X-Forwarded-For`.
+
+Rate-limit trust is a separate setting. `RATE_LIMIT_PROXY_IPS` only lets the listed proxy's `X-Forwarded-For` key rate limits: it grants no sign-in trust and does not satisfy the gate above. Use it for a proxy that only terminates TLS or routes. IPs in `TRUSTED_PROXY_IPS` count for rate limiting as well.
 
 **Where else secrets rest:**
 
@@ -83,7 +85,7 @@ If you launch uvicorn yourself, pass `--no-proxy-headers`. The built-in server a
 Three paths gate every mutating endpoint, resolved by `resolve_auth` in `app/core/security.py` for both the `require_admin_key` dependency and the `/system/settings` probe:
 
 1. **Localhost trust** — loopback client on a loopback-only bind.
-2. **Reverse-proxy SSO** (recommended off-loopback) — a forward-auth proxy asserts the user through an identity header, trusted only from an IP in `TRUSTED_PROXY_IPS`. Header names, group/user allow-lists, the Authentik setup and the router split are in [forward-auth.md](forward-auth.md). The IP allow-list is the security boundary: the proxy must strip client-supplied identity headers, and the list must contain only IPs you control.
+2. **Reverse-proxy SSO** (recommended off-loopback) — a forward-auth proxy asserts the user through an identity header, trusted only when forward-auth is [in effect](forward-auth.md#when-identity-headers-are-honoured) and only from an IP in `TRUSTED_PROXY_IPS`. Header names, group/user allow-lists, the Authentik setup and the router split are in [forward-auth.md](forward-auth.md). The IP allow-list is the security boundary: the proxy must strip client-supplied identity headers, and the list must contain only IPs you control. The bundled Traefik stack removes the default identity headers with its `runway-strip-identity` middleware; custom header names need their own stripping.
 3. **Admin key** — `ADMIN_API_KEY` as `X-Admin-Key`, or exchanged in the browser for a session cookie. It stays the break-glass path when SSO is configured.
 
 Runway deliberately has no built-in login, OIDC client or role model; multi-user identity is the proxy's job.

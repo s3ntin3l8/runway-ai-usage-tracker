@@ -57,9 +57,13 @@ services:
 #  this override inherits it without repeating it here). Still required in
 #  `.env` for a non-localhost bind (server refuses to start otherwise):
 #    TLS_TERMINATED=1  CORS_ORIGINS=…  DB_ENCRYPTION_KEY=…
-#    …plus one of ADMIN_API_KEY=… or TRUSTED_PROXY_IPS=…. Only set
-#    TRUSTED_PROXY_IPS when a forward-auth proxy actually asserts user identity;
-#    plain Traefik TLS routing does not. See docs/SECURITY.md.
+#    …plus ADMIN_API_KEY=…, or TRUSTED_PROXY_IPS=… with
+#    FORWARD_AUTH_ENABLED=true. Only set those two when a forward-auth proxy
+#    actually asserts user identity; plain Traefik TLS routing does not (use
+#    RATE_LIMIT_PROXY_IPS there for per-client rate limiting). See
+#    docs/SECURITY.md.
+#  With forward-auth, this template strips no identity headers itself: add the
+#  stripping middleware from docs/forward-auth.md §5 ahead of your provider.
 #  Leave RUNWAY_CONFIG_DIR UNSET so the container uses its default config dir
 #  (= the HOME bind-mount above).
 

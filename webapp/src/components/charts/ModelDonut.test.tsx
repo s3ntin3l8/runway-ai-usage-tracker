@@ -117,3 +117,15 @@ describe('ModelDonut series cap', () => {
     expect(queryByText('m8: 10')).not.toBeInTheDocument();
   });
 });
+
+describe('ModelDonut tooltip escaping', () => {
+  it('escapes HTML in tooltip model names', () => {
+    render(<ModelDonut byModel={{ '<img src=x>': { tokens_input: 50 } }} />, { wrapper });
+    const tooltip = captured.option!.tooltip as {
+      formatter: (p: { name: string; value: number; percent: number }) => string;
+    };
+    const result = tooltip.formatter({ name: '<img src=x>', value: 50, percent: 100 });
+    expect(result).toContain('&lt;img');
+    expect(result).not.toContain('<img');
+  });
+});

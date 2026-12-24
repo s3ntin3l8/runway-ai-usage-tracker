@@ -85,6 +85,11 @@ https://github.com/s3ntin3l8/runway-ai-usage-tracker/.github/workflows/sidecar-b
 
 with issuer `https://token.actions.githubusercontent.com`.
 
+A build-only run from a ref other than `main` (`sidecar-release.yml` with an
+empty `tag`) cannot satisfy that identity, so it skips signing. It leaves only the
+unsigned per-platform `sidecar-<platform>` artifacts, with no
+`sidecar-release-assets` set.
+
 Before publishing, CI verifies every portable archive with the **same Python
 verifier and exact identity** the updater uses (`scripts/sidecar_pkg/signatures.py`).
 Older legacy bundles fail closed — a checksum cannot substitute for a valid

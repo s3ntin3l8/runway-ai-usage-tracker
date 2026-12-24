@@ -2,6 +2,7 @@
 // period bucket's by_model / by_sidecar map, sized by that entry's cost in USD.
 
 import { useMemo, useState } from 'react';
+import { format } from 'echarts/core';
 import type { CumulativeModelBucket } from '@/api/types';
 import { formatCost } from '@/lib/format';
 import { EChart } from './EChart';
@@ -54,7 +55,7 @@ export function CostDonut({
       tooltip: {
         ...baseTooltip(t),
         formatter: (p: { name: string; value: number; percent: number }) =>
-          `${p.name}: ${formatCost(p.value)} (${p.percent}%)`,
+          `${format.encodeHTML(p.name)}: ${formatCost(p.value)} (${p.percent}%)`,
       },
       legend: {
         bottom: 0,

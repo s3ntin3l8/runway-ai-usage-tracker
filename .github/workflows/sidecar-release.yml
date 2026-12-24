@@ -5,9 +5,11 @@ name: Sidecar Release Build
 # release-please.yml (tag-push/release events don't fire when GITHUB_TOKEN
 # creates the tag/release, hence the explicit call there).
 #
-# * `tag` empty  → build-only: the signed asset set is left as the
-#   `sidecar-release-assets` workflow artifact (handy for testing the .dmg /
-#   setup.exe from a branch before merging).
+# * `tag` empty  → build-only, nothing is published. Run from main, the signed
+#   asset set is left as the `sidecar-release-assets` workflow artifact. Run
+#   from a branch (handy for testing the .dmg / setup.exe before merging),
+#   signing is skipped and only the unsigned per-platform `sidecar-<platform>`
+#   artifacts are left.
 # * `tag` set    → rebuild that tag and (re)upload its assets to the release.
 on:
   workflow_dispatch:
@@ -54,10 +56,13 @@ jobs:
     with:
       ref: ${{ needs.resolve.outputs.ref }}
       label: ${{ needs.resolve.outputs.label }}
+      # Publishing to a release ships what built; a build-only run stays strict.
+      allow-partial: ${{ inputs.tag != '' }}
+      build-only: ${{ inputs.tag == '' }}
 
   upload:
     needs: [resolve, build]
-    if: ${{ inputs.tag != '' }}
+    if: ${{ !cancelled() && inputs.tag != '' && needs.build.outputs.assets-ready == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -74,3 +79,14 @@ jobs:
           tag_name: ${{ inputs.tag }}
           files: release-assets/*
           fail_on_unmatched_files: true
+
+  verify:
+    needs: upload
+    # Versioned releases only: the rolling `edge` set is published by sidecar-edge.yml.
+    if: ${{ !cancelled() && startsWith(inputs.tag, 'v') }}
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/sidecar-verify-release.yml
+    with:
+      tag: ${{ inputs.tag }}

@@ -65,7 +65,7 @@ contradicts a reference document above, the reference document wins.
 | Directory | What it holds |
 |---|---|
 | [evidence/](evidence/README.md) | Append-only acceptance and verification records named after the issue they evidence. They hold booleans, counts and statuses, never credentials or account identifiers. |
-| [audit/](audit/README.md) | Audit reports named `YYYY-MM-<scope>-<topic>.md`. The UI/UX audit is maintained; the other two are frozen snapshots and say so in their banner. |
+| [audit/](audit/README.md) | Audit reports named `YYYY-MM-<scope>-<topic>.md`. The two sidecar source reports are frozen snapshots and say so in their banner; the others are maintained. |
 
 ## A note on dates
 

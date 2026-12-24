@@ -145,7 +145,7 @@ find stable-channel release assets, which it previously couldn't.
 
 ## Non-localhost binds require an admin gate
 
-Leaving `ADMIN_API_KEY` unset used to make every caller admin, even on a network bind. Runway now refuses to start on a non-localhost `APP_HOST` unless `ADMIN_API_KEY` **or** `TRUSTED_PROXY_IPS` is set (localhost binds are unaffected; a forward-auth deployment that sets `TRUSTED_PROXY_IPS` needs no change). Otherwise the server exits with a `RuntimeError` naming the gate; see [SECURITY.md](SECURITY.md#multi-host-startup-gates).
+Leaving `ADMIN_API_KEY` unset used to make every caller admin, even on a network bind. Runway now refuses to start on a non-localhost `APP_HOST` unless `ADMIN_API_KEY` **or** `TRUSTED_PROXY_IPS` is set (localhost binds are unaffected). Otherwise the server exits with a `RuntimeError` naming the gate; see [SECURITY.md](SECURITY.md#multi-host-startup-gates). Later releases also require forward-auth to be in effect, not just `TRUSTED_PROXY_IPS`: see the [upgrade note](deployment.md#upgrade-note-forward-auth-is-an-explicit-opt-in).
 
 - A forward-auth deployment that points `FORWARD_AUTH_USER_HEADER` at a custom header (for example `X-authentik-username`) no longer falls back to a bare `Remote-User` header. Send the configured header.
 - `POST /api/v1/usage/reset/{provider}`, `POST /api/v1/usage/collect/{provider}` and the GitHub device-flow endpoints (`/api/v1/auth/github/{init,poll,logout}`) now need a real admin gate on a network bind. The dashboard is unaffected; scripts need `X-Admin-Key`, a trusted forward-auth identity, or a loopback connection.
@@ -163,7 +163,7 @@ Use the stable account ID as the final path segment and URL-encode it. A first c
 
 ## Docker
 
-`docker-compose.yml` and `docker-compose.traefik.yml` force `APP_HOST=0.0.0.0` inside the container, overriding `.env`. (A loopback bind inside a container cannot receive published-port traffic, which used to leave a dead port while the healthcheck kept passing.) The container is therefore off-loopback and needs `DB_ENCRYPTION_KEY`, `TLS_TERMINATED`, `CORS_ORIGINS` and `ADMIN_API_KEY` or `TRUSTED_PROXY_IPS` before it starts; see [deployment.md](deployment.md#startup-gates).
+`docker-compose.yml` and `docker-compose.traefik.yml` force `APP_HOST=0.0.0.0` inside the container, overriding `.env`. (A loopback bind inside a container cannot receive published-port traffic, which used to leave a dead port while the healthcheck kept passing.) The container is therefore off-loopback and needs `DB_ENCRYPTION_KEY`, `TLS_TERMINATED`, `CORS_ORIGINS` and `ADMIN_API_KEY` or forward-auth before it starts; see [deployment.md](deployment.md#startup-gates).
 
 `make run` sources `.env` the way `make dev` does, because some settings (`CORS_ORIGINS`, registry "env" credentials) are read from the process environment rather than through pydantic's `.env` loading.
 

@@ -2,6 +2,7 @@
 // by_model map, sized by that model's total tokens.
 
 import { useMemo, useState } from 'react';
+import { format } from 'echarts/core';
 import type { CumulativeModelBucket } from '@/api/types';
 import { formatTokens } from '@/lib/format';
 import { EChart } from './EChart';
@@ -53,7 +54,7 @@ export function ModelDonut({
       tooltip: {
         ...baseTooltip(t),
         formatter: (p: { name: string; value: number; percent: number }) =>
-          `${p.name}: ${formatTokens(p.value)} (${p.percent}%)`,
+          `${format.encodeHTML(p.name)}: ${formatTokens(p.value)} (${p.percent}%)`,
       },
       legend: {
         bottom: 0,

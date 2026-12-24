@@ -32,13 +32,13 @@ def _client_key(request: Request) -> str:
     source IPs in the configured allowlist.
     """
     direct = get_remote_address(request)
-    trusted = settings.trusted_proxy_ips
-    if trusted and direct in trusted:
+    proxies = settings.rate_limit_proxy_ips
+    if direct in proxies:
         xff = request.headers.get("X-Forwarded-For")
         if xff:
             for entry in reversed(xff.split(",")):
                 candidate = entry.strip()
-                if candidate and candidate not in trusted:
+                if candidate and candidate not in proxies:
                     return candidate
     return direct
 
