@@ -9,8 +9,6 @@ The `X-Admin-Key` header path stays valid for API/script clients.
 
 from __future__ import annotations
 
-import hmac
-
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlmodel import Session
@@ -19,7 +17,7 @@ from app.api.endpoints.github_oauth import router as github_router
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.rate_limit import limiter
-from app.core.security import SESSION_COOKIE, require_admin_key
+from app.core.security import SESSION_COOKIE, constant_time_equals, require_admin_key
 from app.core.sessions import issue_session, rotate_secret, session_max_age
 from app.services import audit_log
 
@@ -61,7 +59,7 @@ def create_session(
     """
     if settings.ADMIN_API_KEY is None:
         return {"is_authenticated": True}
-    if not hmac.compare_digest(body.key, settings.ADMIN_API_KEY):
+    if not constant_time_equals(body.key, settings.ADMIN_API_KEY):
         raise HTTPException(status_code=403, detail="Invalid admin key")
     _set_session_cookie(response, issue_session(body.remember), body.remember)
     return {"is_authenticated": True}
