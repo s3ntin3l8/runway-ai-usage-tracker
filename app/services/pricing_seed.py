@@ -60,7 +60,7 @@ _RUNS: tuple[tuple[str, int], ...] = (
     ("antigravity", 1),
     ("gemini", 1),
     ("antigravity", 1),
-    ("minimax", 5),
+    ("minimax", 6),
     ("kimi_coding", 6),
     ("antigravity", 14),
     ("xai", 12),

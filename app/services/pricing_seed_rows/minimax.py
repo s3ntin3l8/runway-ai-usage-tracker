@@ -92,4 +92,22 @@ ROWS: list[dict] = [
         "notes": "MiniMax M2 (legacy). Low confidence — single third-party source, "
         "not cross-checked; verify against platform.minimax.io before relying on it.",
     },
+    # MiniMax resells DeepSeek under its own bare id. Same rates and peak window
+    # as the direct `deepseek` rows, but keyed on provider_id="minimax" because
+    # pricing lookup is per provider.
+    {
+        "provider_id": "minimax",
+        "model_id": "DeepSeek-Flash",
+        "effective_from": "2026-01-01",
+        "input_per_mtok": 0.15,
+        "output_per_mtok": 0.60,
+        "cache_read_per_mtok": 0.003,
+        "cache_create_per_mtok": 0.15,
+        "rate_schedule": "deepseek_peak",
+        "rate_schedule_multiplier": 2.0,
+        "notes": "DeepSeek-V4.1-Flash served by MiniMax, off-peak base, 2x peak. Rates "
+        "per https://platform.minimax.io/docs/pricing/overview (checked 2026-12-24). "
+        "No cache-write rate is published, so cache_create uses the input rate "
+        "(same as the direct deepseek rows). Backdated so stored events find a row.",
+    },
 ]
