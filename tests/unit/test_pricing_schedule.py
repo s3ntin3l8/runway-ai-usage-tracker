@@ -264,3 +264,12 @@ def test_recost_reprices_only_scheduled_pairs_and_is_idempotent(session):
 
     again = apply_recost(session, ["deepseek", "ollama"], estimate_only=True)
     assert again.updated == 0 and again.zeroed == 0
+
+
+def test_minimax_hosted_deepseek_flash_is_priced_with_the_peak_window(session):
+    """MiniMax reports its DeepSeek resale as `DeepSeek-Flash` under its own
+    provider id, so the direct `deepseek` rows never match it."""
+    base = _cost(session, "minimax", "DeepSeek-Flash", at(TUE, 12))
+    assert base == pytest.approx(0.15 + 0.60 + 0.003)
+    assert _cost(session, "minimax", "DeepSeek-Flash", at(TUE, 2)) == pytest.approx(2 * base)
+    assert _cost(session, "minimax", "DeepSeek-Flash", at(SAT, 2)) == pytest.approx(base)
