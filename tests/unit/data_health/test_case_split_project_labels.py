@@ -17,7 +17,7 @@ from app.services.data_health.checks.worktree_project_labels import (
 )
 from app.services.data_health.registry import BY_ID
 from app.services.project_label import is_drive_path
-from tests.unit.data_health.conftest import make_event
+from tests.unit.data_health.conftest import make_event, make_side_call
 
 _T0 = datetime(2026, 9, 1, tzinfo=UTC)
 
@@ -373,3 +373,15 @@ def test_an_unfixable_path_shaped_row_does_not_block_the_merge(session):
 
     _check().apply(session, "repo", {})
     assert set(_projects(session).values()) == {r"d:\x\other", "Repo"}
+
+
+def test_a_side_call_without_a_cwd_moves_with_its_spelling(session):
+    """A telemetry side call never has a cwd; it must not block the merge."""
+    _seed_windows_split(session)
+    make_side_call(session, event_id="1", project="repo", ts=_T0)
+
+    report = _check().detect(session)
+    assert report.total_count == 3
+    _check().apply(session, report.groups[0].key, {})
+
+    assert set(_projects(session).values()) == {"Repo"}

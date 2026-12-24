@@ -28,6 +28,11 @@ from app.services.account_identity import (
 from app.services.cost_calculator import is_aggregate_event_id
 from app.services.credential_tags import CredentialTagRepo, ParkedMapping
 from app.services.maintenance.event_cost import resolve_event_cost
+from app.services.maintenance.side_call_labels import (
+    SIDE_CALL_PROVIDER,
+    SessionKey,
+    label_side_calls,
+)
 from app.services.model_normalization import normalize_ag_model
 from app.services.period_rollups import update_rollups_for_event
 from app.services.project_label import derive_project
@@ -320,6 +325,9 @@ class EventIngestor:
         # One read per batch: the same operator patterns label every event.
         worktree_patterns = get_worktree_patterns(self.session)
         console_cache: dict[str, opencode_console_coverage.Coverage] = {}
+        # The Claude Code sessions this batch wrote to: a side call has no working
+        # directory of its own and takes its session's label once the batch is in.
+        label_sessions: set[SessionKey] = set()
         try:
             for push in pushes:
                 if self._console_covers(
@@ -491,7 +499,9 @@ class EventIngestor:
                     # so all providers normalise the same way regardless of sidecar.
                     # Worktree/tmp cwds collapse to the project root (rule 1); the
                     # per-session subfolder-drift fix runs offline in
-                    # scripts/consolidate_session_projects.py.
+                    # scripts/consolidate_session_projects.py. A telemetry side
+                    # call carries neither a cwd nor a repository: it is labelled
+                    # from its session after the batch (label_side_calls).
                     #
                     # The client may name the git repository its working directory
                     # belongs to — it resolves that on its own host, because the
@@ -525,6 +535,8 @@ class EventIngestor:
                     web_search_requests=push.web_search_requests,
                     web_fetch_requests=push.web_fetch_requests,
                 )
+                if ev.provider_id == SIDE_CALL_PROVIDER and ev.session_id:
+                    label_sessions.add((ev.account_id, ev.session_id))
                 if existing is None:
                     self._price_event(ev, billing_type)
                     if self._try_insert_event(ev):
@@ -541,6 +553,7 @@ class EventIngestor:
                     billing_type=billing_type,
                     streamed=_is_streamed_transcript(push),
                 )
+            label_side_calls(self.session, label_sessions)
         except Exception:
             self.session.rollback()
             raise

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from sqlmodel import select
 
 from app.models.db import UsageEvent
@@ -13,7 +14,7 @@ from app.services.maintenance.project_labels import (
     plan_session_relabels,
     plan_worktree_relabels,
 )
-from tests.unit.data_health.conftest import make_event
+from tests.unit.data_health.conftest import make_event, make_side_call
 
 _KEY = "worktree_project_labels"
 
@@ -167,3 +168,91 @@ def test_both_planners_agree_on_a_session_that_moved_into_a_worktree(session):
 
     assert [r.canonical for r in worktree.relabels] == ["demo-repo"]
     assert [r.canonical for r in session_wide.relabels] == ["demo-repo"]
+
+
+def _settle(session, checks):
+    """Apply every finding once, in the given order, then rescan."""
+    for check in checks:
+        check.apply(session, check.id, {})
+    return {check.id: check.detect(session).total_count for check in checks}
+
+
+@pytest.mark.parametrize("worktree_first", [True, False])
+def test_the_two_repairs_converge_when_only_another_session_reported_the_repository(
+    session, worktree_first
+):
+    """The rows of an old session carry no `project_ref`; a newer session in the
+    same directory reported one. Deriving the old session from its path alone
+    wrote the folder's name back after every repository repair."""
+    root = "/home/u/branchDAM"
+    _event(session, "1", cwd=root, project="branchDAM", sid="old")
+    _event(session, "2", cwd=f"{root}/.wt/x", project="branchDAM", sid="old")
+    _event(session, "3", cwd=f"{root}/app", project="app", sid="old")
+    _event(session, "4", cwd=root, project="branchdam", project_ref="branchdam", sid="new")
+    checks = [WorktreeProjectLabelsCheck(), InconsistentProjectLabelsCheck()]
+
+    left = _settle(session, checks if worktree_first else checks[::-1])
+
+    assert set(left.values()) == {0}
+    assert {e.project for e in session.exec(select(UsageEvent)).all()} == {"branchdam"}
+
+
+@pytest.mark.parametrize("worktree_first", [True, False])
+def test_the_two_repairs_converge_on_a_directory_of_another_repository(session, worktree_first):
+    """One session, two repositories: the unreported row in the second repository's
+    directory follows that directory in both repairs."""
+    _event(session, "1", cwd="/home/u/a/.wt/x", project="a", project_ref="a")
+    _event(session, "2", cwd="/home/u/b", project="old-b")
+    _event(session, "3", cwd="/home/u/b", project="b", project_ref="b", sid="s2")
+    checks = [WorktreeProjectLabelsCheck(), InconsistentProjectLabelsCheck()]
+
+    left = _settle(session, checks if worktree_first else checks[::-1])
+
+    assert set(left.values()) == {0}
+    assert [e.project for e in session.exec(select(UsageEvent).order_by(UsageEvent.id))] == [
+        "a",
+        "b",
+        "b",
+    ]
+
+
+def test_the_repository_of_another_host_is_not_used(session):
+    _event(session, "1", cwd="/home/u/repo/.wt/x", project="x")
+    make_event(
+        session,
+        event_id="2",
+        session_id="s2",
+        sidecar_id="other-host",
+        cwd="/home/u/repo",
+        project="elsewhere",
+        project_ref="elsewhere",
+    )
+
+    WorktreeProjectLabelsCheck().apply(session, _KEY, {})
+
+    assert session.exec(select(UsageEvent.project).where(UsageEvent.session_id == "s1")).all() == [
+        "repo"
+    ]
+
+
+def test_an_unlabelled_side_call_is_not_a_worktree_label(session):
+    _event(session, "1", cwd="/home/u/repo/.wt/x", project="repo")
+    make_side_call(session, event_id="a")
+
+    assert WorktreeProjectLabelsCheck().detect(session).groups == []
+
+
+def test_a_side_call_labelled_after_a_worktree_is_still_repaired(session):
+    _event(session, "1", cwd="/home/u/repo/.wt/x", project="x")
+    make_side_call(session, event_id="a", project="x")
+
+    assert WorktreeProjectLabelsCheck().detect(session).total_count == 2
+
+
+def test_a_side_call_keeps_the_repository_it_was_made_in(session):
+    """The session moved on to another repository; the call stays where it was."""
+    _event(session, "1", cwd="/home/u/a/.wt/x", project="a", project_ref="a")
+    make_side_call(session, event_id="a", project="a")
+    _event(session, "2", cwd="/home/u/b", project="b", project_ref="b")
+
+    assert WorktreeProjectLabelsCheck().detect(session).groups == []

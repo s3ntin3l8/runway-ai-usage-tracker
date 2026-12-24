@@ -34,14 +34,17 @@ was logged from a Windows path — a case-insensitive file system, where the two
 spellings name the same folder. On POSIX they can be two repositories, so the
 server never case-folds a label in general.
 
-Both relabel a session as a whole: the canonical label is the repository name
-the session's newest row reported (`project_ref`, the same precedence the
-ingestor applies) and, for a session that reported none,
-`derive_project(pick_canonical_cwd(<the session's cwds>))` — rule 1 plus rule
-2 — and every row of the session takes it, including the rows whose `cwd` is
-NULL. That is what makes one session one project — with one exception: a row
-that carries a *different* `project_ref` of its own keeps it, because the
-ingestor labelled it with that name and nothing could repair a rewrite.
+The first three relabel a session as a whole: the canonical label is the
+repository name the session's newest row reported (`project_ref`, the same
+precedence the ingestor applies); for a session that reported none, the
+repository its root directory reported elsewhere (`reported_repositories`), and
+only then `derive_project(pick_canonical_cwd(<the session's cwds>))` — rule 1
+plus rule 2. Every row of the session takes it, including rows whose `cwd` is
+NULL, except where the row itself shows another repository (`_session_targets`).
+
+**The scopes must converge.** `plan_repo_relabels` and the session relabels read
+the same directory-to-repository mapping, so for any row both can reach they
+name the same label and applying one never creates findings for the other.
 
 Rule 2 has one refinement: when a session ran inside a worktree, the
 canonical cwd is picked from that worktree's cwds — but only when the
@@ -71,12 +74,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from sqlalchemy import ColumnElement, func, or_, tuple_
+from sqlalchemy import ColumnElement, func, not_, or_, tuple_
 from sqlalchemy import select as sa_select
 from sqlmodel import Session, col, select
 
 from app.models.db import UsageEvent
 from app.services.maintenance.chunked_sql import chunked_update
+from app.services.maintenance.side_call_labels import side_call_filter
 from app.services.project_label import (
     WORKTREE_CONTAINERS,
     derive_project,
@@ -171,8 +175,9 @@ class SessionRelabel:
     path_shaped_rows: int = 0
     #: The distinct labels the session carries now.
     labels: list[str] = field(default_factory=list)
-    #: The rows the apply would change.
-    row_ids: list[int] = field(default_factory=list)
+    #: The rows the apply would change, by the label they take. Usually just the
+    #: canonical one; a row whose directory reported another repository takes that.
+    row_ids_by_label: dict[str, list[int]] = field(default_factory=dict)
 
 
 @dataclass
@@ -241,8 +246,88 @@ class RepoRelabelResult:
     directories: int = 0
 
 
-def _canonical_label(cwds: list[str | None], patterns: Sequence[str]) -> str | None:
-    """The label for a session that reported no repository.
+def reported_repositories(session: Session) -> dict[tuple[str, str], str]:
+    """The repository each (host, working directory) reported most recently.
+
+    The one mapping every relabel follows for a row that reported no repository
+    of its own. The session relabels and `plan_repo_relabels` must read the same
+    one: a session relabel that derived the label from the path instead would
+    write the folder's name back over the repository's, and the two repairs
+    would undo each other forever.
+    """
+    reported = session.execute(
+        sa_select(
+            col(UsageEvent.sidecar_id),
+            col(UsageEvent.cwd),
+            col(UsageEvent.project_ref),
+            func.max(col(UsageEvent.ts)).label("max_ts"),
+            func.count().label("rows"),
+        )
+        .where(col(UsageEvent.project_ref).is_not(None))
+        .group_by(col(UsageEvent.sidecar_id), col(UsageEvent.cwd), col(UsageEvent.project_ref))
+    ).all()
+    # One repository per (host, directory): the one the client reported *most
+    # recently*, so a repository that was renamed is not pinned to the older
+    # name. Counting the rows instead would let the name with the longest
+    # history win forever — the relabel never rewrites `project_ref`, so the
+    # fresh rows could never outnumber the old ones, and every scan would
+    # rewrite them back. The count is only a tie-break.
+    #
+    # "Most recently" is the newest *timestamp*, not the newest row: an offline
+    # sidecar replaying its backlog inserts pre-rename events with fresh ids,
+    # and the insert order would flip the ranking back to the old name.
+    newest: dict[tuple[str, str], dict[str, tuple[float, int]]] = defaultdict(dict)
+    for sidecar_id, cwd, project_ref, max_ts, count in reported:
+        if not cwd or not project_ref:
+            continue
+        # `max(ts)` is never NULL for a group that has rows. The stored value
+        # comes back naive — it is UTC (see `iso_utc`) — so it is stamped as
+        # UTC before the conversion: the ordering survives either way, but the
+        # comparison must not depend on the deploying host's timezone.
+        stamp = max_ts.replace(tzinfo=UTC).timestamp() if isinstance(max_ts, datetime) else 0.0
+        newest[(sidecar_id, cwd)][project_ref] = (stamp, count)
+    return {
+        key: min(
+            by_ref,
+            # Newest report first, then the most-reported name, then the
+            # lexicographic order — so the choice is the same on every run.
+            key=lambda ref: (-by_ref[ref][0], -by_ref[ref][1], ref),
+        )
+        for key, by_ref in newest.items()
+    }
+
+
+@dataclass(frozen=True)
+class _LabelRow:
+    """What the session relabels read of one usage event."""
+
+    id: int
+    session_id: str
+    sidecar_id: str
+    cwd: str | None
+    project: str | None
+    project_ref: str | None
+    ts: Any
+    #: A telemetry side call (`side_call_labels`): it can never show where it ran.
+    side_call: bool = False
+
+
+#: The columns of a `_LabelRow`, in its field order.
+def _label_row_columns() -> tuple[Any, ...]:
+    return (
+        col(UsageEvent.id),
+        col(UsageEvent.session_id),
+        col(UsageEvent.sidecar_id),
+        col(UsageEvent.cwd),
+        col(UsageEvent.project),
+        col(UsageEvent.project_ref),
+        col(UsageEvent.ts),
+        side_call_filter(),
+    )
+
+
+def _canonical_cwd(cwds: list[str], patterns: Sequence[str]) -> str | None:
+    """The (normalized) root directory of a session that reported no repository.
 
     A session that ran inside a worktree belongs to the repository that
     worktree holds — not to the parent folder it may also have started in,
@@ -258,39 +343,87 @@ def _canonical_label(cwds: list[str | None], patterns: Sequence[str]) -> str | N
     Narrowing the candidates can only make the shallowest of them deeper or
     equal, so a session without such a worktree keeps exactly today's label.
     """
-    usable = [cwd for cwd in cwds if cwd]
-    if not usable:
-        return None
-    shallowest = pick_canonical_cwd(usable, patterns)
+    shallowest = pick_canonical_cwd(cwds, patterns)
     if shallowest is None:
         return None
     # The worktrees whose repository lives inside the shallowest directory.
     inside = [
         cwd
-        for cwd in usable
+        for cwd in cwds
         if is_worktree_container_cwd(cwd, patterns)
         and is_inside_path(normalize_cwd(cwd, patterns), shallowest)
     ]
-    if inside:
-        narrowed = derive_project(pick_canonical_cwd(inside, patterns), patterns)
-        if narrowed is not None:
-            return narrowed
-    return derive_project(shallowest, patterns)
+    narrowed = pick_canonical_cwd(inside, patterns)
+    if narrowed is not None and derive_project(narrowed, patterns) is not None:
+        return narrowed
+    return shallowest
 
 
-def _session_target(
-    reported: str | None, cwds: list[str | None], patterns: Sequence[str]
+def _canonical_label(
+    rows: Sequence[_LabelRow],
+    repositories: dict[tuple[str, str], str],
+    patterns: Sequence[str],
 ) -> str | None:
-    """The label the session relabels give a whole session.
+    """The label of a session as a whole.
 
-    The repository name the session's newest reporting row carried
-    (`project_ref`), else the label derived from all of its working
-    directories. `_plan` and the case-split guard both call it, so the guard
-    sees exactly the label the session relabels would write.
+    The repository its newest reporting row carried (`project_ref`); else the
+    repository its root directory — or a worktree of it — reported in any other
+    session (`reported_repositories`); else the root directory's own name.
     """
-    if reported is not None:
-        return reported
-    return _canonical_label(cwds, patterns)
+    reporting = [row for row in rows if row.project_ref]
+    if reporting:
+        return max(reporting, key=lambda row: (row.ts, row.id)).project_ref
+    located = sorted({(row.sidecar_id, row.cwd) for row in rows if row.cwd})
+    root = _canonical_cwd([cwd for _, cwd in located], patterns)
+    if root is None:
+        return None
+    at_root = [place for place in located if normalize_cwd(place[1], patterns) == root]
+    for place in [*((sidecar_id, root) for sidecar_id, _ in at_root), *at_root]:
+        if place in repositories:
+            return repositories[place]
+    return derive_project(root, patterns)
+
+
+def _session_targets(
+    rows: Sequence[_LabelRow],
+    repositories: dict[tuple[str, str], str],
+    patterns: Sequence[str],
+) -> tuple[str | None, dict[int, str]]:
+    """A session's canonical label, and the label each of its rows should carry.
+
+    A row missing from the mapping keeps what it has. Per row:
+
+    - it reported a repository of its own: that name is what the ingestor
+      labelled it with, so it is only touched when the session's label is the
+      same one;
+    - its directory reported a repository in another event: that name, exactly
+      as `plan_repo_relabels` decides it, so the two repairs cannot disagree;
+    - any other row with a directory: the session's label;
+    - a row that shows no place of its own keeps a label the session's located
+      rows carry (a session can move between repositories, and the row was
+      labelled from its neighbours), and takes the session's label otherwise.
+
+    `_plan` and the case-split guard both call it, so the guard sees exactly the
+    labels the session relabels would write.
+    """
+    canonical = _canonical_label(rows, repositories, patterns)
+    if canonical is None:
+        return None, {}
+    targets: dict[int, str] = {}
+    located: set[str] = set()
+    for row in rows:
+        if row.project_ref:
+            located.add(row.project_ref)
+            if row.project_ref == canonical:
+                targets[row.id] = canonical
+        elif row.cwd:
+            target = repositories.get((row.sidecar_id, row.cwd), canonical)
+            located.add(target)
+            targets[row.id] = target
+    for row in rows:
+        if not row.project_ref and not row.cwd and row.project not in located:
+            targets[row.id] = canonical
+    return canonical, targets
 
 
 def _plan(
@@ -306,14 +439,7 @@ def _plan(
     setting and applying the repair relabels history.
     """
     patterns = get_worktree_patterns(session)
-    stmt = sa_select(
-        col(UsageEvent.id),
-        col(UsageEvent.session_id),
-        col(UsageEvent.cwd),
-        col(UsageEvent.project),
-        col(UsageEvent.project_ref),
-        col(UsageEvent.ts),
-    ).where(col(UsageEvent.session_id).is_not(None))
+    stmt = sa_select(*_label_row_columns()).where(col(UsageEvent.session_id).is_not(None))
     if providers is not None:
         stmt = stmt.where(col(UsageEvent.provider_id).in_(providers))
 
@@ -332,42 +458,16 @@ def _plan(
     else:
         rows = session.execute(stmt).all()
 
-    by_session: dict[str, list[tuple[int, str | None, str | None]]] = defaultdict(list)
-    # Rows that carry a repository name of their own.
-    own_refs: dict[int, str] = {}
-    # The repository name a session's newest reporting row carries, with the
-    # (ts, id) it was reported at.
-    session_refs: dict[str, tuple[Any, int, str]] = {}
-    for row in rows:
-        # The columns were selected in a fixed order: id, session_id, cwd,
-        # project, project_ref, ts.
-        row_id, session_id, cwd, project = row[0], row[1], row[2], row[3]
-        project_ref, ts = row[4], row[5]
-        if row_id is None or session_id is None:
-            continue
-        by_session[session_id].append((row_id, cwd, project))
-        if project_ref:
-            own_refs[row_id] = project_ref
-            stamp = (ts, row_id)
-            known = session_refs.get(session_id)
-            if known is None or stamp > (known[0], known[1]):
-                session_refs[session_id] = (ts, row_id, project_ref)
+    by_session: dict[str, list[_LabelRow]] = defaultdict(list)
+    for row in (_LabelRow(*raw) for raw in rows):
+        by_session[row.session_id].append(row)
+    repositories = reported_repositories(session) if by_session else {}
 
     plan = PathShapedProjectPlan()
     label_counts: dict[tuple[str, str], int] = defaultdict(int)
     for session_id, entries in sorted(by_session.items()):
-        # The ingestor labels an event with the repository name the client
-        # reported (`project_ref`) before it falls back to the cwd, so the
-        # session plan does the same: a session that reported a repository
-        # keeps it. Deriving from the cwd alone would overwrite those labels and
-        # undo `inconsistent_project_labels`, which moves rows onto them.
-        reported = session_refs.get(session_id)
-        canonical = _session_target(
-            reported[2] if reported is not None else None,
-            [cwd for _, cwd, _ in entries],
-            patterns,
-        )
-        path_shaped_rows = sum(1 for _, _, project in entries if _is_path_shaped(project))
+        canonical, targets = _session_targets(entries, repositories, patterns)
+        path_shaped_rows = sum(1 for row in entries if _is_path_shaped(row.project))
         if canonical is None:
             # No usable cwd anywhere in the session: no label can be derived, so
             # the rows are reported as unfixable rather than relabelled wrongly.
@@ -375,33 +475,31 @@ def _plan(
                 plan.unfixable_sessions += 1
                 plan.unfixable_rows += path_shaped_rows
             continue
-        # A row that reported a different repository of its own keeps it: the
-        # ingestor labelled it with that name, and `inconsistent_project_labels`
-        # leaves it alone too, so nothing could repair a rewrite.
-        changed = [
-            row_id
-            for row_id, _, project in entries
-            if project != canonical and own_refs.get(row_id, canonical) == canonical
-        ]
+        changed: dict[str, list[int]] = defaultdict(list)
+        for row in entries:
+            target = targets.get(row.id)
+            if target is None or target == row.project:
+                continue
+            if scope == "worktree" and row.side_call and row.project is None:
+                # Not named after a worktree, just not labelled: that is what
+                # `side_call_project_labels` reports.
+                continue
+            changed[target].append(row.id)
+            label_counts[(row.project or "(none)", target)] += 1
         if not changed:
             continue
-        changed_ids = set(changed)
-        labels = sorted({project for _, _, project in entries if project})
-        for row_id, _, project in entries:
-            if row_id in changed_ids:
-                label_counts[(project or "(none)", canonical)] += 1
         plan.relabels.append(
             SessionRelabel(
                 session_id=session_id,
                 canonical=canonical,
                 rows=len(entries),
                 path_shaped_rows=path_shaped_rows,
-                labels=labels,
-                row_ids=changed,
+                labels=sorted({row.project for row in entries if row.project}),
+                row_ids_by_label=dict(changed),
             )
         )
         plan.path_shaped_rows += path_shaped_rows
-        plan.rows_to_relabel += len(changed)
+        plan.rows_to_relabel += sum(len(ids) for ids in changed.values())
 
     plan.sessions = len(plan.relabels)
     plan.label_map = [
@@ -483,7 +581,8 @@ def apply_path_shaped_projects(
     """
     by_label: dict[str, list[int]] = defaultdict(list)
     for relabel in plan.relabels:
-        by_label[relabel.canonical].extend(relabel.row_ids)
+        for label, ids in relabel.row_ids_by_label.items():
+            by_label[label].extend(ids)
 
     relabeled = 0
     for label, row_ids in by_label.items():
@@ -549,46 +648,7 @@ def plan_repo_relabels(session: Session, *, sample_size: int = 20) -> RepoRelabe
     Two queries, not one per directory: `usage_events.cwd` carries no index, so
     a count per directory would scan the table once per directory.
     """
-    reported = session.execute(
-        sa_select(
-            col(UsageEvent.sidecar_id),
-            col(UsageEvent.cwd),
-            col(UsageEvent.project_ref),
-            func.max(col(UsageEvent.ts)).label("max_ts"),
-            func.count().label("rows"),
-        )
-        .where(col(UsageEvent.project_ref).is_not(None))
-        .group_by(col(UsageEvent.sidecar_id), col(UsageEvent.cwd), col(UsageEvent.project_ref))
-    ).all()
-    # One repository per (host, directory): the one the client reported *most
-    # recently*, so a repository that was renamed is not pinned to the older
-    # name. Counting the rows instead would let the name with the longest
-    # history win forever — the relabel never rewrites `project_ref`, so the
-    # fresh rows could never outnumber the old ones, and every scan would
-    # rewrite them back. The count is only a tie-break.
-    #
-    # "Most recently" is the newest *timestamp*, not the newest row: an offline
-    # sidecar replaying its backlog inserts pre-rename events with fresh ids,
-    # and the insert order would flip the ranking back to the old name.
-    newest: dict[tuple[str, str], dict[str, tuple[float, int]]] = defaultdict(dict)
-    for sidecar_id, cwd, project_ref, max_ts, count in reported:
-        if not cwd or not project_ref:
-            continue
-        # `max(ts)` is never NULL for a group that has rows. The stored value
-        # comes back naive — it is UTC (see `iso_utc`) — so it is stamped as
-        # UTC before the conversion: the ordering survives either way, but the
-        # comparison must not depend on the deploying host's timezone.
-        stamp = max_ts.replace(tzinfo=UTC).timestamp() if isinstance(max_ts, datetime) else 0.0
-        newest[(sidecar_id, cwd)][project_ref] = (stamp, count)
-    refs: dict[tuple[str, str], str] = {
-        key: min(
-            by_ref,
-            # Newest report first, then the most-reported name, then the
-            # lexicographic order — so the choice is the same on every run.
-            key=lambda ref: (-by_ref[ref][0], -by_ref[ref][1], ref),
-        )
-        for key, by_ref in newest.items()
-    }
+    refs = reported_repositories(session)
     if not refs:
         return RepoRelabelPlan()
 
@@ -733,7 +793,7 @@ def _session_relabel_conflicts(session: Session, canonical_by_key: dict[str, str
     """The candidates whose merge a session relabel would write back.
 
     `path_shaped_projects` and `worktree_project_labels` relabel a whole session
-    in their scope to `_session_target` — for a session that reported no
+    in their scope to `_session_targets` — for a session that reported no
     repository, the basename of its shallowest cwd. When a client logged the
     repository root in the old casing, that target is the old spelling, and a
     merge onto the newer one would be undone by the next of those repairs (and
@@ -762,39 +822,25 @@ def _session_relabel_conflicts(session: Session, canonical_by_key: dict[str, str
         .distinct()
     )
     rows = session.execute(
-        sa_select(
-            col(UsageEvent.id),
-            col(UsageEvent.session_id),
-            col(UsageEvent.cwd),
-            col(UsageEvent.project_ref),
-            col(UsageEvent.ts),
-        )
+        sa_select(*_label_row_columns())
         .where(col(UsageEvent.session_id).in_(candidate_sessions))
         .where(col(UsageEvent.session_id).in_(scoped_sessions))
     ).all()
 
-    cwds: dict[str, list[str | None]] = defaultdict(list)
-    refs: dict[str, tuple[Any, int, str]] = {}
-    for row_id, session_id, cwd, project_ref, ts in rows:
-        if row_id is None or session_id is None:
-            continue
-        cwds[session_id].append(cwd)
-        if project_ref:
-            known = refs.get(session_id)
-            if known is None or (ts, row_id) > (known[0], known[1]):
-                refs[session_id] = (ts, row_id, project_ref)
+    by_session: dict[str, list[_LabelRow]] = defaultdict(list)
+    for row in (_LabelRow(*raw) for raw in rows):
+        by_session[row.session_id].append(row)
+    repositories = reported_repositories(session) if by_session else {}
 
     conflicts: set[str] = set()
-    for session_id, session_cwds in cwds.items():
-        reported = refs.get(session_id)
-        target = _session_target(
-            reported[2] if reported is not None else None, session_cwds, patterns
-        )
-        if target is None:
+    for entries in by_session.values():
+        canonical, targets = _session_targets(entries, repositories, patterns)
+        if canonical is None:
             continue
-        key = _ascii_lower(target)
-        if key in canonical_by_key and target != canonical_by_key[key]:
-            conflicts.add(key)
+        for target in {canonical, *targets.values()}:
+            key = _ascii_lower(target)
+            if key in canonical_by_key and target != canonical_by_key[key]:
+                conflicts.add(key)
     return conflicts
 
 
@@ -850,6 +896,9 @@ def plan_case_split_labels(session: Session) -> CaseSplitLabelPlan:
             func.count().label("rows"),
             func.max(col(UsageEvent.ts)).label("max_ts"),
         )
+        # A side call has no cwd to show, ever: its label came from its session's
+        # own rows, which are gated here. It moves along with its spelling.
+        .where(not_(side_call_filter()))
         .where(col(UsageEvent.project).is_not(None))
         .where(lowered.in_(candidate_keys))
         .group_by(
