@@ -558,7 +558,6 @@ async def test_ingest_queued_behind_a_promotion_does_not_recreate_the_pending_ro
     """A heartbeat that arrives while the verifier holds the identity lock must see the
     tag that promotion commits, not the pending state from before it waited (#1759)."""
     env = _console_cookie_replay_setup(world, monkeypatch)
-    engine, _cache = world
     org_x, origin, source_id = env["org_x"], env["origin_1"], env["source_id_1"]
     local, sidecar_id = env["local"], env["sidecar_id"]
 
@@ -642,7 +641,7 @@ async def test_the_heartbeat_survives_a_writer_arriving_between_its_read_and_wri
     """The registry upsert reads, then writes. A commit in between would make SQLite refuse
     the upgrade ("database is locked") at once, unless the upsert holds the writer (#1759)."""
     env = _console_cookie_replay_setup(world, monkeypatch)
-    engine, _cache = world
+    engine = world[0]
 
     from app.models.db import SidecarRegistry
     from app.services.fleet_registry import fleet_registry
