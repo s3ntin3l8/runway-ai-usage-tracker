@@ -53,10 +53,6 @@ _CONFIRMATION = (
 
 _TIE_REASON = "Two repositories tie for the most events in this session — it is left alone rather than guessed."
 
-_NO_EVIDENCE_REASON = (
-    "This session names no repository at all, so there is no evidence for one — it is left alone."
-)
-
 
 def _group_label(unlabelled: int) -> str:
     """The group's label: counts only, never the session id or a repository."""
@@ -76,7 +72,7 @@ class CloudSessionLeadRepoCheck(Check):
     id = "cloud_session_lead_repo"
     title = "A cloud session's events carry no project label"
     description = (
-        "A Claude cloud session that names several repositories leaves most of its events "
+        "A Claude cloud session that names several repositories can leave some of its events "
         "unlabelled, because the collector only labels an event when the session names one "
         "repository or the event ran in a directory that matches one of the names. The usage "
         "of one repository is then split away from it."
@@ -101,18 +97,21 @@ class CloudSessionLeadRepoCheck(Check):
     def detect(self, session: Session) -> CheckReport:
         groups: list[FindingGroup] = []
         for plan in plan_cloud_session_lead_repos(session):
+            if plan.skipped_reason == "no_labelled_events":
+                # Usually a remote Cowork session, which works on documents or
+                # mail and has no repository: no label is its correct state.
+                continue
             detail = _group_detail(
                 plan.unlabelled_events, plan.labelled_events, plan.candidate_repos
             )
             if not plan.fixable:
-                reason = _TIE_REASON if plan.skipped_reason == "tie" else _NO_EVIDENCE_REASON
                 groups.append(
                     FindingGroup(
                         key=plan.session_id,
                         label=_group_label(plan.unlabelled_events),
                         count=plan.unlabelled_events,
                         fixable=False,
-                        not_fixable_reason=reason,
+                        not_fixable_reason=_TIE_REASON,
                         detail=detail,
                     )
                 )
