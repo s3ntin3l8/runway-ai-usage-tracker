@@ -39,7 +39,7 @@ import { resolveScope } from './period';
 import { useProviderEventRange, type DateRange } from './queries';
 import { labelOrMaskedId } from '@/lib/accountDisplay';
 import { useProjectFilter } from '@/hooks/useProjectFilter';
-import { useBranchFilter, useHideSubagents, useModelFilter } from '@/hooks/useSessionFilters';
+import { ACCOUNT_FILTER_PARAMS, useBranchFilter, useHideSubagents, useModelFilter } from '@/hooks/useSessionFilters';
 import { useUsageSource } from '@/hooks/useUsageSource';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
 
@@ -235,7 +235,7 @@ export function ProviderPage() {
                   const p = new URLSearchParams(prev);
                   p.set('account', v);
                   // These name things in the old account; the new one may have none of them.
-                  for (const filter of ['project', 'model', 'branch']) p.delete(filter);
+                  for (const filter of ACCOUNT_FILTER_PARAMS) p.delete(filter);
                   return p;
                 }, { replace: true })}
               >
