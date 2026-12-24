@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Route, Routes } from 'react-router';
+import { Route, Routes, useLocation } from 'react-router';
 import { renderWithProviders } from '@/test/utils';
 import { ProviderPage } from './ProviderPage';
 import * as api from '@/api/endpoints';
@@ -48,12 +48,16 @@ vi.mock('./SessionsBrowser', async () => {
 });
 vi.mock('./DebugTab', () => ({ DebugTab: () => <div data-testid="debug-tab" /> }));
 
+function LocationProbe() {
+  return <div data-testid="location-search">{useLocation().search}</div>;
+}
+
 const renderPage = (route = '/provider/anthropic') =>
   renderWithProviders(
     <Routes>
       {/* A home route so the Back control has somewhere to land. */}
       <Route path="/" element={<div data-testid="home-route" />} />
-      <Route path="/provider/:providerId" element={<ProviderPage />} />
+      <Route path="/provider/:providerId" element={<><ProviderPage /><LocationProbe /></>} />
     </Routes>,
     { route },
   );
@@ -434,6 +438,49 @@ describe('ProviderPage', () => {
         ),
       );
       expect(screen.getByRole('button', { name: /filters/i })).toHaveTextContent('2');
+    });
+
+    it('drops the project, model and branch filters when switching accounts', async () => {
+      const account = (id: string, label: string) =>
+        fleetEntry({
+          account_id: id,
+          critical_gauge: limitCard({ account_id: id, account_label: label }),
+        });
+      vi.mocked(api.fetchFleetUsage).mockResolvedValue(
+        fleetResponse([account('a@x.com', 'Acct A'), account('b@x.com', 'Acct B')]),
+      );
+      const kept = { tab: 'sessions', range: '30d', sidecar: 'laptop', subagents: 'exclude' };
+      const filters = { project: 'runway', model: 'opus', branch: 'main' };
+      renderPage(
+        `/provider/anthropic?${new URLSearchParams({ account: 'a@x.com', ...kept, ...filters })}`,
+      );
+      const search = () =>
+        Object.fromEntries(new URLSearchParams(screen.getByTestId('location-search').textContent ?? ''));
+
+      // Loading a shared link keeps every filter.
+      await waitFor(() =>
+        expect(api.fetchSessionsPaginated).toHaveBeenLastCalledWith(
+          expect.objectContaining({ account_id: 'a@x.com', ...filters }),
+        ),
+      );
+      expect(search()).toEqual({ account: 'a@x.com', ...kept, ...filters });
+
+      await userEvent.click(await screen.findByRole('combobox', { name: 'Provider account' }));
+      await userEvent.click(await screen.findByRole('option', { name: 'Acct B' }));
+
+      await waitFor(() => expect(search()).toEqual({ account: 'b@x.com', ...kept }));
+      await waitFor(() =>
+        expect(vi.mocked(api.fetchSessionsPaginated).mock.lastCall?.[0]).toMatchObject({
+          account_id: 'b@x.com',
+          subagents: 'exclude',
+        }),
+      );
+      const request = vi.mocked(api.fetchSessionsPaginated).mock.lastCall?.[0];
+      expect([request?.project, request?.model, request?.branch].filter(Boolean)).toEqual([]);
+      // Never requested with the old filters, not even once.
+      expect(api.fetchSessionsPaginated).not.toHaveBeenCalledWith(
+        expect.objectContaining({ account_id: 'b@x.com', project: 'runway' }),
+      );
     });
 
     it('hides Project on other tabs', async () => {
