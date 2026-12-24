@@ -59,8 +59,8 @@ class OpenCodeConsoleOverlapCheck(Check):
     )
     recommended_action = (
         "Replace the sidecar's Go-tier events of the last 30 days with the console's exact "
-        "per-account log. The next successful console read does the swap; until then nothing is "
-        "deleted."
+        "per-account log. The swap happens on the following console reads (a large history takes "
+        "several); nothing is deleted before the console's copy is stored."
     )
     severity = Severity.WARN
 
@@ -95,7 +95,7 @@ class OpenCodeConsoleOverlapCheck(Check):
             group_key=group_key,
             summary=(
                 f"Replace {plan.events} sidecar event(s) ({plan.tokens} tokens, "
-                f"${plan.cost_usd:.2f}) of {group_key} with the console log on its next read. "
+                f"${plan.cost_usd:.2f}) of {group_key} with the console log over its following reads. "
                 "Nothing is deleted until the console's copy is stored."
             ),
             counts={"events": plan.events, "tokens": plan.tokens},

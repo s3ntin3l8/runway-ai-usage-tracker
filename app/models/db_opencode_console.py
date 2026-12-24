@@ -16,9 +16,10 @@ class OpenCodeConsoleState(SQLModel, table=True):  # type: ignore[call-arg]
     # events while the account was failing or the server was down. 0 means none.
     hole_start_ms: int = 0
     hole_end_ms: int = 0
-    # Set by the Data Health fixer ``opencode_console_overlap``: the next good cycle reads the log
-    # back to here and replaces the sidecar's Go-tier events in ``[backfill_from_ms,
-    # covered_since_ms)`` with the console's copy, then clears it. 0 means none.
+    # Set by the Data Health fixer ``opencode_console_overlap`` (or a first read the page cap cut
+    # short): following good cycles read the log below ``covered_since_ms`` back to here, one
+    # capped step each, replacing the sidecar's Go-tier events they cover with the console's copy.
+    # Cleared once reached. 0 means none.
     backfill_from_ms: int = 0
     cycles: int = 0
     last_cycle_at: float = 0
