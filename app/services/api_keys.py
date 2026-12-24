@@ -82,7 +82,13 @@ def revoke(session: Session, key_id: int) -> ApiKey | None:
     return row
 
 
-def authenticate(session: Session, secret: str | None, scope: str) -> ApiKey | None:
+def authenticate(
+    session: Session,
+    secret: str | None,
+    scope: str,
+    *,
+    touch: bool = True,
+) -> ApiKey | None:
     """Return the active key matching *secret* that grants *scope*, else ``None``.
 
     Records ``last_used_at`` (at most once per ``LAST_USED_RESOLUTION``) on a
@@ -99,7 +105,8 @@ def authenticate(session: Session, secret: str | None, scope: str) -> ApiKey | N
         return None
     if row.revoked_at is not None or row.scope != scope:
         return None
-    _touch(session, row)
+    if touch:
+        _touch(session, row)
     return row
 
 
