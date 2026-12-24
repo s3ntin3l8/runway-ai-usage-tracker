@@ -299,18 +299,32 @@ def test_worker_native_watchdog_terminates_stalled_call(tmp_path, monkeypatch):
     monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[2]))
     marker = tmp_path / "native-call-started"
     script = tmp_path / "worker.py"
-    script.write_text("""import time,sys
+    # The watchdog starts before the native call does, so on a busy machine it can
+    # fire before the marker is written. Hold its exit until the call has started;
+    # the pause outlasts the watchdog, so every run covers that order.
+    script.write_text("""import os,sys,threading,time
 from pathlib import Path
 from scripts.sidecar_pkg import keychain_worker as w
+started=threading.Event()
+exit_now=os._exit
+def exit_once_started(code):
+    started.wait(10)
+    exit_now(code)
+os._exit=exit_once_started
 class API:
     def call(self,*args):
+        Path(sys.argv[1]).touch()
+        time.sleep(.2)
         Path(sys.argv[1]).write_text("started")
+        started.set()
         time.sleep(20)
 w._NativeAPI=API
 w.TIMEOUT=.1
 w.worker_main()
 """)
-    with_cleanup = KeychainClient(command=[sys.executable, str(script), str(marker)], timeout=2)
+    # Long enough for a slow worker start, but shorter than the stalled call: only
+    # the watchdog ends it as "unavailable", the client's deadline is "timed_out".
+    with_cleanup = KeychainClient(command=[sys.executable, str(script), str(marker)], timeout=10)
     try:
         with pytest.raises(store.KeychainError, match="unavailable"):
             with_cleanup.call("copy", {}, {}, group="synthetic")
