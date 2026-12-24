@@ -134,7 +134,7 @@ def resolve_auth(
     # Falsy (None, or a blank string that slipped past config normalization)
     # means no admin key is configured. Only a bare bypass when the server
     # itself is loopback-only — `_validate_security_invariants` refuses to
-    # start a non-loopback bind with no key and no TRUSTED_PROXY_IPS, so
+    # start a non-loopback bind with no key and no forward-auth, so
     # reaching this branch on a network bind would mean that gate was
     # skipped (e.g. a monkeypatched Settings in a test); still worth an
     # explicit check rather than trusting the invariant blindly here too.
@@ -167,9 +167,10 @@ def resolve_auth(
     ):
         return AuthResult(True, "localhost")
 
-    # 2. Reverse-proxy trust — gated by an IP allowlist so the user headers
-    # can't be forged by an arbitrary client, with an optional group/user
-    # allowlist layered on top. Header names are configurable (defaults
+    # 2. Reverse-proxy trust — only when forward-auth is in effect
+    # (`Settings.forward_auth_enabled`), then gated by an IP allowlist so the
+    # user headers can't be forged by an arbitrary client, with an optional
+    # group/user allowlist layered on top. Header names are configurable (defaults
     # match the previous X-Forwarded-User/Remote-User hardcoding) so an
     # Authentik outpost's native X-authentik-* headers work directly.
     #
@@ -183,11 +184,10 @@ def resolve_auth(
     proxy_user = request.headers.get(settings.FORWARD_AUTH_USER_HEADER)
     if not proxy_user and settings.FORWARD_AUTH_USER_HEADER == _DEFAULT_FORWARD_AUTH_USER_HEADER:
         proxy_user = request.headers.get(_REMOTE_USER_FALLBACK_HEADER)
-    trusted = settings.trusted_proxy_ips
     if (
         not remote_dev
-        and trusted
-        and client_host in trusted
+        and settings.forward_auth_enabled
+        and client_host in settings.trusted_proxy_ips
         and proxy_user
         and _proxy_authorized(request, proxy_user)
     ):

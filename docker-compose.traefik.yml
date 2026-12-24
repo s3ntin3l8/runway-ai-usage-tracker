@@ -37,7 +37,8 @@
 #  This is TLS-encrypted (ingest payloads carry tokens/cookies) and needs no
 #  inbound ports on the sidecar host. For per-client ingest rate limiting set
 #  RATE_LIMIT_PROXY_IPS to Traefik's IP (see .env.traefik.example). Set
-#  TRUSTED_PROXY_IPS only if a forward-auth middleware asserts identity. For a same-host
+#  TRUSTED_PROXY_IPS and FORWARD_AUTH_ENABLED=true only if a forward-auth
+#  middleware asserts identity. For a same-host
 #  native sidecar that should skip the public round-trip, add a loopback publish
 #  to the runway service: `ports: ["127.0.0.1:8765:8765"]` and use
 #  RUNWAY_API_URL=http://localhost:8765.

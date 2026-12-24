@@ -266,7 +266,7 @@ These settings cover pushes to the server. They do not change update verificatio
 
 - **Local:** server and sidecar on one machine (`make dev-all`, or `make run-all`).
 - **Multi-host:** the server runs once; each workstation pairs its own sidecar.
-- **Docker server:** the container needs the non-loopback startup gates (`DB_ENCRYPTION_KEY`, `TLS_TERMINATED`, `CORS_ORIGINS`, and `ADMIN_API_KEY` or `TRUSTED_PROXY_IPS`) and a TLS-terminating proxy; follow [deployment.md](deployment.md). Sidecars always run on the workstations, never in the server container.
+- **Docker server:** the container needs the non-loopback startup gates (`DB_ENCRYPTION_KEY`, `TLS_TERMINATED`, `CORS_ORIGINS`, and `ADMIN_API_KEY` or forward-auth) and a TLS-terminating proxy; follow [deployment.md](deployment.md). Sidecars always run on the workstations, never in the server container.
 
 ## What it keeps on disk
 

@@ -56,7 +56,7 @@ Restrict direct access to the published port `8765`; if the proxy runs on the sa
 
 ### Startup gates
 
-The container binds `0.0.0.0`, so the server refuses to start without `DB_ENCRYPTION_KEY`, `TLS_TERMINATED=1`, an explicit `CORS_ORIGINS` allow-list, and either `ADMIN_API_KEY` or `TRUSTED_PROXY_IPS` (forward-auth). Set `TLS_TERMINATED` only when a proxy really provides TLS. The same gates apply to any non-loopback `APP_HOST`; the reasoning is in [SECURITY.md](SECURITY.md#multi-host-startup-gates).
+The container binds `0.0.0.0`, so the server refuses to start without `DB_ENCRYPTION_KEY`, `TLS_TERMINATED=1`, an explicit `CORS_ORIGINS` allow-list, and either `ADMIN_API_KEY` or forward-auth (`TRUSTED_PROXY_IPS` with [`FORWARD_AUTH_ENABLED`](forward-auth.md#when-identity-headers-are-honoured)). Set `TLS_TERMINATED` only when a proxy really provides TLS. The same gates apply to any non-loopback `APP_HOST`; the reasoning is in [SECURITY.md](SECURITY.md#multi-host-startup-gates).
 
 ### Docker behind Traefik
 
@@ -70,9 +70,10 @@ DB_ENCRYPTION_KEY=<fernet key>            # generate below
 INGEST_API_KEY=<strong secret>            # for sidecar ingestion
 RUNWAY_HOST=runway.example.com            # public DNS name (Host rule)
 ACME_EMAIL=you@example.com                # Let's Encrypt contact
-ADMIN_API_KEY=<strong secret>             # required unless forward-auth uses TRUSTED_PROXY_IPS
+ADMIN_API_KEY=<strong secret>             # required unless forward-auth is set up
 RATE_LIMIT_PROXY_IPS=<traefik container IP>  # per-client rate limiting only
 # TRUSTED_PROXY_IPS=<traefik container IP>   # forward-auth (SSO) only: see forward-auth.md
+# FORWARD_AUTH_ENABLED=true                  # forward-auth (SSO) only
 
 # Generate the Fernet key:
 python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
@@ -100,16 +101,22 @@ Four things to know:
 - **Same-host shortcut.** To let a native sidecar skip the public DNS and Traefik round trip, publish a loopback port on the `runway` service (`ports: ["127.0.0.1:8765:8765"]`) and point that sidecar at `http://localhost:8765`.
 - **Certificate trust.** The sidecar bundles [`certifi`](https://pypi.org/project/certifi/), so a public certificate verifies out of the box. For a self-signed or internal-CA certificate, give the sidecar your CA chain via `ca_bundle` in its config or `RUNWAY_CA_BUNDLE` / `SSL_CERT_FILE`; `RUNWAY_INSECURE=1` disables verification as a trusted-network last resort. See [sidecar.md](sidecar.md#tls--certificate-errors-certificate_verify_failed).
 
-#### Upgrade note: proxy trust for rate limiting
+#### Upgrade note: forward-auth is an explicit opt-in
 
-`TRUSTED_PROXY_IPS` lets the listed proxy say who the user is. Earlier setup guidance also suggested it for per-client rate limiting. If no forward-auth (SSO) middleware sits in front of Runway and you set it only for that:
+`TRUSTED_PROXY_IPS` alone no longer makes Runway accept identity headers. They are honoured only when forward-auth is [in effect](forward-auth.md#when-identity-headers-are-honoured).
+
+**SSO with the default header names (`X-Forwarded-User` / `Remote-User`) and no allow-list:** add `FORWARD_AUTH_ENABLED=true` to `.env`. Without it, sign-in needs the admin key, and the server refuses to start off loopback if there is none. Keep stripping client-sent identity headers at the proxy; the switch does not replace that.
+
+**SSO with a custom `FORWARD_AUTH_USER_HEADER` or a `FORWARD_AUTH_ALLOWED_*` list:** no change needed.
+
+**No forward-auth (SSO), with `TRUSTED_PROXY_IPS` set for per-client rate limiting** (as earlier setup guidance suggested):
 
 1. In `.env`, move the value to `RATE_LIMIT_PROXY_IPS` and leave `TRUSTED_PROXY_IPS` blank.
-2. Make sure `ADMIN_API_KEY` is set. The server refuses to start off loopback without it once `TRUSTED_PROXY_IPS` is blank. The dashboard asks for this key at sign-in.
+2. Make sure `ADMIN_API_KEY` is set. The server refuses to start off loopback without it. The dashboard asks for this key at sign-in.
 3. Update your copy of `docker-compose.traefik.yml`, or add the `runway-strip-identity` middleware to your own proxy configuration, so client-sent identity headers are removed.
 4. `docker compose -f docker-compose.traefik.yml up -d` to recreate the containers.
 
-Forward-auth deployments need no `.env` change. Two cases to check in the bundled stack:
+Two cases to check in the bundled stack:
 
 - You set your own `traefik.http.routers.runway.middlewares` label: add `runway-strip-identity@docker` as the **first** entry.
 - Identity is added *before* the router runs (an entrypoint-level forward-auth, or another authenticating proxy in front of Traefik) using a default header name: the router middleware would remove it. Move the authentication to the router, after `runway-strip-identity`, or remove that entry and strip client-sent headers at the outer layer instead.
@@ -185,7 +192,7 @@ Per-provider credentials and collection paths are in the [collectors index](coll
 | `DB_ENCRYPTION_KEY` | non-loopback bind | Fernet key for sensitive data at rest |
 | `TLS_TERMINATED` | non-loopback bind | Assertion that an upstream proxy terminates TLS |
 | `CORS_ORIGINS` | non-loopback bind | Comma-separated origin allow-list |
-| `ADMIN_API_KEY` or `TRUSTED_PROXY_IPS` | non-loopback bind | Admin key, or the forward-auth proxy's IP |
+| `ADMIN_API_KEY`, or forward-auth | non-loopback bind | Admin key, or `TRUSTED_PROXY_IPS` (the proxy's IP) with `FORWARD_AUTH_ENABLED` |
 | `PUBLIC_URL` | optional | Server URL handed out in sidecar pairing links |
 | `RUNWAY_CONFIG_DIR`, `DATABASE_PATH` | optional | Where config and the SQLite file live |
 | `SESSION_LIFETIME_HOURS`, `SESSION_REMEMBER_DAYS` | optional | Admin session cookie lifetimes (12 h / 30 d) |
