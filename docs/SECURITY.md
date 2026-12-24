@@ -86,7 +86,7 @@ Three paths gate every mutating endpoint, resolved by `resolve_auth` in `app/cor
 
 1. **Localhost trust** — loopback client on a loopback-only bind.
 2. **Reverse-proxy SSO** (recommended off-loopback) — a forward-auth proxy asserts the user through an identity header, trusted only when forward-auth is [in effect](forward-auth.md#when-identity-headers-are-honoured) and only from an IP in `TRUSTED_PROXY_IPS`. Header names, group/user allow-lists, the Authentik setup and the router split are in [forward-auth.md](forward-auth.md). The IP allow-list is the security boundary: the proxy must strip client-supplied identity headers, and the list must contain only IPs you control. The bundled Traefik stack removes the default identity headers with its `runway-strip-identity` middleware; custom header names need their own stripping.
-3. **Admin key** — `ADMIN_API_KEY` as `X-Admin-Key`, or exchanged in the browser for a session cookie. It stays the break-glass path when SSO is configured. Ten wrong `X-Admin-Key` values within a minute lock that client IP out of the header path (`429`) until the window passes. Behind a proxy, set `RATE_LIMIT_PROXY_IPS`, or all clients share one limit.
+3. **Admin key** — `ADMIN_API_KEY` as `X-Admin-Key`, or exchanged in the browser for a session cookie. It stays the break-glass path when SSO is configured. Ten wrong `X-Admin-Key` values within a minute lock that client IP out of the header path (`429`) until the window passes. Behind a proxy, list it in `RATE_LIMIT_PROXY_IPS` (or `TRUSTED_PROXY_IPS` for forward-auth), or all clients share one limit.
 
 Runway deliberately has no built-in login, OIDC client or role model; multi-user identity is the proxy's job.
 

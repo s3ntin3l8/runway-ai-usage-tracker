@@ -55,8 +55,8 @@ def create_session(
 ) -> dict[str, bool]:
     """Validate the admin key and set an HttpOnly session cookie.
 
-    Rate-limited to throttle key guessing (the header path has no such
-    throttle today). When no admin key is configured the instance is open,
+    Rate-limited to throttle key guessing (the header path has its own limit
+    on wrong keys, see `FailedKeyLimiter`). When no admin key is configured the instance is open,
     so there's nothing to log into — report authenticated without a cookie.
     """
     if settings.ADMIN_API_KEY is None:
