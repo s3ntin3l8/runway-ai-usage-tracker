@@ -234,6 +234,8 @@ export function ProviderPage() {
                 onValueChange={(v) => setSearchParams((prev) => {
                   const p = new URLSearchParams(prev);
                   p.set('account', v);
+                  // These name things in the old account; the new one may have none of them.
+                  for (const filter of ['project', 'model', 'branch']) p.delete(filter);
                   return p;
                 }, { replace: true })}
               >
