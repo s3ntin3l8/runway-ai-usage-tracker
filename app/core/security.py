@@ -86,8 +86,28 @@ def constant_time_equals(a: str, b: str) -> bool:
     contains non-ASCII characters. Encoding both sides to UTF-8 bytes keeps
     the comparison constant-time while returning ``False`` cleanly on any
     mismatch (or ``True`` when both sides carry the same non-ASCII secret).
+    ``surrogatepass`` covers a lone surrogate, which a JSON string can carry
+    but a strict UTF-8 encode rejects.
     """
-    return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
+    return hmac.compare_digest(
+        a.encode("utf-8", errors="surrogatepass"), b.encode("utf-8", errors="surrogatepass")
+    )
+
+
+def _header_key_matches(header: str, secret: str) -> bool:
+    """Compare an HTTP header value with *secret*, whichever charset the client used.
+
+    Header bytes are decoded as Latin-1, so a non-ASCII key sent as UTF-8 (what
+    curl does in a UTF-8 terminal) arrives garbled. Re-encoding as Latin-1
+    recovers the bytes that were sent, and those are compared as UTF-8.
+    """
+    if constant_time_equals(header, secret):
+        return True
+    try:
+        sent = header.encode("latin-1")
+    except UnicodeEncodeError:  # not a decoded header value
+        return False
+    return hmac.compare_digest(sent, secret.encode("utf-8", errors="surrogatepass"))
 
 
 def _proxy_meta(request: Request) -> dict[str, str] | None:
@@ -211,7 +231,7 @@ def resolve_auth(
     if (
         settings.ADMIN_API_KEY
         and x_admin_key is not None
-        and constant_time_equals(x_admin_key, settings.ADMIN_API_KEY)
+        and _header_key_matches(x_admin_key, settings.ADMIN_API_KEY)
     ):
         return AuthResult(True, "api-key")
 

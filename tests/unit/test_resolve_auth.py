@@ -236,6 +236,11 @@ def test_constant_time_equals_handles_non_ascii():
     assert security.constant_time_equals("ä", "secret") is False
     assert security.constant_time_equals("secret", "ä") is False
     assert security.constant_time_equals("ä", "ö") is False
+    assert security.constant_time_equals("\ud800", "secret") is False
+
+
+def test_header_key_outside_latin_1_does_not_match():
+    assert security._header_key_matches("\u20ac", "secret") is False
 
 
 def test_api_key_header_handles_non_ascii(monkeypatch):

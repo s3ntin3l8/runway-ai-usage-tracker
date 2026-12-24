@@ -59,6 +59,26 @@ def test_non_ascii_session_key_returns_403(client):
     assert r.status_code == 403
 
 
+def test_lone_surrogate_session_key_returns_403(client):
+    # JSON can carry a lone surrogate that a strict UTF-8 encode rejects.
+    r = client.post(
+        "/api/v1/auth/session",
+        content=b'{"key": "\\ud800"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert r.status_code == 403
+
+
+@pytest.mark.parametrize("charset", ["utf-8", "latin-1"])
+def test_matching_non_ascii_admin_key_header_is_accepted(client, monkeypatch, charset):
+    monkeypatch.setattr(settings, "ADMIN_API_KEY", "geheim-ä")
+    headers = httpx.Headers([(b"x-admin-key", "geheim-ä".encode(charset))])
+    assert client.get("/api/v1/system/audit-log", headers=headers).status_code == 200
+
+    wrong = httpx.Headers([(b"x-admin-key", "geheim-ö".encode(charset))])
+    assert client.get("/api/v1/system/audit-log", headers=wrong).status_code == 403
+
+
 def test_matching_non_ascii_admin_key_on_session_returns_200(client, monkeypatch):
     monkeypatch.setattr(settings, "ADMIN_API_KEY", "geheim-ä")
     r = client.post("/api/v1/auth/session", json={"key": "geheim-ä"})
