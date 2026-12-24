@@ -66,6 +66,10 @@ def _client(monkeypatch, env: dict[str, str]) -> TestClient:
 HONOURED = [
     ({"FORWARD_AUTH_ENABLED": "true"}, {"X-Forwarded-User": "alice"}),
     ({"FORWARD_AUTH_ENABLED": "true"}, {"Remote-User": "alice"}),
+    (
+        {"FORWARD_AUTH_ENABLED": "true", "FORWARD_AUTH_USER_HEADER": "x-forwarded-user"},
+        {"Remote-User": "alice"},
+    ),
     ({"FORWARD_AUTH_USER_HEADER": "X-authentik-username"}, {"X-authentik-username": "alice"}),
     ({"FORWARD_AUTH_ALLOWED_USERS": "alice"}, {"X-Forwarded-User": "alice"}),
     (

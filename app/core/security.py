@@ -46,12 +46,6 @@ SESSION_COOKIE = "runway_session"
 # (X-authentik-username / -email / -groups) work with no proxy-side renaming.
 _REMOTE_USER_FALLBACK_HEADER = "Remote-User"
 
-# Mirrors Settings.FORWARD_AUTH_USER_HEADER's default in app/core/config.py —
-# the Remote-User fallback above only fires when the operator hasn't pointed
-# FORWARD_AUTH_USER_HEADER at something else.
-_DEFAULT_FORWARD_AUTH_USER_HEADER = "X-Forwarded-User"
-
-
 # Some proxies (Authentik) delimit multi-valued group headers with "|"
 # rather than ",", since group names may themselves contain commas.
 _GROUP_SPLIT_RE = re.compile(r"[,|\s]+")
@@ -182,7 +176,7 @@ def resolve_auth(
     # reaches the app without going through the configured header still
     # forge an identity via the CGI-convention fallback name.
     proxy_user = request.headers.get(settings.FORWARD_AUTH_USER_HEADER)
-    if not proxy_user and settings.FORWARD_AUTH_USER_HEADER == _DEFAULT_FORWARD_AUTH_USER_HEADER:
+    if not proxy_user and settings.uses_default_forward_auth_user_header:
         proxy_user = request.headers.get(_REMOTE_USER_FALLBACK_HEADER)
     if (
         not remote_dev

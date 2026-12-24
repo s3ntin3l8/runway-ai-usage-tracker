@@ -292,6 +292,12 @@ class Settings(BaseSettings):
         return self.trusted_proxy_ips | extra
 
     @property
+    def uses_default_forward_auth_user_header(self) -> bool:
+        """Whether the user header is left at its default (names are case-insensitive)."""
+        default = type(self).model_fields["FORWARD_AUTH_USER_HEADER"].default
+        return self.FORWARD_AUTH_USER_HEADER.strip().lower() == default.lower()
+
+    @property
     def forward_auth_enabled(self) -> bool:
         """Whether identity headers from a trusted proxy are honoured."""
         if not self.trusted_proxy_ips:
@@ -299,10 +305,10 @@ class Settings(BaseSettings):
         if self.FORWARD_AUTH_ENABLED is not None:
             return self.FORWARD_AUTH_ENABLED
         # Inferred from settings only an SSO deployment has a reason to change.
-        # Header names are case-insensitive.
-        default_header = type(self).model_fields["FORWARD_AUTH_USER_HEADER"].default
-        user_header = self.FORWARD_AUTH_USER_HEADER.strip()
-        custom_header = bool(user_header) and user_header.lower() != default_header.lower()
+        custom_header = (
+            bool(self.FORWARD_AUTH_USER_HEADER.strip())
+            and not self.uses_default_forward_auth_user_header
+        )
         return bool(
             custom_header or self.forward_auth_allowed_users or self.forward_auth_allowed_groups
         )
