@@ -102,4 +102,14 @@ describe('TokenDonut', () => {
     expect(getByText('Input: 1K')).toBeInTheDocument();
     expect(getByText('Output: 40')).toBeInTheDocument();
   });
+
+  it('escapes HTML in tooltip slice names', () => {
+    render(<TokenDonut bucket={{ tokens_input: 100 }} />, { wrapper });
+    const tooltip = captured.option!.tooltip as {
+      formatter: (p: { name: string; value: number; percent: number }) => string;
+    };
+    const result = tooltip.formatter({ name: '<img src=x>', value: 100, percent: 100 });
+    expect(result).toContain('&lt;img');
+    expect(result).not.toContain('<img');
+  });
 });

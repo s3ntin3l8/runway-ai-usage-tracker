@@ -143,3 +143,15 @@ describe('modelCost', () => {
     expect(modelCost({ cost_usd: 1, cost_cache: 4 }, true)).toBe(0);
   });
 });
+
+describe('CostDonut tooltip escaping', () => {
+  it('escapes HTML in tooltip slice names', () => {
+    render(<CostDonut data={{ '<img src=x>': { cost_usd: 5 } }} />, { wrapper });
+    const tooltip = captured.option!.tooltip as {
+      formatter: (p: { name: string; value: number; percent: number }) => string;
+    };
+    const result = tooltip.formatter({ name: '<img src=x>', value: 5, percent: 100 });
+    expect(result).toContain('&lt;img');
+    expect(result).not.toContain('<img');
+  });
+});
