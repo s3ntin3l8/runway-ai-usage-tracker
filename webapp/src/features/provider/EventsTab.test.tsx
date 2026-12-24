@@ -72,6 +72,31 @@ describe('EventsTab', () => {
     );
   });
 
+  it('returns to the first page when the account or provider changes', async () => {
+    vi.mocked(api.fetchEvents).mockResolvedValue(eventsResponse(25, 60));
+    const scope = currentPeriod();
+    const { rerender } = renderWithProviders(
+      <EventsTab providerId="anthropic" accountId="acct-a" scope={scope} active />,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: /next page/i }));
+    expect(await screen.findByText(/showing 26–50 of 60/i)).toBeInTheDocument();
+
+    rerender(<EventsTab providerId="anthropic" accountId="acct-b" scope={scope} active />);
+    expect(await screen.findByText(/showing 1–25 of 60/i)).toBeInTheDocument();
+    expect(api.fetchEvents).toHaveBeenLastCalledWith(
+      expect.objectContaining({ provider_id: 'anthropic', account_id: 'acct-b', offset: 0 }),
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: /next page/i }));
+    expect(await screen.findByText(/showing 26–50 of 60/i)).toBeInTheDocument();
+
+    rerender(<EventsTab providerId="openai" accountId="acct-b" scope={scope} active />);
+    expect(await screen.findByText(/showing 1–25 of 60/i)).toBeInTheDocument();
+    expect(api.fetchEvents).toHaveBeenLastCalledWith(
+      expect.objectContaining({ provider_id: 'openai', account_id: 'acct-b', offset: 0 }),
+    );
+  });
+
   it('scopes the query to the selected month with since and until', async () => {
     vi.mocked(api.fetchEvents).mockResolvedValue(emptyEvents());
     const period = pastPeriod('2026-01');
