@@ -98,6 +98,7 @@ def _session_attempts(client: TestClient, forwarded_for: str, count: int) -> lis
 def test_forwarded_client_keys_the_rate_limit(rate_limit_only, monkeypatch, setting):
     monkeypatch.setattr(settings, "RATE_LIMIT_PROXY_IPS", "")
     monkeypatch.setattr(settings, setting, PROXY_IP)
+    assert settings.forward_auth_enabled is False
     assert _session_attempts(rate_limit_only, "203.0.113.1", 11)[-1] == 429
     assert _session_attempts(rate_limit_only, "203.0.113.2", 1) != [429]
 
@@ -124,11 +125,12 @@ def test_rate_limit_setting_does_not_satisfy_the_startup_gate(monkeypatch):
 
 def test_identity_trust_still_works_for_a_forward_auth_proxy(rate_limit_only, monkeypatch):
     """Control for the 403 tests above: the same request is authenticated only
-    once the proxy IP is trusted for identity."""
+    once the proxy IP is trusted and forward-auth is on."""
     headers = {"X-Forwarded-User": "someone"}
     probe = "/api/v1/system/settings"
     assert rate_limit_only.get(probe, headers=headers).json()["is_authenticated"] is False
     monkeypatch.setattr(settings, "TRUSTED_PROXY_IPS", PROXY_IP)
+    monkeypatch.setattr(settings, "FORWARD_AUTH_ENABLED", True)
     body = rate_limit_only.get(probe, headers=headers).json()
     assert body["is_authenticated"] is True
     assert body["user_context"] == "someone"

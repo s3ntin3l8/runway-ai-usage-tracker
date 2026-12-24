@@ -27,8 +27,9 @@ every table names the scheme a route accepts.
 - `X-Admin-Key: <ADMIN_API_KEY>` — the header path, for scripts and API clients;
 - the `runway_session` cookie minted by `POST /api/v1/auth/session`;
 - an identity header asserted by a forward-auth proxy (`X-Forwarded-User` by
-  default, `Remote-User` as a fallback) — honoured only when the request's
-  source IP is in `TRUSTED_PROXY_IPS` and the asserted user passes
+  default, `Remote-User` as a fallback) — honoured only when
+  [forward-auth is in effect](forward-auth.md#when-identity-headers-are-honoured),
+  the request's source IP is in `TRUSTED_PROXY_IPS` and the asserted user passes
   `FORWARD_AUTH_ALLOWED_USERS` / `FORWARD_AUTH_ALLOWED_GROUPS`;
 - localhost trust: a loopback client against a loopback-bound server is an
   administrator without any credential;
@@ -69,8 +70,10 @@ registry identity.
 
 Runway ships no built-in OIDC client. A forward-auth proxy in front of it does
 the real authentication and asserts the identity in a header; Runway trusts
-that header only from an IP in `TRUSTED_PROXY_IPS`, which is the actual
-security boundary. See [forward-auth.md](forward-auth.md) for the Authentik
+that header only when
+[forward-auth is in effect](forward-auth.md#when-identity-headers-are-honoured)
+and only from an IP in `TRUSTED_PROXY_IPS`, which is the actual security
+boundary. See [forward-auth.md](forward-auth.md) for the Authentik
 walkthrough.
 
 ### Which routes need administrator authentication

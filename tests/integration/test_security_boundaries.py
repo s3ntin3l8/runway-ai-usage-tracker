@@ -93,6 +93,7 @@ def test_remote_dev_proxy_cannot_forge_sso(monkeypatch):
         monkeypatch.setattr(f"{module}.settings.APP_HOST", "127.0.0.1")
         monkeypatch.setattr(f"{module}.settings.ADMIN_API_KEY", "dev-admin")
         monkeypatch.setattr(f"{module}.settings.TRUSTED_PROXY_IPS", "127.0.0.1")
+        monkeypatch.setattr(f"{module}.settings.FORWARD_AUTH_ENABLED", True)
     client = TestClient(app, base_url="http://127.0.0.1:5173", client=("127.0.0.1", 12345))
     headers = {"X-Runway-Dev-Remote": "1", "X-Forwarded-User": "forged-admin"}
     assert client.post("/api/v1/auth/revoke-all", headers=headers).status_code == 403

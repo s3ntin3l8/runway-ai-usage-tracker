@@ -27,6 +27,7 @@ async def test_require_admin_key_proxy_trust(monkeypatch):
     monkeypatch.setattr(settings, "ADMIN_API_KEY", "test-key")
     monkeypatch.setattr(settings, "APP_HOST", "0.0.0.0")
     monkeypatch.setattr(settings, "TRUSTED_PROXY_IPS", "192.168.1.1")
+    monkeypatch.setattr(settings, "FORWARD_AUTH_ENABLED", True)
 
     request = MagicMock(spec=Request)
     request.client = MagicMock()

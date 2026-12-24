@@ -4,6 +4,15 @@ Runway has no built-in OIDC client. It trusts an identity header asserted by a f
 
 Other providers: oauth2-proxy and Authelia inject `X-Forwarded-User` (and optionally `X-Forwarded-Email` / `X-Forwarded-Groups`), which already match the defaults of `FORWARD_AUTH_USER_HEADER`, `FORWARD_AUTH_EMAIL_HEADER` and `FORWARD_AUTH_GROUPS_HEADER`. Cloudflare Access and Tailscale terminate identity at the edge; forward the asserted user header from a fixed proxy IP listed in `TRUSTED_PROXY_IPS`. A CGI-style `Remote-User` header is accepted as a fallback only while `FORWARD_AUTH_USER_HEADER` is left at its default.
 
+## When identity headers are honoured
+
+Both must be true:
+
+1. The request comes from an IP in `TRUSTED_PROXY_IPS`.
+2. Forward-auth is in effect. `FORWARD_AUTH_ENABLED=true` or `false` decides it. When unset or blank, it is on only if `FORWARD_AUTH_USER_HEADER` differs from `X-Forwarded-User` (header names are case-insensitive) or `FORWARD_AUTH_ALLOWED_USERS` / `FORWARD_AUTH_ALLOWED_GROUPS` has an entry. Changing only the email or groups header names does not turn it on.
+
+So a provider using the default header names with no allow-list needs `FORWARD_AUTH_ENABLED=true`. The switch does not protect the headers: the proxy must still strip client-sent identity headers. When `TRUSTED_PROXY_IPS` is set but forward-auth is off, the server logs a warning at startup and uses those IPs for rate limiting only.
+
 ## 1. Authentik: Proxy Provider + Outpost
 
 1. In Authentik, create a **Provider** → *Proxy Provider*, mode **"Forward auth (single application)"**, pointed at Runway's external URL (e.g. `https://runway.example.com`).
@@ -69,6 +78,8 @@ CORS_ORIGINS=https://runway.example.com
 # (These IPs also count for per-client rate limiting; RATE_LIMIT_PROXY_IPS is
 # only for proxies that do not authenticate.)
 TRUSTED_PROXY_IPS=10.0.0.2
+# Explicit opt-in (the custom header names below would also imply it).
+FORWARD_AUTH_ENABLED=true
 
 # Authentik's native outpost headers — no proxy-side renaming needed.
 FORWARD_AUTH_USER_HEADER=X-authentik-username
@@ -81,7 +92,7 @@ FORWARD_AUTH_ALLOWED_GROUPS=runway-admins
 
 # Optional but recommended: a break-glass key for scripts, or for recovery if
 # Authentik is ever unreachable. Never entered in the browser once SSO works.
-# Genuinely optional here only because TRUSTED_PROXY_IPS is set above — on a
+# Genuinely optional here only because forward-auth is set up above — on a
 # non-loopback bind, the startup gate requires at least one of the two (see
 # SECURITY.md → Multi-Host Startup Gates).
 ADMIN_API_KEY=<strong secret>
@@ -98,6 +109,7 @@ curl -s https://runway.example.com/api/v1/system/settings | jq '.is_authenticate
 ```
 
 If `is_authenticated` is `false`:
+- If `auth_methods` lacks `forward_auth`, forward-auth is not in effect: see [above](#when-identity-headers-are-honoured).
 - Confirm `TRUSTED_PROXY_IPS` matches the actual source IP Runway sees for proxied requests (log it if unsure — a Docker network IP, not the proxy's public IP).
 - Confirm the outpost's `authResponseHeaders` (or nginx/Caddy equivalent) actually forwards the three headers — inspect them with `curl -v` against the outpost directly, or temporarily log request headers server-side.
 - If `FORWARD_AUTH_ALLOWED_GROUPS`/`_USERS` is set, confirm your Authentik group name matches exactly (case-sensitive, split on `,` or `|`/whitespace).

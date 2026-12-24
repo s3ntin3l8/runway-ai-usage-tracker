@@ -29,7 +29,7 @@ def test_no_admin_key_is_open_on_loopback_bind(monkeypatch):
     """The bare "no key configured" bypass only fires when the server itself
     is bound to loopback — the primary "developer's laptop" topology.
     `_validate_security_invariants` refuses to even start a non-loopback
-    bind with no key and no TRUSTED_PROXY_IPS, so pinning APP_HOST here
+    bind with no key and no forward-auth, so pinning APP_HOST here
     makes the precondition this branch actually depends on explicit."""
     monkeypatch.setattr(settings, "ADMIN_API_KEY", None)
     monkeypatch.setattr(settings, "APP_HOST", "127.0.0.1")
@@ -51,12 +51,13 @@ def test_no_admin_key_is_denied_on_non_loopback_bind(monkeypatch):
 
 
 def test_no_admin_key_on_non_loopback_bind_still_honors_proxy_trust(monkeypatch):
-    """A forward-auth-only deployment (no ADMIN_API_KEY, TRUSTED_PROXY_IPS
-    set) must still authenticate a request from the trusted proxy even
+    """A forward-auth-only deployment (no ADMIN_API_KEY, forward-auth in
+    effect) must still authenticate a request from the trusted proxy even
     though the "no key configured" bypass no longer applies off-loopback."""
     monkeypatch.setattr(settings, "ADMIN_API_KEY", None)
     monkeypatch.setattr(settings, "APP_HOST", "0.0.0.0")
     monkeypatch.setattr(settings, "TRUSTED_PROXY_IPS", "10.0.0.5")
+    monkeypatch.setattr(settings, "FORWARD_AUTH_ENABLED", True)
     res = _resolve(_req("10.0.0.5", headers={"X-Forwarded-User": "alice"}))
     assert res.authenticated
     assert res.actor_type == "proxy"
@@ -74,6 +75,7 @@ def test_proxy_trust_captures_identity(monkeypatch):
     monkeypatch.setattr(settings, "ADMIN_API_KEY", "k")
     monkeypatch.setattr(settings, "APP_HOST", "0.0.0.0")
     monkeypatch.setattr(settings, "TRUSTED_PROXY_IPS", "10.0.0.5")
+    monkeypatch.setattr(settings, "FORWARD_AUTH_ENABLED", True)
     req = _req(
         "10.0.0.5",
         headers={
@@ -94,6 +96,7 @@ def test_proxy_header_ignored_from_untrusted_ip(monkeypatch):
     monkeypatch.setattr(settings, "ADMIN_API_KEY", "k")
     monkeypatch.setattr(settings, "APP_HOST", "0.0.0.0")
     monkeypatch.setattr(settings, "TRUSTED_PROXY_IPS", "10.0.0.5")
+    monkeypatch.setattr(settings, "FORWARD_AUTH_ENABLED", True)
     res = _resolve(_req("9.9.9.9", headers={"X-Forwarded-User": "alice"}))
     assert not res.authenticated
 
@@ -103,6 +106,7 @@ def test_remote_user_fallback_header(monkeypatch):
     monkeypatch.setattr(settings, "ADMIN_API_KEY", "k")
     monkeypatch.setattr(settings, "APP_HOST", "0.0.0.0")
     monkeypatch.setattr(settings, "TRUSTED_PROXY_IPS", "10.0.0.5")
+    monkeypatch.setattr(settings, "FORWARD_AUTH_ENABLED", True)
     res = _resolve(_req("10.0.0.5", headers={"Remote-User": "bob"}))
     assert res.authenticated
     assert res.actor_type == "proxy"
