@@ -15,8 +15,9 @@ repository* — the `project_ref` its labelled events name most often — is
 applied to its unlabelled events. The evidence is the labels the session
 already carries; the order of the repositories in the session list is
 alphabetical and means nothing, so it is never consulted. A session whose
-leading repositories tie, or that carries no label at all, is left alone and
-listed with the reason.
+leading repositories tie is left alone and listed with the reason. A session
+without any labelled event is not listed: that is usually a remote Cowork
+session, which has no repository.
 
 The finding carries counts only: the session id and the repository names stay
 out of the label and the detail. The repository itself appears in the sample,
@@ -51,11 +52,7 @@ _CONFIRMATION = (
     "I confirm these cloud sessions belong to the repository their labelled events name."
 )
 
-_TIE_REASON = "Two repositories tie for the most events in this session — it is left alone rather than guessed."
-
-_NO_EVIDENCE_REASON = (
-    "This session names no repository at all, so there is no evidence for one — it is left alone."
-)
+_TIE_REASON = "Several repositories tie for the most events in this session — it is left alone rather than guessed."
 
 
 def _group_label(unlabelled: int) -> str:
@@ -76,7 +73,7 @@ class CloudSessionLeadRepoCheck(Check):
     id = "cloud_session_lead_repo"
     title = "A cloud session's events carry no project label"
     description = (
-        "A Claude cloud session that names several repositories leaves most of its events "
+        "A Claude cloud session that names several repositories can leave some of its events "
         "unlabelled, because the collector only labels an event when the session names one "
         "repository or the event ran in a directory that matches one of the names. The usage "
         "of one repository is then split away from it."
@@ -101,18 +98,22 @@ class CloudSessionLeadRepoCheck(Check):
     def detect(self, session: Session) -> CheckReport:
         groups: list[FindingGroup] = []
         for plan in plan_cloud_session_lead_repos(session):
+            if not plan.fixable and plan.skipped_reason != "tie":
+                # A tie is the only skip worth showing. The other one, no labelled event, is
+                # usually a remote Cowork session, which works on documents or mail and
+                # has no repository: no label is its correct state.
+                continue
             detail = _group_detail(
                 plan.unlabelled_events, plan.labelled_events, plan.candidate_repos
             )
             if not plan.fixable:
-                reason = _TIE_REASON if plan.skipped_reason == "tie" else _NO_EVIDENCE_REASON
                 groups.append(
                     FindingGroup(
                         key=plan.session_id,
                         label=_group_label(plan.unlabelled_events),
                         count=plan.unlabelled_events,
                         fixable=False,
-                        not_fixable_reason=reason,
+                        not_fixable_reason=_TIE_REASON,
                         detail=detail,
                     )
                 )

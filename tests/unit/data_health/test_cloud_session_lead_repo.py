@@ -99,13 +99,23 @@ def test_a_tie_is_reported_but_not_fixable(session):
     assert group.not_fixable_reason
 
 
-def test_a_session_with_no_labelled_event_is_reported_but_not_fixable(session):
+def test_a_session_with_no_labelled_event_is_not_a_finding(session):
+    """A remote Cowork session has no repository, so nothing is wrong with it. It
+    must not hide a session that does have one."""
     _cloud_event(session, f"cloud:{_DIGEST}:m:a")
+    check = CloudSessionLeadRepoCheck()
 
-    group = CloudSessionLeadRepoCheck().detect(session).groups[0]
+    report = check.detect(session)
+    assert report.groups == []
+    assert report.total_count == 0
 
-    assert group.fixable is False
-    assert group.not_fixable_reason
+    other = _DIGEST[::-1]
+    _cloud_event(session, f"cloud:{other}:m:a", project="demo-a", project_ref="demo-a", sid=other)
+    _cloud_event(session, f"cloud:{other}:m:b", sid=other)
+
+    report = check.detect(session)
+    assert [group.key for group in report.groups] == [other]
+    assert report.total_count == 1
 
 
 def test_a_session_without_unlabelled_events_is_not_reported(session):
