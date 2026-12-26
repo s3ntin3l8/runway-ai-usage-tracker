@@ -18,6 +18,7 @@ import {
   emptyEvents,
   fleetEntry,
   forecastEntry,
+  limitCard,
   forecastResponse,
   historyChart,
   pastPeriod,
@@ -78,10 +79,18 @@ describe('ProviderKpis', () => {
     );
   });
 
+  const range = ['Estimated cost this month', '↑ up 25%vs 1–14 Sep'] as const;
+  const live = ['Estimated cost (MTD)', '↑ up 25%vs 1–14 Sep · → $37.50 EOM'] as const;
+  const spend = { pct_used: null, unit_type: 'currency', remaining: '$5.00' };
+  const tokens = { pct_used: null, unit_type: 'tokens' };
   it.each([
-    ['a range', resolveScope({ days: 7 }), 'Estimated cost this month', '↑ up 25%vs 1–14 Sep'],
-    ['the live month', currentPeriod(), 'Estimated cost (MTD)', '↑ up 25%vs 1–14 Sep · → $37.50 EOM'],
-  ])('compares this month with last month for %s', async (_name, selected, label, text) => {
+    ['a range', resolveScope({ days: 7 }), {}, ...range],
+    ['the live month', currentPeriod(), {}, ...live],
+    ['a range of spend', resolveScope({ days: 7 }), spend, ...range],
+    ['the live month of spend', currentPeriod(), spend, ...live],
+    ['a range of tokens', resolveScope({ days: 7 }), tokens, ...range],
+    ['the live month of tokens', currentPeriod(), tokens, ...live],
+  ])('compares this month with last month for %s', async (_name, selected, card, label, text) => {
     vi.mocked(api.fetchCostForecast).mockResolvedValue(
       costForecast({
         previous_month: {
@@ -96,7 +105,10 @@ describe('ProviderKpis', () => {
       }),
     );
     renderWithProviders(
-      <ProviderKpis entry={fleetEntry({ billing_type: 'subscription' })} scope={selected} />,
+      <ProviderKpis
+        entry={fleetEntry({ billing_type: 'subscription', critical_gauge: limitCard(card) })}
+        scope={selected}
+      />,
     );
     await waitFor(() => expect(tile(label)).toHaveTextContent(`$12.50${text}`));
   });
@@ -106,6 +118,14 @@ describe('ProviderKpis', () => {
     await waitFor(() =>
       expect(tile('Projected at reset')).toHaveTextContent('70%Weekly · 80% conf'),
     );
+  });
+
+  it('falls back to the raw window name', async () => {
+    const card = limitCard({ window_type: 'unknown', pct_used: 40 });
+    renderWithProviders(
+      <ProviderKpis entry={fleetEntry({ critical_gauge: card })} scope={scope} />,
+    );
+    await waitFor(() => expect(tile('Projected at reset')).toHaveTextContent(/unknown/));
   });
 
   // Pins the three-way enable gates in ProviderKpis.tsx: per scope exactly one

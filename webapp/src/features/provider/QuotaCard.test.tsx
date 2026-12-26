@@ -159,6 +159,18 @@ describe('QuotaCard', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Showing Weekly: 12 requests');
   });
 
+  it('copes with a window that reports neither', () => {
+    show(account(quota('session', 80), quota('weekly', 0, { pct_used: null, remaining: undefined })));
+    expect(tiles()[0]).toHaveAccessibleName(/^Weekly —/);
+    fireEvent.click(tiles()[0]);
+    expect(screen.getByRole('status')).toHaveTextContent('Showing Weekly: unknown');
+  });
+
+  it('explains the hatch alone when there is no even pace to mark', () => {
+    show(account(quota('weekly', 40)), [forecastEntry({ glide_pct: null, projected_pct: 70 })]);
+    expect(screen.getByTestId('bar-legend')).toHaveTextContent(/^expected by reset$/);
+  });
+
   it('keeps the dollar breakdown and the untracked spend', () => {
     const money = { unit_type: 'currency', detail: '$5.00 of $20.00 used', untracked_spend_usd: 3 };
     show(account(quota('session', 80), quota('weekly', 25, money)));
