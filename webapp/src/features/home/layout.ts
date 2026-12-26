@@ -16,6 +16,9 @@ export const SUMMARY_GRID =
 export const TILE_GRID =
   'grid grid-cols-2 gap-3 max-sm:order-1 lg:grid-cols-4 min-[137.5rem]:grid-cols-5 min-[175rem]:col-span-4 min-[175rem]:grid-cols-4';
 
+// The next-up strip's place in SUMMARY_GRID: the last two of its six columns.
+export const NEXT_UP_PLACE = 'min-[175rem]:order-1 min-[175rem]:col-span-2';
+
 export function providerPath(providerId: string, accountId: string): string {
   const account =
     accountId && accountId !== 'default' ? `?account=${encodeURIComponent(accountId)}` : '';

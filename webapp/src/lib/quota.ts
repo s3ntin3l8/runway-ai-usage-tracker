@@ -299,16 +299,19 @@ export function findForecast(card: LimitCard, forecasts: ForecastEntry[]): Forec
 // Antigravity quota group we don't know yet) carries a short hash in its
 // variant — it keeps two similarly named pools apart in the database. The
 // card's own name is the readable label for it; the hash stays in the key.
-function variantLabel(card: LimitCard & { variant: string }): string {
-  return HASHED_VARIANT.test(card.variant) && card.service_name
+function variantLabel(card: LimitCard): string {
+  const variant = card.variant ?? '';
+  return HASHED_VARIANT.test(variant) && card.service_name
     ? card.service_name
-    : card.variant.charAt(0).toUpperCase() + card.variant.slice(1);
+    : variant.charAt(0).toUpperCase() + variant.slice(1);
 }
 
 // The model or pool a card is limited to; null for an account-wide window.
+// Kimi's account-wide pool "total" is not known here: ask windowScope() in
+// features/home/risk.ts first whether the card has a part at all.
 export function quotaPartLabel(card: LimitCard): string | null {
   if (card.model_id) return modelLabel(card.model_id);
-  return card.variant ? variantLabel({ ...card, variant: card.variant }) : null;
+  return card.variant ? variantLabel(card) : null;
 }
 
 // Build the chip label for a card *as if* it had no last-resort name
@@ -327,7 +330,7 @@ function chipBaseLabel(card: LimitCard, sameWinSiblings: LimitCard[]): string {
     return `${base} · ${modelLabel(card.model_id)}`;
   }
   if (card.variant && sameWinSiblings.some((s) => s.variant !== card.variant)) {
-    return `${base} · ${variantLabel({ ...card, variant: card.variant })}`;
+    return `${base} · ${variantLabel(card)}`;
   }
   return base;
 }

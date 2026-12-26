@@ -69,6 +69,18 @@ describe('mostRoom', () => {
     expect(room(account('a', card))).toEqual([]);
   });
 
+  it('ignores a prepaid balance, but not a quota counted in dollars', () => {
+    const dollars = { unit_type: 'currency', pct_used: null, used_value: 0, limit_value: 20 };
+    const balance = quota('rolling', 0, { ...dollars, variant: 'Balance', reset_at: null });
+    expect(room(account('a', balance))).toEqual([]);
+    // Neither the account's only room nor a part of it.
+    const sonnet = quota('weekly', 90, { model_id: 'sonnet' });
+    expect(room(account('a', quota('weekly', 30), sonnet, balance))).toEqual([]);
+    expect(room(account('a', quota('session', 0, { ...dollars, used_value: 5 })))).toEqual([
+      ['a', 25, null],
+    ]);
+  });
+
   it('names the pool when another pool of the account is tight', () => {
     expect(
       room(

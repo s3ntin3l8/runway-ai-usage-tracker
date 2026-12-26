@@ -27,13 +27,17 @@ const label = (card: LimitCard, item: RiskItem) =>
     item.windows.map((w) => w.card),
   );
 
+// Prepaid credit. Claude reports it as $0 used of the balance, so it would read
+// as an empty quota for ever. A quota counted in dollars has a reset time.
+const isBalance = (card: LimitCard) => card.unit_type === 'currency' && !card.reset_at;
+
 // Null when the account is not one to recommend. Anything doubtful counts as
 // no room: outdated numbers, a failing collector, a tight account-wide window.
 function room(item: RiskItem): RoomEntry | null {
   if (item.usedUp || item.windows.some(({ card }) => card.error_type || cardStale(card))) {
     return null;
   }
-  const windows = item.windows.filter(({ card }) => cardPct(card) != null);
+  const windows = item.windows.filter(({ card }) => cardPct(card) != null && !isBalance(card));
   if (windows.length === 0) return null;
   const used = (from: RiskWindow[]) => Math.max(...from.map(({ card }) => cardPct(card) ?? 0));
   if (windows.every((w) => w.level === 'ok')) return { item, pct: used(windows), part: null };
