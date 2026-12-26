@@ -111,7 +111,7 @@ export function ProviderGrid({
     <section aria-label="All providers" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 className="text-xs font-semibold tracking-wide text-fg-subtle uppercase">Providers</h2>
-        {items.some((i) => i.lead.forecast?.projected_pct != null) ? <BarLegend /> : null}
+        {items.some(showsProjection) ? <BarLegend /> : null}
         {headerAction}
       </div>
       <DndContext
@@ -142,6 +142,15 @@ export function ProviderGrid({
       </DndContext>
     </section>
   );
+}
+
+// Whether a bar on the card has a hatch: the lead's or a visible mini bar's.
+// The same rule as in Gauge, which draws one only above the used value.
+function showsProjection(item: RiskItem): boolean {
+  return item.windows.slice(0, 1 + MINI_BARS).some(({ card, forecast }) => {
+    const pct = cardPct(card);
+    return pct != null && pct < 100 && (forecast?.projected_pct ?? 0) > pct;
+  });
 }
 
 // What the bars show besides the used part. Hidden from assistive technology:
@@ -280,6 +289,7 @@ function SortableProviderCard({
   const { entry, lead } = item;
   const gauge = lead.card;
   const name = providerNames.get(entry.provider_id) ?? entry.provider_id;
+  // Only set when the provider has several accounts (see buildRiskItems).
   const accountLabel = item.accountName;
 
   // From the same card as the name and account label, so the header describes one plan.

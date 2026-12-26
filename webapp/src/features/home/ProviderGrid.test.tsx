@@ -292,17 +292,19 @@ describe('ProviderGrid', () => {
     expect(screen.getByText('just lasts until reset')).toHaveClass('text-warning');
   });
 
-  it('explains the bars only when one of them shows a projection', () => {
-    const { unmount } = renderWithProviders(
-      <ProviderGrid
-        items={buildRiskItems([entry()], [forecast({ status: 'ok', projected_pct: 70 })])}
-        providerNames={names}
-      />,
+  it.each([
+    ['the featured window', [forecast({ status: 'ok', projected_pct: 70 })], true],
+    ['only a mini bar', [forecast({ status: 'ok', window_type: 'session', projected_pct: 40 })], true],
+    ['no bar, because the forecast is below the usage', [forecast({ status: 'ok', projected_pct: 30 })], false],
+    ['no bar, without a forecast', [], false],
+  ])('explains the bars when a projection shows on %s', (_name, forecasts, shown) => {
+    const items = buildRiskItems(
+      [entry({ secondary_limits: [card({ window_type: 'session', pct_used: 10 })] })],
+      forecasts,
     );
-    expect(screen.getByTestId('bar-legend')).toHaveTextContent('expected by reset');
-    unmount();
-    renderWithProviders(<ProviderGrid items={buildRiskItems([entry()], [])} providerNames={names} />);
-    expect(screen.queryByTestId('bar-legend')).not.toBeInTheDocument();
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.queryAllByTestId('gauge-projection').length > 0).toBe(shown);
+    expect(screen.queryByTestId('bar-legend') !== null).toBe(shown);
   });
 
   it('does not show an account identity for a single default account', () => {
