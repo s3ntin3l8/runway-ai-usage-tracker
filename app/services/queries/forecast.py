@@ -6,7 +6,7 @@ import calendar
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import func, text
 from sqlmodel import Session, select
 
 from app.models.db import UsagePeriodRollup
@@ -93,6 +93,78 @@ def query_pct_snapshot_buckets_batch(
     return result
 
 
+def _rollup_cost(row: UsagePeriodRollup, exclude_cache: bool) -> float:
+    if exclude_cache:
+        return max(0.0, row.cost_usd - row.cost_cache_read - row.cost_cache_create)
+    return row.cost_usd
+
+
+def _rollup_tokens(row: UsagePeriodRollup, exclude_cache: bool) -> int:
+    tokens = row.tokens_input + row.tokens_output + row.tokens_reasoning
+    return tokens if exclude_cache else tokens + row.tokens_cache_read + row.tokens_cache_create
+
+
+def _previous_month_comparison(
+    session: Session,
+    *,
+    now: datetime,
+    provider_id: str | None,
+    account_id: str | None,
+    exclude_cache: bool,
+) -> dict[str, Any] | None:
+    """Last month's cost, and both months over the same completed days.
+
+    Today is left out: a day that is still running, set against a whole one,
+    would always read as a drop. None when last month is not fully tracked,
+    because a month that began halfway through makes any comparison wrong.
+    """
+    previous = now.replace(day=1) - timedelta(days=1)
+    month_key, previous_key = now.strftime("%Y-%m"), previous.strftime("%Y-%m")
+    scope = [
+        UsagePeriodRollup.period_type == "day",
+        UsagePeriodRollup.model_id == "",
+        UsagePeriodRollup.sidecar_id == "",
+    ]
+    if provider_id:
+        scope.append(UsagePeriodRollup.provider_id == provider_id)
+    if account_id:
+        scope.append(UsagePeriodRollup.account_id == account_id)
+
+    tracked_since = session.exec(select(func.min(UsagePeriodRollup.period_key)).where(*scope)).one()
+    if tracked_since is None or tracked_since > f"{previous_key}-01":
+        return None
+
+    # The shorter month sets the range: 30 March compares 28 days with February.
+    days = min(now.day - 1, previous.day)
+    rows = session.exec(
+        select(UsagePeriodRollup).where(
+            *scope,
+            UsagePeriodRollup.period_key >= f"{previous_key}-01",
+            UsagePeriodRollup.period_key <= f"{month_key}-31",
+        )
+    ).all()
+    total = 0.0
+    cost = {month_key: 0.0, previous_key: 0.0}
+    tokens = {month_key: 0, previous_key: 0}
+    for row in rows:
+        key, day = row.period_key[:7], int(row.period_key[8:])
+        row_cost = _rollup_cost(row, exclude_cache)
+        if key == previous_key:
+            total += row_cost
+        if day <= days:
+            cost[key] += row_cost
+            tokens[key] += _rollup_tokens(row, exclude_cache)
+    return {
+        "month": previous_key,
+        "total": round(total, 6),
+        "compared_days": days,
+        "cost": round(cost[month_key], 6),
+        "previous_cost": round(cost[previous_key], 6),
+        "tokens": tokens[month_key],
+        "previous_tokens": tokens[previous_key],
+    }
+
+
 def query_cost_forecast(
     session: Session,
     *,
@@ -108,6 +180,7 @@ def query_cost_forecast(
               divided by 7 (always divides by 7, zero-filling missing days).
     - projected_eom = MTD + (daily_avg × days_remaining).
     - With ``exclude_cache``, cache-read/create cost is removed from MTD and daily sums.
+    - previous_month: see ``_previous_month_comparison``.
     """
     now = datetime.now(UTC)
     days_in_month = calendar.monthrange(now.year, now.month)[1]
@@ -146,21 +219,13 @@ def query_cost_forecast(
     mtd_by_account: dict[tuple[str, str], float] = {}
     for r in mtd_rows:
         key: tuple[str, str] = (r.provider_id, r.account_id)
-        cost = (
-            max(0.0, r.cost_usd - r.cost_cache_read - r.cost_cache_create)
-            if exclude_cache
-            else r.cost_usd
-        )
+        cost = _rollup_cost(r, exclude_cache)
         mtd_by_account[key] = mtd_by_account.get(key, 0.0) + cost
 
     daily_sum_by_account: dict[tuple[str, str], float] = {}
     for r in daily_rows:
         key = (r.provider_id, r.account_id)
-        cost = (
-            max(0.0, r.cost_usd - r.cost_cache_read - r.cost_cache_create)
-            if exclude_cache
-            else r.cost_usd
-        )
+        cost = _rollup_cost(r, exclude_cache)
         daily_sum_by_account[key] = daily_sum_by_account.get(key, 0.0) + cost
 
     # Build per-account breakdown
@@ -201,6 +266,13 @@ def query_cost_forecast(
         "day_of_month": day_of_month,
         "days_remaining": days_remaining,
         "by_provider": by_provider,
+        "previous_month": _previous_month_comparison(
+            session,
+            now=now,
+            provider_id=provider_id,
+            account_id=account_id,
+            exclude_cache=exclude_cache,
+        ),
     }
 
 

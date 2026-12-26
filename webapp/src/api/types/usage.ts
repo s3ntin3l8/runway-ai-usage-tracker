@@ -211,6 +211,17 @@ export interface CostForecastByProvider {
   projected_eom: number;
 }
 
+// Last month's total, and both months over their first `compared_days` days.
+export interface PreviousMonth {
+  month: string; // YYYY-MM
+  total: number;
+  compared_days: number; // completed days, so 0 on the 1st
+  cost: number;
+  previous_cost: number;
+  tokens: number;
+  previous_tokens: number;
+}
+
 export interface CostForecastResponse {
   as_of: string;
   current_month_to_date: number;
@@ -220,6 +231,8 @@ export interface CostForecastResponse {
   day_of_month: number;
   days_remaining: number;
   by_provider: CostForecastByProvider[];
+  // Null when last month is not fully tracked; absent from an older server.
+  previous_month?: PreviousMonth | null;
 }
 
 export interface HeatmapCell {

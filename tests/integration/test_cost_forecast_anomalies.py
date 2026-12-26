@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+import time_machine
 from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 
@@ -10,6 +11,7 @@ from app.core.db import get_session
 from app.main import app
 from app.models.db import UsagePeriodRollup
 from app.services.pricing_seed import seed_pricing_table
+from app.services.queries.forecast import query_cost_forecast
 from tests.fixtures.test_client import TestClient
 
 
@@ -250,6 +252,54 @@ class TestCostForecastEndpoint:
         assert abs(data["current_month_to_date"] - 50.0) < 0.001
         assert data["daily_burn_avg_7d"] == 0.0
         assert abs(data["projected_eom"] - 50.0) < 0.001
+
+    @pytest.mark.parametrize(
+        ("today", "days", "cost", "previous_cost"),
+        [
+            # Today (the 15th) is not over yet, so 14 days are compared.
+            ("2026-10-15T10:00:00Z", 14, 14.0, 28.0),
+            ("2026-10-01T10:00:00Z", 0, 0.0, 0.0),
+            # 31 October against 30 days of September.
+            ("2026-10-31T10:00:00Z", 30, 30.0, 60.0),
+        ],
+    )
+    def test_cost_forecast_compares_completed_days(self, session, today, days, cost, previous_cost):
+        first = datetime(2026, 9, 1, tzinfo=UTC)
+        last = datetime.fromisoformat(today)
+        for n in range((last - first).days + 1):
+            day = first + timedelta(days=n)
+            session.add(
+                _rollup(
+                    period_key=day.strftime("%Y-%m-%d"),
+                    cost_usd=2.0 if day.month == 9 else 1.0,
+                    cost_cache_read=0.5,
+                    tokens_input=10,
+                    tokens_cache_read=90,
+                )
+            )
+        session.commit()
+
+        with time_machine.travel(today, tick=False):
+            data = query_cost_forecast(session)["previous_month"]
+            lean = query_cost_forecast(session, exclude_cache=True)["previous_month"]
+            other = query_cost_forecast(session, provider_id="chatgpt")["previous_month"]
+        assert data == {
+            "month": "2026-09",
+            "total": 60.0,
+            "compared_days": days,
+            "cost": cost,
+            "previous_cost": previous_cost,
+            "tokens": 100 * days,
+            "previous_tokens": 100 * days,
+        }
+        assert (lean["total"], lean["tokens"]) == (45.0, 10 * days)
+        assert other is None
+
+    def test_cost_forecast_has_no_comparison_when_tracking_began_last_month(self, session):
+        session.add(_rollup(period_key="2026-09-02", cost_usd=5.0))
+        session.commit()
+        with time_machine.travel("2026-10-15T10:00:00Z", tick=False):
+            assert query_cost_forecast(session)["previous_month"] is None
 
     def test_cost_forecast_response_shape(self, session):
         """Verify all required keys are present in the response."""

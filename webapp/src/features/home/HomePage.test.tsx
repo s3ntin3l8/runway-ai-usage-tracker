@@ -274,10 +274,9 @@ describe('HomePage', () => {
     renderWithProviders(<HomePage />);
     // No credential-bearing account, so the money is not a bill anyone
     // reported — the aggregate says so.
-    expect(await screen.findByText('Estimated cost (MTD)')).toBeInTheDocument();
-    expect(screen.getByText('Projected cost (EOM)')).toBeInTheDocument();
-    // The same wording as the provider page's cost tiles.
-    expect(screen.getByText('Estimated cost per day (7d)')).toBeInTheDocument();
+    expect(await screen.findByText('Estimated cost this month')).toBeInTheDocument();
+    expect(screen.getByText(/^Projected for /)).toBeInTheDocument();
+    expect(screen.getByText('No cost this month yet')).toBeInTheDocument();
   });
 
   it('labels the aggregate as estimated when an account has no reported bill', async () => {
@@ -301,8 +300,7 @@ describe('HomePage', () => {
     renderWithProviders(<HomePage />);
     // A subscription reports no bill, so the money is our estimate — and the
     // aggregate takes the least certain label of the accounts it sums.
-    expect(await screen.findByText('Estimated cost (MTD)')).toBeInTheDocument();
-    expect(screen.getByText('Estimated cost per day (7d)')).toBeInTheDocument();
+    expect(await screen.findByText('Estimated cost this month')).toBeInTheDocument();
   });
 
   it('labels the aggregate as estimated when no account carries a credential', async () => {
@@ -310,7 +308,7 @@ describe('HomePage', () => {
     // does not mean the provider sent a bill.
     vi.mocked(api.fetchFleetUsage).mockResolvedValue(fleetResponse([fleetEntry()]));
     renderWithProviders(<HomePage />);
-    expect(await screen.findByText('Estimated cost (MTD)')).toBeInTheDocument();
+    expect(await screen.findByText('Estimated cost this month')).toBeInTheDocument();
   });
 
   it('labels the aggregate as reported cost when every account reports it', async () => {
@@ -332,8 +330,7 @@ describe('HomePage', () => {
       ],
     } as never);
     renderWithProviders(<HomePage />);
-    expect(await screen.findByText('Cost (MTD)')).toBeInTheDocument();
-    expect(screen.getByText('Cost per day (7d)')).toBeInTheDocument();
+    expect(await screen.findByText('Cost this month')).toBeInTheDocument();
   });
 
   it('scopes the home cumulative query to the current month only', async () => {
@@ -352,7 +349,7 @@ describe('HomePage', () => {
     ).toBeInTheDocument();
 
     // Usage value resolved: no skeleton left in that card.
-    const spendCard = screen.getByText('Estimated cost (MTD)').parentElement;
+    const spendCard = screen.getByText('Estimated cost this month').parentElement;
     expect(spendCard?.querySelector('.animate-shimmer')).not.toBeInTheDocument();
 
     // Tokens this month stays in skeleton state since cumulative never resolves.

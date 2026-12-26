@@ -178,7 +178,7 @@ them. An older server ignores the field and an older sidecar omits it.
 | `GET` | `/api/v1/usage/top-hosts` | Usage read | Cross-provider Top Hosts ranked by `metric=tokens\|cost`, optionally scoped by `provider_id`/`sidecar_id` — the machines that pushed the events |
 | `GET` | `/api/v1/usage/source-apps` | Usage read | Client apps that produced events, ranked by `metric=tokens\|cost`; several apps can share one provider, so this is what says which app spent the quota. Optionally scoped by `provider_id`/`account_id`/`sidecar_id` |
 | `GET` | `/api/v1/usage/global-stats` | Usage read | Global cross-provider snapshot; optional `sidecar_id` and `exclude_cache` filters |
-| `GET` | `/api/v1/usage/cost-forecast` | Usage read | MTD cost + 7-day burn extrapolated to EOM; optional `exclude_cache` |
+| `GET` | `/api/v1/usage/cost-forecast` | Usage read | MTD cost + 7-day burn extrapolated to EOM; `previous_month` holds last month's total and both months over the same completed days, `null` when last month is not fully tracked; optional `exclude_cache` |
 | `GET` | `/api/v1/usage/anomalies` | Usage read | Z-score spike detection vs. historical mean; omitted/empty `sidecar_id` selects the all-source rollup, while a non-empty ID selects that source |
 | `GET` | `/api/v1/usage/archived-providers` | Usage read | Lifetime stats for archived providers, kept out of the main fleet view |
 | `POST` | `/api/v1/usage/reset/{provider}` | Admin | Clear terminal failure state for a provider |
