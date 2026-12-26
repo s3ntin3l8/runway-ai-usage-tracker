@@ -18,7 +18,7 @@ import { useDataHealthReport } from '@/features/settings/sections/dataHealth/que
 import { AggregateStrip } from './AggregateStrip';
 import { ArchivedSection } from './ArchivedSection';
 import { Banners } from './Banners';
-import { HOME_GRID, SUMMARY_GRID, TILE_GRID } from './layout';
+import { HOME_GRID, NEXT_UP_PLACE, SUMMARY_GRID, TILE_GRID } from './layout';
 import { NextUpStrip } from './NextUpStrip';
 import { MergedSection } from './MergedSection';
 import { ProviderGrid } from './ProviderGrid';
@@ -363,7 +363,7 @@ function HomeSkeleton() {
   return (
     <div className="flex flex-col gap-5">
       <div className={SUMMARY_GRID}>
-        <Skeleton className="h-[72px] min-[175rem]:order-1 min-[175rem]:col-span-2" />
+        <Skeleton className={`h-[72px] ${NEXT_UP_PLACE}`} />
         <div className={TILE_GRID}>
           {Array.from({ length: 4 }, (_, i) => (
             <Skeleton key={i} className="h-[72px]" />

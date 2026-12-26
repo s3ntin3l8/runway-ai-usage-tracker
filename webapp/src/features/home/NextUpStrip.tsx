@@ -7,12 +7,9 @@ import { Countdown } from '@/components/ui/Countdown';
 import { ProviderGlyph } from '@/components/ui/ProviderGlyph';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { cn } from '@/lib/cn';
-import { providerPath } from './layout';
+import { NEXT_UP_PLACE, providerPath } from './layout';
 import { freesUpNext, mostRoom } from './nextUp';
 import type { RiskItem } from './risk';
-
-// The last two columns of SUMMARY_GRID's widest layout.
-const PLACE = 'min-[175rem]:order-1 min-[175rem]:col-span-2';
 
 interface NextUpStripProps {
   items: RiskItem[];
@@ -24,13 +21,13 @@ interface NextUpStripProps {
 export function NextUpStrip({ items, providerNames, loading = false }: NextUpStripProps) {
   // With one account there is nothing to choose, and its card says the rest.
   if (items.length < 2) return null;
-  if (loading) return <Skeleton className={cn('h-[72px]', PLACE)} />;
+  if (loading) return <Skeleton className={cn('h-[72px]', NEXT_UP_PLACE)} />;
   const room = mostRoom(items);
   const freesUp = freesUpNext(items);
   if (room.length === 0 && freesUp.length === 0) return null;
   const both = room.length > 0 && freesUp.length > 0;
   return (
-    <section aria-label="Next up" className={PLACE}>
+    <section aria-label="Next up" className={NEXT_UP_PLACE}>
       <Card
         className={cn(
           'grid h-full divide-y divide-edge',
