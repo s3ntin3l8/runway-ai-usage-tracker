@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.0](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.3.2...v3.4.0) (2026-12-26)
+
+
+### Features
+
+* **webapp:** clearer order switch, bar legend and account names on the home page ([#1776](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1776)) ([0aedbf1](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/0aedbf1d329610dc89dce122598cda1da9b17710))
+* **webapp:** compare this month with last month on the home page ([#1778](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1778)) ([f86b7e2](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/f86b7e204c2a9caeeed1e1faa42376d07ba95c01))
+* **webapp:** make the month comparison on the home page easy to see ([#1779](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1779)) ([08e7a47](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/08e7a47afebc2cf0f8fffac58f657e38d26a3f60))
+* **webapp:** one quota card with selectable windows on the provider page ([#1780](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1780)) ([fa6f00c](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/fa6f00cc28d33f34f10ab6ee4c6f9a3a1d5d0291))
+* **webapp:** redesign the home page around forecast bars and used-up quotas ([#1774](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1774)) ([b404518](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/b404518591dc5e36d3fb700d5209e1605e7d69b8))
+* **webapp:** show what has room and what frees up next on the home page ([#1777](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1777)) ([695c77c](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/695c77c30ec32635c9c776fdf38d7a06c9c86689))
+
+
+### Bug Fixes
+
+* **data-health:** continue a capped OpenCode console backfill until it reaches its target ([#1757](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1757)) ([9a463f6](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/9a463f601fa75c0ae17d35459e4f485cae012ff9))
+* **data-health:** do not report cloud sessions that have no repository ([#1770](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1770)) ([c9bb0ff](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/c9bb0ff2697c6c5c2787ff2749b96198626857e0))
+* **data-health:** stop project label findings from coming back ([#1766](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1766)) ([51e6add](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/51e6addd5ae09637f2f20fdaf3795285c230d792))
+* **fleet:** read the verification tag under the identity lock at ingest ([#1764](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1764)) ([0e2b025](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/0e2b02579d79a8763192b4e976ee3041528ffb65))
+* **pricing:** price MiniMax-hosted DeepSeek-Flash ([#1758](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1758)) ([73ea427](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/73ea427c8523c5a04f86c7692549456904173595))
+* **security:** handle non-ASCII admin keys and signatures in constant-time comparisons ([#1740](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1740)) ([55f2d76](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/55f2d76c1467bbfe3810babfd8468eb30ced6cf6))
+* **security:** rate-limit failed admin keys sent in X-Admin-Key header ([#1741](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1741)) ([5fe460e](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/5fe460e9961caf8b9ad1e72013f7c0ab1006a4d2))
+* **webapp:** clear the project, model and branch filters when switching account ([#1763](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1763)) ([e8069d0](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/e8069d091683396627110cd3199120ff839e7c39))
+
 ## [3.3.2](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.3.1...v3.3.2) (2026-12-24)
 
 
