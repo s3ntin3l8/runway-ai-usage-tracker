@@ -24,6 +24,8 @@ SOURCE = "anthropic.claude-code"
 def local(monkeypatch):
     config = SourcePolicy.change({"api_url": "https://synthetic.example"}, SOURCE, read=True)
     monkeypatch.setattr(source_consent, "POLICY", SourcePolicy(config))
+    # A Mac with Runway installed has a real helper, whose identity would be recorded.
+    monkeypatch.setattr(source_consent, "current_helper_identity", lambda: None)
     monkeypatch.setattr(keychain_client, "_CLIENT", None)
     monkeypatch.setattr(source_setup, "SETUP", source_setup.SetupController())
     monkeypatch.setattr(source_settings, "_safari_report", lambda _: {})
