@@ -100,6 +100,12 @@ export function formatLocalDate(
   return new Date(iso).toLocaleDateString([], { ...opts, timeZone: getUserTz() });
 }
 
+// The English month name of an instant in UTC, for the server's month totals:
+// those count UTC months, so the user's timezone could name the wrong one.
+export function utcMonthName(iso: string, month: 'long' | 'short' = 'long'): string {
+  return new Date(iso).toLocaleDateString('en-US', { month, timeZone: 'UTC' });
+}
+
 // The current calendar year + (1-based) month *in the resolved user tz*. Backs
 // the `isLiveMonth` check in timeRange.ts (live-month scope gating).
 export function currentYearMonth(): { year: number; month: number } {

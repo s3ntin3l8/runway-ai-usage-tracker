@@ -225,6 +225,7 @@ export function HomePage() {
                 cost={cost.data}
                 cumulative={cumulative.data}
                 billingType={aggregateBillingType}
+                providerNames={providerNames}
                 costLoading={cost.isPending}
                 tokensLoading={cumulative.isPending}
               />
