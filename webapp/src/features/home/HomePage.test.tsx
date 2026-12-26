@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {
   CostForecastResponse,
@@ -27,19 +27,22 @@ vi.mock('./ProviderGrid', () => ({
     items,
     providerNames,
     onReorder,
+    headerAction,
   }: {
     items: { key: string; entry: { provider_id: string } }[];
     providerNames: Map<string, string>;
-    onReorder: (keys: string[]) => void;
+    onReorder?: (keys: string[]) => void;
+    headerAction?: React.ReactNode;
   }) => (
     <section aria-label="All providers">
       <h2>Providers</h2>
+      {headerAction}
       {items.map((i) => (
         <span key={i.key}>{providerNames.get(i.entry.provider_id) ?? i.entry.provider_id}</span>
       ))}
-      <button onClick={() => onReorder([...items.map((i) => i.key)].reverse())}>
-        reorder
-      </button>
+      {onReorder ? (
+        <button onClick={() => onReorder([...items.map((i) => i.key)].reverse())}>reorder</button>
+      ) : null}
     </section>
   ),
 }));
@@ -177,17 +180,47 @@ describe('HomePage', () => {
     expect(screen.getByText('Providers')).toBeInTheDocument();
   });
 
-  it('shows the needs-attention rail when a provider is critical', async () => {
+  it('shows a used-up account once, as a tile and not as a card', async () => {
+    vi.mocked(api.fetchFleetUsage).mockResolvedValue(
+      fleetResponse([
+        fleetEntry({
+          provider_id: 'chatgpt',
+          account_id: 'work@example.com',
+          critical_gauge: card({ pct_used: 100, reset_at: new Date(Date.now() - 1000).toISOString() }),
+        }),
+        fleetEntry(),
+      ]),
+    );
+    renderWithProviders(<HomePage />);
+    const tiles = await screen.findByRole('region', { name: 'Used up' });
+    const link = within(tiles).getByRole('link', { name: /chatgpt.*resetting now/i });
+    expect(link).toHaveAttribute('href', '/provider/chatgpt?account=work%40example.com');
+    const grid = screen.getByRole('region', { name: 'All providers' });
+    expect(within(grid).queryByText('chatgpt')).not.toBeInTheDocument();
+    expect(within(grid).getByText('Claude')).toBeInTheDocument();
+    expect(screen.queryByText(/all clear/i)).not.toBeInTheDocument();
+  });
+
+  it('leaves out the provider grid when every account is used up', async () => {
+    vi.mocked(api.fetchFleetUsage).mockResolvedValue(
+      fleetResponse([fleetEntry({ critical_gauge: card({ pct_used: 100 }) })]),
+    );
+    renderWithProviders(<HomePage />);
+    expect(await screen.findByRole('region', { name: 'Used up' })).toBeInTheDocument();
+    expect(screen.queryByText('Providers')).not.toBeInTheDocument();
+  });
+
+  it('is not all clear when a provider is hot but not used up', async () => {
     vi.mocked(api.fetchFleetUsage).mockResolvedValue(
       fleetResponse([fleetEntry({ critical_gauge: card({ pct_used: 96 }) })]),
     );
     renderWithProviders(<HomePage />);
-    expect(await screen.findByText('Needs attention')).toBeInTheDocument();
-    // The rail says why the provider is there.
-    expect(screen.getByText(/at or heading towards their limit/i)).toBeInTheDocument();
+    expect(await screen.findByText('Providers')).toBeInTheDocument();
+    expect(screen.queryByText(/all clear/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Used up' })).not.toBeInTheDocument();
   });
 
-  it('renders the all-clear rail when nothing is hot', async () => {
+  it('renders the all-clear row when nothing is hot', async () => {
     vi.mocked(api.fetchFleetUsage).mockResolvedValue(fleetResponse([fleetEntry()]));
     renderWithProviders(<HomePage />);
     expect(await screen.findByText(/all clear/i)).toBeInTheDocument();
@@ -322,6 +355,51 @@ describe('HomePage layout reordering', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     primeDefaults();
+    // Dragging only exists in "My order".
+    localStorage.setItem('runway_home_order', 'custom');
+  });
+  afterEach(() => localStorage.removeItem('runway_home_order'));
+
+  it('sorts by urgency until "My order" is chosen, and remembers the choice', async () => {
+    localStorage.removeItem('runway_home_order');
+    vi.mocked(api.fetchFleetUsage).mockResolvedValue(
+      fleetResponse([
+        fleetEntry({ provider_id: 'calm', critical_gauge: card({ pct_used: 5 }) }),
+        fleetEntry({ provider_id: 'hot', critical_gauge: card({ pct_used: 95 }) }),
+      ]),
+    );
+    const shown = () => screen.getAllByText(/^(calm|hot)$/).map((el) => el.textContent);
+    const { unmount } = renderWithProviders(<HomePage />);
+    await screen.findByText('Providers');
+    expect(shown()).toEqual(['hot', 'calm']);
+    expect(screen.queryByRole('button', { name: 'reorder' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('radio', { name: 'My order' }));
+    expect(shown()).toEqual(['calm', 'hot']);
+
+    unmount();
+    renderWithProviders(<HomePage />);
+    await screen.findByText('Providers');
+    expect(shown()).toEqual(['calm', 'hot']);
+  });
+
+  it('keeps a used-up account in the saved order when the cards move', async () => {
+    vi.mocked(api.fetchFleetUsage).mockResolvedValue(
+      fleetResponse([
+        fleetEntry({ provider_id: 'a' }),
+        fleetEntry({ provider_id: 'gone', critical_gauge: card({ pct_used: 100 }) }),
+        fleetEntry({ provider_id: 'b' }),
+      ]),
+    );
+    vi.mocked(api.putDashboardLayout).mockResolvedValue({ status: 'ok' });
+    renderWithProviders(<HomePage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'reorder' }));
+    await waitFor(() =>
+      expect(api.putDashboardLayout).toHaveBeenCalledWith({
+        provider_order: ['b:default', 'gone:default', 'a:default'],
+        card_orders: {},
+      }),
+    );
   });
 
   it('persists the new order optimistically when the grid reorders', async () => {
@@ -335,7 +413,7 @@ describe('HomePage layout reordering', () => {
     renderWithProviders(<HomePage />);
     await screen.findByText('Providers');
 
-    await userEvent.click(screen.getByRole('button', { name: /reorder/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'reorder' }));
 
     // mutationFn forwards the reversed key order plus the existing card_orders.
     await waitFor(() =>
@@ -358,7 +436,7 @@ describe('HomePage layout reordering', () => {
     renderWithProviders(<HomePage />);
     await screen.findByText('Providers');
 
-    await userEvent.click(screen.getByRole('button', { name: /reorder/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'reorder' }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not save the layout'));
   });
 });

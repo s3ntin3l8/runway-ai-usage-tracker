@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { FleetEntry, ForecastEntry } from '@/api/types';
-import { applyLayoutOrder, atRiskItems, buildRiskItems, forecastLabel, providerStatus } from './risk';
+import type { FleetEntry, ForecastEntry, LimitCard } from '@/api/types';
+import {
+  applyLayoutOrder,
+  buildRiskItems,
+  byUrgency,
+  mergeVisibleOrder,
+  providerStatus,
+  usedUpItems,
+} from './risk';
 
 const entry = (provider: string, pct: number | null, account = 'default'): FleetEntry => ({
   provider_id: provider,
@@ -43,7 +50,7 @@ describe('buildRiskItems', () => {
   it('escalates a calm gauge when the forecast projects exhaustion', () => {
     const items = buildRiskItems([entry('a', 40)], [forecast('a', 'risk', 120)]);
     expect(items[0].level).toBe('critical');
-    expect(items[0].forecast?.status).toBe('risk');
+    expect(items[0].lead.forecast?.status).toBe('risk');
   });
 
   it('never downgrades a hot gauge because the forecast is calm', () => {
@@ -65,12 +72,14 @@ describe('buildRiskItems', () => {
     // Lead window should be Session, not Monthly
     expect(item.lead.card.window_type).toBe('session');
     // The badge forecast matches the lead window
-    expect(item.forecast?.window_type).toBe('session');
-    expect(item.forecast?.status).toBe('risk');
+    expect(item.lead.forecast?.window_type).toBe('session');
+    expect(item.lead.forecast?.status).toBe('risk');
     // Entry-level severity is still critical (driven by session forecast)
     expect(item.level).toBe('critical');
-    // status stays tied to critical_gauge (monthly) for the grid chip colours
-    expect(item.status).not.toBe('critical'); // monthly is only 61%, below thresholds
+    // The gauge status stays about usage: 57% is fine, the forecast is not
+    expect(item.lead.status).toBe('ok');
+    // The rest follow, most urgent first
+    expect(item.windows.map((w) => w.card.window_type)).toEqual(['session', 'monthly', 'weekly']);
   });
 
   it('keeps monthly as lead when it is the hot gauge and session is calm', () => {
@@ -88,7 +97,7 @@ describe('buildRiskItems', () => {
     expect(items[0].level).toBe('critical');
   });
 
-  it('keeps zero-balance, spend-only pay-as-you-go cards out of At Risk', () => {
+  it('does not treat a zero-balance, spend-only pay-as-you-go card as urgent', () => {
     const openrouter: FleetEntry = {
       provider_id: 'openrouter',
       account_id: 'default',
@@ -118,7 +127,7 @@ describe('buildRiskItems', () => {
 
     const items = buildRiskItems([openrouter, deepseek], []);
     expect(items.map((item) => item.level)).toEqual(['ok', 'ok']);
-    expect(atRiskItems(items)).toEqual([]);
+    expect(usedUpItems(items)).toEqual([]);
   });
 
   it('keeps a low positive balance at risk', () => {
@@ -207,28 +216,24 @@ describe('buildRiskItems', () => {
 
     const item = buildRiskItems([zeroBalance], [forecast('payg', 'risk', 120)])[0];
     expect(item.level).toBe('critical');
-    expect(item.forecast?.status).toBe('risk');
+    expect(item.lead.forecast?.status).toBe('risk');
   });
 });
 
 describe('providerStatus', () => {
-  it('reports the critical gauge, not the window that is at risk', () => {
-    // The grid shows the headline window; the rail shows the risky one.
-    // They disagree on purpose, and each has one derivation.
+  it('reports the worse of the lead window and its forecast', () => {
     const hotSecondary: FleetEntry = {
       provider_id: 'claude',
       account_id: 'default',
       critical_gauge: { service_name: 'claude', pct_used: 20 },
-      secondary_limits: [
-        { service_name: 'claude', pct_used: 90, window_type: 'weekly' },
-      ],
+      secondary_limits: [{ service_name: 'claude', pct_used: 90, window_type: 'weekly' }],
     };
-    const item = buildRiskItems([hotSecondary], [])[0];
-    expect(item.lead.card.window_type).toBe('weekly');
-    // The grid: the headline window, which is calm.
-    expect(providerStatus(item)).toBe('ok');
-    // The rail: the window that is at risk.
-    expect(item.lead.status).toBe('critical');
+    expect(providerStatus(buildRiskItems([hotSecondary], [])[0])).toBe('critical');
+    // 40% used is fine, running out before the reset is not.
+    expect(providerStatus(buildRiskItems([entry('a', 40)], [forecast('a', 'risk')])[0])).toBe(
+      'critical',
+    );
+    expect(providerStatus(buildRiskItems([entry('a', 40)], [])[0])).toBe('ok');
   });
 
   it('reports ok for a spend card that has real data', () => {
@@ -249,17 +254,26 @@ describe('providerStatus', () => {
   });
 });
 
-describe('atRiskItems', () => {
-  it('filters ok and sorts most urgent first', () => {
+describe('byUrgency', () => {
+  it('sorts most urgent first', () => {
     const items = buildRiskItems(
       [entry('low', 75), entry('high', 96), entry('calm', 5)],
       [],
     );
-    const rail = atRiskItems(items);
-    expect(rail.map((i) => i.entry.provider_id)).toEqual(['high', 'low']);
+    expect(byUrgency(items).map((i) => i.entry.provider_id)).toEqual(['high', 'low', 'calm']);
   });
 
-  it('excludes scrubbed residual critical 0% cards (flags + detail prefix)', () => {
+  it('puts a window that runs out before one that is only fuller', () => {
+    const items = buildRiskItems([entry('full', 74), entry('fast', 52)], [forecast('fast', 'risk')]);
+    expect(byUrgency(items).map((i) => i.entry.provider_id)).toEqual(['fast', 'full']);
+  });
+
+  it('keeps the incoming order for equal items', () => {
+    const items = buildRiskItems([entry('b', 10), entry('a', 10)], []);
+    expect(byUrgency(items).map((i) => i.entry.provider_id)).toEqual(['b', 'a']);
+  });
+
+  it('ranks as calm: scrubbed residual critical 0% cards (flags + detail prefix)', () => {
     // Pre-#293 Ollama residual after the startup scrub stamped the flags.
     const residual: FleetEntry = {
       provider_id: 'ollama',
@@ -276,11 +290,10 @@ describe('atRiskItems', () => {
     };
     const items = buildRiskItems([residual, entry('hot', 96)], []);
     expect(items[0].level).toBe('ok');
-    const rail = atRiskItems(items);
-    expect(rail.map((i) => i.entry.provider_id)).toEqual(['hot']);
+    expect(byUrgency(items).map((i) => i.entry.provider_id)).toEqual(['hot', 'ollama']);
   });
 
-  it('excludes residual critical 0% cards carrying collection_failing without detail prefix', () => {
+  it('ranks as calm: residual critical 0% cards carrying collection_failing without detail prefix', () => {
     // Flag-only residual: collection_failing=true, no stale flag, no prefix.
     const residual: FleetEntry = {
       provider_id: 'ollama',
@@ -295,13 +308,12 @@ describe('atRiskItems', () => {
     };
     const items = buildRiskItems([residual, entry('hot', 96)], []);
     expect(items[0].level).toBe('ok');
-    const rail = atRiskItems(items);
-    expect(rail.map((i) => i.entry.provider_id)).toEqual(['hot']);
+    expect(byUrgency(items).map((i) => i.entry.provider_id)).toEqual(['hot', 'ollama']);
   });
 
-  it('excludes residual used/limit-only critical cards (derivable pct, no pct_used)', () => {
+  it('ranks as calm: residual used/limit-only critical cards (derivable pct, no pct_used)', () => {
     // Residual pre-#293 baked critical at 20% used/limit with no pct_used:
-    // cardPct derives 20 → not critical → must leave the rail (the scrub
+    // cardPct derives 20 → not critical → must not be urgent (the scrub
     // cannot rewrite health without explicit pct_used, so the frontend
     // gate is the only thing that can demote it).
     const residual: FleetEntry = {
@@ -318,8 +330,7 @@ describe('atRiskItems', () => {
     };
     const items = buildRiskItems([residual, entry('hot', 96)], []);
     expect(items[0].level).toBe('ok');
-    const rail = atRiskItems(items);
-    expect(rail.map((i) => i.entry.provider_id)).toEqual(['hot']);
+    expect(byUrgency(items).map((i) => i.entry.provider_id)).toEqual(['hot', 'ollama']);
   });
 });
 
@@ -331,41 +342,128 @@ describe('applyLayoutOrder', () => {
   });
 });
 
-describe('forecastLabel', () => {
-  // Build a forecast where remaining headroom is exhausted at `seconds` from now
-  // (slope is pct-per-second), so the glide branch is deterministic.
-  const glide = (nowPct: number, seconds: number): ForecastEntry =>
-    ({
-      provider_id: 'a',
+describe('mergeVisibleOrder', () => {
+  it('moves the visible keys and keeps the others in place', () => {
+    expect(mergeVisibleOrder(['a', 'gone', 'b', 'c'], ['c', 'a', 'b'])).toEqual([
+      'c',
+      'gone',
+      'a',
+      'b',
+    ]);
+  });
+});
+
+describe('used-up accounts', () => {
+  const inHours = (h: number) => new Date(Date.UTC(2026, 9, 15, 10) + h * 3_600_000).toISOString();
+  const quota = (window_type: string, pct_used: number, o: Partial<LimitCard> = {}): LimitCard => ({
+    service_name: 'svc',
+    window_type,
+    pct_used,
+    reset_at: inHours(1),
+    ...o,
+  });
+  const usedUp = (cards: LimitCard[], provider = 'p') =>
+    buildRiskItems(
+      [
+        {
+          provider_id: provider,
+          account_id: 'default',
+          critical_gauge: cards[0],
+          secondary_limits: cards.slice(1),
+        },
+      ],
+      [],
+    )[0].usedUp;
+
+  it('is blocked by one account-wide window (OpenCode monthly)', () => {
+    const state = usedUp([
+      quota('monthly', 100, { reset_at: inHours(264) }),
+      quota('weekly', 51),
+      quota('session', 0),
+    ]);
+    expect(state?.card.window_type).toBe('monthly');
+    expect(state?.returnAt).toBe(inHours(264));
+  });
+
+  it('is blocked when the only scope is used up (ChatGPT session)', () => {
+    const codex = { variant: 'Codex' };
+    expect(usedUp([quota('session', 100, codex), quota('weekly', 31, codex)])).not.toBeNull();
+  });
+
+  it('is usable while another pool has room (Antigravity)', () => {
+    expect(
+      usedUp([
+        quota('weekly', 100, { variant: 'frontier' }),
+        quota('weekly', 24, { variant: 'gemini' }),
+      ]),
+    ).toBeNull();
+  });
+
+  it('is usable when only one model is used up (Claude Sonnet)', () => {
+    expect(usedUp([quota('weekly', 100, { model_id: 'sonnet' }), quota('weekly', 60)])).toBeNull();
+  });
+
+  it('waits for the latest reset among several blocking windows', () => {
+    const state = usedUp([
+      quota('session', 100, { reset_at: inHours(1) }),
+      quota('weekly', 100, { reset_at: inHours(29) }),
+    ]);
+    expect(state?.returnAt).toBe(inHours(29));
+  });
+
+  it('is back with the first pool when every pool is used up', () => {
+    const state = usedUp([
+      quota('weekly', 100, { variant: 'frontier', reset_at: inHours(60) }),
+      quota('session', 100, { variant: 'gemini', reset_at: inHours(2) }),
+      quota('weekly', 100, { variant: 'gemini', reset_at: inHours(40) }),
+    ]);
+    expect(state?.card.variant).toBe('gemini');
+    expect(state?.returnAt).toBe(inHours(40));
+  });
+
+  it('treats the Kimi "total" pool as the whole account', () => {
+    const cards = [quota('monthly', 100, { variant: 'total' }), quota('monthly', 5, { variant: 'code' })];
+    expect(usedUp(cards, 'kimi_coding')).not.toBeNull();
+    expect(usedUp(cards)).toBeNull();
+  });
+
+  it.each([
+    ['stale', { stale: true }],
+    ['failing', { collection_failing: true }],
+    ['an error card', { error_type: 'auth' }],
+    ['unlimited', { is_unlimited: true }],
+    ['just below the limit', { pct_used: 99.8 }],
+  ])('is never used up when the card is %s', (_, o) => {
+    expect(usedUp([quota('weekly', 100, o)])).toBeNull();
+  });
+
+  it('is usable while an unlimited model remains', () => {
+    expect(
+      usedUp([
+        quota('monthly', 100, { variant: 'Premium' }),
+        { service_name: 'svc', is_unlimited: true, variant: 'Chat' },
+      ]),
+    ).toBeNull();
+  });
+
+  it('has no return time when the provider gives no reset', () => {
+    expect(usedUp([quota('weekly', 100, { reset_at: null })])).toMatchObject({ returnAt: null });
+    expect(
+      usedUp([quota('weekly', 100, { reset_at: null }), quota('session', 100)])?.returnAt,
+    ).toBeNull();
+  });
+
+  it('lists the soonest back first and an unknown time last', () => {
+    const account = (id: string, reset_at: string | null): FleetEntry => ({
+      provider_id: id,
       account_id: 'default',
-      status: 'warn',
-      glide_pct: 100,
-      now_pct: nowPct,
-      slope: (100 - nowPct) / seconds,
+      critical_gauge: quota('weekly', 100, { reset_at }),
+      secondary_limits: [],
     });
-
-  it('returns null for no forecast', () => {
-    expect(forecastLabel(null)).toBeNull();
-  });
-
-  it('reports exhausted directly', () => {
-    expect(forecastLabel({ provider_id: 'a', account_id: 'default', status: 'exhausted' })).toBe(
-      'exhausted',
+    const items = buildRiskItems(
+      [account('never', null), account('late', inHours(30)), account('soon', inHours(1)), entry('ok', 10)],
+      [],
     );
-  });
-
-  it('renders the glide ETA in minutes / hours / days', () => {
-    expect(forecastLabel(glide(50, 30 * 60))).toBe('limit in ~30m');
-    expect(forecastLabel(glide(50, 4 * 3600))).toBe('limit in ~4h');
-    expect(forecastLabel(glide(50, 3 * 86400))).toBe('limit in ~3d');
-  });
-
-  it('falls back to projected pct, then to the status text', () => {
-    expect(
-      forecastLabel({ provider_id: 'a', account_id: 'default', status: 'warn', projected_pct: 88 }),
-    ).toBe('projected 88%');
-    expect(
-      forecastLabel({ provider_id: 'a', account_id: 'default', status: 'near_limit' }),
-    ).toBe('near limit');
+    expect(usedUpItems(items).map((i) => i.entry.provider_id)).toEqual(['soon', 'late', 'never']);
   });
 });

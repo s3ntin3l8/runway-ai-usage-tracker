@@ -1,9 +1,11 @@
 import { CreditBreakdown } from '@/components/ui/CreditBreakdown';
 import { FreeModels } from '@/components/ui/FreeModels';
 import { UntrackedSpendNote } from '@/components/ui/UntrackedSpendNote';
-// All-providers grid: compact cards, drag-to-reorder (dnd-kit), persisted
-// via PUT /system/dashboard-layout. Keyboard + touch sensors included;
-// pointer drags need 8px of travel so taps stay taps.
+// All-providers grid. A quota card features the account's most urgent window
+// and shows the next three as mini bars, so every quota card has the same
+// height for any number of windows. In "My order" the cards can be dragged
+// (dnd-kit), persisted via PUT /system/dashboard-layout. Keyboard + touch
+// sensors included; pointer drags need 8px of travel so taps stay taps.
 
 import { useEffect } from 'react';
 import {
@@ -33,21 +35,47 @@ import { Gauge } from '@/components/ui/Gauge';
 import { ProviderGlyph } from '@/components/ui/ProviderGlyph';
 import { StatusDot } from '@/components/ui/StatusDot';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
+import { cn } from '@/lib/cn';
 import { formatCurrency, formatNumber, formatPct, formatTokens, timeAgo } from '@/lib/format';
 import { maskAccountId } from '@/lib/accountDisplay';
 import { setPullToRefreshSuspended } from '@/lib/pullToRefresh';
-import { cardHeroLabel, cardHeroText, cardKind, cardPct, cardStale, cardStatus, cardTooltip, chipLabel, quotaUsedLabel, staleTitle, tokenUsageTotal, windowLabel } from '@/lib/quota';
-import { providerPath } from './AtRiskRail';
-import { providerStatus } from './risk';
-import type { RiskItem } from './risk';
+import {
+  cardHeroLabel,
+  cardHeroText,
+  cardKind,
+  cardPct,
+  cardStale,
+  cardStatus,
+  cardTooltip,
+  chipLabel,
+  forecastStatus,
+  isUsedUp,
+  quotaUsedLabel,
+  staleTitle,
+  tokenUsageTotal,
+  windowLabel,
+} from '@/lib/quota';
+import { formatLocalDateTime } from '@/lib/tz';
+import { HOME_GRID, providerPath } from './layout';
+import { providerStatus, type RiskItem, type RiskWindow } from './risk';
+
+const MINI_BARS = 3;
 
 interface ProviderGridProps {
-  items: RiskItem[]; // already in layout order
+  items: RiskItem[]; // already in display order
   providerNames: Map<string, string>;
-  onReorder: (orderedKeys: string[]) => void;
+  // Absent when the grid is sorted by urgency: there is nothing to drag then.
+  onReorder?: (orderedKeys: string[]) => void;
+  // Sits next to the heading (the order switch).
+  headerAction?: React.ReactNode;
 }
 
-export function ProviderGrid({ items, providerNames, onReorder }: ProviderGridProps) {
+export function ProviderGrid({
+  items,
+  providerNames,
+  onReorder,
+  headerAction,
+}: ProviderGridProps) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
@@ -70,7 +98,7 @@ export function ProviderGrid({ items, providerNames, onReorder }: ProviderGridPr
   const handleDragEnd = (event: DragEndEvent) => {
     setPullToRefreshSuspended(false);
     const { active, over } = event;
-    if (!over || active.id === over.id) return;
+    if (!onReorder || !over || active.id === over.id) return;
     const keys = items.map((i) => i.key);
     const next = arrayMove(keys, keys.indexOf(String(active.id)), keys.indexOf(String(over.id)));
     onReorder(next);
@@ -78,7 +106,10 @@ export function ProviderGrid({ items, providerNames, onReorder }: ProviderGridPr
 
   return (
     <section aria-label="All providers" className="flex flex-col gap-2">
-      <h2 className="text-xs font-semibold tracking-wide text-fg-subtle uppercase">Providers</h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-xs font-semibold tracking-wide text-fg-subtle uppercase">Providers</h2>
+        {headerAction}
+      </div>
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
@@ -92,9 +123,14 @@ export function ProviderGrid({ items, providerNames, onReorder }: ProviderGridPr
         onDragCancel={() => setPullToRefreshSuspended(false)}
       >
         <SortableContext items={items.map((i) => i.key)} strategy={rectSortingStrategy}>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <div className={HOME_GRID}>
             {items.map((item) => (
-              <SortableProviderCard key={item.key} item={item} providerNames={providerNames} />
+              <SortableProviderCard
+                key={item.key}
+                item={item}
+                providerNames={providerNames}
+                draggable={onReorder !== undefined}
+              />
             ))}
           </div>
         </SortableContext>
@@ -103,36 +139,126 @@ export function ProviderGrid({ items, providerNames, onReorder }: ProviderGridPr
   );
 }
 
+// A weekday is only clear within the coming week; later than that needs a date.
+function runOutTime(iso: string): string {
+  const withinWeek = Date.parse(iso) - Date.now() < 6 * 86_400_000;
+  return formatLocalDateTime(
+    iso,
+    withinWeek
+      ? { weekday: 'short', hour: '2-digit', minute: '2-digit' }
+      : { month: 'short', day: 'numeric' },
+  );
+}
+
+// Where the lead window is heading, right-aligned under its bar.
+function Outcome({ window }: { window: RiskWindow }) {
+  const { card, forecast } = window;
+  if (card.error_type) return <span className="text-critical">collector error</span>;
+  if (isUsedUp(card)) return <span className="font-medium text-critical">used up</span>;
+  if (forecast?.status === 'risk' && forecast.projected_limit_hit_at) {
+    return (
+      <span className="font-medium text-critical">
+        runs out{' '}
+        {runOutTime(forecast.projected_limit_hit_at)}
+      </span>
+    );
+  }
+  if (forecast?.projected_pct == null) return null;
+  const status = forecastStatus(forecast);
+  return (
+    <span
+      className={cn(
+        status === 'critical' && 'font-medium text-critical',
+        status === 'warning' && 'font-medium text-warning',
+      )}
+    >
+      {Math.round(forecast.projected_pct)}% at reset
+    </span>
+  );
+}
+
+// The next windows after the lead. The row keeps its height when it is empty.
+function MiniBars({ item, excludeCache }: { item: RiskItem; excludeCache: boolean }) {
+  const siblings = item.windows.map((w) => w.card);
+  const others = item.windows.slice(1);
+  const hidden = others.length - MINI_BARS;
+  return (
+    <div className="mt-3 grid h-8 grid-cols-[repeat(3,minmax(0,1fr))_1.25rem] gap-x-3 text-[11px]">
+      {others.slice(0, MINI_BARS).map(({ card, forecast }, i) => {
+        const label = chipLabel(card, siblings);
+        const pct = cardPct(card);
+        return (
+          <div key={`${label}-${i}`} className="min-w-0">
+            <p className="truncate leading-4 text-fg-subtle" title={label}>
+              {label}
+            </p>
+            {pct != null ? (
+              <div className="flex items-center gap-1.5 leading-4">
+                <Gauge
+                  pct={pct}
+                  status={cardStatus(card)}
+                  projected={forecast?.projected_pct}
+                  projectedStatus={forecastStatus(forecast)}
+                  size="sm"
+                  className="min-w-0 flex-1"
+                  label={`${label} quota used`}
+                />
+                <span className="tabular text-fg-muted">{Math.round(pct)}%</span>
+              </div>
+            ) : (
+              <p className="truncate leading-4 text-fg-muted">{cardHeroText(card, excludeCache)}</p>
+            )}
+          </div>
+        );
+      })}
+      {hidden > 0 ? (
+        <span className="col-start-4 self-end text-right leading-4 text-fg-subtle">
+          <span aria-hidden>+{hidden}</span>
+          <span className="sr-only">
+            {hidden} more {hidden === 1 ? 'quota' : 'quotas'}
+          </span>
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function SortableProviderCard({
   item,
   providerNames,
+  draggable,
 }: {
   item: RiskItem;
   providerNames: Map<string, string>;
+  draggable: boolean;
 }) {
   const navigate = useNavigate();
   const { excludeCache } = useExcludeCache();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.key,
+    disabled: !draggable,
   });
-  const { entry } = item;
-  const gauge = entry.critical_gauge;
+  // The whole card drags with a pointer. The key handler stays on the button
+  // below, so keys pressed on a footer link never start a drag.
+  const { onKeyDown: dragKeyDown, ...pointerListeners } = listeners ?? {};
+  const { entry, lead } = item;
+  const gauge = lead.card;
   const name = providerNames.get(entry.provider_id) ?? entry.provider_id;
-  const secondaries = entry.secondary_limits.slice(0, 3);
-  const overflow = entry.secondary_limits.length - secondaries.length;
   // Show an account identity when there's a meaningful label or a non-default
   // account_id, so users with multiple accounts can tell cards apart at a glance.
   const accountLabel =
-    gauge.account_label ??
+    entry.critical_gauge.account_label ??
     (entry.account_id && entry.account_id !== 'default' ? maskAccountId(entry.account_id) : null);
+
+  const tier = gauge.tier ?? entry.critical_gauge.tier;
+  const windowCards = item.windows.map((w) => w.card);
 
   // Classify the card so each kind renders a fitting hero metric.
   const kind = cardKind(gauge);
 
   // Spend cards have no derivable percentage so cardStatus returns 'unknown'.
   // Prefer 'ok' when we have real data so the StatusDot isn't always grey.
-  // The derivation lives in risk.ts: the grid shows the provider's headline
-  // window, the rail shows the window that is at risk.
+  // The derivation lives in risk.ts.
   const displayStatus = providerStatus(item);
 
   // Hero label for the aria-label — meaningful per kind.
@@ -146,12 +272,13 @@ function SortableProviderCard({
   return (
     <Card
       ref={setNodeRef}
+      {...pointerListeners}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       onClick={() => {
         if (!isDragging) void navigate(providerPath(entry.provider_id, entry.account_id));
       }}
       className={
-        'cursor-pointer touch-manipulation p-3.5 transition-colors duration-150 hover:border-edge-strong ' +
+        'flex cursor-pointer touch-manipulation flex-col p-3.5 transition-colors duration-150 hover:border-edge-strong ' +
         (isDragging ? 'z-10 opacity-80 shadow-lg' : '')
       }
     >
@@ -159,8 +286,9 @@ function SortableProviderCard({
           links are siblings of role="button" rather than nested inside it, and keep
           stale dimming off the footer links so text-warning preserves WCAG AA contrast. */}
       <div
-        {...attributes}
-        {...listeners}
+        // Without dragging, dnd-kit's attributes would announce a disabled
+        // "sortable" on a button that works.
+        {...(draggable ? attributes : {})}
         role="button"
         tabIndex={0}
         aria-label={
@@ -181,7 +309,7 @@ function SortableProviderCard({
           // While a drag is running the sensor ends it from its own window
           // listener — re-invoking the activator here would restart it first.
           if (isDragging) return;
-          listeners?.onKeyDown?.(e);
+          (dragKeyDown as React.KeyboardEventHandler | undefined)?.(e);
         }}
         className={
           'rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent' +
@@ -196,7 +324,7 @@ function SortableProviderCard({
             <p className="truncate text-[11px] text-fg-subtle">{accountLabel}</p>
           ) : null}
         </div>
-        {gauge.tier ? <Badge variant="outline">{gauge.tier}</Badge> : null}
+        {tier ? <Badge variant="outline">{tier}</Badge> : null}
         <StatusDot status={displayStatus} pulse={displayStatus === 'critical'} />
       </div>
 
@@ -205,23 +333,26 @@ function SortableProviderCard({
         <>
           <div className="mt-3 flex items-baseline justify-between gap-2">
             <span
-              className="font-mono text-lg font-semibold tabular"
+              className="font-mono text-xl font-semibold tabular"
               title={cardTooltip(gauge)}
             >
               {formatPct(cardPct(gauge))}
             </span>
             <span className="truncate text-[11px] text-fg-subtle">
-              {gauge.service_name}
-              {windowLabel(gauge) ? ` · ${windowLabel(gauge)}` : ''}
+              {chipLabel(gauge, windowCards)}
             </span>
           </div>
           <Gauge
             pct={cardPct(gauge)}
-            status={displayStatus}
+            // The fill says how much is used; the forecast colours the hatch.
+            status={lead.status}
+            glide={lead.forecast?.glide_pct}
+            projected={lead.forecast?.projected_pct}
+            projectedStatus={forecastStatus(lead.forecast)}
+            size="lg"
             className="mt-1.5"
             label={quotaUsedLabel(gauge)}
           />
-          <UntrackedSpendNote card={gauge} />
         </>
       )}
 
@@ -264,24 +395,25 @@ function SortableProviderCard({
 
       {kind === 'spend' && gauge.credit_breakdown ? <CreditBreakdown entries={gauge.credit_breakdown} compact /> : null}
 
-      <FreeModels models={gauge.free_models} />
-
-      {secondaries.length > 0 ? (
-        <div className="mt-2.5 flex flex-wrap gap-1">
-          {secondaries.map((card, i) => (
-            <Badge key={`${card.service_name}-${i}`} variant={cardStatus(card)}>
-              {chipLabel(card, entry.secondary_limits)}
-              {cardPct(card) != null ? ` ${Math.round(cardPct(card)!)}%` : ''}
-            </Badge>
-          ))}
-          {overflow > 0 ? <Badge variant="neutral">+{overflow}</Badge> : null}
-        </div>
-      ) : null}
+      <FreeModels models={entry.critical_gauge.free_models} />
       </div>
-      <div className="mt-2.5 flex items-center justify-between text-[11px] text-fg-subtle">
+      <div
+        className={cn(
+          'flex items-center justify-between gap-2 text-[11px] text-fg-subtle',
+          // Quota cards carry the mini bars below; other kinds end here, and
+          // the row's tallest card decides how far down that is.
+          kind === 'quota' ? 'mt-2' : 'mt-auto pt-2.5',
+        )}
+      >
         <div className={cardStale(gauge) ? 'opacity-60' : undefined}>
           {kind === 'quota' ? (
-            <Countdown until={gauge.reset_at} className="text-[11px]" />
+            <span title={`updated ${timeAgo(gauge.updated_at)}`}>
+              <Countdown
+                until={gauge.reset_at}
+                nowLabel="resetting now"
+                className="font-sans text-[11px]"
+              />
+            </span>
           ) : gauge.msgs != null ? (
             <span>{formatNumber(gauge.msgs)} msgs</span>
           ) : null}
@@ -312,10 +444,21 @@ function SortableProviderCard({
               Stale
             </span>
           )
+        ) : kind === 'quota' ? (
+          <Outcome window={lead} />
         ) : (
           <span>{timeAgo(gauge.updated_at)}</span>
         )}
       </div>
+      {item.windows.length > 1 ? (
+        <MiniBars item={item} excludeCache={excludeCache} />
+      ) : kind === 'quota' ? (
+        // The same height as the mini bars; the note is the one thing a
+        // single-window account may have to say here.
+        <div className="mt-1.5 h-[2.375rem] overflow-hidden">
+          <UntrackedSpendNote card={gauge} />
+        </div>
+      ) : null}
     </Card>
   );
 }

@@ -29,6 +29,11 @@
       "tags": ["presentation", "check", "audit"]
     },
     {
+      "name": "dashboard-used-up",
+      "path": "/",
+      "tags": ["check", "audit"]
+    },
+    {
       "name": "provider",
       "path": "/provider/anthropic",
       "tags": ["presentation", "check", "audit"]

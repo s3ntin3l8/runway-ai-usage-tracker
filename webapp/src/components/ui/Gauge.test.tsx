@@ -72,4 +72,50 @@ describe('Gauge', () => {
     const { container: cNull } = render(<Gauge pct={50} status="ok" glide={null} />);
     expect(cNull.querySelector('[title*="glide-path"]')).toBeNull();
   });
+
+  describe('projection', () => {
+    const hatch = () => screen.queryByTestId('gauge-projection');
+
+    it('draws the hatch from the used value up to the projection', () => {
+      render(<Gauge pct={61} status="ok" projected={89} projectedStatus="warning" />);
+      expect(hatch()).toHaveStyle({ right: '11%' });
+      expect(hatch()?.style.left).toContain('61%');
+      expect(hatch()).toHaveClass('text-warning');
+      expect(screen.getByRole('meter')).toHaveAttribute(
+        'aria-description',
+        'Projected to reach 89% by the reset.',
+      );
+    });
+
+    it('takes the colour of the fill when the projection has no status', () => {
+      render(<Gauge pct={61} status="ok" projected={89} />);
+      expect(hatch()).toHaveClass('text-ok');
+    });
+
+    it('clamps a projection over 100', () => {
+      render(<Gauge pct={61} status="ok" projected={140} />);
+      expect(hatch()).toHaveStyle({ right: '0%' });
+    });
+
+    it.each([
+      ['equal to the used value', 61, 61],
+      ['below the used value', 61, 40],
+      ['null', 61, null],
+      ['NaN', 61, NaN],
+      ['set while the usage is unknown', null, 80],
+      ['over 100 while the bar is already full', 104, 130],
+    ])('draws nothing when the projection is %s', (_, pct, projected) => {
+      render(<Gauge pct={pct} status="ok" projected={projected} />);
+      expect(hatch()).toBeNull();
+      expect(screen.getByRole('meter')).not.toHaveAttribute('aria-description');
+    });
+
+    it('describes both the projection and the glide marker', () => {
+      render(<Gauge pct={61} status="ok" projected={89} glide={68} />);
+      expect(screen.getByRole('meter')).toHaveAttribute(
+        'aria-description',
+        expect.stringMatching(/^Projected to reach 89% by the reset\. The marker on the bar/),
+      );
+    });
+  });
 });

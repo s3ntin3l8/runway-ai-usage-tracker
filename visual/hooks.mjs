@@ -26,6 +26,64 @@ export async function beforeScene({ context, scene }) {
       await route.fulfill({ response, json: data });
     });
   }
+  if (scene.name === "dashboard-used-up") {
+    // OpenCode's monthly limit covers the whole account, so it is blocked. Antigravity's Frontier pool is used up
+    // too, but its Gemini pool is not: it has to stay a card. Six windows also fill its row of mini bars.
+    const pool = (service_name, variant, window_type, pct_used, reset_at) => ({
+      provider_id: "antigravity",
+      account_id: "dev@example.com",
+      account_label: "dev@example.com",
+      service_name, variant, window_type, pct_used, reset_at,
+      model_id: "",
+      quota_pool_id: variant,
+      unit_type: "percent",
+      tier: "pro",
+      updated_at: "2026-10-15T10:00:00Z",
+    });
+    const antigravity = [
+      pool("Frontier", "frontier", "weekly", 100, "2026-10-16T03:11:00Z"),
+      pool("Gemini", "gemini", "weekly", 64, "2026-10-18T08:00:00Z"),
+      pool("Frontier", "frontier", "session", 42, "2026-10-15T12:15:00Z"),
+      pool("Gemini", "gemini", "session", 35, "2026-10-15T12:15:00Z"),
+      pool("Argon", "argon", "weekly", 28, "2026-10-18T08:00:00Z"),
+      pool("Argon", "argon", "session", 12, "2026-10-15T12:15:00Z"),
+    ];
+    await context.route("**/api/v1/usage/fleet", async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      const monthly = data.fleet.find((entry) => entry.provider_id === "opencode").critical_gauge;
+      Object.assign(monthly, { used_value: monthly.limit_value, pct_used: 100, health: "critical" });
+      data.fleet.push({
+        provider_id: "antigravity",
+        account_id: "dev@example.com",
+        critical_gauge: antigravity[0],
+        secondary_limits: antigravity.slice(1),
+      });
+      await route.fulfill({ response, json: data });
+    });
+    await context.route("**/api/v1/usage/forecast*", async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      const monthly = data.forecasts.find((f) => f.provider_id === "opencode" && f.window_type === "monthly");
+      Object.assign(monthly, { status: "exhausted", now_pct: 100, projected_pct: 100 });
+      const landing = [100, 97, 68, 52, 41, 19];
+      antigravity.forEach((card, i) => {
+        data.forecasts.push({
+          provider_id: card.provider_id,
+          account_id: card.account_id,
+          window_type: card.window_type,
+          variant: card.variant,
+          model_id: "",
+          status: i === 0 ? "exhausted" : landing[i] >= 80 ? "warn" : "ok",
+          now_pct: card.pct_used,
+          projected_pct: landing[i],
+          reset_at: card.reset_at,
+          glide_pct: card.window_type === "weekly" ? 58 : 55,
+        });
+      });
+      await route.fulfill({ response, json: data });
+    });
+  }
   await context.addInitScript(() => {
     document.addEventListener(
       "click",

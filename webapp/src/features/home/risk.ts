@@ -1,24 +1,46 @@
 // Risk model for the home screen: joins /usage/fleet (current gauge state)
-// with /usage/forecast (trajectory) and answers "am I about to hit a limit?"
+// with /usage/forecast (trajectory) and answers two questions per account:
+// "which window needs me most?" (the ranking) and "can I still use it?" (the
+// used-up state).
 //
-// A provider lands in the at-risk rail when its most-restrictive gauge is
-// already hot (quota thresholds / low positive balance / error card); a
-// reported zero on a spend-only card is ignored. Forecasts can also project
-// exhaustion before the window resets.
+// A window is urgent when its gauge is already hot (quota thresholds / low
+// positive balance / error card) or its forecast runs out before the reset. A
+// reported zero on a spend-only card is ignored.
 
 import type { FleetEntry, ForecastEntry, ForecastStatus, LimitCard } from '@/api/types';
-import { cardKind, cardPct, cardStatus, findForecast, type QuotaStatus } from '@/lib/quota';
+import {
+  cardKind,
+  cardPct,
+  cardStale,
+  cardStatus,
+  findForecast,
+  isUsedUp,
+  type QuotaStatus,
+} from '@/lib/quota';
 
 export type RiskLevel = 'critical' | 'warning' | 'ok';
+
+export interface RiskWindow {
+  card: LimitCard;
+  forecast: ForecastEntry | null;
+  level: RiskLevel; // combined gauge+forecast severity
+  status: QuotaStatus; // gauge status only
+}
+
+// An account nobody can use right now, and the window it waits for.
+export interface UsedUpState {
+  card: LimitCard;
+  returnAt: string | null; // null when the provider gives no reset time
+}
 
 export interface RiskItem {
   key: string; // `${provider_id}:${account_id}`
   entry: FleetEntry;
-  status: QuotaStatus; // gauge status of critical_gauge (drives grid colors)
-  level: RiskLevel; // combined gauge+forecast severity (drives rail placement)
-  forecast: ForecastEntry | null; // forecast for the lead window
-  lead: { card: LimitCard; status: QuotaStatus }; // window to feature on the rail card
-  score: number; // sort key within a level (higher = more urgent)
+  windows: RiskWindow[]; // every window, most urgent first; never empty
+  lead: RiskWindow; // windows[0], the one the card features
+  level: RiskLevel; // the lead window's level
+  score: number; // sort key (higher = more urgent)
+  usedUp: UsedUpState | null;
 }
 
 const FORECAST_SEVERITY: Partial<Record<ForecastStatus, RiskLevel>> = {
@@ -64,84 +86,141 @@ function windowLevel(card: LimitCard, forecast: ForecastEntry | null): RiskLevel
   return level;
 }
 
+function windowScore(window: RiskWindow): number {
+  return (
+    LEVEL_RANK[window.level] * 1000 +
+    Math.max(cardPct(window.card) ?? 0, window.forecast?.projected_pct ?? 0)
+  );
+}
+
+// The part of an account a window limits: one model, one pool, or ('') all of
+// it. Kimi labels its account-wide monthly pool "total".
+function windowScope(card: LimitCard, providerId: string): string {
+  const model = card.model_id ?? '';
+  const variant =
+    providerId === 'kimi_coding' && card.variant === 'total' ? '' : (card.variant ?? '');
+  return model || variant ? `${model}|${variant}` : '';
+}
+
+const resetTime = (card: LimitCard): number | null => {
+  const time = card.reset_at ? Date.parse(card.reset_at) : NaN;
+  return Number.isNaN(time) ? null : time;
+};
+
+// The used-up window a scope waits for: the one that resets last. A window
+// without a reset time wins, because then nobody knows when the scope is back.
+function lastToReset(cards: LimitCard[]): LimitCard {
+  return cards.reduce((last, card) => {
+    const a = resetTime(last);
+    const b = resetTime(card);
+    if (a === null) return last;
+    return b === null || b > a ? card : last;
+  });
+}
+
+/**
+ * Whether nothing in the account can be used, and when it comes back.
+ *
+ * True when a window covering the whole account is used up, or when every
+ * scope (model or pool) has a used-up window. Anything doubtful counts as
+ * usable: a provider that still works must never be shown as used up.
+ */
+function usedUpState(entry: FleetEntry): UsedUpState | null {
+  const scopes = new Map<string, LimitCard[]>();
+  for (const card of [entry.critical_gauge, ...entry.secondary_limits]) {
+    // Balances and plain token counts are not a quota that can block.
+    if (cardKind(card) !== 'quota' && !card.is_unlimited) continue;
+    const scope = windowScope(card, entry.provider_id);
+    scopes.set(scope, [...(scopes.get(scope) ?? []), card]);
+  }
+  const blocking = (cards: LimitCard[]) =>
+    cards.filter((card) => isUsedUp(card) && !cardStale(card));
+
+  const accountWide = blocking(scopes.get('') ?? []);
+  if (accountWide.length > 0) {
+    const card = lastToReset(accountWide);
+    return { card, returnAt: card.reset_at ?? null };
+  }
+
+  const perScope = [...scopes.values()].map(blocking);
+  if (perScope.length === 0 || perScope.some((cards) => cards.length === 0)) return null;
+  // One scope coming back is enough to work again, so the earliest one counts.
+  const card = perScope
+    .map(lastToReset)
+    .reduce((first, next) =>
+      (resetTime(next) ?? Infinity) < (resetTime(first) ?? Infinity) ? next : first,
+    );
+  return { card, returnAt: card.reset_at ?? null };
+}
+
 export function buildRiskItems(fleet: FleetEntry[], forecasts: ForecastEntry[]): RiskItem[] {
   return fleet.map((entry) => {
     const acctForecasts = accountForecasts(entry, forecasts);
-    const allCards = [entry.critical_gauge, ...entry.secondary_limits];
-
-    // Score each window by its combined (gauge + forecast) severity so the
-    // rail card shows the window that is actually at risk, not just the window
-    // with the highest current %.
-    let leadCard = entry.critical_gauge;
-    let leadForecast = findForecast(entry.critical_gauge, acctForecasts);
-    let leadLevel = windowLevel(leadCard, leadForecast);
-    let leadScore = Math.max(cardPct(leadCard) ?? 0, leadForecast?.projected_pct ?? 0);
-
-    for (const card of allCards.slice(1)) {
-      const fc = findForecast(card, acctForecasts);
-      const lvl = windowLevel(card, fc);
-      const sc = Math.max(cardPct(card) ?? 0, fc?.projected_pct ?? 0);
-      if (
-        LEVEL_RANK[lvl] > LEVEL_RANK[leadLevel] ||
-        (LEVEL_RANK[lvl] === LEVEL_RANK[leadLevel] && sc > leadScore)
-      ) {
-        leadCard = card;
-        leadForecast = fc;
-        leadLevel = lvl;
-        leadScore = sc;
-      }
-    }
-
-    // Entry-level level/score: max across all windows (same result as before
-    // because we just picked the window with the maximum combined severity).
-    const level = leadLevel;
-
-    // status stays tied to critical_gauge so the ProviderGrid chip colours
-    // (which read item.status) remain a current-state "most exhausted" view.
-    const status = cardStatus(entry.critical_gauge);
-
-    const pct = cardPct(entry.critical_gauge) ?? 0;
-    const projected = leadForecast?.projected_pct ?? 0;
+    // sort() is stable, so equal windows keep the server's order and the
+    // critical gauge stays in front.
+    const windows = [entry.critical_gauge, ...entry.secondary_limits]
+      .map((card): RiskWindow => {
+        const forecast = findForecast(card, acctForecasts);
+        return { card, forecast, level: windowLevel(card, forecast), status: cardStatus(card) };
+      })
+      .sort((a, b) => windowScore(b) - windowScore(a));
+    const lead = windows[0];
     return {
       key: `${entry.provider_id}:${entry.account_id}`,
       entry,
-      status,
-      level,
-      forecast: leadForecast,
-      lead: { card: leadCard, status: cardStatus(leadCard) },
-      score: LEVEL_RANK[level] * 1000 + Math.max(pct, projected),
+      windows,
+      lead,
+      level: lead.level,
+      score: windowScore(lead),
+      usedUp: usedUpState(entry),
     };
   });
 }
 
-export function atRiskItems(items: RiskItem[]): RiskItem[] {
-  return items.filter((i) => i.level !== 'ok').sort((a, b) => b.score - a.score);
-}
-
 /**
- * The status the home grid colours a provider by.
- *
- * The grid shows the provider's HEADLINE window — the critical gauge — while
- * the "Needs attention" rail shows the window that is actually at risk, which
- * may be a secondary limit. The two can therefore disagree about the same
- * provider, and that is deliberate: the grid is a current-state view and the
- * rail is an attention view. Anything that shows a provider's status must
- * pick one of the two on purpose, so the choice lives here, in one place.
+ * The status dot of a provider card: the worse of the lead window's usage and
+ * its forecast, so a card sorted to the front for its forecast does not carry
+ * a green dot.
  */
 export function providerStatus(item: RiskItem): QuotaStatus {
-  const gauge = item.entry.critical_gauge;
-  const status = item.status;
+  const { card, status } = item.lead;
+  if (item.level !== 'ok') return item.level;
   // A spend card has no derivable percentage, so cardStatus returns
   // 'unknown'. Prefer 'ok' when there is real data, so the dot is not
   // always grey.
   if (
-    cardKind(gauge) === 'spend' &&
+    cardKind(card) === 'spend' &&
     status === 'unknown' &&
-    (gauge.used_value != null || gauge.health === 'good')
+    (card.used_value != null || card.health === 'good')
   ) {
     return 'ok';
   }
   return status;
+}
+
+// Used-up accounts, soonest back first; an unknown return time goes last.
+export function usedUpItems(items: RiskItem[]): RiskItem[] {
+  const time = (item: RiskItem) =>
+    item.usedUp?.returnAt ? Date.parse(item.usedUp.returnAt) : Infinity;
+  return items
+    .filter((item) => item.usedUp !== null)
+    .sort((a, b) => (time(a) === time(b) ? 0 : time(a) - time(b)));
+}
+
+// Most urgent first; equal items keep the order they came in.
+export function byUrgency(items: RiskItem[]): RiskItem[] {
+  return [...items].sort((a, b) => b.score - a.score);
+}
+
+/**
+ * The full account order after a drag that only moved the visible cards.
+ * Accounts outside the grid (used up right now) keep their position, so a
+ * drag never drops them from the saved order.
+ */
+export function mergeVisibleOrder(allKeys: string[], visibleKeys: string[]): string[] {
+  const visible = new Set(visibleKeys);
+  const next = visibleKeys.values();
+  return allKeys.map((key) => (visible.has(key) ? (next.next().value ?? key) : key));
 }
 
 // Apply the persisted provider_order, appending unknown entries at the end
@@ -154,24 +233,4 @@ export function applyLayoutOrder(items: RiskItem[], order: string[] | undefined)
     const rb = rank.get(b.key) ?? order.length;
     return ra - rb;
   });
-}
-
-// Human label for the forecast badge: "limit in ~2h" / "exhausted".
-export function forecastLabel(forecast: ForecastEntry | null): string | null {
-  if (!forecast) return null;
-  if (forecast.status === 'exhausted') return 'exhausted';
-  if (forecast.glide_pct != null && forecast.slope && forecast.slope > 0) {
-    const remainingPct = 100 - (forecast.now_pct ?? 0);
-    const seconds = remainingPct / forecast.slope;
-    if (Number.isFinite(seconds) && seconds > 0) {
-      const hours = seconds / 3600;
-      if (hours < 1) return `limit in ~${Math.max(1, Math.round(seconds / 60))}m`;
-      if (hours < 48) return `limit in ~${Math.round(hours)}h`;
-      return `limit in ~${Math.round(hours / 24)}d`;
-    }
-  }
-  if (forecast.projected_pct != null) {
-    return `projected ${Math.round(forecast.projected_pct)}%`;
-  }
-  return forecast.status.replace('_', ' ');
 }
