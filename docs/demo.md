@@ -147,12 +147,16 @@ reason:
 - **The page must be steady.** No skeletons, setup banners dismissed, every box
   and every canvas unchanged for 1.5 s, and the page scrolled once so nothing
   below the fold is still starting.
+- **The screenshot cannot squeeze the charts.** A full-page screenshot lays the page
+  out about 1 px wide for a moment, after all the checks here have passed. Charts
+  followed it, and a shot taken before they recovered showed a sliver at the left
+  edge. Resize observers still fire while the viewport is that narrow, but their
+  callbacks are skipped.
 - **Charts are laid out once more before the shot, and checked for blankness.** The
   viewport is narrowed by 1 px and restored, so a chart whose width follows it calls
-  `resize()`. A layout computed for a near-zero width was once captured (and recurred
-  on `insights`); it holds still, so the steadiness checks accept it. After settling,
-  any wide chart container with no drawn ink past the leftmost 25% of its width
-  triggers up to 3 more relayouts and then fails the capture loudly naming the scene.
+  `resize()`. After settling, any wide chart container with no drawn ink past the
+  leftmost 25% of its width triggers up to 3 more relayouts and then fails the
+  capture loudly naming the scene.
 - **Focus is dropped after a click**, so a clicked tab does not carry a focus
   ring a mouse user would not see.
 

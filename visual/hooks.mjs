@@ -11,6 +11,12 @@
 // first renders. If the web font (Inter, JetBrains Mono) is still loading then, the widths are the fallback
 // font's, the layout is never redone, and the shot differs from run to run. The charts render when the first
 // API answers, so hold every fetch until the fonts are in.
+//
+// A full-page screenshot makes Chromium lay the page out in a viewport about 1 px wide for a moment, after settle()
+// has checked the charts. Every chart followed (its ResizeObserver calls resize()), and when the capture came before
+// it had recovered, the shot showed it squeezed into a sliver at the left edge (#1566, and `provider-ollama` on
+// #1774). No real window is that narrow, so observer callbacks are skipped while it lasts: they run again when
+// the viewport is back, and a chart that never shrank has nothing to recover from.
 export async function beforeScene({ context, scene }) {
   if (scene.name === "fleet-safari-access" || scene.name === "fleet-safari-access-stale") {
     await context.route("**/api/v1/fleet/sidecars", async (route) => {
@@ -27,6 +33,16 @@ export async function beforeScene({ context, scene }) {
     });
   }
   await context.addInitScript(() => {
+    const MIN_REAL_VIEWPORT = 200;
+    const RealResizeObserver = window.ResizeObserver;
+    window.ResizeObserver = class extends RealResizeObserver {
+      constructor(callback) {
+        super((entries, observer) => {
+          if (window.innerWidth >= MIN_REAL_VIEWPORT) callback.call(observer, entries, observer);
+        });
+      }
+    };
+
     document.addEventListener(
       "click",
       () => requestAnimationFrame(() => document.activeElement?.blur?.()),
@@ -144,17 +160,12 @@ export async function settle({ page, scene }) {
     }
   }
 
-  // A chart once came out in a shot laid out for a near-zero width (no bars, no labels, the legend stacked at the
-  // left edge) although its canvas was wide. The cause is unknown, and a layout like that holds still, so the
-  // steadiness checks accept it. Make every chart lay out again: narrow the viewport by 1 px and restore it, giving
-  // the charts' ResizeObserver a frame to call resize() after each change.
-  //
-  // Recurred on 2026-12-20 (#1566) in `insights` ("Top models chart") on e47a0869 (runs 50691601290 and 50692709694):
-  // the legend wrapped one item per line and clipped at canvas x = 0 ("ut", "00M", "oning", "e read", "e create")
-  // with no bars, even after the 1 px relayout nudge above. The same legend geometry reproduces in ECharts 6.1.0 when
-  // the chart lays out at width 0 and its canvas is resized without a completed chart.resize() relayout. The check
-  // below inspects every wide chart canvas after it settles: if no drawn pixel appears past the leftmost 25% of its
-  // width, relayout again (up to 3 retries) and fail loudly naming the scene if it is still degenerate.
+  // A chart that is laid out for a near-zero width although its canvas is wide holds still, so the steadiness checks
+  // accept it. The known way to get there is the screenshot itself, and beforeScene() stops that one; this covers a
+  // chart that is already broken before the shot. Make every chart lay out again: narrow the viewport by 1 px and
+  // restore it, giving the charts' ResizeObserver a frame to call resize() after each change. Then inspect every wide
+  // chart canvas: if no drawn pixel appears past the leftmost 25% of its width, relayout again (up to 3 retries) and
+  // fail loudly naming the scene if it is still degenerate.
   const viewport = page.viewportSize();
   const nextFrames = () =>
     page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
