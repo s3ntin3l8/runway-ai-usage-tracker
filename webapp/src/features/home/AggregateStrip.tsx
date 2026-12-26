@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
 import { moneyLabel } from '@/lib/billingType';
 import { formatCost, formatCount, formatTokens } from '@/lib/format';
-import { STRIP_GRID } from './layout';
+import { TILE_GRID } from './layout';
 
 interface AggregateStripProps {
   cost: CostForecastResponse | undefined;
@@ -84,24 +84,22 @@ export function AggregateStrip({
   ];
 
   return (
-    <div className="flex flex-col gap-3">
-      <section aria-label="Monthly aggregates" className={STRIP_GRID}>
-        {stats.map((stat) => (
-          <Card key={stat.label} className="px-4 py-3">
-            <p className="text-[11px] font-medium text-fg-subtle">{stat.label}</p>
-            {stat.loading ? (
-              <Skeleton className="mt-1.5 h-6 w-20" />
-            ) : (
-              <div className="mt-0.5 flex items-baseline gap-2">
-                <span className="font-mono text-lg font-semibold tabular">{stat.value}</span>
-                {stat.hint ? (
-                  <span className="text-[11px] text-fg-subtle">{stat.hint}</span>
-                ) : null}
-              </div>
-            )}
-          </Card>
-        ))}
-      </section>
-    </div>
+    <section aria-label="Monthly aggregates" className={TILE_GRID}>
+      {stats.map((stat) => (
+        <Card key={stat.label} className="px-4 py-3">
+          <p className="text-[11px] font-medium text-fg-subtle">{stat.label}</p>
+          {stat.loading ? (
+            <Skeleton className="mt-1.5 h-6 w-20" />
+          ) : (
+            <div className="mt-0.5 flex items-baseline gap-2">
+              <span className="font-mono text-lg font-semibold tabular">{stat.value}</span>
+              {stat.hint ? (
+                <span className="text-[11px] text-fg-subtle">{stat.hint}</span>
+              ) : null}
+            </div>
+          )}
+        </Card>
+      ))}
+    </section>
   );
 }

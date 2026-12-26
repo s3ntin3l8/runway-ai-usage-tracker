@@ -23,7 +23,7 @@ export function ArchivedSection() {
   );
 
   return (
-    <section aria-label="Archived providers" className="flex flex-col gap-2">
+    <section aria-label="Archived providers" className="flex flex-col gap-2 max-sm:order-1">
       <h2 className="text-xs font-semibold tracking-wide text-fg-subtle uppercase">
         Archived
       </h2>

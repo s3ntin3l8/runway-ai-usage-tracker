@@ -116,21 +116,21 @@ function compareUrgency(a: RiskWindow, b: RiskWindow): number {
 
 // The part of an account a window limits: one model, one pool, or ('') all of
 // it. Kimi labels its account-wide monthly pool "total".
-function windowScope(card: LimitCard, providerId: string): string {
+export function windowScope(card: LimitCard, providerId: string): string {
   const model = card.model_id ?? '';
   const variant =
     providerId === 'kimi_coding' && card.variant === 'total' ? '' : (card.variant ?? '');
   return model || variant ? `${model}|${variant}` : '';
 }
 
-const resetTime = (card: LimitCard): number | null => {
+export const resetTime = (card: LimitCard): number | null => {
   const time = card.reset_at ? Date.parse(card.reset_at) : NaN;
   return Number.isNaN(time) ? null : time;
 };
 
 // The used-up window a scope waits for: the one that resets last. A window
 // without a reset time wins, because then nobody knows when the scope is back.
-function lastToReset(cards: LimitCard[]): LimitCard {
+export function lastToReset(cards: LimitCard[]): LimitCard {
   return cards.reduce((last, card) => {
     const a = resetTime(last);
     const b = resetTime(card);

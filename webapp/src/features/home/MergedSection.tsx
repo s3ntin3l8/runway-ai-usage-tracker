@@ -35,7 +35,7 @@ export function MergedSection() {
   );
 
   return (
-    <section aria-label="Merged accounts" className="flex flex-col gap-2">
+    <section aria-label="Merged accounts" className="flex flex-col gap-2 max-sm:order-1">
       <h2 className="text-xs font-semibold tracking-wide text-fg-subtle uppercase">Merged</h2>
       <div className="flex flex-col gap-1.5">
         {merged.map((m) => {
