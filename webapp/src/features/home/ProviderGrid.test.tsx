@@ -263,6 +263,16 @@ describe('ProviderGrid', () => {
     expect(screen.getByRole('button', { name: /^Claude \(Work\), / })).toBeInTheDocument();
   });
 
+  it('leaves an unlabelled default account unnamed next to a named one', () => {
+    const items = buildRiskItems(
+      [entry(), entry({ account_id: 'alice@example.com' })],
+      [],
+    );
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.getByText('alice@example.com')).toBeInTheDocument();
+    expect(screen.queryByText('default')).not.toBeInTheDocument();
+  });
+
   it('does not name the only account of a provider', () => {
     const items = buildRiskItems(
       [
