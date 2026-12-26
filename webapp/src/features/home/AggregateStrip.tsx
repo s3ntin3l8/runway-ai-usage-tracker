@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
 import { moneyLabel } from '@/lib/billingType';
 import { formatCost, formatCount, formatTokens } from '@/lib/format';
+import { STRIP_GRID } from './layout';
 
 interface AggregateStripProps {
   cost: CostForecastResponse | undefined;
@@ -84,7 +85,7 @@ export function AggregateStrip({
 
   return (
     <div className="flex flex-col gap-3">
-      <section aria-label="Monthly aggregates" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section aria-label="Monthly aggregates" className={STRIP_GRID}>
         {stats.map((stat) => (
           <Card key={stat.label} className="px-4 py-3">
             <p className="text-[11px] font-medium text-fg-subtle">{stat.label}</p>
