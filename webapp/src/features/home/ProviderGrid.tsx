@@ -250,7 +250,8 @@ function SortableProviderCard({
     entry.critical_gauge.account_label ??
     (entry.account_id && entry.account_id !== 'default' ? maskAccountId(entry.account_id) : null);
 
-  const tier = gauge.tier ?? entry.critical_gauge.tier;
+  // From the same card as the name and account label, so the header describes one plan.
+  const tier = entry.critical_gauge.tier ?? gauge.tier;
   const windowCards = item.windows.map((w) => w.card);
 
   // Classify the card so each kind renders a fitting hero metric.

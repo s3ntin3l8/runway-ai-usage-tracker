@@ -44,6 +44,22 @@ describe('ProviderGrid', () => {
     expect(screen.getByText('Pro')).toBeInTheDocument(); // tier badge
   });
 
+  it('takes the plan badge from the card that names the account, not from the featured window', () => {
+    const items = buildRiskItems(
+      [
+        entry({
+          critical_gauge: card({ tier: 'Pro', pct_used: 60 }),
+          secondary_limits: [card({ variant: 'other', tier: 'Free', pct_used: 95 })],
+        }),
+      ],
+      [],
+    );
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.getAllByRole('meter', { hidden: true })[0]).toHaveAttribute('aria-valuenow', '95');
+    expect(screen.getByText('Pro')).toBeInTheDocument();
+    expect(screen.queryByText('Free')).not.toBeInTheDocument();
+  });
+
   it('shows three mini bars, most urgent first, and counts the rest', () => {
     const pool = (variant: string, pct_used: number) =>
       card({ service_name: variant, variant, pct_used });
