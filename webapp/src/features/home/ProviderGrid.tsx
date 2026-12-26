@@ -454,8 +454,9 @@ function SortableProviderCard({
         <MiniBars item={item} excludeCache={excludeCache} />
       ) : kind === 'quota' ? (
         // The same height as the mini bars; the note is the one thing a
-        // single-window account may have to say here.
-        <div className="mt-1.5 h-[2.375rem] overflow-hidden">
+        // single-window account may have to say here. leading-4 makes two lines
+        // fit exactly, and a longer note grows the card instead of being cut.
+        <div className="mt-1.5 min-h-[2.375rem] leading-4">
           <UntrackedSpendNote card={gauge} />
         </div>
       ) : null}

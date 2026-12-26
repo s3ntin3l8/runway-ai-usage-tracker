@@ -39,7 +39,6 @@ export interface RiskItem {
   windows: RiskWindow[]; // every window, most urgent first; never empty
   lead: RiskWindow; // windows[0], the one the card features
   level: RiskLevel; // the lead window's level
-  score: number; // sort key (higher = more urgent)
   usedUp: UsedUpState | null;
 }
 
@@ -91,6 +90,25 @@ function windowScore(window: RiskWindow): number {
     LEVEL_RANK[window.level] * 1000 +
     Math.max(cardPct(window.card) ?? 0, window.forecast?.projected_pct ?? 0)
   );
+}
+
+// When the window hits its limit: 0 when it already has, Infinity when no
+// forecast says so.
+function limitHitTime({ card, forecast }: RiskWindow): number {
+  if (isUsedUp(card)) return 0;
+  const time = forecast?.projected_limit_hit_at
+    ? Date.parse(forecast.projected_limit_hit_at)
+    : NaN;
+  return Number.isNaN(time) ? Infinity : time;
+}
+
+// Most urgent first. Every window that runs out is projected to exactly 100%,
+// so the score ties for them and the time decides: the sooner one goes first.
+function compareUrgency(a: RiskWindow, b: RiskWindow): number {
+  const score = windowScore(b) - windowScore(a);
+  if (score !== 0) return score;
+  const [timeA, timeB] = [limitHitTime(a), limitHitTime(b)];
+  return timeA === timeB ? 0 : timeA - timeB;
 }
 
 // The part of an account a window limits: one model, one pool, or ('') all of
@@ -163,7 +181,7 @@ export function buildRiskItems(fleet: FleetEntry[], forecasts: ForecastEntry[]):
         const forecast = findForecast(card, acctForecasts);
         return { card, forecast, level: windowLevel(card, forecast), status: cardStatus(card) };
       })
-      .sort((a, b) => windowScore(b) - windowScore(a));
+      .sort(compareUrgency);
     const lead = windows[0];
     return {
       key: `${entry.provider_id}:${entry.account_id}`,
@@ -171,7 +189,6 @@ export function buildRiskItems(fleet: FleetEntry[], forecasts: ForecastEntry[]):
       windows,
       lead,
       level: lead.level,
-      score: windowScore(lead),
       usedUp: usedUpState(entry),
     };
   });
@@ -209,7 +226,7 @@ export function usedUpItems(items: RiskItem[]): RiskItem[] {
 
 // Most urgent first; equal items keep the order they came in.
 export function byUrgency(items: RiskItem[]): RiskItem[] {
-  return [...items].sort((a, b) => b.score - a.score);
+  return [...items].sort((a, b) => compareUrgency(a.lead, b.lead));
 }
 
 /**

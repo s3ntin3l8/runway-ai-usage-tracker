@@ -268,6 +268,41 @@ describe('byUrgency', () => {
     expect(byUrgency(items).map((i) => i.entry.provider_id)).toEqual(['fast', 'full']);
   });
 
+  it('puts the one that runs out sooner first, and a used-up one before both', () => {
+    const runsOut = (id: string, at: string, window_type?: string): ForecastEntry => ({
+      ...forecast(id, 'risk', 100, window_type),
+      projected_limit_hit_at: at,
+    });
+    const items = buildRiskItems(
+      [entry('unknown', 60), entry('later', 80), entry('sooner', 40), entry('gone', 100)],
+      [
+        forecast('unknown', 'risk'),
+        runsOut('later', '2026-10-19T17:00:00Z'),
+        runsOut('sooner', '2026-10-15T16:00:00Z'),
+      ],
+    );
+    expect(byUrgency(items).map((i) => i.entry.provider_id)).toEqual([
+      'gone',
+      'sooner',
+      'later',
+      'unknown',
+    ]);
+
+    // The same inside one account: the weekly window runs out before the monthly.
+    const [account] = buildRiskItems(
+      [multiWindowEntry('oc')],
+      [
+        runsOut('oc', '2026-10-19T17:00:00Z', 'monthly'),
+        runsOut('oc', '2026-10-17T07:00:00Z', 'weekly'),
+      ],
+    );
+    expect(account.windows.map((w) => w.card.window_type)).toEqual([
+      'weekly',
+      'monthly',
+      'session',
+    ]);
+  });
+
   it('keeps the incoming order for equal items', () => {
     const items = buildRiskItems([entry('b', 10), entry('a', 10)], []);
     expect(byUrgency(items).map((i) => i.entry.provider_id)).toEqual(['b', 'a']);
