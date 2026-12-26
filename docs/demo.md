@@ -150,7 +150,8 @@ reason:
 - **The screenshot cannot squeeze the charts.** A full-page screenshot lays the page
   out about 1 px wide for a moment, after all the checks here have passed. Charts
   followed it, and a shot taken before they recovered showed a sliver at the left
-  edge. Resize observers are not called while the viewport is that narrow.
+  edge. Resize observers still fire while the viewport is that narrow, but their
+  callbacks are skipped.
 - **Charts are laid out once more before the shot, and checked for blankness.** The
   viewport is narrowed by 1 px and restored, so a chart whose width follows it calls
   `resize()`. After settling, any wide chart container with no drawn ink past the

@@ -15,8 +15,8 @@
 // A full-page screenshot makes Chromium lay the page out in a viewport about 1 px wide for a moment, after settle()
 // has checked the charts. Every chart followed (its ResizeObserver calls resize()), and when the capture came before
 // it had recovered, the shot showed it squeezed into a sliver at the left edge (#1566, and `provider-ollama` on
-// #1774). No real window is that narrow, so observers hear nothing while it lasts: they are called again when the
-// viewport is back, and a chart that never shrank has nothing to recover from.
+// #1774). No real window is that narrow, so observer callbacks are skipped while it lasts: they run again when
+// the viewport is back, and a chart that never shrank has nothing to recover from.
 export async function beforeScene({ context, scene }) {
   if (scene.name === "fleet-safari-access" || scene.name === "fleet-safari-access-stale") {
     await context.route("**/api/v1/fleet/sidecars", async (route) => {
