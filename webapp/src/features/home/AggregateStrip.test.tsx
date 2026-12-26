@@ -50,18 +50,25 @@ const show = (o: Partial<CostForecastResponse> = {}, tokenMonth = '2026-10') =>
     />,
   );
 
+const tile = (label: string) => screen.getByText(label).parentElement;
+
 describe('AggregateStrip', () => {
   it('compares cost and tokens over the same completed days', () => {
     show();
-    expect(screen.getByText('1–14 Oct: 5% below Sep')).toBeInTheDocument();
-    expect(screen.getByText('1–14 Oct: 20% above Sep')).toBeInTheDocument();
-    expect(screen.getByText('Projected for October')).toBeInTheDocument();
-    expect(screen.getByText('September: $326.95')).toBeInTheDocument();
+    expect(tile('Estimated cost this month')).toHaveTextContent('$100.00↓ down 5%vs 1–14 Sep');
+    expect(tile('Tokens this month')).toHaveTextContent('↑ up 20%vs 1–14 Sep');
+  });
+
+  it('sets the projection against the whole of last month', () => {
+    show();
+    expect(tile('Projected for October')).toHaveTextContent(
+      '$180.00↓ down 45%vs $326.95 in September · 16d left',
+    );
   });
 
   it('says so when both months are level, and names a single day as one', () => {
     show({ previous_month: previousMonth({ compared_days: 1, cost: 100.2 }) });
-    expect(screen.getByText('1 Oct: same as Sep')).toBeInTheDocument();
+    expect(tile('Estimated cost this month')).toHaveTextContent('$100.00samevs 1 Sep');
   });
 
   it.each([
@@ -71,18 +78,19 @@ describe('AggregateStrip', () => {
     ['with an older server', undefined],
   ])('leaves the comparison out %s', (_name, previous_month) => {
     show({ previous_month });
-    expect(screen.queryByText(/Oct:/)).not.toBeInTheDocument();
+    expect(tile('Estimated cost this month')).not.toHaveTextContent('vs');
+    expect(tile('Tokens this month')).not.toHaveTextContent('vs');
   });
 
   it('caps the comparison after a nearly empty month', () => {
     show({ previous_month: previousMonth({ cost: 50, previous_cost: 0.01 }) });
-    expect(screen.getByText('1–14 Oct: over 10× Sep')).toBeInTheDocument();
+    expect(tile('Estimated cost this month')).toHaveTextContent('up over 10×vs 1–14 Sep');
   });
 
   it('leaves out the token comparison while the calendars name different months', () => {
     show({}, '2026-11');
-    expect(screen.getByText('1–14 Oct: 5% below Sep')).toBeInTheDocument();
-    expect(screen.queryByText('1–14 Oct: 20% above Sep')).not.toBeInTheDocument();
+    expect(tile('Estimated cost this month')).toHaveTextContent('vs 1–14 Sep');
+    expect(tile('Tokens this month')).not.toHaveTextContent('vs');
   });
 
   it('does not report zero cost when the request failed', () => {

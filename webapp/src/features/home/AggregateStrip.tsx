@@ -4,13 +4,15 @@
 // reports it, estimated money as soon as one of them does not.
 
 import type { ReactNode } from 'react';
-import type { CostForecastResponse, CumulativeResponse, PreviousMonth } from '@/api/types';
+import type { CostForecastResponse, CumulativeResponse } from '@/api/types';
 import { Card } from '@/components/ui/Card';
+import { MonthChangeLabel } from '@/components/ui/MonthChangeLabel';
 import { ProviderGlyph } from '@/components/ui/ProviderGlyph';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
 import { moneyLabel } from '@/lib/billingType';
 import { formatCost, formatCount, formatTokens } from '@/lib/format';
+import { projectedChange, sameDaysChange, type MonthChange } from '@/lib/monthComparison';
 import { utcMonthName } from '@/lib/tz';
 import { TILE_GRID } from './layout';
 
@@ -66,24 +68,6 @@ function costByProvider(cost: CostForecastResponse): { id: string; usd: number; 
     .map(([id, usd]) => ({ id, usd, share: (usd / cost.current_month_to_date) * 100 }));
 }
 
-// "1–14 Oct: 5% below Sep". Names the days, because today is not among them.
-function comparison(
-  asOf: string,
-  { month, compared_days: days }: PreviousMonth,
-  current: number,
-  previous: number,
-): string | null {
-  if (days < 1 || previous <= 0) return null;
-  const ratio = current / previous;
-  const change = Math.round((ratio - 1) * 100);
-  const range = `${days > 1 ? `1–${days}` : '1'} ${utcMonthName(asOf, 'short')}`;
-  const last = utcMonthName(`${month}-01`, 'short');
-  if (change === 0) return `${range}: same as ${last}`;
-  // After a nearly empty month the percentage runs into the thousands.
-  if (ratio > 10) return `${range}: over 10× ${last}`;
-  return `${range}: ${Math.abs(change)}% ${change < 0 ? 'below' : 'above'} ${last}`;
-}
-
 export function AggregateStrip({
   cost,
   cumulative,
@@ -102,28 +86,19 @@ export function AggregateStrip({
 
   return (
     <section aria-label="Monthly aggregates" className={TILE_GRID}>
-      <Tile
-        label={`${moneyLabel(billingType)} this month`}
-        loading={costLoading}
-        note={
-          cost && previous
-            ? comparison(cost.as_of, previous, previous.cost, previous.previous_cost)
-            : null
-        }
-      >
-        <Value value={formatCost(cost?.current_month_to_date ?? null)} />
+      <Tile label={`${moneyLabel(billingType)} this month`} loading={costLoading}>
+        <Value
+          value={formatCost(cost?.current_month_to_date ?? null)}
+          change={sameDaysChange(previous, 'cost')}
+        />
       </Tile>
       <Tile
         label={cost ? `Projected for ${utcMonthName(cost.as_of, 'long')}` : 'Projected cost'}
         loading={costLoading}
-        note={
-          previous
-            ? `${utcMonthName(`${previous.month}-01`, 'long')}: ${formatCost(previous.total)}`
-            : null
-        }
       >
         <Value
           value={formatCost(cost?.projected_eom ?? null)}
+          change={cost ? projectedChange(previous, cost.projected_eom) : null}
           hint={cost ? `${cost.days_remaining}d left` : undefined}
         />
       </Tile>
@@ -163,17 +138,10 @@ export function AggregateStrip({
           <p className="mt-1 text-xs text-fg-subtle">No cost this month yet</p>
         )}
       </Tile>
-      <Tile
-        label="Tokens this month"
-        loading={tokensLoading}
-        note={
-          sameMonth && previous
-            ? comparison(cost.as_of, previous, previous.tokens, previous.previous_tokens)
-            : null
-        }
-      >
+      <Tile label="Tokens this month" loading={tokensLoading}>
         <Value
           value={formatTokens(tokens)}
+          change={sameMonth ? sameDaysChange(previous, 'tokens') : null}
           hint={msgs > 0 ? `${formatCount(msgs)} msgs` : undefined}
         />
       </Tile>
@@ -184,30 +152,37 @@ export function AggregateStrip({
 function Tile({
   label,
   loading,
-  note,
   children,
 }: {
   label: string;
   loading: boolean;
-  note?: string | null;
   children: ReactNode;
 }) {
   return (
     <Card className="px-4 py-3">
       <p className="text-[11px] font-medium text-fg-subtle">{label}</p>
       {loading ? <Skeleton className="mt-1.5 h-6 w-20" /> : children}
-      {/* Neutral on purpose: on a subscription this is usage value, so less is
-          not money saved and more is not money lost. */}
-      {!loading && note ? <p className="mt-0.5 text-[11px] text-fg-subtle">{note}</p> : null}
     </Card>
   );
 }
 
-function Value({ value, hint }: { value: string; hint?: string }) {
+function Value({
+  value,
+  change,
+  hint,
+}: {
+  value: string;
+  change?: MonthChange | null;
+  hint?: string;
+}) {
+  const below = [change?.against, hint].filter(Boolean).join(' · ');
   return (
-    <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
-      <span className="font-mono text-lg font-semibold tabular">{value}</span>
-      {hint ? <span className="text-[11px] whitespace-nowrap text-fg-subtle">{hint}</span> : null}
-    </div>
+    <>
+      <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+        <span className="font-mono text-lg font-semibold tabular">{value}</span>
+        {change ? <MonthChangeLabel change={change} /> : null}
+      </p>
+      {below ? <p className="mt-0.5 text-[11px] text-fg-subtle">{below}</p> : null}
+    </>
   );
 }
