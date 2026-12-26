@@ -378,7 +378,10 @@ describe('HomePage layout reordering', () => {
         fleetEntry({ provider_id: 'hot', critical_gauge: card({ pct_used: 95 }) }),
       ]),
     );
-    const shown = () => screen.getAllByText(/^(calm|hot)$/).map((el) => el.textContent);
+    const shown = () =>
+      within(screen.getByRole('region', { name: 'All providers' }))
+        .getAllByText(/^(calm|hot)$/)
+        .map((el) => el.textContent);
     const { unmount } = renderWithProviders(<HomePage />);
     await screen.findByText('Providers');
     expect(shown()).toEqual(['hot', 'calm']);

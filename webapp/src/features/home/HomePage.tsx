@@ -18,7 +18,8 @@ import { useDataHealthReport } from '@/features/settings/sections/dataHealth/que
 import { AggregateStrip } from './AggregateStrip';
 import { ArchivedSection } from './ArchivedSection';
 import { Banners } from './Banners';
-import { HOME_GRID } from './layout';
+import { HOME_GRID, NEXT_UP_PLACE, SUMMARY_GRID, TILE_GRID } from './layout';
+import { NextUpStrip } from './NextUpStrip';
 import { MergedSection } from './MergedSection';
 import { ProviderGrid } from './ProviderGrid';
 import {
@@ -214,13 +215,20 @@ export function HomePage() {
           <>
             {allClear ? <AllClearRow /> : null}
             <UsedUpSection items={usedUp} providerNames={providerNames} />
-            <AggregateStrip
-              cost={cost.data}
-              cumulative={cumulative.data}
-              billingType={aggregateBillingType}
-              costLoading={cost.isPending}
-              tokensLoading={cumulative.isPending}
-            />
+            <div className={SUMMARY_GRID}>
+              <NextUpStrip
+                items={items}
+                providerNames={providerNames}
+                loading={forecast.isPending}
+              />
+              <AggregateStrip
+                cost={cost.data}
+                cumulative={cumulative.data}
+                billingType={aggregateBillingType}
+                costLoading={cost.isPending}
+                tokensLoading={cumulative.isPending}
+              />
+            </div>
             {gridItems.length > 0 ? (
               <ProviderGrid
                 items={gridItems}
@@ -354,11 +362,13 @@ function AllClearRow() {
 function HomeSkeleton() {
   return (
     <div className="flex flex-col gap-5">
-      <Skeleton className="h-12 w-full" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-[72px]" />
-        ))}
+      <div className={SUMMARY_GRID}>
+        <Skeleton className={`h-[72px] ${NEXT_UP_PLACE}`} />
+        <div className={TILE_GRID}>
+          {Array.from({ length: 4 }, (_, i) => (
+            <Skeleton key={i} className="h-[72px]" />
+          ))}
+        </div>
       </div>
       <div className={HOME_GRID}>
         {Array.from({ length: 6 }, (_, i) => (
