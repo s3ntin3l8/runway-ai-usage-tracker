@@ -7,11 +7,13 @@ interface CountdownProps {
   until: string | null | undefined;
   className?: string;
   prefix?: string;
+  // Shown once the time has passed; "resets in now" is not a sentence.
+  nowLabel?: string;
 }
 
 // Live "resets in 4h 12m" label, ticking once a minute (the display
 // granularity — finer intervals would be wasted renders).
-export function Countdown({ until, className, prefix = 'resets in' }: CountdownProps) {
+export function Countdown({ until, className, prefix = 'resets in', nowLabel }: CountdownProps) {
   const [, tick] = useState(0);
 
   useEffect(() => {
@@ -28,7 +30,7 @@ export function Countdown({ until, className, prefix = 'resets in' }: CountdownP
       role="timer"
       className={cn('font-mono text-xs text-fg-muted tabular', className)}
     >
-      {prefix} {remaining}
+      {nowLabel && remaining === 'now' ? nowLabel : `${prefix} ${remaining}`}
     </span>
   );
 }

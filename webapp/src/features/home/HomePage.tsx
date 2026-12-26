@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { Archive, RefreshCw } from 'lucide-react';
+import { Archive, CircleCheck, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { putDashboardLayout } from '@/api/endpoints';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { ExcludeCacheToggle } from '@/components/ui/ExcludeCacheToggle';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Inbox } from 'lucide-react';
@@ -16,8 +17,8 @@ import { useSidecars } from '@/features/fleet/queries';
 import { useDataHealthReport } from '@/features/settings/sections/dataHealth/queries';
 import { AggregateStrip } from './AggregateStrip';
 import { ArchivedSection } from './ArchivedSection';
-import { AtRiskRail } from './AtRiskRail';
 import { Banners } from './Banners';
+import { HOME_GRID } from './layout';
 import { MergedSection } from './MergedSection';
 import { ProviderGrid } from './ProviderGrid';
 import {
@@ -30,7 +31,20 @@ import {
   useProviderConfigs,
   useCredentialBanners,
 } from './queries';
-import { applyLayoutOrder, atRiskItems, buildRiskItems } from './risk';
+import {
+  applyLayoutOrder,
+  buildRiskItems,
+  byUrgency,
+  mergeVisibleOrder,
+  usedUpItems,
+} from './risk';
+import { UsedUpSection } from './UsedUpSection';
+import { useHomeOrder, type HomeOrder } from './useHomeOrder';
+
+const ORDER_OPTIONS: { value: HomeOrder; label: string }[] = [
+  { value: 'urgency', label: 'Urgency' },
+  { value: 'custom', label: 'My order' },
+];
 
 export function HomePage() {
   const queryClient = useQueryClient();
@@ -100,11 +114,18 @@ export function HomePage() {
     () => buildRiskItems(fleet.data?.fleet ?? [], forecast.data?.forecasts ?? []),
     [fleet.data, forecast.data],
   );
-  const rail = useMemo(() => atRiskItems(items), [items]);
   const ordered = useMemo(
     () => applyLayoutOrder(items, layout.data?.provider_order),
     [items, layout.data],
   );
+  const [order, setOrder] = useHomeOrder();
+  const usedUp = useMemo(() => usedUpItems(items), [items]);
+  // Every account has one place on the page: a used-up one is a tile, not a card.
+  const gridItems = useMemo(() => {
+    const usable = ordered.filter((i) => i.usedUp === null);
+    return order === 'urgency' ? byUrgency(usable) : usable;
+  }, [ordered, order]);
+  const allClear = items.every((i) => i.usedUp === null && i.level === 'ok');
 
   const saveOrder = useMutation({
     mutationFn: (orderedKeys: string[]) =>
@@ -191,7 +212,8 @@ export function HomePage() {
           />
         ) : (
           <>
-            <AtRiskRail items={rail} providerNames={providerNames} />
+            {allClear ? <AllClearRow /> : null}
+            <UsedUpSection items={usedUp} providerNames={providerNames} />
             <AggregateStrip
               cost={cost.data}
               cumulative={cumulative.data}
@@ -199,11 +221,33 @@ export function HomePage() {
               costLoading={cost.isPending}
               tokensLoading={cumulative.isPending}
             />
-            <ProviderGrid
-              items={ordered}
-              providerNames={providerNames}
-              onReorder={(keys) => saveOrder.mutate(keys)}
-            />
+            {gridItems.length > 0 ? (
+              <ProviderGrid
+                items={gridItems}
+                providerNames={providerNames}
+                onReorder={
+                  order === 'custom'
+                    ? (keys) =>
+                        saveOrder.mutate(
+                          mergeVisibleOrder(
+                            ordered.map((i) => i.key),
+                            keys,
+                          ),
+                        )
+                    : undefined
+                }
+                headerAction={
+                  gridItems.length > 1 ? (
+                    <SegmentedControl
+                      value={order}
+                      options={ORDER_OPTIONS}
+                      onChange={setOrder}
+                      label="Sort providers by"
+                    />
+                  ) : null
+                }
+              />
+            ) : null}
           </>
         )}
         {showArchived ? <ArchivedSection /> : null}
@@ -295,6 +339,17 @@ function HomeZeroState({
   );
 }
 
+function AllClearRow() {
+  return (
+    <div className="flex items-center gap-2.5 rounded-md border border-edge bg-surface-1 px-4 py-3">
+      <CircleCheck className="size-4 text-ok" aria-hidden />
+      <p className="text-[13px] text-fg-muted">
+        All clear — no provider is close to a limit right now.
+      </p>
+    </div>
+  );
+}
+
 function HomeSkeleton() {
   return (
     <div className="flex flex-col gap-5">
@@ -304,9 +359,9 @@ function HomeSkeleton() {
           <Skeleton key={i} className="h-[72px]" />
         ))}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      <div className={HOME_GRID}>
         {Array.from({ length: 6 }, (_, i) => (
-          <Skeleton key={i} className="h-36" />
+          <Skeleton key={i} className="h-46" />
         ))}
       </div>
     </div>

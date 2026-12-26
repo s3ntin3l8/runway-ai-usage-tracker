@@ -4,8 +4,7 @@ import { useLocation } from 'react-router';
 import type { FleetEntry, LimitCard } from '@/api/types';
 import { renderWithProviders } from '@/test/utils';
 import { ProviderGrid } from './ProviderGrid';
-import { AtRiskRail } from './AtRiskRail';
-import { buildRiskItems, atRiskItems } from './risk';
+import { buildRiskItems } from './risk';
 import type { ForecastEntry } from '@/api/types';
 
 const card = (o: Partial<LimitCard> = {}): LimitCard => ({
@@ -25,6 +24,15 @@ const entry = (o: Partial<FleetEntry> = {}): FleetEntry => ({
   ...o,
 });
 
+const forecast = (o: Partial<ForecastEntry> = {}): ForecastEntry => ({
+  provider_id: 'claude',
+  account_id: 'default',
+  status: 'risk',
+  // window_type must match the card so findForecast can associate them.
+  window_type: 'weekly',
+  ...o,
+});
+
 const names = new Map([['claude', 'Claude']]);
 
 describe('ProviderGrid', () => {
@@ -36,17 +44,175 @@ describe('ProviderGrid', () => {
     expect(screen.getByText('Pro')).toBeInTheDocument(); // tier badge
   });
 
-  it('renders secondary-limit chips with overflow', () => {
-    const secondaries = [
-      card({ service_name: 'session', window_type: 'session', pct_used: 10 }),
-      card({ service_name: 'daily', window_type: 'daily', pct_used: 20 }),
-      card({ service_name: 'monthly', window_type: 'monthly', pct_used: 30 }),
-      card({ service_name: 'extra', window_type: 'rolling', pct_used: 40 }),
-    ];
-    const items = buildRiskItems([entry({ secondary_limits: secondaries })], []);
-    renderWithProviders(<ProviderGrid items={items} providerNames={names} onReorder={vi.fn()} />);
-    // 4 secondaries, only 3 shown → "+1" overflow badge.
-    expect(screen.getByText('+1')).toBeInTheDocument();
+  it('takes the plan badge from the card that names the account, not from the featured window', () => {
+    const items = buildRiskItems(
+      [
+        entry({
+          critical_gauge: card({ tier: 'Pro', pct_used: 60 }),
+          secondary_limits: [card({ variant: 'other', tier: 'Free', pct_used: 95 })],
+        }),
+      ],
+      [],
+    );
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.getAllByRole('meter', { hidden: true })[0]).toHaveAttribute('aria-valuenow', '95');
+    expect(screen.getByText('Pro')).toBeInTheDocument();
+    expect(screen.queryByText('Free')).not.toBeInTheDocument();
+  });
+
+  it('shows three mini bars, most urgent first, and counts the rest', () => {
+    const pool = (variant: string, pct_used: number) =>
+      card({ service_name: variant, variant, pct_used });
+    const items = buildRiskItems(
+      [
+        entry({
+          critical_gauge: pool('a', 71),
+          secondary_limits: [pool('b', 5), pool('c', 64), pool('d', 42), pool('e', 35), pool('f', 1), pool('g', 2)],
+        }),
+      ],
+      [],
+    );
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.getAllByRole('meter', { hidden: true }).map((m) => m.getAttribute('aria-valuenow'))).toEqual([
+      '71',
+      '64',
+      '42',
+      '35',
+    ]);
+    expect(screen.getByText('+3')).toBeInTheDocument();
+    expect(screen.getByText('3 more quotas')).toBeInTheDocument();
+  });
+
+  it('shows the value of a window without a percentage, and counts a single hidden one', () => {
+    const items = buildRiskItems(
+      [
+        entry({
+          critical_gauge: card({ pct_used: 71 }),
+          secondary_limits: [
+            card({ service_name: 'a', variant: 'a', pct_used: 30 }),
+            card({ service_name: 'b', variant: 'b', pct_used: 20 }),
+            card({
+              service_name: 'Credits',
+              window_type: undefined,
+              pct_used: undefined,
+              used_value: 4.2,
+              unit_type: 'currency',
+              currency: 'USD',
+            }),
+            card({
+              service_name: 'More credits',
+              window_type: undefined,
+              pct_used: undefined,
+              used_value: 1.5,
+              unit_type: 'currency',
+              currency: 'USD',
+            }),
+          ],
+        }),
+      ],
+      [],
+    );
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.getByText(/\$4\.20/)).toBeInTheDocument();
+    expect(screen.queryByText(/\$1\.50/)).not.toBeInTheDocument();
+    expect(screen.getByText('1 more quota')).toBeInTheDocument();
+  });
+
+  it('falls back to the projected percentage when a risk has no run-out time', () => {
+    const items = buildRiskItems([entry()], [forecast({ projected_pct: 100 })]);
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.getByText('100% at reset')).toHaveClass('text-critical');
+  });
+
+  it('features the window that runs out first, not the fullest one', () => {
+    const items = buildRiskItems(
+      [
+        entry({
+          critical_gauge: card({ pct_used: 74 }),
+          secondary_limits: [card({ window_type: 'session', pct_used: 52 })],
+        }),
+      ],
+      [
+        forecast({
+          window_type: 'session',
+          projected_pct: 100,
+          projected_limit_hit_at: '2026-10-16T12:00:00Z',
+        }),
+      ],
+    );
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.getByRole('button', { name: /claude, 52% used/i })).toBeInTheDocument();
+    expect(screen.getByText(/^runs out/)).toBeInTheDocument();
+    expect(screen.queryByText(/at reset/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [2, /^runs out [A-Z][a-z]{2} .*\d{2}:\d{2}/],
+    [12, /^runs out (?!.*:)/],
+  ])('names the run-out %i days ahead without ambiguity', (days, text) => {
+    const hit = new Date(Date.now() + days * 86_400_000).toISOString();
+    const items = buildRiskItems([entry()], [forecast({ projected_limit_hit_at: hit })]);
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it('shows where the window lands at the reset', () => {
+    const items = buildRiskItems([entry()], [forecast({ status: 'warn', projected_pct: 88.6 })]);
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.getByText('89% at reset')).toHaveClass('text-warning');
+  });
+
+  it('never shows a forecast status name', () => {
+    const items = buildRiskItems(
+      [entry()],
+      [forecast({ status: 'low_resolution', projected_pct: null })],
+    );
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.queryByText(/low resolution|at reset/)).not.toBeInTheDocument();
+    expect(screen.getByText(/resets in/)).toBeInTheDocument();
+  });
+
+  it('marks a used-up window on a card that still has another pool', () => {
+    const items = buildRiskItems(
+      [
+        entry({
+          critical_gauge: card({ variant: 'frontier', pct_used: 100 }),
+          secondary_limits: [card({ variant: 'gemini', pct_used: 24 })],
+        }),
+      ],
+      [],
+    );
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.getByText('used up')).toBeInTheDocument();
+  });
+
+  it('flags a collector error', () => {
+    const items = buildRiskItems(
+      [entry({ critical_gauge: card({ error_type: 'auth', pct_used: null }) })],
+      [],
+    );
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.getByText('collector error')).toBeInTheDocument();
+  });
+
+  it('shows the untracked spend of a single-window account', () => {
+    const items = buildRiskItems(
+      [entry({ critical_gauge: card({ untracked_spend_usd: 3.85, currency: 'USD' }) })],
+      [],
+    );
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.getByText(/not from tracked clients/)).toBeInTheDocument();
+  });
+
+  it('cannot be dragged without onReorder, and says nothing about sorting', async () => {
+    const items = buildRiskItems([entry()], []);
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    const cardEl = screen.getByRole('button', { name: /claude.*used/i });
+    expect(cardEl).not.toHaveAttribute('aria-disabled');
+    expect(cardEl).not.toHaveAttribute('aria-roledescription');
+    cardEl.focus();
+    await userEvent.keyboard('{ }');
+    expect(cardEl.parentElement?.getAttribute('style') ?? '').not.toMatch(/transform/);
   });
 
   it('navigates to the provider detail when a card is clicked', async () => {
@@ -318,47 +484,5 @@ describe('ProviderGrid', () => {
     localStorage.setItem('runway_exclude_cache', '1');
     renderWithProviders(<ProviderGrid items={items} providerNames={names} onReorder={vi.fn()} />);
     expect(screen.getByText('160')).toBeInTheDocument();
-  });
-});
-
-describe('AtRiskRail', () => {
-  const forecast = (o: Partial<ForecastEntry> = {}): ForecastEntry => ({
-    provider_id: 'claude',
-    account_id: 'default',
-    status: 'risk',
-    // window_type must match the card so findForecast can associate them.
-    window_type: 'weekly',
-    now_pct: 80,
-    projected_pct: 110,
-    slope: 0.01,
-    glide_pct: 90,
-    ...o,
-  });
-
-  it('shows the all-clear row when no item is at risk', () => {
-    renderWithProviders(<AtRiskRail items={[]} providerNames={names} />);
-    expect(screen.getByText(/all clear/i)).toBeInTheDocument();
-  });
-
-  it('renders an at-risk card with the forecast badge', () => {
-    const items = buildRiskItems(
-      [entry({ critical_gauge: card({ pct_used: 95 }) })],
-      [forecast()],
-    );
-    const rail = atRiskItems(items);
-    renderWithProviders(<AtRiskRail items={rail} providerNames={names} />);
-    expect(screen.getByText('Needs attention')).toBeInTheDocument();
-    // forecastLabel renders a "limit in ~Xh"/"projected"/etc string.
-    expect(screen.getByText(/limit in|projected|exhausted/i)).toBeInTheDocument();
-  });
-
-  it('flags a collector error on the at-risk card', () => {
-    const items = buildRiskItems(
-      [entry({ critical_gauge: card({ error_type: 'auth', pct_used: null }) })],
-      [],
-    );
-    const rail = atRiskItems(items);
-    renderWithProviders(<AtRiskRail items={rail} providerNames={names} />);
-    expect(screen.getByText(/collector error/i)).toBeInTheDocument();
   });
 });

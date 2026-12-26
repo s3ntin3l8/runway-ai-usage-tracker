@@ -31,6 +31,11 @@ describe('Countdown', () => {
     expect(screen.getByText(/expires in/)).toHaveTextContent('expires in 1h');
   });
 
+  it('uses the now label once the time has passed', () => {
+    render(<Countdown until="2026-06-13T11:59:00Z" nowLabel="resetting now" />);
+    expect(screen.getByRole('timer')).toHaveTextContent(/^resetting now$/);
+  });
+
   it('re-renders on the minute tick', () => {
     // Reset 10m out; one minute of real elapsed time should drop it to 9m.
     render(<Countdown until="2026-06-13T12:10:30Z" />);

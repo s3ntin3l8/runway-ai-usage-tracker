@@ -83,6 +83,21 @@ export function cardPct(card: LimitCard): number | null {
   return null;
 }
 
+// The server calls a window exhausted from this percentage on (EXHAUSTED_PCT in
+// app/services/forecast_trend.py), so 99.95% is not "almost used up".
+export const USED_UP_PCT = 99.9;
+
+export function isUsedUp(card: LimitCard): boolean {
+  return !card.error_type && !card.is_unlimited && (cardPct(card) ?? 0) >= USED_UP_PCT;
+}
+
+// The status of where a window will land, as opposed to where it is now.
+export function forecastStatus(forecast: ForecastEntry | null): QuotaStatus {
+  if (forecast?.status === 'risk' || forecast?.status === 'exhausted') return 'critical';
+  if (forecast?.status === 'warn' || forecast?.status === 'near_limit') return 'warning';
+  return 'ok';
+}
+
 // Card → semantic status token. Precedence: error cards > unlimited >
 // collector-asserted health > percentage thresholds.
 // Stale cards with a derivable percentage skip the critical health override
