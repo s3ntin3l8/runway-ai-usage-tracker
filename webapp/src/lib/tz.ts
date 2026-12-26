@@ -101,7 +101,8 @@ export function formatLocalDate(
 }
 
 // The English month name of an instant in UTC, for the server's month totals:
-// those count UTC months, so the user's timezone could name the wrong one.
+// those count UTC months, so the user's timezone could name the wrong one. The
+// locale is fixed because the name goes into an English sentence.
 export function utcMonthName(iso: string, month: 'long' | 'short' = 'long'): string {
   return new Date(iso).toLocaleDateString('en-US', { month, timeZone: 'UTC' });
 }

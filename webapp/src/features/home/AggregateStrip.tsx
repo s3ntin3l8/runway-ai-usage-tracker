@@ -53,9 +53,9 @@ function monthTotals(
 
 const MAX_PROVIDERS = 2;
 
-// The accounts of a provider count as one here: the tile answers where the
-// money goes, not which login it went through.
-function topProviders(cost: CostForecastResponse): { id: string; usd: number; share: number }[] {
+// Every provider with cost, highest first. Its accounts count as one here: the
+// tile answers where the money goes, not which login it went through.
+function costByProvider(cost: CostForecastResponse): { id: string; usd: number; share: number }[] {
   const totals = new Map<string, number>();
   for (const { provider_id: id, current_month_to_date: usd } of cost.by_provider) {
     totals.set(id, (totals.get(id) ?? 0) + usd);
@@ -63,7 +63,6 @@ function topProviders(cost: CostForecastResponse): { id: string; usd: number; sh
   return [...totals]
     .filter(([, usd]) => usd > 0)
     .sort((a, b) => b[1] - a[1])
-    .slice(0, MAX_PROVIDERS)
     .map(([id, usd]) => ({ id, usd, share: (usd / cost.current_month_to_date) * 100 }));
 }
 
@@ -75,10 +74,13 @@ function comparison(
   previous: number,
 ): string | null {
   if (days < 1 || previous <= 0) return null;
-  const change = Math.round((current / previous - 1) * 100);
+  const ratio = current / previous;
+  const change = Math.round((ratio - 1) * 100);
   const range = `${days > 1 ? `1–${days}` : '1'} ${utcMonthName(asOf, 'short')}`;
   const last = utcMonthName(`${month}-01`, 'short');
   if (change === 0) return `${range}: same as ${last}`;
+  // After a nearly empty month the percentage runs into the thousands.
+  if (ratio > 10) return `${range}: over 10× ${last}`;
   return `${range}: ${Math.abs(change)}% ${change < 0 ? 'below' : 'above'} ${last}`;
 }
 
@@ -93,7 +95,10 @@ export function AggregateStrip({
   const { excludeCache } = useExcludeCache();
   const { tokens, msgs } = monthTotals(cumulative, excludeCache);
   const previous = cost?.previous_month;
-  const top = cost ? topProviders(cost) : [];
+  const providers = cost ? costByProvider(cost) : [];
+  // The token total follows the user's calendar, the comparison the server's UTC
+  // months. Around midnight on the 1st those can be two different months.
+  const sameMonth = cost && cumulative?.current_month_key.endsWith(cost.as_of.slice(0, 7));
 
   return (
     <section aria-label="Monthly aggregates" className={TILE_GRID}>
@@ -122,10 +127,19 @@ export function AggregateStrip({
           hint={cost ? `${cost.days_remaining}d left` : undefined}
         />
       </Tile>
-      <Tile label="Most of it from" loading={costLoading}>
-        {top.length > 0 ? (
+      <Tile
+        label={
+          providers.length > MAX_PROVIDERS
+            ? `Top ${MAX_PROVIDERS} of ${providers.length} providers`
+            : 'Cost by provider'
+        }
+        loading={costLoading}
+      >
+        {!cost ? (
+          <Value value="—" />
+        ) : providers.length > 0 ? (
           <ul className="mt-1 flex flex-col gap-1">
-            {top.map(({ id, usd, share }) => {
+            {providers.slice(0, MAX_PROVIDERS).map(({ id, usd, share }) => {
               const name = providerNames.get(id) ?? id;
               return (
                 <li key={id} className="flex items-center gap-2 text-xs">
@@ -153,7 +167,7 @@ export function AggregateStrip({
         label="Tokens this month"
         loading={tokensLoading}
         note={
-          cost && previous
+          sameMonth && previous
             ? comparison(cost.as_of, previous, previous.tokens, previous.previous_tokens)
             : null
         }

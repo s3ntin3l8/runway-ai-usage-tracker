@@ -22,7 +22,7 @@ const provider = (provider_id: string, account_id: string, usd: number) => ({
   projected_eom: usd,
 });
 
-const show = (o: Partial<CostForecastResponse> = {}) =>
+const show = (o: Partial<CostForecastResponse> = {}, tokenMonth = '2026-10') =>
   renderWithProviders(
     <AggregateStrip
       cost={{
@@ -37,7 +37,12 @@ const show = (o: Partial<CostForecastResponse> = {}) =>
         previous_month: previousMonth(),
         ...o,
       }}
-      cumulative={undefined}
+      cumulative={{
+        cumulative: [],
+        current_month_key: `month_${tokenMonth}`,
+        current_year_key: 'year_2026',
+        generated_at: '2026-10-15T10:00:00+00:00',
+      }}
       billingType="subscription"
       providerNames={new Map([['claude', 'Claude']])}
       costLoading={false}
@@ -69,6 +74,32 @@ describe('AggregateStrip', () => {
     expect(screen.queryByText(/Oct:/)).not.toBeInTheDocument();
   });
 
+  it('caps the comparison after a nearly empty month', () => {
+    show({ previous_month: previousMonth({ cost: 50, previous_cost: 0.01 }) });
+    expect(screen.getByText('1–14 Oct: over 10× Sep')).toBeInTheDocument();
+  });
+
+  it('leaves out the token comparison while the calendars name different months', () => {
+    show({}, '2026-11');
+    expect(screen.getByText('1–14 Oct: 5% below Sep')).toBeInTheDocument();
+    expect(screen.queryByText('1–14 Oct: 20% above Sep')).not.toBeInTheDocument();
+  });
+
+  it('does not report zero cost when the request failed', () => {
+    renderWithProviders(
+      <AggregateStrip
+        cost={undefined}
+        cumulative={undefined}
+        billingType="subscription"
+        providerNames={new Map()}
+        costLoading={false}
+        tokensLoading={false}
+      />,
+    );
+    expect(screen.queryByText('No cost this month yet')).not.toBeInTheDocument();
+    expect(screen.getByText('Cost by provider').parentElement).toHaveTextContent('—');
+  });
+
   it('lists the two most expensive providers, their accounts added up', () => {
     show({
       by_provider: [
@@ -78,6 +109,7 @@ describe('AggregateStrip', () => {
         provider('claude', 'b', 25),
       ],
     });
+    expect(screen.getByText('Top 2 of 3 providers')).toBeInTheDocument();
     const rows = within(screen.getByRole('list')).getAllByRole('listitem');
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining('Claude$55.00'),
