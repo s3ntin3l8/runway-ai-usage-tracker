@@ -94,6 +94,15 @@ describe('mostRoom', () => {
     ).toEqual([['a', 35, 'Gemini']]);
   });
 
+  it.each([
+    ['a model', { model_id: 'gemini-flash' }, 'Gemini Flash'],
+    // The hash tells two unmapped pools apart; the card's own name is readable.
+    ['an unmapped pool', { variant: 'argon-1a2b3c', service_name: 'Argon' }, 'Argon'],
+  ])('names %s that has room', (_name, o, part) => {
+    const tight = quota('weekly', 90, { variant: 'frontier' });
+    expect(room(account('a', tight, quota('weekly', 20, o)))).toEqual([['a', 20, part]]);
+  });
+
   it('counts an account-wide window against a pool, and a tight one against all of them', () => {
     const pools = [
       quota('weekly', 90, { variant: 'frontier' }),
