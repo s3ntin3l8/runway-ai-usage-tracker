@@ -201,6 +201,16 @@ describe('HomePage', () => {
     expect(screen.queryByText(/all clear/i)).not.toBeInTheDocument();
   });
 
+  it('says only "used up" when the provider gives no reset time', async () => {
+    vi.mocked(api.fetchFleetUsage).mockResolvedValue(
+      fleetResponse([fleetEntry({ critical_gauge: card({ pct_used: 100, reset_at: null }) })]),
+    );
+    renderWithProviders(<HomePage />);
+    const tiles = await screen.findByRole('region', { name: 'Used up' });
+    expect(within(tiles).getByText('used up')).toBeInTheDocument();
+    expect(within(tiles).queryByText(/back in/)).not.toBeInTheDocument();
+  });
+
   it('leaves out the provider grid when every account is used up', async () => {
     vi.mocked(api.fetchFleetUsage).mockResolvedValue(
       fleetResponse([fleetEntry({ critical_gauge: card({ pct_used: 100 }) })]),

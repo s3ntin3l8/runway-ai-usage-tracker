@@ -67,6 +67,47 @@ describe('ProviderGrid', () => {
     expect(screen.getByText('3 more quotas')).toBeInTheDocument();
   });
 
+  it('shows the value of a window without a percentage, and counts a single hidden one', () => {
+    const items = buildRiskItems(
+      [
+        entry({
+          critical_gauge: card({ pct_used: 71 }),
+          secondary_limits: [
+            card({ service_name: 'a', variant: 'a', pct_used: 30 }),
+            card({ service_name: 'b', variant: 'b', pct_used: 20 }),
+            card({
+              service_name: 'Credits',
+              window_type: undefined,
+              pct_used: undefined,
+              used_value: 4.2,
+              unit_type: 'currency',
+              currency: 'USD',
+            }),
+            card({
+              service_name: 'More credits',
+              window_type: undefined,
+              pct_used: undefined,
+              used_value: 1.5,
+              unit_type: 'currency',
+              currency: 'USD',
+            }),
+          ],
+        }),
+      ],
+      [],
+    );
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.getByText(/\$4\.20/)).toBeInTheDocument();
+    expect(screen.queryByText(/\$1\.50/)).not.toBeInTheDocument();
+    expect(screen.getByText('1 more quota')).toBeInTheDocument();
+  });
+
+  it('falls back to the projected percentage when a risk has no run-out time', () => {
+    const items = buildRiskItems([entry()], [forecast({ projected_pct: 100 })]);
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.getByText('100% at reset')).toHaveClass('text-critical');
+  });
+
   it('features the window that runs out first, not the fullest one', () => {
     const items = buildRiskItems(
       [

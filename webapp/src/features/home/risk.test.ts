@@ -421,6 +421,16 @@ describe('used-up accounts', () => {
     expect(state?.returnAt).toBe(inHours(40));
   });
 
+  it('picks the first pool back regardless of the order, and a known time over none', () => {
+    const late = quota('weekly', 100, { variant: 'a', reset_at: inHours(60) });
+    const soon = quota('weekly', 100, { variant: 'b', reset_at: inHours(2) });
+    const unknown = quota('weekly', 100, { variant: 'c', reset_at: null });
+    expect(usedUp([late, soon])?.returnAt).toBe(inHours(2));
+    expect(usedUp([soon, late])?.returnAt).toBe(inHours(2));
+    expect(usedUp([unknown, late])?.returnAt).toBe(inHours(60));
+    expect(usedUp([late, unknown])?.returnAt).toBe(inHours(60));
+  });
+
   it('treats the Kimi "total" pool as the whole account', () => {
     const cards = [quota('monthly', 100, { variant: 'total' }), quota('monthly', 5, { variant: 'code' })];
     expect(usedUp(cards, 'kimi_coding')).not.toBeNull();
@@ -461,9 +471,20 @@ describe('used-up accounts', () => {
       secondary_limits: [],
     });
     const items = buildRiskItems(
-      [account('never', null), account('late', inHours(30)), account('soon', inHours(1)), entry('ok', 10)],
+      [
+        account('never', null),
+        account('late', inHours(30)),
+        account('nor-this', null),
+        account('soon', inHours(1)),
+        entry('ok', 10),
+      ],
       [],
     );
-    expect(usedUpItems(items).map((i) => i.entry.provider_id)).toEqual(['soon', 'late', 'never']);
+    expect(usedUpItems(items).map((i) => i.entry.provider_id)).toEqual([
+      'soon',
+      'late',
+      'never',
+      'nor-this',
+    ]);
   });
 });
