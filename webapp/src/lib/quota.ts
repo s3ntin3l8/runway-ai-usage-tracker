@@ -7,7 +7,7 @@
 // independent daily quotas at the same percentage and reset time got
 // lumped into a fake "SHARED" pool.
 
-import type { ForecastEntry, LimitCard, TokenUsage } from '@/api/types';
+import type { ForecastEntry, ForecastStatus, LimitCard, TokenUsage } from '@/api/types';
 import { formatCurrency, formatPct, formatTokens } from '@/lib/format';
 
 export function sameQuota(a: LimitCard, b: LimitCard): boolean {
@@ -364,4 +364,88 @@ export function chipLabel(card: LimitCard, siblings: LimitCard[]): string {
     return `${base} · ${name}`;
   }
   return base;
+}
+
+// --- Urgency ranking -------------------------------------------------------
+//
+// A window is urgent when its gauge is already hot (quota thresholds / low
+// positive balance / error card) or its forecast runs out before the reset. A
+// reported zero on a spend-only card is ignored.
+
+export type RiskLevel = 'critical' | 'warning' | 'ok';
+
+export interface RiskWindow {
+  card: LimitCard;
+  forecast: ForecastEntry | null;
+  level: RiskLevel; // combined gauge+forecast severity
+  status: QuotaStatus; // gauge status only
+}
+
+const FORECAST_SEVERITY: Partial<Record<ForecastStatus, RiskLevel>> = {
+  exhausted: 'critical',
+  risk: 'critical',
+  near_limit: 'warning',
+  warn: 'warning',
+};
+
+const LEVEL_RANK: Record<RiskLevel, number> = { critical: 2, warning: 1, ok: 0 };
+
+// A balance-only pay-as-you-go card has no quota percentage or configured
+// spending cap. A reported zero balance is still useful card information, but
+// it should not be treated as quota exhaustion in the home risk rail.
+function isZeroBalanceSpendCard(card: LimitCard): boolean {
+  if (cardKind(card) !== 'spend' || card.error_type) return false;
+  const digits = card.remaining?.match(/\d/g);
+  if (!digits || digits.length === 0) return false;
+  return digits.every((digit) => digit === '0');
+}
+
+// Combined severity for a single window card + its matched forecast.
+function windowLevel(card: LimitCard, forecast: ForecastEntry | null): RiskLevel {
+  // Keep error cards visible and let genuine forecast signals still qualify.
+  // Only suppress health-derived risk for an unbounded spend card at zero.
+  const gs = isZeroBalanceSpendCard(card) ? 'unknown' : cardStatus(card);
+  let level: RiskLevel = 'ok';
+  if (gs === 'critical') level = 'critical';
+  else if (gs === 'warning') level = 'warning';
+  const forecastLevel = forecast ? (FORECAST_SEVERITY[forecast.status] ?? 'ok') : 'ok';
+  if (LEVEL_RANK[forecastLevel] > LEVEL_RANK[level]) level = forecastLevel;
+  return level;
+}
+
+function windowScore(window: RiskWindow): number {
+  return (
+    LEVEL_RANK[window.level] * 1000 +
+    Math.max(cardPct(window.card) ?? 0, window.forecast?.projected_pct ?? 0)
+  );
+}
+
+// When the window hits its limit: 0 when it already has, Infinity when no
+// forecast says so.
+function limitHitTime({ card, forecast }: RiskWindow): number {
+  if (isUsedUp(card)) return 0;
+  const time = forecast?.projected_limit_hit_at
+    ? Date.parse(forecast.projected_limit_hit_at)
+    : NaN;
+  return Number.isNaN(time) ? Infinity : time;
+}
+
+// Most urgent first. Every window that runs out is projected to exactly 100%,
+// so the score ties for them and the time decides: the sooner one goes first.
+export function compareUrgency(a: RiskWindow, b: RiskWindow): number {
+  const score = windowScore(b) - windowScore(a);
+  if (score !== 0) return score;
+  const [timeA, timeB] = [limitHitTime(a), limitHitTime(b)];
+  return timeA === timeB ? 0 : timeA - timeB;
+}
+
+// Every window with its forecast, most urgent first. sort() is stable, so equal
+// windows keep the order they came in.
+export function rankWindows(cards: LimitCard[], forecasts: ForecastEntry[]): RiskWindow[] {
+  return cards
+    .map((card): RiskWindow => {
+      const forecast = findForecast(card, forecasts);
+      return { card, forecast, level: windowLevel(card, forecast), status: cardStatus(card) };
+    })
+    .sort(compareUrgency);
 }

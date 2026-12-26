@@ -65,7 +65,7 @@ describe('OverviewTab', () => {
   it('renders the KPI strip and quota windows', async () => {
     renderWithProviders(<OverviewTab entry={fleetEntry()} scope={scope} />);
     expect(await screen.findByText('Quota windows')).toBeInTheDocument();
-    expect(screen.getByText('Current window')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Weekly' })).toBeInTheDocument();
     // KPI labels
     expect(screen.getByText('Current')).toBeInTheDocument();
     expect(screen.getByText('Cache hit · Last 7 days')).toBeInTheDocument();
@@ -126,11 +126,11 @@ describe('OverviewTab', () => {
       critical_gauge: limitCard({ window_type: 'weekly', variant: 'gemini', pct_used: 49 }),
     });
     renderWithProviders(<OverviewTab entry={entry} scope={scope} />);
-    // "Current window" header (OverviewTab) resolves the gemini forecast…
-    expect(await screen.findByText(/projected 88% at reset/i)).toBeInTheDocument();
+    // The quota card resolves the gemini forecast…
+    expect(await screen.findAllByText('88%')).not.toHaveLength(0);
     // …and so does the "Projected at reset" KPI tile (ProviderKpis), which uses
     // the same selection logic and would otherwise show '—' for the empty pool.
-    expect(await screen.findByText('88%')).toBeInTheDocument();
+    expect(await screen.findAllByText('88%')).toHaveLength(2);
   });
 
   it('renders the token-mix donut when there is month usage', async () => {
@@ -216,15 +216,6 @@ describe('OverviewTab', () => {
     expect(await within(cardOff).findByText('2.3K')).toBeInTheDocument();
     expect(within(cardOff).getByText(/12 messages/)).toBeInTheDocument();
     unmount();
-  });
-
-  it('renders secondary limit rows in the quota card', async () => {
-    const entry = fleetEntry({
-      secondary_limits: [limitCard({ service_name: 'Sonnet', window_type: 'daily', pct_used: 10 })],
-    });
-    renderWithProviders(<OverviewTab entry={entry} scope={scope} />);
-    // Both critical + secondary cards render gauges; just assert the card body exists.
-    expect(await screen.findByText('Quota windows')).toBeInTheDocument();
   });
 
   it('uses the per-model active-window split when one sidecar feeds it', async () => {

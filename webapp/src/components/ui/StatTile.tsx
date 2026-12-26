@@ -3,8 +3,10 @@
 
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
+import type { MonthChange } from '@/lib/monthComparison';
 import type { QuotaStatus } from '@/lib/quota';
 import { Card } from './Card';
+import { MonthChangeLabel } from './MonthChangeLabel';
 import { Skeleton } from './Skeleton';
 
 const STATUS_TEXT: Record<QuotaStatus, string> = {
@@ -22,6 +24,7 @@ export function StatTile({
   loading,
   error,
   status,
+  change,
   className,
 }: {
   label: string;
@@ -34,6 +37,9 @@ export function StatTile({
   error?: string;
   // When set, tints the value by quota severity (critical/warning).
   status?: QuotaStatus;
+  // The change since last month. It takes the place beside the value, so the
+  // hint moves to the line below, after what the change is measured against.
+  change?: MonthChange | null;
   className?: string;
 }) {
   return (
@@ -61,9 +67,19 @@ export function StatTile({
           >
             {value}
           </span>
-          {hint ? <span className="min-w-0 truncate text-[11px] text-fg-subtle">{hint}</span> : null}
+          {change ? (
+            <MonthChangeLabel change={change} />
+          ) : hint ? (
+            <span className="min-w-0 truncate text-[11px] text-fg-subtle">{hint}</span>
+          ) : null}
         </div>
       )}
+      {change && !loading && !error ? (
+        <p className="mt-0.5 text-[11px] text-fg-subtle">
+          {change.against}
+          {hint ? <> · {hint}</> : null}
+        </p>
+      ) : null}
     </Card>
   );
 }

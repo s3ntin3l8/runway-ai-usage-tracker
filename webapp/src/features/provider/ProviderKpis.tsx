@@ -4,7 +4,8 @@
 // Recorded-usage tiles follow the shared time-range picker; quota windows,
 // forward projections, and explicitly lifetime values retain their own scope.
 // The forward-looking MTD/EOM/burn tiles only price in the live calendar
-// month — any other range falls back to recorded spend (CostTab's pattern).
+// month — any other range falls back to recorded spend (CostTab's pattern),
+// with this month's cost against last month's in place of the burn rate.
 
 import { useMemo } from 'react';
 import type { CumulativeBucket, FleetEntry } from '@/api/types';
@@ -12,6 +13,7 @@ import { StatTile } from '@/components/ui/StatTile';
 import { moneyLabel as moneyLabelFor } from '@/lib/billingType';
 import { sumTokens } from '@/lib/cumulative';
 import { formatCost, formatNumber, formatPct, formatTokens } from '@/lib/format';
+import { sameDaysChange } from '@/lib/monthComparison';
 import { cardKind, cardPct, cardStatus, findForecast, windowLabel } from '@/lib/quota';
 import type { TabScope } from './period';
 import {
@@ -109,6 +111,17 @@ export function ProviderKpis({
       loading={bucketLoading}
     />
   );
+  // This month so far. Outside the live month it stands next to the range's own
+  // cost; the live month's MTD tile carries the comparison itself.
+  const change = sameDaysChange(cost.data?.previous_month, 'cost');
+  const monthCost = (
+    <StatTile
+      label={`${moneyLabel} this month`}
+      value={formatCost(cost.data?.current_month_to_date ?? null)}
+      change={change}
+      loading={cost.isPending}
+    />
+  );
   const projectionPlaceholder = (label: string) => (
     <StatTile label={label} value="—" hint="current month only" />
   );
@@ -126,17 +139,21 @@ export function ProviderKpis({
         <StatTile
           label="Projected at reset"
           value={criticalForecast?.projected_pct != null ? formatPct(criticalForecast.projected_pct) : '—'}
-          hint={
+          hint={[
+            windowLabel(critical) ?? critical.window_type,
             criticalForecast?.confidence != null
               ? `${Math.round(criticalForecast.confidence * 100)}% conf`
-              : undefined
-          }
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
           loading={forecast.isPending}
         />
         {isLiveMonth ? (
           <StatTile
             label={`${moneyLabel} (MTD)`}
             value={formatCost(cost.data?.current_month_to_date ?? null)}
+            change={change}
             hint={cost.data ? `→ ${formatCost(cost.data.projected_eom)} EOM` : undefined}
             loading={cost.isPending}
           />
@@ -151,9 +168,7 @@ export function ProviderKpis({
             loading={cost.isPending}
           />
         ) : (
-          projectionPlaceholder(
-            `${moneyLabel} per day (7d)`,
-          )
+          monthCost
         )}
         <StatTile
           label={`Tokens · ${scopeLabel}`}
@@ -194,6 +209,7 @@ export function ProviderKpis({
             <StatTile
               label={`${moneyLabel} (MTD)`}
               value={formatCost(cost.data?.current_month_to_date ?? null)}
+              change={change}
               hint={cost.data ? `→ ${formatCost(cost.data.projected_eom)} EOM` : undefined}
               loading={cost.isPending}
             />
@@ -216,9 +232,7 @@ export function ProviderKpis({
               loading={cost.isPending}
             />
           ) : (
-            projectionPlaceholder(
-              `${moneyLabel} per day (7d)`,
-            )
+            monthCost
           )
         ) : (
           <StatTile
@@ -250,6 +264,7 @@ export function ProviderKpis({
         <StatTile
           label={`${moneyLabel} (MTD)`}
           value={formatCost(cost.data?.current_month_to_date ?? null)}
+          change={change}
           hint={cost.data ? `→ ${formatCost(cost.data.projected_eom)} EOM` : undefined}
           loading={cost.isPending}
         />
@@ -275,9 +290,7 @@ export function ProviderKpis({
           loading={cost.isPending}
         />
       ) : (
-        projectionPlaceholder(
-          `${moneyLabel} per day (7d)`,
-        )
+        monthCost
       )}
       <StatTile
         label={`Tokens · ${scopeLabel}`}

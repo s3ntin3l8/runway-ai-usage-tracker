@@ -1,5 +1,4 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
-import { Skeleton } from '@/components/ui/Skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
 import { formatTokens } from '@/lib/format';
 import { useUsageSource } from '@/hooks/useUsageSource';
@@ -23,6 +22,9 @@ export function ProviderAnomalies({
     sidecars.isSuccess &&
     !sidecars.data.sidecars.some((sidecar) => sidecar.sidecar_id === sidecarId);
 
+  // No spike is no news. A removed source is, because it hides the spikes.
+  if (spikes.length === 0 && !selectedSourceWasRemoved) return null;
+
   return (
     <Card>
       <CardHeader>
@@ -33,16 +35,11 @@ export function ProviderAnomalies({
           </span>
         ) : null}
       </CardHeader>
-      {anomalies.isPending ? (
-        <CardContent>
-          <Skeleton className="h-20 w-full" />
-        </CardContent>
-      ) : spikes.length === 0 ? (
+      {spikes.length === 0 ? (
         <CardContent>
           <p className="py-6 text-center text-xs text-fg-subtle" role="status">
-            {selectedSourceWasRemoved
-              ? 'The selected source is no longer registered. Choose All sources to view current anomalies.'
-              : 'No usage anomalies detected.'}
+            The selected source is no longer registered. Choose All sources to view current
+            anomalies.
           </p>
         </CardContent>
       ) : (
