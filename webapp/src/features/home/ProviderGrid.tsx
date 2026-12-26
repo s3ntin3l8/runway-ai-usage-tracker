@@ -37,7 +37,6 @@ import { StatusDot } from '@/components/ui/StatusDot';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
 import { cn } from '@/lib/cn';
 import { formatCurrency, formatNumber, formatPct, formatTokens, timeAgo } from '@/lib/format';
-import { maskAccountId } from '@/lib/accountDisplay';
 import { setPullToRefreshSuspended } from '@/lib/pullToRefresh';
 import {
   cardHeroLabel,
@@ -104,10 +103,15 @@ export function ProviderGrid({
     onReorder(next);
   };
 
+  // One card with an account line gives all headers that height, so the bars of
+  // a row stay level.
+  const twoLineHeader = items.some((i) => i.accountName !== null);
+
   return (
     <section aria-label="All providers" className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 className="text-xs font-semibold tracking-wide text-fg-subtle uppercase">Providers</h2>
+        {items.some((i) => i.lead.forecast?.projected_pct != null) ? <BarLegend /> : null}
         {headerAction}
       </div>
       <DndContext
@@ -130,12 +134,40 @@ export function ProviderGrid({
                 item={item}
                 providerNames={providerNames}
                 draggable={onReorder !== undefined}
+                twoLineHeader={twoLineHeader}
               />
             ))}
           </div>
         </SortableContext>
       </DndContext>
     </section>
+  );
+}
+
+// What the bars show besides the used part. Hidden from assistive technology:
+// every bar describes its own projection and marker there.
+function BarLegend() {
+  return (
+    <div
+      aria-hidden
+      data-testid="bar-legend"
+      className="order-last flex w-full items-center gap-4 text-[11px] text-fg-subtle sm:order-none sm:ml-auto sm:w-auto"
+    >
+      <span className="flex items-center gap-1.5">
+        <span
+          className="h-2 w-5 rounded-full text-fg-muted"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(115deg, currentColor 0 3px, transparent 3px 7px)',
+          }}
+        />
+        expected by reset
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="h-2 w-[3px] rounded-full bg-fg" />
+        even pace
+      </span>
+    </div>
   );
 }
 
@@ -165,6 +197,7 @@ function Outcome({ window }: { window: RiskWindow }) {
   }
   if (forecast?.projected_pct == null) return null;
   const status = forecastStatus(forecast);
+  const pct = Math.round(forecast.projected_pct);
   return (
     <span
       className={cn(
@@ -172,7 +205,8 @@ function Outcome({ window }: { window: RiskWindow }) {
         status === 'warning' && 'font-medium text-warning',
       )}
     >
-      {Math.round(forecast.projected_pct)}% at reset
+      {/* "100%" reads like running out, but without a risk the quota lasts. */}
+      {pct >= 100 && status !== 'critical' ? 'just lasts until reset' : `${pct}% at reset`}
     </span>
   );
 }
@@ -227,10 +261,12 @@ function SortableProviderCard({
   item,
   providerNames,
   draggable,
+  twoLineHeader,
 }: {
   item: RiskItem;
   providerNames: Map<string, string>;
   draggable: boolean;
+  twoLineHeader: boolean;
 }) {
   const navigate = useNavigate();
   const { excludeCache } = useExcludeCache();
@@ -244,11 +280,7 @@ function SortableProviderCard({
   const { entry, lead } = item;
   const gauge = lead.card;
   const name = providerNames.get(entry.provider_id) ?? entry.provider_id;
-  // Show an account identity when there's a meaningful label or a non-default
-  // account_id, so users with multiple accounts can tell cards apart at a glance.
-  const accountLabel =
-    entry.critical_gauge.account_label ??
-    (entry.account_id && entry.account_id !== 'default' ? maskAccountId(entry.account_id) : null);
+  const accountLabel = item.accountName;
 
   // From the same card as the name and account label, so the header describes one plan.
   const tier = entry.critical_gauge.tier ?? gauge.tier;
@@ -317,7 +349,7 @@ function SortableProviderCard({
           (cardStale(gauge) ? ' opacity-60' : '')
         }
       >
-        <div className="flex items-center gap-2.5">
+        <div className={cn('flex items-center gap-2.5', twoLineHeader && 'min-h-9')}>
         <ProviderGlyph providerId={entry.provider_id} name={name} className="size-6 text-[10px]" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[13px] font-medium">{name}</p>

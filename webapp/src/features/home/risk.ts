@@ -8,6 +8,7 @@
 // reported zero on a spend-only card is ignored.
 
 import type { FleetEntry, ForecastEntry, ForecastStatus, LimitCard } from '@/api/types';
+import { maskAccountId } from '@/lib/accountDisplay';
 import {
   cardKind,
   cardPct,
@@ -40,6 +41,8 @@ export interface RiskItem {
   lead: RiskWindow; // windows[0], the one the card features
   level: RiskLevel; // the lead window's level
   usedUp: UsedUpState | null;
+  // The account's name, only when the provider has several accounts to tell apart.
+  accountName: string | null;
 }
 
 const FORECAST_SEVERITY: Partial<Record<ForecastStatus, RiskLevel>> = {
@@ -171,7 +174,17 @@ function usedUpState(entry: FleetEntry): UsedUpState | null {
   return { card, returnAt: card.reset_at ?? null };
 }
 
+// A meaningful label or a non-default account id; null when there is neither.
+function accountName(entry: FleetEntry): string | null {
+  return (
+    entry.critical_gauge.account_label ??
+    (entry.account_id && entry.account_id !== 'default' ? maskAccountId(entry.account_id) : null)
+  );
+}
+
 export function buildRiskItems(fleet: FleetEntry[], forecasts: ForecastEntry[]): RiskItem[] {
+  const accounts = new Map<string, number>();
+  for (const { provider_id } of fleet) accounts.set(provider_id, (accounts.get(provider_id) ?? 0) + 1);
   return fleet.map((entry) => {
     const acctForecasts = accountForecasts(entry, forecasts);
     // sort() is stable, so equal windows keep the server's order and the
@@ -190,6 +203,7 @@ export function buildRiskItems(fleet: FleetEntry[], forecasts: ForecastEntry[]):
       lead,
       level: lead.level,
       usedUp: usedUpState(entry),
+      accountName: (accounts.get(entry.provider_id) ?? 0) > 1 ? accountName(entry) : null,
     };
   });
 }

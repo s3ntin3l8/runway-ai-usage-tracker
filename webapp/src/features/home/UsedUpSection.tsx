@@ -4,7 +4,6 @@
 import { Link } from 'react-router';
 import { Countdown } from '@/components/ui/Countdown';
 import { StatusDot } from '@/components/ui/StatusDot';
-import { maskAccountId } from '@/lib/accountDisplay';
 import { cardName, chipLabel } from '@/lib/quota';
 import { HOME_GRID, providerPath } from './layout';
 import type { RiskItem } from './risk';
@@ -35,12 +34,9 @@ function UsedUpTile({
   item: RiskItem;
   providerNames: Map<string, string>;
 }) {
-  const { entry, usedUp } = item;
+  const { entry, usedUp, accountName: account } = item;
   if (!usedUp) return null;
   const name = providerNames.get(entry.provider_id) ?? entry.provider_id;
-  const account =
-    entry.critical_gauge.account_label ??
-    (entry.account_id !== 'default' ? maskAccountId(entry.account_id) : null);
   const window = chipLabel(
     usedUp.card,
     item.windows.map((w) => w.card),

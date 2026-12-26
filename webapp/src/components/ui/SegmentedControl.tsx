@@ -26,21 +26,36 @@ interface SegmentedControlProps<T extends string> {
   onChange: (value: T) => void;
   /** Accessible name of the group — what the options switch. */
   label: string;
+  /** `underline` for a control that heads a panel, `pill` for a small one such as a sort order. */
+  variant?: 'underline' | 'pill';
   className?: string;
 }
+
+const FIELDSET = {
+  underline: 'gap-1 border-0 p-0',
+  pill: 'gap-0.5 rounded-md border border-edge bg-surface-1 p-0.5',
+} as const;
+
+// Both are 44px high on phones (the touch-target floor) and compact from lg up.
+const OPTION = {
+  underline:
+    'h-11 border-b-2 border-transparent px-3 text-[13px] peer-checked:border-accent lg:h-10',
+  pill: 'h-11 rounded-sm px-2.5 text-xs peer-checked:bg-surface-3 lg:h-6',
+} as const;
 
 export function SegmentedControl<T extends string>({
   value,
   options,
   onChange,
   label,
+  variant = 'underline',
   className,
 }: SegmentedControlProps<T>) {
   // Radios that share a `name` are one group; the id keeps two controls on
   // the same page from stealing each other's selection.
   const group = useId();
   return (
-    <fieldset className={cn('m-0 flex min-w-0 items-center gap-1 border-0 p-0', className)}>
+    <fieldset className={cn('m-0 flex min-w-0 items-center', FIELDSET[variant], className)}>
       <legend className="sr-only">{label}</legend>
       {options.map((option) => (
         <label key={option.value} className="relative shrink-0 cursor-pointer">
@@ -54,10 +69,9 @@ export function SegmentedControl<T extends string>({
           />
           <span
             className={cn(
-              // The same box the tab strip used: 44px on phones (the
-              // touch-target floor), the compact height from lg up.
-              'flex h-11 min-w-fit items-center gap-1.5 border-b-2 border-transparent px-3 text-[13px] font-medium text-fg-muted transition-colors duration-150 lg:h-10',
-              'hover:text-fg peer-checked:border-accent peer-checked:text-fg',
+              'flex min-w-fit items-center gap-1.5 font-medium text-fg-muted transition-colors duration-150',
+              'hover:text-fg peer-checked:text-fg',
+              OPTION[variant],
               // The input is visually hidden, so its focus ring has to be
               // drawn on the visible label.
               'peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-[-2px] peer-focus-visible:outline-accent',

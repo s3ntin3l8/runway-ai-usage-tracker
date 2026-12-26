@@ -249,22 +249,50 @@ describe('ProviderGrid', () => {
     expect(screen.getByText('mystery')).toBeInTheDocument();
   });
 
-  it('shows account_label when the card has one', () => {
+  it('names the accounts of a provider that has several, by label or by id', () => {
     const items = buildRiskItems(
-      [entry({ account_id: 'user@example.com', critical_gauge: card({ account_label: 'Work' }) })],
+      [
+        entry({ account_id: 'user@example.com', critical_gauge: card({ account_label: 'Work' }) }),
+        entry({ account_id: 'alice@example.com', critical_gauge: card({ account_label: null }) }),
+      ],
       [],
     );
-    renderWithProviders(<ProviderGrid items={items} providerNames={names} onReorder={vi.fn()} />);
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
     expect(screen.getByText('Work')).toBeInTheDocument();
+    expect(screen.getByText('alice@example.com')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Claude \(Work\), / })).toBeInTheDocument();
   });
 
-  it('falls back to account_id when no account_label but id is non-default', () => {
+  it('does not name the only account of a provider', () => {
     const items = buildRiskItems(
-      [entry({ account_id: 'alice@example.com', critical_gauge: card({ account_label: null }) })],
+      [
+        entry({ account_id: 'a@example.com', critical_gauge: card({ account_label: 'Work' }) }),
+        entry({ provider_id: 'other', account_id: 'a@example.com' }),
+      ],
       [],
     );
-    renderWithProviders(<ProviderGrid items={items} providerNames={names} onReorder={vi.fn()} />);
-    expect(screen.getByText('alice@example.com')).toBeInTheDocument();
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.queryByText('Work')).not.toBeInTheDocument();
+    expect(screen.queryByText('a@example.com')).not.toBeInTheDocument();
+  });
+
+  it('says that a quota projected to end at its limit just lasts', () => {
+    const items = buildRiskItems([entry()], [forecast({ status: 'warn', projected_pct: 99.94 })]);
+    renderWithProviders(<ProviderGrid items={items} providerNames={names} />);
+    expect(screen.getByText('just lasts until reset')).toHaveClass('text-warning');
+  });
+
+  it('explains the bars only when one of them shows a projection', () => {
+    const { unmount } = renderWithProviders(
+      <ProviderGrid
+        items={buildRiskItems([entry()], [forecast({ status: 'ok', projected_pct: 70 })])}
+        providerNames={names}
+      />,
+    );
+    expect(screen.getByTestId('bar-legend')).toHaveTextContent('expected by reset');
+    unmount();
+    renderWithProviders(<ProviderGrid items={buildRiskItems([entry()], [])} providerNames={names} />);
+    expect(screen.queryByTestId('bar-legend')).not.toBeInTheDocument();
   });
 
   it('does not show an account identity for a single default account', () => {

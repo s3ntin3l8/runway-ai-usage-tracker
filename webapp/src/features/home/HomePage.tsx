@@ -243,6 +243,7 @@ export function HomePage() {
                       options={ORDER_OPTIONS}
                       onChange={setOrder}
                       label="Sort providers by"
+                      variant="pill"
                     />
                   ) : null
                 }
