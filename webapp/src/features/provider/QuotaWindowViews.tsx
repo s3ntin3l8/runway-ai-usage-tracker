@@ -133,7 +133,7 @@ export function QuotaWindowLarge({
           {loading
             ? pending
             : outcome
-              ? capitalize(outcome.text.replace(/ (at|until) reset$/, ''))
+              ? capitalize(outcome.text.replace(/ at reset$/, ''))
               : 'Not enough data'}
         </Figure>
         <Figure label="Resets in">

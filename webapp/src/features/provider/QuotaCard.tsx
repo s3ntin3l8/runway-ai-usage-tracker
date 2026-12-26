@@ -44,8 +44,10 @@ export function QuotaCard({
 
   const windows = rankWindows([entry.critical_gauge, ...entry.secondary_limits], forecasts);
   const siblings = windows.map((w) => w.card);
-  // Without a selection, or once the selected window is gone: the most urgent.
-  const selected = windows.find((w) => windowKey(w.card) === selectedKey) ?? windows[0];
+  const chosen = windows.find((w) => windowKey(w.card) === selectedKey);
+  // Forget a window that is gone, so the card does not jump back if it returns.
+  if (selectedKey !== null && !chosen) setSelectedKey(null);
+  const selected = chosen ?? windows[0]; // the most urgent
   const others = windows.filter((w) => w !== selected);
 
   return (

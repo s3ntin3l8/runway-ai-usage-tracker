@@ -71,6 +71,9 @@ describe('QuotaCard', () => {
     expect(screen.getByText('75%')).toBeInTheDocument();
     rerender(card(account(quota('session', 60), quota('monthly', 10)), [session()]));
     expect(headline()).toHaveTextContent('Session');
+    // It does not jump back when the window returns.
+    rerender(card(account(quota('session', 60), quota('weekly', 75)), [weekly, session()]));
+    expect(headline()).toHaveTextContent('Session');
   });
 
   it('tells pools with the same window apart', () => {
@@ -132,7 +135,7 @@ describe('QuotaCard', () => {
     const { unmount } = show(account(quota('weekly', 60)), [
       forecastEntry({ status: 'warn', projected_pct: 100 }),
     ]);
-    expect(figure('At the reset')).toHaveTextContent(/^Just lasts$/);
+    expect(figure('At the reset')).toHaveTextContent('Just lasts until reset');
     unmount();
     show(account(quota('weekly', 100)), [
       forecastEntry({ status: 'exhausted', projected_pct: 100 }),

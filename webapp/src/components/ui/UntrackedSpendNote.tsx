@@ -6,8 +6,9 @@ export function UntrackedSpendNote({ card }: { card: Pick<LimitCard, 'untracked_
   const value = card.untracked_spend_usd;
   if (value == null) return null;
   return (
-    <p className="mt-1.5 text-[11px] text-fg-muted">
+    // A span, because it also sits inside a button (the quota tiles).
+    <span className="mt-1.5 block text-[11px] text-fg-muted">
       {formatCurrency(value, card.currency ?? 'USD')} of this period&apos;s spend is not from tracked clients
-    </p>
+    </span>
   );
 }
