@@ -19,6 +19,15 @@ describe('StatTile', () => {
     expect(container.querySelector('.animate-shimmer')).toBeInTheDocument();
   });
 
+  it('puts a change beside the value, and the hint after what it is measured against', () => {
+    const change = { direction: 'up', amount: '14%', against: 'vs 1–14 Sep' } as const;
+    const { rerender } = render(<StatTile label="Cost" value="$5" hint="EOM" change={change} />);
+    expect(screen.getByText('$5').parentElement).toHaveTextContent('$5↑ up 14%');
+    expect(screen.getByText(/vs 1–14 Sep/)).toHaveTextContent('vs 1–14 Sep · EOM');
+    rerender(<StatTile label="Cost" value="$5" hint="EOM" change={change} loading />);
+    expect(screen.queryByText(/vs 1–14 Sep/)).not.toBeInTheDocument();
+  });
+
   it('tints the value by status', () => {
     render(<StatTile label="Usage" value="95%" status="critical" />);
     expect(screen.getByText('95%')).toHaveClass('text-critical');

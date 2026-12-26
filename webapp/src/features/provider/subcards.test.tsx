@@ -1,12 +1,11 @@
 // Sub-card components: ProviderKpis, ProviderErrorBanner, ProviderTrendCard,
-// QuotaWindowRow, RecentSessions.
+// RecentSessions.
 import { screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '@/test/utils';
 import { ProviderKpis } from './ProviderKpis';
 import { ProviderErrorBanner } from './ProviderErrorBanner';
 import { ProviderAnomalies } from './ProviderAnomalies';
 import { ProviderTrendCard } from './ProviderTrendCard';
-import { QuotaWindowRow } from './QuotaWindowRow';
 import { RecentSessions } from './RecentSessions';
 import { resolveScope } from './period';
 import * as api from '@/api/endpoints';
@@ -19,9 +18,9 @@ import {
   emptyEvents,
   fleetEntry,
   forecastEntry,
+  limitCard,
   forecastResponse,
   historyChart,
-  limitCard,
   pastPeriod,
   rollingScope,
   session,
@@ -34,6 +33,8 @@ vi.mock('@/features/history/HistoryChart', () => ({
 
 // Live-month scope: KPI tiles show the MTD/EOM projection labels.
 const scope = currentPeriod();
+
+const tile = (label: string) => screen.getByText(label).parentElement;
 
 describe('ProviderKpis', () => {
   beforeEach(() => {
@@ -72,7 +73,59 @@ describe('ProviderKpis', () => {
       <ProviderKpis entry={fleetEntry({ billing_type: 'subscription' })} scope={past} />,
     );
     expect(await screen.findByText(`Estimated cost · ${past.label}`)).toBeInTheDocument();
-    expect(screen.getByText('current month only')).toBeInTheDocument();
+    // Nothing to compare with, so the month stands alone.
+    await waitFor(() =>
+      expect(tile('Estimated cost this month')).toHaveTextContent(/this month\$12\.50$/),
+    );
+  });
+
+  const range = ['Estimated cost this month', '↑ up 25%vs 1–14 Sep'] as const;
+  const live = ['Estimated cost (MTD)', '↑ up 25%vs 1–14 Sep · → $37.50 EOM'] as const;
+  const spend = { pct_used: null, unit_type: 'currency', remaining: '$5.00' };
+  const tokens = { pct_used: null, unit_type: 'tokens' };
+  it.each([
+    ['a range', resolveScope({ days: 7 }), {}, ...range],
+    ['the live month', currentPeriod(), {}, ...live],
+    ['a range of spend', resolveScope({ days: 7 }), spend, ...range],
+    ['the live month of spend', currentPeriod(), spend, ...live],
+    ['a range of tokens', resolveScope({ days: 7 }), tokens, ...range],
+    ['the live month of tokens', currentPeriod(), tokens, ...live],
+  ])('compares this month with last month for %s', async (_name, selected, card, label, text) => {
+    vi.mocked(api.fetchCostForecast).mockResolvedValue(
+      costForecast({
+        previous_month: {
+          month: '2026-09',
+          total: 30,
+          compared_days: 14,
+          cost: 10,
+          previous_cost: 8,
+          tokens: 1,
+          previous_tokens: 1,
+        },
+      }),
+    );
+    renderWithProviders(
+      <ProviderKpis
+        entry={fleetEntry({ billing_type: 'subscription', critical_gauge: limitCard(card) })}
+        scope={selected}
+      />,
+    );
+    await waitFor(() => expect(tile(label)).toHaveTextContent(`$12.50${text}`));
+  });
+
+  it('names the window of the projection', async () => {
+    renderWithProviders(<ProviderKpis entry={fleetEntry()} scope={scope} />);
+    await waitFor(() =>
+      expect(tile('Projected at reset')).toHaveTextContent('70%Weekly · 80% conf'),
+    );
+  });
+
+  it('falls back to the raw window name', async () => {
+    const card = limitCard({ window_type: 'unknown', pct_used: 40 });
+    renderWithProviders(
+      <ProviderKpis entry={fleetEntry({ critical_gauge: card })} scope={scope} />,
+    );
+    await waitFor(() => expect(tile('Projected at reset')).toHaveTextContent(/unknown/));
   });
 
   // Pins the three-way enable gates in ProviderKpis.tsx: per scope exactly one
@@ -241,6 +294,15 @@ describe('ProviderAnomalies', () => {
     expect(await screen.findByText('claude-opus')).toBeInTheDocument();
   });
 
+  it('stays away when there is nothing to report', async () => {
+    const { container } = renderWithProviders(
+      <ProviderAnomalies providerId="anthropic" accountId="me@example.com" />,
+    );
+    await waitFor(() => expect(api.fetchAnomalies).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it('explains when the selected source is no longer registered', async () => {
     vi.mocked(api.fetchSidecars).mockResolvedValue({ sidecars: [] });
     renderWithProviders(
@@ -283,91 +345,6 @@ describe('ProviderTrendCard', () => {
     expect(await screen.findByText(/no data in this range/i)).toBeInTheDocument();
     // Default fallback range (last 7 days) drives the initial fetch.
     expect(api.fetchHistoryChart).toHaveBeenCalledWith(expect.objectContaining({ days: 7 }));
-  });
-});
-
-describe('QuotaWindowRow', () => {
-  it('shows a projected-by-reset summary for a healthy window', () => {
-    const card = limitCard({ pct_used: 40 });
-    renderWithProviders(
-      <QuotaWindowRow
-        card={card}
-        siblings={[card]}
-        forecast={forecastEntry({ projected_pct: 65, glide_pct: 50, status: 'ok' })}
-      />,
-    );
-    expect(screen.getByText(/65% by reset/)).toBeInTheDocument();
-  });
-
-  it('warns with a run-out time when at risk', () => {
-    const card = limitCard({ pct_used: 90 });
-    const hit = new Date(Date.now() + 7_200_000).toISOString();
-    renderWithProviders(
-      <QuotaWindowRow
-        card={card}
-        siblings={[card]}
-        forecast={forecastEntry({ status: 'risk', projected_limit_hit_at: hit })}
-      />,
-    );
-    expect(screen.getByText(/runs out/i)).toBeInTheDocument();
-  });
-
-  it('derives a pacing verdict from glide vs used', () => {
-    const card = limitCard({ pct_used: 80 });
-    renderWithProviders(
-      <QuotaWindowRow
-        card={card}
-        siblings={[card]}
-        forecast={forecastEntry({ glide_pct: 50, projected_pct: 90 })}
-      />,
-    );
-    expect(screen.getByText(/ahead of pace/i)).toBeInTheDocument();
-  });
-
-  it('shows a Stale badge when card.stale is true', () => {
-    const card = limitCard({ pct_used: 40, stale: true });
-    renderWithProviders(
-      <QuotaWindowRow card={card} siblings={[card]} forecast={null} />,
-    );
-    expect(screen.getByText('Stale')).toBeInTheDocument();
-  });
-
-  it('explains why in the Stale badge tooltip when the backend gave a reason', () => {
-    const card = limitCard({
-      pct_used: 40,
-      stale: true,
-      detail: '⚠ Collection failing (login expired — waiting for its machine) — 40% used',
-    });
-    renderWithProviders(<QuotaWindowRow card={card} siblings={[card]} forecast={null} />);
-    expect(screen.getByText('Stale')).toHaveAttribute(
-      'title',
-      expect.stringContaining('login expired — waiting for its machine'),
-    );
-  });
-
-  it('keeps the generic Stale tooltip when there is no reason', () => {
-    const card = limitCard({ pct_used: 40, stale: true });
-    renderWithProviders(<QuotaWindowRow card={card} siblings={[card]} forecast={null} />);
-    expect(screen.getByText('Stale')).toHaveAttribute(
-      'title',
-      'Collection failing — showing cached data',
-    );
-  });
-
-  it('shows a Stale badge when collection_failing is true without stale', () => {
-    const card = limitCard({ pct_used: 40, collection_failing: true });
-    renderWithProviders(
-      <QuotaWindowRow card={card} siblings={[card]} forecast={null} />,
-    );
-    expect(screen.getByText('Stale')).toBeInTheDocument();
-  });
-
-  it('does not show a Stale badge for non-stale cards', () => {
-    const card = limitCard({ pct_used: 40 });
-    renderWithProviders(
-      <QuotaWindowRow card={card} siblings={[card]} forecast={null} />,
-    );
-    expect(screen.queryByText('Stale')).not.toBeInTheDocument();
   });
 });
 

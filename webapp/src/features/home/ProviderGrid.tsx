@@ -32,6 +32,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { Countdown } from '@/components/ui/Countdown';
 import { Gauge } from '@/components/ui/Gauge';
+import { GaugeLegend } from '@/components/ui/GaugeLegend';
 import { ProviderGlyph } from '@/components/ui/ProviderGlyph';
 import { StatusDot } from '@/components/ui/StatusDot';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
@@ -48,13 +49,12 @@ import {
   cardTooltip,
   chipLabel,
   forecastStatus,
-  isUsedUp,
   quotaUsedLabel,
   staleTitle,
   tokenUsageTotal,
   windowLabel,
 } from '@/lib/quota';
-import { formatLocalDateTime } from '@/lib/tz';
+import { windowOutcome } from '@/lib/windowOutcome';
 import { HOME_GRID, providerPath } from './layout';
 import { providerStatus, type RiskItem, type RiskWindow } from './risk';
 
@@ -111,7 +111,13 @@ export function ProviderGrid({
     <section aria-label="All providers" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 className="text-xs font-semibold tracking-wide text-fg-subtle uppercase">Providers</h2>
-        {items.some(showsProjection) ? <BarLegend /> : null}
+        {items.some(showsProjection) ? (
+          <GaugeLegend
+            projection
+            marker="even pace"
+            className="order-last w-full sm:order-none sm:ml-auto sm:w-auto"
+          />
+        ) : null}
         {headerAction}
       </div>
       <DndContext
@@ -153,69 +159,19 @@ function showsProjection(item: RiskItem): boolean {
   });
 }
 
-// What the bars show besides the used part. Hidden from assistive technology:
-// every bar describes its own projection and marker there.
-function BarLegend() {
-  return (
-    <div
-      aria-hidden
-      data-testid="bar-legend"
-      className="order-last flex w-full items-center gap-4 text-[11px] text-fg-subtle sm:order-none sm:ml-auto sm:w-auto"
-    >
-      <span className="flex items-center gap-1.5">
-        <span
-          className="h-2 w-5 rounded-full text-fg-muted"
-          style={{
-            backgroundImage:
-              'repeating-linear-gradient(115deg, currentColor 0 3px, transparent 3px 7px)',
-          }}
-        />
-        expected by reset
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="h-2 w-[3px] rounded-full bg-fg" />
-        even pace
-      </span>
-    </div>
-  );
-}
-
-// A weekday is only clear within the coming week; later than that needs a date.
-function runOutTime(iso: string): string {
-  const withinWeek = Date.parse(iso) - Date.now() < 6 * 86_400_000;
-  return formatLocalDateTime(
-    iso,
-    withinWeek
-      ? { weekday: 'short', hour: '2-digit', minute: '2-digit' }
-      : { month: 'short', day: 'numeric' },
-  );
-}
-
 // Where the lead window is heading, right-aligned under its bar.
 function Outcome({ window }: { window: RiskWindow }) {
-  const { card, forecast } = window;
-  if (card.error_type) return <span className="text-critical">collector error</span>;
-  if (isUsedUp(card)) return <span className="font-medium text-critical">used up</span>;
-  if (forecast?.status === 'risk' && forecast.projected_limit_hit_at) {
-    return (
-      <span className="font-medium text-critical">
-        runs out{' '}
-        {runOutTime(forecast.projected_limit_hit_at)}
-      </span>
-    );
-  }
-  if (forecast?.projected_pct == null) return null;
-  const status = forecastStatus(forecast);
-  const pct = Math.round(forecast.projected_pct);
+  const outcome = windowOutcome(window);
+  if (!outcome) return null;
   return (
     <span
       className={cn(
-        status === 'critical' && 'font-medium text-critical',
-        status === 'warning' && 'font-medium text-warning',
+        outcome.status === 'critical' && 'text-critical',
+        outcome.status === 'warning' && 'text-warning',
+        outcome.status !== 'ok' && !window.card.error_type && 'font-medium',
       )}
     >
-      {/* "100%" reads like running out, but without a risk the quota lasts. */}
-      {pct >= 100 && status !== 'critical' ? 'just lasts until reset' : `${pct}% at reset`}
+      {outcome.text}
     </span>
   );
 }

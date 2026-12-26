@@ -1,32 +1,23 @@
 // Risk model for the home screen: joins /usage/fleet (current gauge state)
 // with /usage/forecast (trajectory) and answers two questions per account:
 // "which window needs me most?" (the ranking) and "can I still use it?" (the
-// used-up state).
-//
-// A window is urgent when its gauge is already hot (quota thresholds / low
-// positive balance / error card) or its forecast runs out before the reset. A
-// reported zero on a spend-only card is ignored.
+// used-up state). The ranking itself is rankWindows() in lib/quota.ts, which the
+// provider page shares.
 
-import type { FleetEntry, ForecastEntry, ForecastStatus, LimitCard } from '@/api/types';
+import type { FleetEntry, ForecastEntry, LimitCard } from '@/api/types';
 import { maskAccountId } from '@/lib/accountDisplay';
 import {
   cardKind,
-  cardPct,
   cardStale,
-  cardStatus,
-  findForecast,
+  compareUrgency,
   isUsedUp,
+  rankWindows,
   type QuotaStatus,
+  type RiskLevel,
+  type RiskWindow,
 } from '@/lib/quota';
 
-export type RiskLevel = 'critical' | 'warning' | 'ok';
-
-export interface RiskWindow {
-  card: LimitCard;
-  forecast: ForecastEntry | null;
-  level: RiskLevel; // combined gauge+forecast severity
-  status: QuotaStatus; // gauge status only
-}
+export type { RiskWindow };
 
 // An account nobody can use right now, and the window it waits for.
 export interface UsedUpState {
@@ -45,25 +36,6 @@ export interface RiskItem {
   accountName: string | null;
 }
 
-const FORECAST_SEVERITY: Partial<Record<ForecastStatus, RiskLevel>> = {
-  exhausted: 'critical',
-  risk: 'critical',
-  near_limit: 'warning',
-  warn: 'warning',
-};
-
-const LEVEL_RANK: Record<RiskLevel, number> = { critical: 2, warning: 1, ok: 0 };
-
-// A balance-only pay-as-you-go card has no quota percentage or configured
-// spending cap. A reported zero balance is still useful card information, but
-// it should not be treated as quota exhaustion in the home risk rail.
-function isZeroBalanceSpendCard(card: LimitCard): boolean {
-  if (cardKind(card) !== 'spend' || card.error_type) return false;
-  const digits = card.remaining?.match(/\d/g);
-  if (!digits || digits.length === 0) return false;
-  return digits.every((digit) => digit === '0');
-}
-
 // Compute the per-account forecasts keyed on (provider_id, account_id) so we
 // can look them up without rescanning the full list per-card.
 function accountForecasts(
@@ -73,45 +45,6 @@ function accountForecasts(
   return forecasts.filter(
     (f) => f.provider_id === entry.provider_id && f.account_id === entry.account_id,
   );
-}
-
-// Combined severity for a single window card + its matched forecast.
-function windowLevel(card: LimitCard, forecast: ForecastEntry | null): RiskLevel {
-  // Keep error cards visible and let genuine forecast signals still qualify.
-  // Only suppress health-derived risk for an unbounded spend card at zero.
-  const gs = isZeroBalanceSpendCard(card) ? 'unknown' : cardStatus(card);
-  let level: RiskLevel = 'ok';
-  if (gs === 'critical') level = 'critical';
-  else if (gs === 'warning') level = 'warning';
-  const forecastLevel = forecast ? (FORECAST_SEVERITY[forecast.status] ?? 'ok') : 'ok';
-  if (LEVEL_RANK[forecastLevel] > LEVEL_RANK[level]) level = forecastLevel;
-  return level;
-}
-
-function windowScore(window: RiskWindow): number {
-  return (
-    LEVEL_RANK[window.level] * 1000 +
-    Math.max(cardPct(window.card) ?? 0, window.forecast?.projected_pct ?? 0)
-  );
-}
-
-// When the window hits its limit: 0 when it already has, Infinity when no
-// forecast says so.
-function limitHitTime({ card, forecast }: RiskWindow): number {
-  if (isUsedUp(card)) return 0;
-  const time = forecast?.projected_limit_hit_at
-    ? Date.parse(forecast.projected_limit_hit_at)
-    : NaN;
-  return Number.isNaN(time) ? Infinity : time;
-}
-
-// Most urgent first. Every window that runs out is projected to exactly 100%,
-// so the score ties for them and the time decides: the sooner one goes first.
-function compareUrgency(a: RiskWindow, b: RiskWindow): number {
-  const score = windowScore(b) - windowScore(a);
-  if (score !== 0) return score;
-  const [timeA, timeB] = [limitHitTime(a), limitHitTime(b)];
-  return timeA === timeB ? 0 : timeA - timeB;
 }
 
 // The part of an account a window limits: one model, one pool, or ('') all of
@@ -185,14 +118,7 @@ function accountName(entry: FleetEntry): string | null {
 export function buildRiskItems(fleet: FleetEntry[], forecasts: ForecastEntry[]): RiskItem[] {
   return fleet.map((entry) => {
     const acctForecasts = accountForecasts(entry, forecasts);
-    // sort() is stable, so equal windows keep the server's order and the
-    // critical gauge stays in front.
-    const windows = [entry.critical_gauge, ...entry.secondary_limits]
-      .map((card): RiskWindow => {
-        const forecast = findForecast(card, acctForecasts);
-        return { card, forecast, level: windowLevel(card, forecast), status: cardStatus(card) };
-      })
-      .sort(compareUrgency);
+    const windows = rankWindows([entry.critical_gauge, ...entry.secondary_limits], acctForecasts);
     const lead = windows[0];
     const severalAccounts =
       fleet.filter((other) => other.provider_id === entry.provider_id).length > 1;

@@ -73,6 +73,20 @@ describe('Gauge', () => {
     expect(cNull.querySelector('[title*="glide-path"]')).toBeNull();
   });
 
+  it('lets the headline marker reach outside the clipped track', () => {
+    const { container, rerender } = render(<Gauge pct={50} status="ok" size="2xl" glide={70} />);
+    const meter = screen.getByRole('meter');
+    expect(meter).toHaveClass('h-[18px]');
+    expect(meter).not.toHaveClass('overflow-hidden');
+    expect(fill(container)).toHaveClass('overflow-hidden');
+    const marker = container.querySelector('[title*="glide-path"]') as HTMLElement;
+    expect(marker.parentElement).toBe(meter);
+    expect(marker).toHaveStyle({ left: '70%' });
+
+    rerender(<Gauge pct={50} status="ok" size="2xl" />);
+    expect(container.querySelector('[title*="glide-path"]')).toBeNull();
+  });
+
   describe('projection', () => {
     const hatch = () => screen.queryByTestId('gauge-projection');
 

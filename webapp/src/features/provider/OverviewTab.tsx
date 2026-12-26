@@ -2,9 +2,8 @@ import { CreditBreakdown } from '@/components/ui/CreditBreakdown';
 import { FreeModels } from '@/components/ui/FreeModels';
 import { UntrackedSpendNote } from '@/components/ui/UntrackedSpendNote';
 // Overview: "how am I doing right now?" — a KPI strip, any anomaly/error
-// alerts, the quota-window gauges, and a compact fill trajectory for the
-// critical window so the answer to "am I on pace?" is visible without a tab
-// switch.
+// alerts, and the quota card: the most urgent window with its trajectory, so
+// the answer to "am I on pace?" is visible without a tab switch.
 
 import { useMemo } from 'react';
 import type { CumulativeBucket, CumulativeModelBucket, FleetEntry } from '@/api/types';
@@ -16,10 +15,9 @@ import { useUsageSource } from '@/hooks/useUsageSource';
 import { ModelDonut } from '@/components/charts/ModelDonut';
 import { TokenBar } from '@/components/charts/TokenBar';
 import { TokenDonut } from '@/components/charts/TokenDonut';
-import { TrajectoryChart } from '@/components/charts/TrajectoryChart';
 import { hasTokenData, sumTokens } from '@/lib/cumulative';
-import { formatNumber, formatPct, formatTokens } from '@/lib/format';
-import { cardKind, findForecast } from '@/lib/quota';
+import { formatNumber, formatTokens } from '@/lib/format';
+import { cardKind } from '@/lib/quota';
 import { sourceAppLabel } from '@/lib/sourceApps';
 import { relabelSidecarSplit, useSidecarNames } from '@/features/fleet/queries';
 import { CostOutlookCard } from './CostOutlookCard';
@@ -27,7 +25,7 @@ import { ProviderErrorBanner } from './ProviderErrorBanner';
 import { ProviderAnomalies } from './ProviderAnomalies';
 import { ProviderKpis } from './ProviderKpis';
 import { ProviderTrendCard } from './ProviderTrendCard';
-import { QuotaWindowRow } from './QuotaWindowRow';
+import { QuotaCard } from './QuotaCard';
 import { RecentSessions } from './RecentSessions';
 import { getSourceSplitConfig } from './sourceSplitConfig';
 import type { TabScope } from './period';
@@ -70,19 +68,8 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
       ? monthCumulative
       : rangeCumulative;
   const scopeLabel = scope.label;
-  const cards = [entry.critical_gauge, ...entry.secondary_limits];
   const kind = cardKind(entry.critical_gauge);
   const isDesktop = useIsDesktop();
-
-  // Trajectory for the window we treat as critical. Match on the full card
-  // identity (window_type + variant + model_id) via findForecast, not window_type
-  // alone — providers like Antigravity emit several pools (gemini/frontier/argon)
-  // per window, and a window_type-only match can land on the empty pool's
-  // insufficient-data forecast instead of the gauge's own.
-  const criticalForecast = useMemo(() => {
-    const fs = forecast.data?.forecasts ?? [];
-    return findForecast(entry.critical_gauge, fs);
-  }, [forecast.data, entry.critical_gauge]);
 
   // This scope's bucket for the token-mix donut — same lookup as ProviderKpis,
   // so React Query serves it from cache (no extra request).
@@ -216,7 +203,7 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
   return (
     <div className="flex flex-col gap-4">
       <ProviderKpis entry={entry} scope={scope} excludeCache={excludeCache} />
-      {/* Quota providers show the note under the gauge it explains (QuotaWindowRow). */}
+      {/* Quota providers show the note under the gauge it explains (QuotaCard). */}
       {(kind === 'quota' ? [] : [entry.critical_gauge, ...entry.secondary_limits])
         .filter((card) => card.untracked_spend_usd != null)
         .map((card, i) => <UntrackedSpendNote key={i} card={card} />)}
@@ -239,50 +226,15 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
 
       <FreeModels models={entry.critical_gauge.free_models} />
 
-      {kind === 'quota' && (
-        <>
-          <h2 className="-mb-2 text-sm font-semibold text-fg">Current quota window</h2>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle>Quota windows</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-4">
-                {cards.map((card, i) => (
-                  <QuotaWindowRow
-                    key={`${card.service_name}-${card.window_type}-${i}`}
-                    card={card}
-                    siblings={cards}
-                    forecast={findForecast(card, forecast.data?.forecasts ?? [])}
-                  />
-                ))}
-              </CardContent>
-            </Card>
-
-            <Card className="flex flex-col">
-              <CardHeader>
-                <CardTitle>Current window</CardTitle>
-                {criticalForecast ? (
-                  <span className="text-[11px] text-fg-subtle">
-                    projected {formatPct(criticalForecast.projected_pct)} at reset
-                  </span>
-                ) : null}
-              </CardHeader>
-              <CardContent className="min-h-[11rem] flex-1">
-                {forecast.isPending ? (
-                  <Skeleton className="h-full min-h-[11rem] w-full" />
-                ) : criticalForecast ? (
-                  <TrajectoryChart forecast={criticalForecast} className="h-full min-h-[11rem] w-full" />
-                ) : (
-                  <div className="flex h-full min-h-[11rem] items-center justify-center">
-                    <p className="text-center text-xs text-fg-subtle">No trajectory yet.</p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-        </>
-      )}
+      {kind === 'quota' ? (
+        <QuotaCard
+          // Another account starts on its own most urgent window.
+          key={`${entry.provider_id}:${entry.account_id}`}
+          entry={entry}
+          forecasts={forecast.data?.forecasts ?? []}
+          loading={forecast.isPending}
+        />
+      ) : null}
 
       {kind === 'quota' ? sourceSplitCard : null}
 

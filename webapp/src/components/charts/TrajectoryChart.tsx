@@ -76,6 +76,8 @@ export function TrajectoryChart({
           color: t.axis,
           fontSize: 10,
           fontFamily: t.fontFamily,
+          // Narrow charts have no room for every date.
+          hideOverlap: true,
           formatter: (value: number) => formatPoint(value),
         },
       },
