@@ -140,26 +140,6 @@ def test_snapshot_model_stores_per_model_data(session: Session):
     assert result.tokens_cache_read == 100.0
     assert result.tokens_total == 3200.0
 
-
-def test_snapshot_model_cascade_delete(session: Session):
-    """UsageSnapshotModel records must be deleted explicitly - no auto-cascade."""
-    snap = UsageSnapshot(
-        provider_id="opencode",
-        account_id="user1",
-        service_name="OpenCode",
-        health="good",
-        data_source="local",
-    )
-    session.add(snap)
-    session.commit()
-    session.refresh(snap)
-
-    model_record = UsageSnapshotModel(
-        snapshot_id=snap.id,
-        model_id="m2.5-ultra",
-        cost=1.50,
-    )
-    session.add(model_record)
     # Model record still exists after deleting snapshot - must delete explicitly
 
 

@@ -412,22 +412,6 @@ class TestIngestEndpoint:
         assert "default" in response.json().get("detail", "").lower()
 
 
-class TestCollectorOrchestration:
-    """Tests for collector manager and orchestration logic."""
-
-    @pytest.mark.asyncio
-    async def test_concurrent_collector_execution(self):
-        """Test that collectors run concurrently for better performance."""
-        # This test needs revision to properly patch the manager's collect_all method
-        pass
-
-    @pytest.mark.asyncio
-    async def test_collector_timeout_handling(self):
-        """Test that individual collector timeouts don't block others."""
-        # This test needs revision to properly patch the manager's collectors
-        pass
-
-
 class TestResponseValidation:
     """Tests for response schema validation."""
 
@@ -461,23 +445,6 @@ class TestResponseValidation:
 
         with pytest.raises(ValidationError):
             LimitCard(**invalid_card)
-
-
-@pytest.mark.asyncio
-class TestErrorHandling:
-    """Tests for error handling and recovery."""
-
-    async def test_malformed_collector_response(self):
-        """Test graceful handling of malformed collector responses."""
-
-        # This test needs revision to properly patch the manager's collectors
-        pass
-
-    async def test_collector_exception_isolation(self):
-        """Test that one collector exception doesn't crash the orchestrator."""
-
-        # This test needs revision to properly patch the manager's collectors
-        pass
 
 
 class TestSourceRefresh:

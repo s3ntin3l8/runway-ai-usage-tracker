@@ -35,6 +35,10 @@ from scripts.sidecar_pkg.offline_queue import _facade, _sidecar_attr
 
 _pid_file_path: Path | None = None
 
+# How long an empty lock file counts as a starter that has not written its PID yet.
+_EMPTY_LOCK_GRACE_SECONDS = 5.0
+_EMPTY_LOCK_POLL_SECONDS = 0.1
+
 
 def _subprocess_creationflags() -> int:
     """Hide console windows opened by child commands on Windows."""
@@ -152,6 +156,10 @@ def write_pid_file() -> bool:
     Uses O_CREAT|O_EXCL to remove the TOCTOU between "check exists" and
     "write" — two daemons racing here used to be able to both claim the
     file because each saw it absent before either wrote.
+
+    The create and the PID write are two steps, so a lock can be seen empty.
+    A recently modified empty file is waited on and read again; it counts as
+    corrupt only once it is older than ``_EMPTY_LOCK_GRACE_SECONDS``.
     """
     global _pid_file_path
     _pid_file_path = _sidecar_attr("get_pid_file_path")()
@@ -164,7 +172,16 @@ def write_pid_file() -> bool:
         except FileExistsError:
             # Existing PID file — read it and decide whether it's stale.
             try:
-                old_pid = int(_pid_file_path.read_text().strip())
+                content = _pid_file_path.read_text().strip()
+                # abs(): a timestamp far in the future must not hold the lock for good.
+                if not content and (
+                    abs(time.time() - _pid_file_path.stat().st_mtime) < _EMPTY_LOCK_GRACE_SECONDS
+                ):
+                    time.sleep(_EMPTY_LOCK_POLL_SECONDS)
+                    continue
+                old_pid = int(content)
+            except FileNotFoundError:
+                continue  # the holder removed it; try to create it again
             except (OSError, ValueError):
                 # Corrupt file: remove and retry.
                 try:

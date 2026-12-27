@@ -10,11 +10,11 @@ import {
   formatRangeLabel,
   isLiveMonth as rangeSpansLiveMonth,
   monthAligned,
-  resolveRange,
+  queryRange,
   serializeRangeParam,
   type DateRangeValue,
+  type QueryRange,
 } from '@/lib/timeRange';
-import type { DateRange } from './queries';
 
 export interface TabScope {
   /** The picker's value — the single source of truth for every widget. */
@@ -23,8 +23,8 @@ export interface TabScope {
   key: string;
   /** Display label: 'Last 7 days' | 'September 2026' | 'Sep 1 – Sep 27'. */
   label: string;
-  /** [since, until) instants bounding the scope, for range-scoped queries. */
-  range: DateRange;
+  /** Bounds range-scoped queries; a rolling window moves with the clock. */
+  range: QueryRange;
   /** True only when the scope spans the live calendar month — gates
    * forward-looking projections and the live cumulative bucket. */
   isLiveMonth: boolean;
@@ -48,7 +48,7 @@ export function resolveScope(value: DateRangeValue | null | undefined): TabScope
     value: v,
     key: serializeRangeParam(v) ?? `${v.days ?? 7}d`,
     label: formatRangeLabel(v),
-    range: resolveRange(v),
+    range: queryRange(v),
     isLiveMonth: rangeSpansLiveMonth(v),
     ...(aligned ? { periodKey: monthKey(aligned.year, aligned.month) } : {}),
   };

@@ -218,6 +218,13 @@ def update_webhook(
             select(WebhookCredentialAlert).where(WebhookCredentialAlert.webhook_id == webhook_id)
         ).all():
             session.delete(alert)
+    # Likewise for the threshold alert: once the condition it fired on changes,
+    # a kept last_fired_at would silence the new one until usage recovered.
+    threshold_changed = updates.get("threshold_pct", config.threshold_pct) != config.threshold_pct
+    url_changed = updates.get("url", config.url) != config.url
+    reactivated = updates.get("active") is True and not config.active
+    if account_changed or threshold_changed or url_changed or reactivated:
+        config.last_fired_at = None
     for key, value in updates.items():
         setattr(config, key, value)
     session.add(config)

@@ -591,6 +591,7 @@ class KimiCodingCollector(BaseCollector):
 
         # Primary: GetUsages (5h counts + weekly counts).
         usage_data: dict[str, Any] = {}
+        usage_answered = False
         try:
             resp = await http_request_with_retry(
                 client,
@@ -611,6 +612,7 @@ class KimiCodingCollector(BaseCollector):
                 ]
             if resp.status_code == 200:
                 usage_data = resp.json()
+                usage_answered = True
                 if input_source == self.INPUT_SOURCE_SIDECAR:
                     self._note_cookie_subject(token)
         except (httpx.RequestError, ValueError, KeyError, TypeError):
@@ -645,6 +647,13 @@ class KimiCodingCollector(BaseCollector):
             # weekly suppression is inactive on this fallback (goods_version is
             # unknown), so a V2 plan may briefly show the vestigial weekly card.
             logger.debug("Kimi web GetSubscription failed", exc_info=True)
+
+        if not usage_answered and not stats_data:
+            # An outage, not an empty plan: a healthy card here would retire the
+            # account's real ones.
+            return [
+                error_card("Kimi Coding", "🌙", "API Collection Failed", error_type="api_error")
+            ]
 
         cards = self._parse_web_response(usage_data, stats_data, input_source, goods_version)
         if plan_title:

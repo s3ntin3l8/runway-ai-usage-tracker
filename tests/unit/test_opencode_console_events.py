@@ -47,6 +47,15 @@ def holes(state):
 
 
 class TestMapping:
+    def test_negative_token_counts_are_clamped_to_zero(self):
+        event = console.event_from_item(
+            item(inputTokens=-1000, outputTokens=-200, reasoningTokens=-50, cacheReadTokens=-500),
+            "a@example.com",
+        )
+        assert event is not None
+        assert (event.tokens_input, event.tokens_output) == (0, 0)
+        assert (event.tokens_reasoning, event.tokens_cache_read) == (0, 0)
+
     def test_a_finished_go_request_becomes_a_message_event(self):
         event = console.event_from_item(item(), "a@example.com")
         assert event is not None

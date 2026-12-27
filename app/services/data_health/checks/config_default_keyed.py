@@ -35,6 +35,7 @@ from app.services.maintenance.event_reassign import (
     apply_reassign_default,
     plan_reassign_default,
 )
+from app.services.source_controls_rev import reserve_source_writes
 
 _NOT_A_REAL_LABEL = {"default", ""}
 
@@ -322,6 +323,7 @@ class ConfigDefaultKeyedCheck(Check):
     ) -> tuple[FixResult, list[AsyncHook]]:
         provider_id, *rest = group_key.split(":", 1)
         source_account_id = rest[0] if rest else None
+        reserve_source_writes(session)  # before the first read: see apply_rekey_config
         source = _find_row(session, provider_id, source_account_id)
         if source is None:
             raise ValueError(f"No rekeyable provider_config found for {provider_id!r}")

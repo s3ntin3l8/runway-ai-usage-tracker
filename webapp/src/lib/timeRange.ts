@@ -154,6 +154,31 @@ export function resolveRange(v: DateRangeValue): { since: string; until: string 
   return resolveRange(DEFAULT_RANGE);
 }
 
+/**
+ * A range as the query hooks take it: `key` identifies it in a query key,
+ * `resolve` gives the instants and belongs inside the query function.
+ */
+export interface QueryRange {
+  key: readonly string[];
+  resolve: () => { since: string; until: string };
+}
+
+/** A range whose instants do not move. */
+export function fixedRange(bounds: { since: string; until: string }): QueryRange {
+  return { key: [bounds.since, bounds.until], resolve: () => bounds };
+}
+
+/**
+ * A rolling window is keyed by its size, so a re-render is not a new query and
+ * each fetch ends at the time it is made. An absolute span is keyed by its
+ * instants, so a timezone change is a new query.
+ */
+export function queryRange(v: DateRangeValue): QueryRange {
+  if (isAbsolute(v)) return fixedRange(resolveRange(v));
+  const rolling = isRolling(v) ? v : DEFAULT_RANGE;
+  return { key: [`${rolling.days}d`], resolve: () => resolveRange(rolling) };
+}
+
 /** API query params for a range: `{ days }` or `{ since, until }`. */
 export function rangeQueryParams(v: DateRangeValue): Record<string, unknown> {
   if (isRolling(v) && v.days != null) return { days: v.days };

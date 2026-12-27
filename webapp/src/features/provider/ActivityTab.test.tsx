@@ -144,7 +144,7 @@ describe('ActivityTab', () => {
 
     await waitFor(() =>
       expect(api.fetchHeatmap).toHaveBeenCalledWith(
-        expect.objectContaining({ since: period.range.since, until: period.range.until }),
+        expect.objectContaining({ since: period.range.resolve().since, until: period.range.resolve().until }),
       ),
     );
     // A past month reads the tz-correct month-scoped cumulative bucket.
@@ -152,7 +152,7 @@ describe('ActivityTab', () => {
       expect.objectContaining({ period_type: 'month', period_key: '2026-01' }),
     );
     expect(api.fetchSessions).toHaveBeenCalledWith(
-      expect.objectContaining({ since: period.range.since, until: period.range.until }),
+      expect.objectContaining({ since: period.range.resolve().since, until: period.range.resolve().until }),
     );
   });
 
@@ -160,6 +160,8 @@ describe('ActivityTab', () => {
     vi.mocked(api.fetchCumulative).mockResolvedValue(cumulativeResponse());
     vi.mocked(api.fetchHeatmap).mockResolvedValue(heatmapResponse(true));
     vi.mocked(api.fetchSessions).mockResolvedValue({ sessions: [] });
+    // A rolling window ends at the time of the fetch: hold the clock to compare.
+    vi.useFakeTimers({ toFake: ['Date'] });
     const scope = rollingScope(30);
     renderWithProviders(
       <ActivityTab providerId="anthropic" accountId="me@example.com" scope={scope} />,
@@ -169,15 +171,16 @@ describe('ActivityTab', () => {
     // reading a calendar-month bucket.
     await waitFor(() =>
       expect(api.fetchCumulative).toHaveBeenCalledWith(
-        expect.objectContaining({ since: scope.range.since, until: scope.range.until }),
+        expect.objectContaining({ since: scope.range.resolve().since, until: scope.range.resolve().until }),
       ),
     );
     expect(api.fetchCumulative).not.toHaveBeenCalledWith(
       expect.objectContaining({ period_type: 'month' }),
     );
     expect(api.fetchHeatmap).toHaveBeenCalledWith(
-      expect.objectContaining({ since: scope.range.since, until: scope.range.until }),
+      expect.objectContaining({ since: scope.range.resolve().since, until: scope.range.resolve().until }),
     );
     expect((await screen.findAllByText(/Last 30 days/)).length).toBeGreaterThan(0);
+    vi.useRealTimers();
   });
 });
