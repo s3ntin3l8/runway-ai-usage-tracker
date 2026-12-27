@@ -44,8 +44,6 @@ def test_turn_appended_during_scan_arrives_in_second_cycle(
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    # Other tests on this worker may leave payloads in the shared offline queue.
-    monkeypatch.setattr(sidecar, "get_queue_dir", lambda: tmp_path / "queue")
     now = datetime.now(UTC)
     old, late, newer = now - timedelta(hours=1), now, now + timedelta(seconds=1)
     first, second = tmp_path / "session-a.jsonl", tmp_path / "session-b.jsonl"
