@@ -108,7 +108,8 @@ export interface AuditEntry {
 }
 
 export interface DashboardLayout {
-  provider_order: string[];
+  provider_order: string[]; // provider ids, set in Settings
+  account_order: string[]; // "provider:account" keys, set on Home
   card_orders: Record<string, string[]>;
 }
 

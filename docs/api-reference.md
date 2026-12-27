@@ -251,8 +251,8 @@ The grouped pending-events response reports `total_events` across the full queue
 | `GET` | `/api/v1/system/sidecar-downloads` | Public | Cached GitHub release assets for the Fleet page's *Add sidecar* card; `?channel=stable\|beta\|edge` |
 | `GET` | `/api/v1/system/app-config` | Admin | Global app config: `sidecar_update_channel`, `sidecar_auto_update`, `sidecar_keep_alive_default` (the fleet-wide keep-alive default), `sidecar_claude_telemetry_default` (fleet-wide Claude Code telemetry opt-in, default `false`), `claude_cloud_collector_enabled` (`true` / `false`, or `null` so `CLAUDE_CLOUD_COLLECTOR_ENABLED` decides; a `PUT` applies without a restart and deletes no events) with the read-only `claude_cloud_collector_effective`, and `worktree_patterns` (`string[]`; `PUT` replaces the list, `[]` clears it, an invalid entry is `400`) with the read-only `worktree_builtin_patterns` |
 | `PUT` | `/api/v1/system/app-config` | Admin | Update the global app config; omitted fields in a `PUT` keep their stored value |
-| `GET` | `/api/v1/system/dashboard-layout` | Admin | Persisted dashboard layout |
-| `PUT` | `/api/v1/system/dashboard-layout` | Admin | Update the persisted dashboard layout |
+| `GET` | `/api/v1/system/dashboard-layout` | Admin | Persisted dashboard layout: `provider_order` (provider ids, set in Settings), `account_order` (`provider:account` keys, set on Home; without one Home follows `provider_order`) and `card_orders` |
+| `PUT` | `/api/v1/system/dashboard-layout` | Admin | Update the persisted dashboard layout; omitted fields keep their stored value |
 | `POST` | `/api/v1/system/force-collect` | Admin | Trigger immediate collection cycle, fan out to sidecars |
 | `POST` | `/api/v1/system/cleanup` | Admin | Prune stale records and inactive sidecars |
 | `POST` | `/api/v1/system/wake` | Admin | Reset dormancy, restore normal polling |

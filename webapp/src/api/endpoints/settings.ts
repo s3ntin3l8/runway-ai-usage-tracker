@@ -46,7 +46,8 @@ export const putAppConfig = (body: Partial<AppConfig>) =>
 
 export const getDashboardLayout = () => api<DashboardLayout>('/api/v1/system/dashboard-layout');
 
-export const putDashboardLayout = (layout: DashboardLayout) =>
+// Omitted fields keep their stored value on the server.
+export const putDashboardLayout = (layout: Partial<DashboardLayout>) =>
   api<{ status: string }>('/api/v1/system/dashboard-layout', {
     method: 'PUT',
     body: JSON.stringify(layout),

@@ -6,6 +6,7 @@
 
 import type { FleetEntry, ForecastEntry, LimitCard } from '@/api/types';
 import { maskAccountId } from '@/lib/accountDisplay';
+import { providerFamilyId } from '@/lib/providerFamilies';
 import {
   cardKind,
   cardStale,
@@ -180,14 +181,18 @@ export function mergeVisibleOrder(allKeys: string[], visibleKeys: string[]): str
   return allKeys.map((key) => (visible.has(key) ? (next.next().value ?? key) : key));
 }
 
-// Apply the persisted provider_order, appending unknown entries at the end
-// in their server order.
-export function applyLayoutOrder(items: RiskItem[], order: string[] | undefined): RiskItem[] {
-  if (!order || order.length === 0) return items;
+// Apply the saved account order; without one, the provider order from Settings.
+// Unknown entries go to the end in their server order.
+export function applyLayoutOrder(
+  items: RiskItem[],
+  accountOrder: string[] | undefined,
+  providerOrder?: string[],
+): RiskItem[] {
+  const byAccount = !!accountOrder?.length;
+  const order = byAccount ? accountOrder : (providerOrder ?? []).map(providerFamilyId);
+  if (order.length === 0) return items;
   const rank = new Map(order.map((key, i) => [key, i]));
-  return [...items].sort((a, b) => {
-    const ra = rank.get(a.key) ?? order.length;
-    const rb = rank.get(b.key) ?? order.length;
-    return ra - rb;
-  });
+  const rankOf = (item: RiskItem) =>
+    rank.get(byAccount ? item.key : providerFamilyId(item.entry.provider_id)) ?? order.length;
+  return [...items].sort((a, b) => rankOf(a) - rankOf(b));
 }

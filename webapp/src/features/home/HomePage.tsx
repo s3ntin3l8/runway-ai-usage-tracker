@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { Archive, CircleCheck, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { putDashboardLayout } from '@/api/endpoints';
+import type { DashboardLayout } from '@/api/types';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { ExcludeCacheToggle } from '@/components/ui/ExcludeCacheToggle';
@@ -116,7 +117,7 @@ export function HomePage() {
     [fleet.data, forecast.data],
   );
   const ordered = useMemo(
-    () => applyLayoutOrder(items, layout.data?.provider_order),
+    () => applyLayoutOrder(items, layout.data?.account_order, layout.data?.provider_order),
     [items, layout.data],
   );
   const [order, setOrder] = useHomeOrder();
@@ -129,23 +130,19 @@ export function HomePage() {
   const allClear = items.every((i) => i.usedUp === null && i.level === 'ok');
 
   const saveOrder = useMutation({
-    mutationFn: (orderedKeys: string[]) =>
-      putDashboardLayout({
-        provider_order: orderedKeys,
-        card_orders: layout.data?.card_orders ?? {},
-      }),
+    mutationFn: (orderedKeys: string[]) => putDashboardLayout({ account_order: orderedKeys }),
     onMutate: async (orderedKeys) => {
       // Optimistic: the grid order is exactly what the user just dropped.
       await queryClient.cancelQueries({ queryKey: ['system', 'dashboard-layout'] });
-      queryClient.setQueryData(['system', 'dashboard-layout'], {
-        provider_order: orderedKeys,
-        card_orders: layout.data?.card_orders ?? {},
-      });
+      queryClient.setQueryData(
+        ['system', 'dashboard-layout'],
+        (prev: DashboardLayout | undefined) => prev && { ...prev, account_order: orderedKeys },
+      );
     },
     onError: () => {
       toast.error('Could not save the layout');
-      void queryClient.invalidateQueries({ queryKey: ['system', 'dashboard-layout'] });
     },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['system', 'dashboard-layout'] }),
   });
 
   const collect = useForceCollect();

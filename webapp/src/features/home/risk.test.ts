@@ -375,6 +375,20 @@ describe('applyLayoutOrder', () => {
     const ordered = applyLayoutOrder(items, ['b:default', 'a:default']);
     expect(ordered.map((i) => i.entry.provider_id)).toEqual(['b', 'a', 'c']);
   });
+
+  it('falls back to the provider order when there is no account order', () => {
+    const items = buildRiskItems([entry('a', 1), entry('b', 2), entry('c', 3)], []);
+    const ids = (account: string[], provider: string[]) =>
+      applyLayoutOrder(items, account, provider).map((i) => i.entry.provider_id);
+    expect(ids([], ['c', 'a'])).toEqual(['c', 'a', 'b']);
+    expect(ids(['b:default'], ['c', 'a'])).toEqual(['b', 'a', 'c']);
+  });
+
+  it('places a Claude Console account with the Claude family', () => {
+    const items = buildRiskItems([entry('a', 1), entry('anthropic_console', 2)], []);
+    const ordered = applyLayoutOrder(items, [], ['anthropic', 'a']);
+    expect(ordered.map((i) => i.entry.provider_id)).toEqual(['anthropic_console', 'a']);
+  });
 });
 
 describe('mergeVisibleOrder', () => {

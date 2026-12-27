@@ -89,7 +89,7 @@ describe('ProvidersSection', () => {
     vi.mocked(api.fetchProviderConfigs).mockResolvedValue({
       providers: [provider({ account_count: 0, accounts: [] })],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     expect(await screen.findByText('No providers configured')).toBeInTheDocument();
@@ -103,7 +103,7 @@ describe('ProvidersSection', () => {
 
   it('surfaces pending credential assignment above the provider list', async () => {
     vi.mocked(api.fetchProviderConfigs).mockResolvedValue({ providers: [provider()] });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     vi.mocked(api.fetchUntaggedCredentials).mockResolvedValue({
       items: [
         {
@@ -161,7 +161,7 @@ describe('ProvidersSection', () => {
         }),
       ],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     let tagSubmitted = false;
     vi.mocked(api.fetchUntaggedCredentials).mockImplementation(async () => {
       if (tagSubmitted) return { items: [], counts_by_sidecar: { laptop: 0 } };
@@ -203,7 +203,7 @@ describe('ProvidersSection', () => {
         }),
       ],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     expect(await screen.findByText('Claude')).toBeInTheDocument();
@@ -220,7 +220,7 @@ describe('ProvidersSection', () => {
         provider({ provider_id: 'openrouter', name: 'OpenRouter' }),
       ],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     vi.mocked(api.fetchCredentialInventory).mockResolvedValue({
       providers: [
         {
@@ -274,7 +274,7 @@ describe('ProvidersSection', () => {
         }),
       ],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     // The name shows twice: on the provider card and on its row in the
@@ -309,7 +309,7 @@ describe('ProvidersSection', () => {
         }),
       ],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     expect((await screen.findAllByText('Kimi Coding')).length).toBe(2);
@@ -327,7 +327,7 @@ describe('ProvidersSection', () => {
         ],
       })],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
     renderV2(<ProvidersSection />);
 
@@ -351,7 +351,7 @@ describe('ProvidersSection', () => {
         ],
       })],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     vi.mocked(api.putProviderConfig).mockRejectedValue(foreignError('Server refused the restore'));
     renderV2(<ProvidersSection />);
 
@@ -379,7 +379,7 @@ describe('ProvidersSection', () => {
         ],
       })],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     expect(await screen.findByText('Merged accounts (1)')).toBeInTheDocument();
@@ -416,7 +416,7 @@ describe('ProvidersSection', () => {
         ],
       })],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     expect(await screen.findByText('Merged accounts (1)')).toBeInTheDocument();
@@ -450,7 +450,7 @@ describe('ProvidersSection', () => {
         ],
       })],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     vi.mocked(api.deleteProviderConfig).mockResolvedValue({ status: 'ok' });
     renderV2(<ProvidersSection />);
 
@@ -481,7 +481,7 @@ describe('ProvidersSection', () => {
         ],
       })],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     vi.mocked(api.previewAccountUnmerge).mockResolvedValue({
       provider_id: 'claude',
       source_account_id: 'alice@example.com',
@@ -528,7 +528,7 @@ describe('ProvidersSection', () => {
         ],
       })],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     vi.mocked(api.previewAccountUnmerge).mockResolvedValue({
       provider_id: 'claude',
       source_account_id: 'alice@example.com',
@@ -579,7 +579,7 @@ describe('ProvidersSection', () => {
         ],
       })],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     vi.mocked(api.previewAccountUnmerge).mockRejectedValue(
       foreignError('This merge cannot be reversed: it was recorded before the merge kept a journal.'),
     );
@@ -594,7 +594,7 @@ describe('ProvidersSection', () => {
 
   it('renders no merged section when nothing was merged', async () => {
     vi.mocked(api.fetchProviderConfigs).mockResolvedValue({ providers: [provider()] });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     expect(await screen.findByText('Claude')).toBeInTheDocument();
@@ -624,7 +624,7 @@ describe('ProvidersSection', () => {
         ],
       })],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     vi.mocked(api.deleteProviderConfig).mockResolvedValue({ status: 'permanently_deleted' });
     renderV2(<ProvidersSection />);
 
@@ -656,7 +656,7 @@ describe('ProvidersSection', () => {
         }],
       })],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Delete permanently' }));
@@ -684,7 +684,7 @@ describe('ProvidersSection', () => {
         }],
       })],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     vi.mocked(api.deleteProviderConfig).mockRejectedValue(error);
     renderV2(<ProvidersSection />);
 
@@ -696,7 +696,7 @@ describe('ProvidersSection', () => {
 
   it('opens the detail dialog when a provider card is clicked', async () => {
     vi.mocked(api.fetchProviderConfigs).mockResolvedValue({ providers: [provider()] });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     await userEvent.click(await screen.findByText('Claude'));
@@ -738,7 +738,7 @@ describe('ProvidersSection', () => {
         }),
       ],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     await userEvent.click(await screen.findByText('Claude'));
@@ -765,7 +765,7 @@ describe('ProvidersSection', () => {
         }),
       ],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     await userEvent.click(await screen.findByText('Claude'));
@@ -792,7 +792,7 @@ describe('ProvidersSection', () => {
         }),
       ],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     await userEvent.click(await screen.findByText('Claude'));
@@ -803,7 +803,7 @@ describe('ProvidersSection', () => {
   it('removes an account when the user confirms', async () => {
     vi.mocked(api.fetchProviderConfigs).mockResolvedValue({ providers: [provider()] });
     vi.mocked(api.deleteProviderConfig).mockResolvedValue({ status: 'ok' });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     await userEvent.click(await screen.findByText('Claude'));
@@ -822,7 +822,7 @@ describe('ProvidersSection', () => {
 
   it('opens the wizard when Add provider is clicked (#287)', async () => {
     vi.mocked(api.fetchProviderConfigs).mockResolvedValue({ providers: [provider()] });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     const addBtn = await screen.findByRole('button', { name: /add provider/i });
@@ -836,7 +836,7 @@ describe('ProvidersSection', () => {
 
   it('opens the wizard pre-scoped when Add account is clicked in the detail dialog (#287)', async () => {
     vi.mocked(api.fetchProviderConfigs).mockResolvedValue({ providers: [provider()] });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     await userEvent.click(await screen.findByText('Claude'));
@@ -862,7 +862,7 @@ describe('ProvidersSection', () => {
       provider({ provider_id: 'openrouter', name: 'OpenRouter' }),
     ];
     vi.mocked(api.fetchProviderConfigs).mockResolvedValue({ providers: sixProviders });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     await screen.findByText('Alpha');
@@ -877,7 +877,7 @@ describe('ProvidersSection', () => {
     vi.mocked(api.fetchProviderConfigs).mockResolvedValue({
       providers: [provider({ provider_id: 'gemini', name: 'Gemini', account_count: 1 })],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
     renderV2(<ProvidersSection />);
 
@@ -940,7 +940,7 @@ describe('ProvidersSection', () => {
         }),
       ],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     expect(await screen.findByText('Antigravity')).toBeInTheDocument();
@@ -952,7 +952,7 @@ describe('ProvidersSection', () => {
   it('opens the per-account edit dialog and saves via putProviderConfig', async () => {
     vi.mocked(api.fetchProviderConfigs).mockResolvedValue({ providers: [provider()] });
     vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     await userEvent.click(await screen.findByText('Claude'));
@@ -974,6 +974,7 @@ describe('ProvidersSection', () => {
     });
     vi.mocked(api.getDashboardLayout).mockResolvedValue({
       provider_order: ['a', 'b'],
+      account_order: ['a:default'],
       card_orders: {},
     });
     vi.mocked(api.putDashboardLayout).mockResolvedValue({ status: 'ok' });
@@ -992,14 +993,13 @@ describe('ProvidersSection', () => {
     await waitFor(() =>
       expect(api.putDashboardLayout).toHaveBeenCalledWith({
         provider_order: ['b', 'a'],
-        card_orders: {},
       }),
     );
   });
 
   it('does not call putDashboardLayout when drag ends on the same card (#286)', async () => {
     vi.mocked(api.fetchProviderConfigs).mockResolvedValue({ providers: [provider()] });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     await screen.findByText('Claude');
@@ -1019,7 +1019,7 @@ describe('ProvidersSection', () => {
         provider({ provider_id: 'p2', name: 'Bravo' }),
       ],
     });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderV2(<ProvidersSection />);
 
     await screen.findByText('Alpha');
@@ -1050,7 +1050,7 @@ describe('ProvidersSection Add provider placement', () => {
 
   it('floats Add provider above the bottom navigation and keeps the last row clear', async () => {
     vi.mocked(api.fetchProviderConfigs).mockResolvedValue({ providers: [provider()] });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderWithProviders(<ProvidersSection />, { route: '/settings/providers' });
 
     const add = await screen.findByRole('button', { name: /add provider/i });
@@ -1064,7 +1064,7 @@ describe('ProvidersSection Add provider placement', () => {
   it('keeps Add provider inline on desktop, with no spacer', async () => {
     desktop = true;
     vi.mocked(api.fetchProviderConfigs).mockResolvedValue({ providers: [provider()] });
-    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], card_orders: {} });
+    vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: [], account_order: [], card_orders: {} });
     renderWithProviders(<ProvidersSection />, { route: '/settings/providers' });
 
     const add = await screen.findByRole('button', { name: /add provider/i });
