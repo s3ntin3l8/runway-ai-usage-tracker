@@ -82,6 +82,22 @@ def test_token_values_are_pushed_per_request_as_recorded(tmp_path):
     assert first.tokens_reasoning == 0
 
 
+def test_reasoning_is_split_out_of_output_and_the_event_id_keeps_the_raw_count(tmp_path):
+    usage = [{**DEFAULT_USAGE[0], "reasoning_tokens": 80}]
+    (event,) = _parse(_store(tmp_path, usage=usage), tmp_path)
+    assert event.tokens_output == 123
+    assert event.tokens_reasoning == 80
+    row = usage[0]
+    assert event.event_id == minimax_code.build_event_id(
+        row["session_id"],
+        row["turn_id"],
+        row["ts"],
+        row["input_tokens"],
+        row["output_tokens"],
+        row["cache_read_tokens"],
+    )
+
+
 def test_cost_is_left_to_the_server_pricing_table(tmp_path):
     db_path = _store(tmp_path)
     events = _parse(db_path, tmp_path)

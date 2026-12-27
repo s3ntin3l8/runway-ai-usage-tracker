@@ -420,7 +420,12 @@ def parse_hermes_events(
                             cwd=row["cwd"] or None,
                             git_branch=row["git_branch"] or None,
                             tokens_input=delta_in,
-                            tokens_output=delta_out,
+                            # Hermes stores the provider's output count, which includes
+                            # reasoning (agent/usage_pricing.py; its Gemini adapter adds
+                            # thoughts into completion_tokens, older ones reported no
+                            # reasoning). Buckets are disjoint. The watermark keeps the
+                            # raw cumulative counters.
+                            tokens_output=max(0, delta_out - delta_reasoning),
                             tokens_cache_read=delta_cache_read,
                             tokens_cache_create=delta_cache_write,
                             tokens_reasoning=delta_reasoning,

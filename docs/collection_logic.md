@@ -153,6 +153,27 @@ source.
   `-free` / `:free` / `/free` model id as free, and the extractor only strips the
   `minimax/` prefix, so such a suffix survives.
 
+## Token buckets
+
+The token fields of a usage event are **disjoint**: `tokens_input`,
+`tokens_output`, `tokens_cache_read`, `tokens_cache_create` and
+`tokens_reasoning` never count the same token twice. Totals are their sum, and
+the server prices reasoning at the output rate *on top of* output
+(`cost_calculator`). An extractor whose source counts reasoning inside output
+subtracts it (`max(output - reasoning, 0)`).
+
+| Source | Reasoning inside the source's output? | Evidence |
+|---|---|---|
+| Codex | Yes, subtracted | `total_tokens = input_tokens + output_tokens` |
+| Grok (xAI CLI) | Yes, subtracted | `event_extractors/xai.py` |
+| Hermes | Yes, subtracted | `agent/usage_pricing.py` keeps the provider's output count; its Gemini adapter adds thoughts into it |
+| MiniMax Code | Yes, subtracted | ledger `totalTokens` is input + output + cache; reasoning is zero so far |
+| OpenCode (local database) | No, copied | `tokens.total` = input + output + reasoning + cache |
+| Gemini CLI | No, copied | `tokens.total` = input + output + thoughts + tool |
+
+Events stored before an extractor was corrected keep the old buckets: a
+duplicate push never rewrites them.
+
 ## Project labels
 
 Events carry a working directory (`cwd`), `git_branch` and tool names. The

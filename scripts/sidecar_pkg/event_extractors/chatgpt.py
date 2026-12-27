@@ -186,8 +186,13 @@ def parse_chatgpt_events(
                     tokens_cache_read = int(last_usage.get("cached_input_tokens", 0))
                     tokens_cache_write = int(last_usage.get("cache_write_input_tokens", 0))
                     tokens_input = max(0, raw_input - tokens_cache_read - tokens_cache_write)
-                    tokens_output = int(last_usage.get("output_tokens", 0))
+                    # reasoning_output_tokens is a subset of output_tokens
+                    # (total_tokens = input + output); the buckets are disjoint and
+                    # the server prices reasoning on top of output.
                     tokens_reasoning = int(last_usage.get("reasoning_output_tokens", 0))
+                    tokens_output = max(
+                        0, int(last_usage.get("output_tokens", 0)) - tokens_reasoning
+                    )
 
                     # Synthetic event_id: file stem + line number (stable across replays
                     # as long as the file is not rewritten; Codex appends only)
