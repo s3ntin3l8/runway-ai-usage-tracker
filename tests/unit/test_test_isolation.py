@@ -89,7 +89,7 @@ def test_a_serial_run_uses_the_shared_root(tmp_path):
     reason="only meaningful in a parallel worker of an isolated run",
 )
 def test_this_worker_is_running_in_its_own_root():
-    """Under xdist, the paths in use are this worker's."""
+    """Under xdist, this worker was started with its own config root and home."""
     worker = os.environ["PYTEST_XDIST_WORKER"]
     # Read at import: each unit test then gets its own (tests/unit/conftest.py).
     assert _WORKER_CONFIG_DIR.endswith(f"config-{worker}")
