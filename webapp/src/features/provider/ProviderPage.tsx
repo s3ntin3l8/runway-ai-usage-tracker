@@ -1,5 +1,5 @@
 // Provider detail — replaces the v1 modal with a deep-linkable route.
-// /provider/:providerId?account=<account_id>; account defaults to the
+// /provider/:providerId?account=<account_id>; without `?account=` it shows the
 // provider's first fleet entry.
 
 import { useMemo, useState } from 'react';
@@ -123,13 +123,15 @@ export function ProviderPage() {
       ),
     [fleet.data, providerId, accountParam],
   );
-  // A merged-away account does not fall back to another account's entry: the
-  // destination usually has one, and showing its data under the merged-away
-  // account's name would be worse than saying where the account went.
-  const entry = mergedAway
-    ? undefined
-    : (entries.find((e) => e.account_id === accountParam) ?? entries[0]);
-  const accountId = entry?.account_id ?? accountParam ?? 'default';
+  // A named account never falls back to another account's entry: archived,
+  // disabled and merged-away accounts have none, and Collect, Reset and Archive
+  // on this page must act on the account the link names.
+  const entry = accountParam
+    ? mergedAway
+      ? undefined
+      : entries.find((e) => e.account_id === accountParam)
+    : entries[0];
+  const accountId = accountParam || entry?.account_id || 'default';
 
   // Shared time-range picker — `?range=` holds 'Nd' or an absolute
   // 'YYYY-MM-DD_…' span, omitted for the default last-7-days window (mirrors
@@ -179,19 +181,19 @@ export function ProviderPage() {
     ?? false;
 
   const archive = useMutation({
-    // The target state travels with the mutation instead of being read from
-    // `isArchived` inside the callback: the toast's Undo has to send the
-    // provider back to the state it was in, and a captured `isArchived` would
-    // be stale by then.
-    mutationFn: (archived: boolean) =>
-      putProviderConfigForAccount(providerId, accountId, { archived }),
-    onSuccess: (_data, archived) => {
+    // The account and the target state travel with the mutation: by the time the
+    // toast's Undo is clicked, the page may be showing another account.
+    mutationFn: (target: { providerId: string; accountId: string; archived: boolean }) =>
+      putProviderConfigForAccount(target.providerId, target.accountId, {
+        archived: target.archived,
+      }),
+    onSuccess: (_data, target) => {
       void queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
       void queryClient.invalidateQueries({ queryKey: ['usage'] });
-      toast.success(archived ? 'Provider restored' : 'Provider archived', {
+      toast.success(target.archived ? 'Provider archived' : 'Provider restored', {
         action: {
           label: 'Undo',
-          onClick: () => archive.mutate(!archived),
+          onClick: () => archive.mutate({ ...target, archived: !target.archived }),
         },
       });
     },
@@ -229,9 +231,10 @@ export function ProviderPage() {
                 showCache={Boolean(entry && CACHE_AWARE_TABS.has(tab))}
               />
             ) : null}
-            {entries.length > 1 ? (
+            {/* A named account without an entry still offers the live ones. */}
+            {entries.length > (entry ? 1 : 0) && !mergedAway ? (
               <Select
-                value={accountId}
+                value={entry ? accountId : ''}
                 onValueChange={(v) => setSearchParams((prev) => {
                   const p = new URLSearchParams(prev);
                   p.set('account', v);
@@ -241,7 +244,7 @@ export function ProviderPage() {
                 }, { replace: true })}
               >
                 <SelectTrigger className="max-w-44" label="Provider account">
-                  <SelectValue />
+                  <SelectValue placeholder="Choose account" />
                 </SelectTrigger>
                 <SelectContent>
                   {entries.map((e) => (
@@ -336,6 +339,17 @@ export function ProviderPage() {
                 </Button>
               }
             />
+          ) : accountParam && isArchived ? (
+            <EmptyState
+              icon={Archive}
+              title="This account is archived"
+              description="Its usage history is kept. It does not report until you restore it."
+              action={
+                <Button size="sm" onClick={() => setConfirmArchive(true)} loading={archive.isPending}>
+                  Restore
+                </Button>
+              }
+            />
           ) : (
             <EmptyState
               title={
@@ -344,7 +358,7 @@ export function ProviderPage() {
               description={
                 blockedSources.length > 0
                   ? blockedSourceDescription(blockedSources[0])
-                  : `Nothing reported for "${providerId}" yet.`
+                  : `Nothing reported for ${accountParam ? 'this account of ' : ''}"${providerId}" yet.`
               }
               action={
                 <Button size="sm" onClick={() => collect.mutate()} loading={collect.isPending}>
@@ -429,7 +443,7 @@ export function ProviderPage() {
         pending={archive.isPending}
         onConfirm={() => {
           setConfirmArchive(false);
-          archive.mutate(!isArchived);
+          archive.mutate({ providerId, accountId, archived: !isArchived });
         }}
       />
       <ConfirmDialog
