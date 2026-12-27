@@ -54,7 +54,7 @@ def test_shared_database_failure_records_both_targets(monkeypatch, tmp_path, fai
             raise RuntimeError("database unavailable")
         return (
             {
-                "built": (datetime.now(UTC) - timedelta(days=2)).isoformat(),
+                "built": (datetime.now(UTC) - timedelta(days=3)).isoformat(),
                 "valid": True,
                 "from": "https://example.com/?checksum=sha256:" + "a" * 64,
             },

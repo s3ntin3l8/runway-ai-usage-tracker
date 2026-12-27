@@ -320,6 +320,9 @@ class CollectorClaudeIdentity:
             collector.account_label_cache = default_label
         if hasattr(collector, "credential_account_id"):
             collector.credential_account_id = account_id
+        # A collector that caches who its token belongs to must ask again.
+        if callable(forget := getattr(collector, "forget_identity", None)):
+            forget()
         # One source's Retry-After must not set another's backoff.
         if hasattr(collector, "last_retry_after"):
             collector.last_retry_after = None
@@ -639,7 +642,9 @@ class CollectorClaudeIdentity:
             ).first()
             source_sidecar_id = source.sidecar_id
             source_credential_origin = source.credential_origin
-            if existing_target is None:
+            # The default collector proves an already-promoted source again, so the row found
+            # can be the target itself: merging it "into itself" would delete it.
+            if existing_target is None or existing_target is source:
                 source.account_id = target
                 session.add(source)
             else:
