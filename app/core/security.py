@@ -346,7 +346,8 @@ async def require_admin_key(
     legacy `request.state.admin_actor` string) so the audit log can attribute
     the mutation. See `app.services.audit_log`.
     """
-    result = _resolve_without_key(request, x_admin_key, session_cookie)
+    # In a thread: verifying a cookie may read or write the session secret.
+    result = await asyncio.to_thread(_resolve_without_key, request, x_admin_key, session_cookie)
     if not result.authenticated and not await asyncio.to_thread(
         _is_valid_scoped_key, request, x_admin_key
     ):

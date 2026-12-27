@@ -61,3 +61,11 @@ def test_remember_uses_longer_lifetime(monkeypatch):
     monkeypatch.setattr(sessions.settings, "SESSION_REMEMBER_DAYS", 30)
     assert sessions.session_max_age(remember=False) == 12 * 3600
     assert sessions.session_max_age(remember=True) == 30 * 24 * 3600
+
+
+def test_verify_returns_false_when_signer_cannot_load(temp_engine, monkeypatch):
+    def _boom():
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(sessions, "_get_signer", _boom)
+    assert sessions.verify_session("some-token") is False
