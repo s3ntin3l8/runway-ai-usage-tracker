@@ -210,6 +210,18 @@ async def test_collector_uses_pinned_org_and_returns_zero_not_empty():
     assert collector.complete_snapshot(cards)
 
 
+async def test_all_strategies_off_still_ends_in_the_console_error_card():
+    """With nothing enabled the legacy path iterates the fallbacks, which must be a list."""
+    collector = AnthropicConsoleCollector(account_id=ORG_ID)
+    collector.apply_strategy_config([{"id": "web", "enabled": False}])
+
+    with patch.object(collector, "_cookie", return_value=None):
+        async with httpx.AsyncClient() as client:
+            cards = await collector.collect(client)
+
+    assert cards[0]["error_type"] == "missing_config"
+
+
 async def test_failed_console_poll_retains_last_good_balance():
     collector = AnthropicConsoleCollector(account_id=ORG_ID)
     smart = SmartCollector(collector, "Console", ttl=1)

@@ -2,21 +2,37 @@ import asyncio
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
 from app.core.utils import http_request_with_retry
+from app.services.collectors.base import BaseCollector
 from app.services.credential_provider import CredentialMap, credential_provider
 from app.services.token_cache import borrowable_entries, token_cache
 
 logger = logging.getLogger(__name__)
 
 
-class ChatGPTWebOAuthMixin:
+# Type checking only: the mixin is always composed into a collector, so mypy
+# reads the shared attributes from BaseCollector. At runtime it stays a plain class.
+if TYPE_CHECKING:
+    _MixinBase = BaseCollector
+else:
+    _MixinBase = object
+
+
+class ChatGPTWebOAuthMixin(_MixinBase):
     """Mixin for ChatGPT authentication and token management."""
 
-    async def _get_auth_data(self, client: httpx.AsyncClient) -> dict[str, Any]:
+    # In-memory session state, initialised by ChatGPTCollector.
+    _refreshed_token: str | None
+    _refreshed_for: tuple[str, str] | None
+    _refreshed_token_expiry: datetime | None
+    _refreshed_input_source: str
+    _device_id: str
+
+    async def _get_auth_data(self, client: httpx.AsyncClient | None) -> dict[str, Any]:
         """
         Retrieve ChatGPT auth with priority: Instance Cache -> OAUTH -> Global Cache -> Browser Cookies.
         """
@@ -26,8 +42,8 @@ class ChatGPTWebOAuthMixin:
         pinned = token_cache.selected_source("chatgpt")
         if (
             getattr(self, "_refreshed_token", None)
-            and getattr(self, "_refreshed_token_expiry", None)
-            and now < self._refreshed_token_expiry
+            and (expiry := getattr(self, "_refreshed_token_expiry", None))
+            and now < expiry
             # A bearer minted from one source's cookie must never serve another source.
             and getattr(self, "_refreshed_for", None) == pinned
         ):

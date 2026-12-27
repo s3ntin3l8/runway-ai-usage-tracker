@@ -131,7 +131,7 @@ class AnthropicConsoleCollector(BaseCollector):
                 )
             ]
 
-    async def _fallback_strategies(self) -> list[Any]:
+    def _fallback_strategies(self) -> list[Any]:
         return []
 
     async def _error_handler(self) -> list[dict[str, Any]]:
