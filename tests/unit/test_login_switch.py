@@ -172,8 +172,9 @@ def test_streamed_turn_is_priced_as_its_own_account_after_a_switch(session, monk
     for account, tokens in ((A, 10), (B, 50)):
         push = _push(account, "local", tokens, source_app="claude_code", streamed_usage=True)
         EventIngestor(session).ingest([push], sidecar_id="laptop")
-    # The last call prices B's replay of the row that stays with A.
-    assert priced[-1] == "subscription"
+    # A's insert, then B's replay: priced as B for the insert attempt, then
+    # again as A for the row that stays with A.
+    assert priced == ["subscription", "payg", "subscription"]
 
 
 def _claude_turn(home: Path, name: str, age: timedelta) -> None:
