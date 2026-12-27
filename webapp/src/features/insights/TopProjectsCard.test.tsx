@@ -267,4 +267,15 @@ describe('TopProjectsCard', () => {
       await screen.findByText(/No project-attributed usage in this range/),
     ).toBeInTheDocument();
   });
+
+  it('shows a row whose whole cost is provider-reported', async () => {
+    const reportedOnly = { ...mockProject, cost_usd: 12.5, cost_input: 0, cost_output: 0 };
+    vi.mocked(api.fetchTopProjects).mockResolvedValue(makeResponse([reportedOnly], 'cost'));
+    renderWithProviders(<TopProjectsCard range={{ days: 7 }} />);
+    const metricGroup = await screen.findByRole('group', { name: 'Top projects metric' });
+    await userEvent.click(within(metricGroup).getByRole('radio', { name: 'Cost' }));
+    await waitFor(() => expect(capturedOption().yAxis).toMatchObject({ data: ['my-app'] }));
+    expect(screen.getByText(/reported \$12\.50/)).toBeInTheDocument();
+    expect(screen.queryByText(/-attributed usage in this range/)).not.toBeInTheDocument();
+  });
 });

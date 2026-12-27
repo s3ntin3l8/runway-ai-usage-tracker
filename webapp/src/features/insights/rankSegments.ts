@@ -10,7 +10,7 @@
 // global table (components/charts/segmentColors), so "Cache read" is the same
 // colour in the token breakdown and in the cost breakdown.
 
-import type { RankSegment } from '@/components/charts/RankBar';
+import type { RankRow, RankSegment } from '@/components/charts/RankBar';
 import { SEGMENT_ROLE_SLOT } from '@/components/charts/segmentColors';
 import { COST_SEGMENT_KEYS, TOKEN_SEGMENT_KEYS } from '@/components/charts/segmentDefs';
 
@@ -126,4 +126,13 @@ export function tokenTotal(t: RankTotals, excludeCache: boolean): number {
  */
 export function costTotal(t: RankTotals, excludeCache: boolean): number {
   return t.cost_usd - (excludeCache ? t.cost_cache : 0);
+}
+
+/**
+ * Whether a ranking has anything to show. A row counts when either number is
+ * positive: an unpriced model with a provider-reported cost has zero cost
+ * components, so its drawn total is zero while its reported total is not.
+ */
+export function hasRankData(rows: RankRow[]): boolean {
+  return rows.some((r) => Math.max(r.value, r.reportedValue ?? 0) > 0);
 }

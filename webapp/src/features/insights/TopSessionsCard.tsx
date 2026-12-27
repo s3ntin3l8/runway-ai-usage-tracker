@@ -23,7 +23,7 @@ import { formatAxisCost, formatAxisNumber, formatCost, formatTokens } from '@/li
 import { formatRangeLabel, type DateRangeValue } from '@/lib/timeRange';
 import { INSIGHTS_TOP_N, type TopMetric, useTopSessions } from './queries';
 import { rankTitle } from './rankTitle';
-import { costSegments, costTotal, tokenSegments, tokenTotal } from './rankSegments';
+import { costSegments, costTotal, hasRankData, tokenSegments, tokenTotal } from './rankSegments';
 import { CircleAlert } from 'lucide-react';
 
 /** The tail of a session id — enough to recognize one, short enough to label a bar. */
@@ -91,7 +91,7 @@ export function TopSessionsCard({ range }: { range: DateRangeValue }) {
   const rows = (top.data?.sessions ?? []).map((s) =>
     sessionRow(s, metric, excludeCache, t.series, hostNames),
   );
-  const hasData = rows.some((r) => r.value > 0);
+  const hasData = hasRankData(rows);
 
   return (
     <Card>
