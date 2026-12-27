@@ -36,12 +36,23 @@ The collector checks the JWT expiry before calling. An expired token with no ref
 
 ## Usage events (sidecar)
 
-- **Source:** `~/.grok/sessions/<url-encoded-cwd>/<session-id>/updates.jsonl` (under `$GROK_HOME` when set). `signals.json` is ignored: its `totalTokensBeforeCompaction` is a cumulative context size, not session usage.
+- **Source:** `~/.grok/sessions/<url-encoded-cwd>/<session-id>/updates.jsonl` (under `$GROK_HOME` when set). It is the only session file read: a session directory without it yields no events (see [Interactive sessions on Windows](#interactive-sessions-on-windows)). `signals.json` is ignored: its `totalTokensBeforeCompaction` is a cumulative context size, not session usage.
 - **Event id:** stable, from session, prompt and model. Replays overlap the watermark by one second so turns sharing a timestamp are kept; the server deduplicates on the id.
 - **Model resolution:** with `modelUsage` present, one event per model; otherwise the turn totals and the latest model selection in the update stream.
 - **Tokens and cost:** input, cache-read, cache-create, output and reasoning are split so cached input and reasoning are not counted twice. Reported cost is included only when usage is complete and not marked partial.
 - **Bootstrap:** `SIDECAR_BOOTSTRAP_DAYS` (90 days by default).
 - OpenCode events with `providerID: "xai"` are retagged onto provider `xai`.
+
+### Interactive sessions on Windows
+
+Interactive TUI sessions on Windows have been reported to write no `updates.jsonl`, only `chat_history.jsonl`, `events.jsonl` and `signals.json` ([#701](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/701)). Such sessions produce no usage events, because neither of the other two logs carries token counts. Inspected on Windows with Grok CLI 1.0.62 only (macOS and Linux were not):
+
+- `chat_history.jsonl`: `type`, `content` and `synthetic_reason` on system and user records; assistant records add `model_id`, `model_fingerprint` and `reasoning_effort`; reasoning records hold `id`, `status`, `summary` and `encrypted_content`. User records may carry `prompt_index`. No input, output, cache or reasoning token counts and no cost.
+- `events.jsonl`: `ts` and `type`; `turn_started` adds `session_id`, `turn_number` and `model_id`, `turn_ended` adds `outcome`. No token counts and no cost.
+
+The inspected host held no TUI session with a completed turn: its one directory without `updates.jsonl` had no assistant reply and an empty `events.jsonl`, so the assistant, reasoning and turn fields above come from a headless session. Grok's bundled session guide describes `updates.jsonl` as the authoritative conversation log, without distinguishing modes.
+
+To count these turns, Grok CLI would need to write `updates.jsonl` for TUI sessions too, or put per-turn input, output, cached and reasoning counts, the model and a stable prompt id in one of these logs. Runway does not estimate usage from message counts or `signals.json`.
 
 ## Troubleshooting
 
