@@ -405,6 +405,8 @@ def parse_opencode_events(
                 raw_tokens = data.get("tokens") or {}
                 tokens_input = int(raw_tokens.get("input", 0))
                 tokens_output = int(raw_tokens.get("output", 0))
+                # Already disjoint: OpenCode's tokens.total is
+                # input + output + reasoning + cache, so output is copied as is.
                 tokens_reasoning = int(raw_tokens.get("reasoning", 0))
                 cache = raw_tokens.get("cache") or {}
                 tokens_cache_read = int(cache.get("read", 0))

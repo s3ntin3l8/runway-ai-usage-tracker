@@ -170,18 +170,19 @@ def test_captures_token_dimensions():
     assert first.tokens_reasoning == 0
     assert first.tokens_cache_create == 0  # fixture has no cache_write_input_tokens → defaults to 0
 
-    # Second event (gpt-5-codex): 900 input, 300 output, 0 cached, 200 reasoning
+    # Second event (gpt-5-codex): 900 input, 0 cached, 300 output of which 200
+    # reasoning → disjoint buckets 100 + 200.
     codex = next(e for e in evts if e.model_id == "gpt-5-codex")
     assert codex.tokens_input == 900
-    assert codex.tokens_output == 300
+    assert codex.tokens_output == 100
     assert codex.tokens_cache_read == 0
     assert codex.tokens_reasoning == 200
 
     # Third event (gpt-5.6-sol): raw input 700 inclusive of 100 cached →
-    # tokens_input = 700 - 100 = 600. Output 150, reasoning 50.
+    # tokens_input = 700 - 100 = 600. Output 150 - 50 reasoning = 100.
     sol = next(e for e in evts if e.model_id == "gpt-5.6-sol")
     assert sol.tokens_input == 600
-    assert sol.tokens_output == 150
+    assert sol.tokens_output == 100
     assert sol.tokens_cache_read == 100
     assert sol.tokens_reasoning == 50
 
@@ -263,7 +264,7 @@ def test_captures_cache_write_tokens(tmp_path):
     # tokens_input = 1000 (raw) - 200 (cached) - 150 (cache write) = 650
     assert evt.tokens_input == 650
     assert evt.tokens_cache_read == 200
-    assert evt.tokens_output == 300
+    assert evt.tokens_output == 290  # 300 minus 10 reasoning
 
 
 def _tier_log(tmp_path, records):

@@ -702,7 +702,12 @@ def parse_minimax_code_events(
                         cwd=cwd,
                         tool_names=tool_names or None,
                         tokens_input=int(row["input_tokens"] or 0),
-                        tokens_output=int(row["output_tokens"] or 0),
+                        # The ledger's totalTokens is input + output + cache, so any
+                        # reasoning count is part of output (only zeros seen so far).
+                        # The buckets are disjoint; the event id keeps the raw count.
+                        tokens_output=max(
+                            0, int(row["output_tokens"] or 0) - int(row["reasoning_tokens"] or 0)
+                        ),
                         tokens_cache_read=int(row["cache_read_tokens"] or 0),
                         tokens_cache_create=int(row["cache_write_tokens"] or 0),
                         tokens_reasoning=int(row["reasoning_tokens"] or 0),

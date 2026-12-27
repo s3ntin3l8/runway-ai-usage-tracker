@@ -121,6 +121,7 @@ def parse_gemini_events(
                     # Gemini's `input` is inclusive of `cached` — subtract for fresh-only.
                     tokens_input = max(0, raw_input - tokens_cache_read)
                     tokens_output = int(raw_tokens.get("output", 0))
+                    # Already disjoint: tokens.total is input + output + thoughts + tool.
                     tokens_reasoning = int(raw_tokens.get("thoughts", 0))
                     # Gemini doesn't bill cache creation separately
                     tokens_cache_create = 0

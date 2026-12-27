@@ -236,7 +236,7 @@ def test_parse_hermes_events_basic(tmp_path):
         assert kimi_ev.account_source == "default"
         assert kimi_ev.entrypoint == "hermes"
         assert kimi_ev.tokens_input == 50000
-        assert kimi_ev.tokens_output == 2000
+        assert kimi_ev.tokens_output == 1500  # 2000 minus 500 reasoning
         assert kimi_ev.tokens_cache_read == 200000
         assert kimi_ev.tokens_reasoning == 500
         assert kimi_ev.cwd == "/home/bjoern/projects/runway"
