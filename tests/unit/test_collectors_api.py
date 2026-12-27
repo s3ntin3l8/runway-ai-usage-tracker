@@ -351,8 +351,8 @@ class TestZaiCollector:
         assert result[0]["health"] == "good"
 
     @pytest.mark.asyncio
-    async def test_collect_invalid_key_returns_info_card(self, mock_http_client):
-        """Test zAI returns info card when key is placeholder."""
+    async def test_collect_invalid_key_returns_error_card(self, mock_http_client):
+        """Test zAI returns an error card when key is placeholder."""
         collector = ZaiCollector()
 
         with patch("app.services.collectors.zai.settings") as mock_settings:
@@ -365,12 +365,12 @@ class TestZaiCollector:
 
         assert len(result) == 1
         assert "zAI" in result[0]["service_name"]
-        assert result[0]["remaining"] == "No API key configured"
-        assert result[0]["health"] == "good"
+        assert result[0]["detail"] == "No API key configured"
+        assert result[0]["error_type"] == "missing_config"
 
     @pytest.mark.asyncio
-    async def test_collect_no_key_returns_info_card(self, mock_http_client):
-        """Test zAI returns info card when no API key."""
+    async def test_collect_no_key_returns_error_card(self, mock_http_client):
+        """Test zAI returns an error card when no API key."""
         collector = ZaiCollector()
 
         with patch("app.services.collectors.zai.settings") as mock_settings:
@@ -382,8 +382,8 @@ class TestZaiCollector:
                 result = await collector.collect(mock_http_client)
 
         assert len(result) == 1
-        assert result[0]["remaining"] == "No API key configured"
-        assert result[0]["health"] == "good"
+        assert result[0]["detail"] == "No API key configured"
+        assert result[0]["error_type"] == "missing_config"
 
 
 class TestOpenRouterCollector:
