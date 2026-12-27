@@ -56,6 +56,9 @@ function mockAll() {
   });
 }
 
+const tokenMixRow = () =>
+  screen.getByText(/^Token mix/).closest('.grid') as HTMLElement;
+
 describe('OverviewTab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -86,7 +89,9 @@ describe('OverviewTab', () => {
   });
 
   it('requests only the month bucket for a past-month scope', async () => {
-    renderWithProviders(<OverviewTab entry={fleetEntry()} scope={pastPeriod('2026-01')} />);
+    // No reset time: the quota window's own usage is a separate range request.
+    const entry = fleetEntry({ critical_gauge: limitCard({ reset_at: null }) });
+    renderWithProviders(<OverviewTab entry={entry} scope={pastPeriod('2026-01')} />);
     expect(await screen.findByText('Cache hit · January 2026')).toBeInTheDocument();
     expect(api.fetchCumulative).toHaveBeenCalledWith(
       expect.objectContaining({ period_type: 'month', period_key: '2026-01' }),
@@ -220,6 +225,7 @@ describe('OverviewTab', () => {
 
   it('uses the per-model active-window split when one sidecar feeds it', async () => {
     const entry = fleetEntry({
+      critical_gauge: limitCard({ reset_at: '2026-06-08T00:00:00Z' }),
       window_aggregations: {
         longest: {
           window_type: 'weekly',
@@ -237,6 +243,7 @@ describe('OverviewTab', () => {
 
   it('switches to the per-source split with more than one sidecar', async () => {
     const entry = fleetEntry({
+      critical_gauge: limitCard({ reset_at: '2026-06-08T00:00:00Z' }),
       window_aggregations: {
         longest: {
           window_type: 'weekly',
@@ -261,6 +268,7 @@ describe('OverviewTab', () => {
       ],
     });
     const entry = fleetEntry({
+      critical_gauge: limitCard({ reset_at: '2026-06-08T00:00:00Z' }),
       window_aggregations: {
         longest: {
           window_type: 'weekly',
@@ -284,6 +292,7 @@ describe('OverviewTab', () => {
       sidecars: [{ sidecar_id: 'claude-opus', hostname: 'should-not-apply' }],
     });
     const entry = fleetEntry({
+      critical_gauge: limitCard({ reset_at: '2026-06-08T00:00:00Z' }),
       window_aggregations: {
         longest: {
           window_type: 'weekly',
@@ -353,6 +362,9 @@ describe('OverviewTab', () => {
     });
     renderWithProviders(<OverviewTab entry={fleetEntry()} scope={scope} />);
     expect(await screen.findByText(/Tokens by app/)).toBeInTheDocument();
+    // Beside the token mix, not on a row of its own.
+    expect(tokenMixRow()).toHaveClass('lg:grid-cols-2');
+    expect(within(tokenMixRow()).getByText(/Tokens by app/)).toBeInTheDocument();
   });
 
   it('omits the per-app split when no app reported usage', async () => {
@@ -363,6 +375,8 @@ describe('OverviewTab', () => {
     });
     renderWithProviders(<OverviewTab entry={fleetEntry()} scope={scope} />);
     expect(await screen.findByText('Token mix · Last 7 days')).toBeInTheDocument();
-    expect(screen.queryByText(/Tokens by app/)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/Tokens by app/)).not.toBeInTheDocument());
+    // Alone in its row, so it is not left at half the width.
+    expect(tokenMixRow()).not.toHaveClass('lg:grid-cols-2');
   });
 });

@@ -1,7 +1,7 @@
 // The quota windows of one account. One window gets the space, with its chart;
 // the others are tiles below it, and selecting one moves it to the top.
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { FleetEntry, ForecastEntry, LimitCard } from '@/api/types';
 import { TrajectoryChart } from '@/components/charts/TrajectoryChart';
 import { Card, CardContent } from '@/components/ui/Card';
@@ -33,10 +33,14 @@ export function QuotaCard({
   entry,
   forecasts,
   loading,
+  children,
 }: {
   entry: FleetEntry;
   forecasts: ForecastEntry[];
   loading: boolean;
+  // What belongs to the selected window, shown under the card. The window is
+  // null until it is clear which one comes first.
+  children?: (selected: LimitCard | null, siblings: LimitCard[]) => ReactNode;
 }) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
@@ -49,9 +53,12 @@ export function QuotaCard({
   if (selectedKey !== null && !chosen) setSelectedKey(null);
   const selected = chosen ?? windows[0]; // the most urgent
   const others = windows.filter((w) => w !== selected);
+  // Which window comes first depends on the forecast. Showing one before it is
+  // here could swap it for another a moment later.
+  const undecided = loading && others.length > 0;
 
   return (
-    <section aria-labelledby="quota-windows">
+    <section aria-labelledby="quota-windows" className="flex flex-col gap-4">
       <h2 id="quota-windows" className="sr-only">
         Quota windows
       </h2>
@@ -60,9 +67,7 @@ export function QuotaCard({
       </p>
       <Card>
         <CardContent className="p-4 sm:p-5">
-          {loading && others.length > 0 ? (
-            // Which window comes first depends on the forecast. Showing one now
-            // could swap it for another a moment later.
+          {undecided ? (
             <Skeleton className="h-72 w-full" />
           ) : (
             <>
@@ -76,7 +81,7 @@ export function QuotaCard({
                 <div className="min-h-[11rem] min-w-0">
                   {loading ? (
                     <Skeleton className="h-full min-h-[11rem] w-full" />
-                  ) : selected.forecast ? (
+                  ) : selected.forecast?.series?.length ? (
                     <TrajectoryChart
                       forecast={selected.forecast}
                       className="h-full min-h-[11rem] w-full"
@@ -116,6 +121,7 @@ export function QuotaCard({
           )}
         </CardContent>
       </Card>
+      {children?.(undecided ? null : selected.card, siblings)}
     </section>
   );
 }

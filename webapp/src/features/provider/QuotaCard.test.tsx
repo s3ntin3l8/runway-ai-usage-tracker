@@ -160,7 +160,9 @@ describe('QuotaCard', () => {
   });
 
   it('copes with a window that reports neither', () => {
-    show(account(quota('session', 80), quota('weekly', 0, { pct_used: null, remaining: undefined })));
+    show(
+      account(quota('session', 80), quota('weekly', 0, { pct_used: null, remaining: undefined })),
+    );
     expect(tiles()[0]).toHaveAccessibleName(/^Weekly —/);
     fireEvent.click(tiles()[0]);
     expect(screen.getByRole('status')).toHaveTextContent('Showing Weekly: unknown');
@@ -195,5 +197,13 @@ describe('QuotaCard', () => {
     const badges = screen.getAllByText('Stale');
     expect(badges).toHaveLength(2);
     for (const badge of badges) expect(badge).toHaveAttribute('title', title);
+  });
+
+  it('says so instead of drawing an empty chart when a forecast has no samples', () => {
+    show(account(quota('session', 0)), [
+      forecastEntry({ window_type: 'session', status: 'insufficient_data', series: undefined }),
+    ]);
+    expect(screen.getByText('No trajectory yet.')).toBeInTheDocument();
+    expect(screen.queryByTestId('trajectory')).not.toBeInTheDocument();
   });
 });

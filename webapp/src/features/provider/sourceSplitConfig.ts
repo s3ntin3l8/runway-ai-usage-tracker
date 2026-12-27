@@ -1,56 +1,38 @@
-import type { CumulativeBucket, CumulativeModelBucket, WindowAggregation } from '@/api/types';
-import type { CardKind } from '@/lib/quota';
+import type { CumulativeModelBucket, WindowAggregation } from '@/api/types';
 
-export interface SourceSplitConfig {
+export interface WindowSplit {
   title: string;
   split: Record<string, CumulativeModelBucket>;
-  useWindowSplit: boolean;
-  windowType?: string;
-  hasSourceSplit: boolean;
   // Keys are sidecar ids (not model ids), so a view should show them as machine names.
   splitIsSidecar: boolean;
 }
 
-export function getSourceSplitConfig({
-  kind,
-  sidecarId,
-  aggregation,
-  scopeBucket,
-  scopeLabel,
-}: {
-  kind: CardKind;
-  sidecarId?: string;
-  aggregation?: WindowAggregation;
-  scopeBucket: CumulativeBucket | null;
-  scopeLabel: string;
-}): SourceSplitConfig {
-  const bySidecar = aggregation?.by_sidecar ?? {};
-  const sourceIsSidecar = Boolean(sidecarId) || Object.keys(bySidecar).length > 1;
-  const windowSplit = sidecarId
-    ? bySidecar[sidecarId]
-      ? { [sidecarId]: bySidecar[sidecarId] }
-      : {}
-    : sourceIsSidecar
-      ? bySidecar
-      : (aggregation?.by_model ?? {});
-  if (kind === 'quota') {
+// One object for "nothing", so a memo over the split keeps its value.
+const EMPTY: Record<string, CumulativeModelBucket> = {};
+
+/**
+ * Split one quota window's usage by machine when several feed the account, or
+ * when one is picked in the source filter, and by model otherwise.
+ */
+export function getWindowSplit(
+  usage: Partial<Pick<WindowAggregation, 'by_model' | 'by_sidecar'>> | null | undefined,
+  sidecarId?: string,
+): WindowSplit {
+  const bySidecar = usage?.by_sidecar ?? EMPTY;
+  if (sidecarId) {
+    const own = bySidecar[sidecarId];
     return {
-      title: sourceIsSidecar ? 'Current window by source' : 'Current window by model',
-      split: windowSplit,
-      useWindowSplit: true,
-      windowType: aggregation?.window_type,
-      hasSourceSplit: Object.keys(windowSplit).length > 0,
-      splitIsSidecar: sourceIsSidecar,
+      title: 'Current window by source',
+      split: own ? { [sidecarId]: own } : EMPTY,
+      splitIsSidecar: true,
     };
   }
-
-  const split = scopeBucket?.by_model ?? {};
+  if (Object.keys(bySidecar).length > 1) {
+    return { title: 'Current window by source', split: bySidecar, splitIsSidecar: true };
+  }
   return {
-    title: `Tokens by model · ${scopeLabel}`,
-    split,
-    useWindowSplit: false,
-    windowType: aggregation?.window_type,
-    hasSourceSplit: Object.keys(split).length > 0,
+    title: 'Current window by model',
+    split: usage?.by_model ?? EMPTY,
     splitIsSidecar: false,
   };
 }
