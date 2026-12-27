@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -27,32 +28,15 @@ class ChatGPTWebOAuthMixin(_MixinBase):
 
     # In-memory session state, initialised by ChatGPTCollector.
     _refreshed_token: str | None
-    _refreshed_for: tuple[str, str] | None
+    _refreshed_for: tuple[tuple[str, str] | None, str] | None
     _refreshed_token_expiry: datetime | None
-    _refreshed_input_source: str
     _device_id: str
 
     async def _get_auth_data(self, client: httpx.AsyncClient | None) -> dict[str, Any]:
         """
-        Retrieve ChatGPT auth with priority: Instance Cache -> OAUTH -> Global Cache -> Browser Cookies.
+        Retrieve ChatGPT auth with priority: OAUTH -> Global Cache -> Browser Cookies.
         """
-        # Priority 0: Instance-level Refreshed Token (short-lived in-memory cache)
-        # This is populated after a successful cookie-based refresh.
-        now = datetime.now(UTC)
         pinned = token_cache.selected_source("chatgpt")
-        if (
-            getattr(self, "_refreshed_token", None)
-            and (expiry := getattr(self, "_refreshed_token_expiry", None))
-            and now < expiry
-            # A bearer minted from one source's cookie must never serve another source.
-            and getattr(self, "_refreshed_for", None) == pinned
-        ):
-            self.current_input_source = getattr(self, "_refreshed_input_source", "unknown")
-            return {
-                "token": self._refreshed_token,
-                "source": self.DATA_SOURCE_WEB,
-                "input_source": self.current_input_source,
-            }
 
         # Priority 1 & 2: Env var or Settings (Centralized in CredentialProvider)
         # A collector pinned to a source bundle reads only that bundle, never the env /
@@ -128,15 +112,8 @@ class ChatGPTWebOAuthMixin(_MixinBase):
                 if client:
                     # Refresh Bearer token using session cookie
                     oai_sc = tokens.get("cookie_oai-sc") if token_metadata else None
-                    refreshed = await self._refresh_access_token(
-                        client, session_token, oai_sc=oai_sc
-                    )
+                    refreshed = await self._bearer_for_cookie(client, session_token, oai_sc)
                     if refreshed:
-                        self._refreshed_token = refreshed
-                        self._refreshed_token_expiry = now + timedelta(hours=1)
-                        self._refreshed_input_source = input_source
-                        self._refreshed_for = pinned
-                        await self._store_refreshed_bearer(refreshed, input_source)
                         return {
                             "token": refreshed,
                             "source": self.DATA_SOURCE_WEB,
@@ -166,15 +143,8 @@ class ChatGPTWebOAuthMixin(_MixinBase):
                 input_source = "config" if source_meta in ("config", "manual_config") else "sidecar"
                 self.current_input_source = input_source
                 if client:
-                    refreshed = await self._refresh_access_token(
-                        client, session_token, oai_sc=oai_sc
-                    )
+                    refreshed = await self._bearer_for_cookie(client, session_token, oai_sc)
                     if refreshed:
-                        self._refreshed_token = refreshed
-                        self._refreshed_token_expiry = now + timedelta(hours=1)
-                        self._refreshed_input_source = input_source
-                        self._refreshed_for = pinned
-                        await self._store_refreshed_bearer(refreshed, input_source)
                         return {
                             "token": refreshed,
                             "source": self.DATA_SOURCE_WEB,
@@ -189,27 +159,45 @@ class ChatGPTWebOAuthMixin(_MixinBase):
 
         return {}
 
-    async def _store_refreshed_bearer(self, bearer: str, input_source: str) -> None:
-        """Cache the exchanged bearer for token-health visibility.
+    async def _bearer_for_cookie(
+        self, client: httpx.AsyncClient, session_token: str, oai_sc: str | None
+    ) -> str | None:
+        """The bearer for ``session_token``, reused for up to an hour.
 
-        Never when pinned to a sidecar's bundle: for a source still awaiting its identity
-        ``store`` would put the bearer into the shared ``default`` slot (publishing an
-        unidentified credential as a real account), and for an identified one the hour-long
-        bearer would outlive its use and shadow the cookie the bundle really holds. Token
-        health reads a sidecar's cookie bundle directly, so nothing is lost. Unpinned
-        collectors (the server's own credential) still cache it.
+        Kept on this instance only, bound to the pinned source and a hash of the cookie it
+        came from. Never written to ``token_cache``: there it would pass for a direct OAuth
+        token and shadow the cookie, including a newly pasted one.
         """
-        meta = token_cache.current_source_metadata("chatgpt", self.account_id or "default")
-        if meta and (meta.get("identity_pending") is True or meta.get("sidecar_id")):
-            # Not into a sidecar's bundle either: it would outlive the hour-long bearer and
-            # shadow the cookie the bundle really holds.
-            return
-        await token_cache.store(
-            "chatgpt",
-            {"oauth_token": bearer},
-            account_id=self.account_id,
-            source=input_source if input_source == "config" else "server",
+        minted_for = (
+            # A bearer minted from one source's cookie must never serve another source.
+            token_cache.selected_source("chatgpt"),
+            hashlib.sha256(session_token.encode()).hexdigest(),
         )
+        now = datetime.now(UTC)
+        if (
+            self._refreshed_token
+            and self._refreshed_token_expiry
+            and now < self._refreshed_token_expiry
+            and self._refreshed_for == minted_for
+        ):
+            return self._refreshed_token
+
+        refreshed = await self._refresh_access_token(client, session_token, oai_sc=oai_sc)
+        if refreshed:
+            self._refreshed_token = refreshed
+            self._refreshed_token_expiry = now + timedelta(hours=1)
+            self._refreshed_for = minted_for
+        return refreshed
+
+    def _drop_refreshed_bearer(self) -> None:
+        """Forget the exchanged bearer, so the next poll exchanges the cookie again."""
+        self._refreshed_token = None
+        self._refreshed_token_expiry = None
+        self._refreshed_for = None
+
+    async def reset(self) -> None:
+        await super().reset()
+        self._drop_refreshed_bearer()
 
     def _adopt_pending_identity(self, email: str | None) -> None:
         """Learn the account of a credential a sidecar couldn't identify.
