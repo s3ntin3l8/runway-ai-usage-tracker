@@ -29,6 +29,7 @@ from app.services.account_merges import resolve_merged_account
 from app.services.cost_calculator import is_aggregate_event_id
 from app.services.credential_tags import CredentialTagRepo, ParkedMapping
 from app.services.maintenance.event_cost import resolve_event_cost
+from app.services.maintenance.reasoning_double_count import is_raw_release
 from app.services.maintenance.side_call_labels import (
     SIDE_CALL_PROVIDER,
     SessionKey,
@@ -363,6 +364,7 @@ class EventIngestor:
         pushes: list[UsageEventPush],
         *,
         sidecar_id: str | None = None,
+        sidecar_version: str | None = None,
     ) -> IngestResult:
         """Ingest a batch of usage event pushes into ``usage_events`` and rollups.
 
@@ -378,6 +380,7 @@ class EventIngestor:
         ``reserve_source_writes`` again before their next read.
         """
         result = IngestResult(events_received=len(pushes))
+        raw_release = is_raw_release(sidecar_version)
         redirects: dict[str, tuple[str, str] | None] = {}
         # A mapping onto an archived account is *parked*: it resolves the
         # credential, but nothing may be stamped on the retired account — not
@@ -397,6 +400,9 @@ class EventIngestor:
         label_sessions: set[SessionKey] = set()
         try:
             for push in pushes:
+                if push.reasoning_split is None and raw_release:
+                    # Stamped on the push so a held-back copy keeps it.
+                    push = push.model_copy(update={"reasoning_split": False})
                 claimed = self._merged_account(push.provider_id, push.account_id, merged)
                 if self._console_covers(push, sidecar_id, console_cache, claimed, known=None):
                     result.events_duplicate += 1
@@ -563,6 +569,9 @@ class EventIngestor:
                     tokens_cache_create_1h=push.tokens_cache_create_1h,
                     tokens_cache_create_5m=push.tokens_cache_create_5m,
                     tokens_reasoning=push.tokens_reasoning,
+                    reasoning_split=None
+                    if push.reasoning_split is None
+                    else int(push.reasoning_split),
                     cost_reported_usd=push.cost_usd,
                     stop_reason=push.stop_reason,
                     tool_calls=push.tool_calls,

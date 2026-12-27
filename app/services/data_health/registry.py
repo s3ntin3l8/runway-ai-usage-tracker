@@ -43,6 +43,9 @@ from app.services.data_health.checks.orphan_credential_tags import OrphanCredent
 from app.services.data_health.checks.orphan_gauge_series import OrphanGaugeSeriesCheck
 from app.services.data_health.checks.path_shaped_projects import PathShapedProjectsCheck
 from app.services.data_health.checks.pending_events import PendingEventsCheck
+from app.services.data_health.checks.reasoning_double_count import (
+    ReasoningDoubleCountCheck,
+)
 from app.services.data_health.checks.rollup_drift import RollupDriftCheck
 from app.services.data_health.checks.side_call_project_labels import (
     SideCallProjectLabelsCheck,
@@ -73,6 +76,7 @@ REGISTRY: list[Check] = [
     StaleCredentialRulesCheck(),
     OrphanGaugeSeriesCheck(),
     MisidentifiedGaugeSeriesCheck(),
+    ReasoningDoubleCountCheck(),
     UnpricedModelsCheck(),
     StalePricedModelsCheck(),
     FallbackPricedEventsCheck(),

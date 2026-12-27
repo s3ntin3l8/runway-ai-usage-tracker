@@ -166,6 +166,9 @@ class UsageEvent(SQLModel, table=True):  # type: ignore[call-arg]
     tokens_cache_create_1h: int = Field(default=0)
     tokens_cache_create_5m: int = Field(default=0)
     tokens_reasoning: int = Field(default=0)  # o1-style thinking tokens
+    # Whether tokens_output excludes tokens_reasoning: 1 yes, 0 no, 2 just repaired
+    # (rebuild owed), NULL unproven. See maintenance.reasoning_double_count.
+    reasoning_split: int | None = None
     cost_usd: float = Field(default=0.0)  # provider-reported or computed (authoritative total)
     cost_reported_usd: float | None = None  # raw provider/tool-reported cost, when present
     cost_estimated_usd: float = Field(default=0.0)  # token value at configured API rates

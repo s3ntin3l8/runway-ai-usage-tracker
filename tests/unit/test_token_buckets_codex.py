@@ -54,3 +54,8 @@ def test_codex_buckets_add_up_to_the_source_total_and_price_reasoning_once():
             )
             assert event.cost_output == pytest.approx(expected.output)
         assert sum(e.cost_output for e in events) > 0
+
+
+def test_codex_pushes_are_flagged_as_split():
+    pushes = parse_chatgpt_events([FIXTURE], "u@codex.test", datetime(2020, 1, 1, tzinfo=UTC))
+    assert pushes and all(p.reasoning_split is True for p in pushes)

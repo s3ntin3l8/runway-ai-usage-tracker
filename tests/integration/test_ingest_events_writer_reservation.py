@@ -72,6 +72,7 @@ def test_ingest_survives_a_commit_after_an_open_read_snapshot(tmp_path):
                 )
             ],
             sidecar_id="win-01",
+            sidecar_version=None,
             session_names=None,
             claude_remote_sessions=None,
         )

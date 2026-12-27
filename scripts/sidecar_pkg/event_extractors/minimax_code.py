@@ -711,6 +711,7 @@ def parse_minimax_code_events(
                         tokens_cache_read=int(row["cache_read_tokens"] or 0),
                         tokens_cache_create=int(row["cache_write_tokens"] or 0),
                         tokens_reasoning=int(row["reasoning_tokens"] or 0),
+                        reasoning_split=True,
                         stop_reason=_stop_reason(data),
                         tool_calls=len(tool_names),
                         effort=_effort(session),

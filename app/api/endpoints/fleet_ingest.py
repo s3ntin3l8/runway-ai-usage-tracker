@@ -1039,7 +1039,11 @@ def _ingest_events(ctx: _IngestContext) -> tuple[Any, bool, int, bool]:
             session.commit()
             reserve_source_writes(session)
             ingestor = EventIngestor(session)
-            ingest_result = ingestor.ingest(payload.events, sidecar_id=payload.sidecar_id)
+            ingest_result = ingestor.ingest(
+                payload.events,
+                sidecar_id=payload.sidecar_id,
+                sidecar_version=payload.sidecar_version,
+            )
             logger.info(
                 f"Ingested {ingest_result.events_inserted} events "
                 f"({ingest_result.events_duplicate} dup, "

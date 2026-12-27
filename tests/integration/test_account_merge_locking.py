@@ -76,6 +76,7 @@ def _ingest(engine, event_id: str, errors: list[BaseException]) -> None:
                     )
                 ],
                 sidecar_id="host-1",
+                sidecar_version=None,
                 session_names=None,
                 claude_remote_sessions=None,
             )

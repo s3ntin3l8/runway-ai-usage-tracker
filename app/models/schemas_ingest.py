@@ -104,6 +104,10 @@ class UsageEventPush(BaseModel):
     tokens_cache_create_1h: int = 0
     tokens_cache_create_5m: int = 0
     tokens_reasoning: int = 0
+    # True: tokens_output excludes tokens_reasoning. Sent by the extractors whose source
+    # counts reasoning inside output; None from older sidecars. The server sets False for
+    # a release known to send the raw count (see maintenance.reasoning_double_count).
+    reasoning_split: bool | None = None
     stop_reason: str | None = None
     tool_calls: int = 0
     latency_ms: int | None = None

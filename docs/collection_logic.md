@@ -181,8 +181,10 @@ subtracts it (`max(output - reasoning, 0)`).
 | OpenCode (local database) | No, copied | `tokens.total` = input + output + reasoning + cache |
 | Gemini CLI | No, copied | `tokens.total` = input + output + thoughts + tool |
 
-Events stored before an extractor was corrected keep the old buckets: a
-duplicate push never rewrites them.
+Events stored before an extractor was corrected keep the old buckets (a
+duplicate push never rewrites them) until the Data Health
+[`reasoning_double_count`](data-health.md#the-checks) repair runs. The corrected
+extractors send `reasoning_split: true` so their events are never lowered again.
 
 ## Project labels
 

@@ -239,6 +239,7 @@ def parse_chatgpt_events(
                                 # rate in pricing_seed.py, so forward it instead of zeroing.
                                 tokens_cache_create=tokens_cache_write,
                                 tokens_reasoning=tokens_reasoning,
+                                reasoning_split=True,
                                 stop_reason=None,  # not surfaced in token_count events
                                 tool_calls=0,
                                 effort=current_effort,

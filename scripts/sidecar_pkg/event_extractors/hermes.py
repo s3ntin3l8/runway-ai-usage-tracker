@@ -495,6 +495,7 @@ def parse_hermes_events(
                                 tokens_cache_read=delta["cache_read_tokens"],
                                 tokens_cache_create=delta["cache_write_tokens"],
                                 tokens_reasoning=delta["reasoning_tokens"],
+                                reasoning_split=True,
                                 cost_usd=delta["cost_usd"] if delta["cost_usd"] > 0 else None,
                                 entrypoint=(
                                     f"hermes-{row['source']}"
