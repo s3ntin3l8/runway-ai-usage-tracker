@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import os
 import tempfile
 from datetime import UTC, datetime, timedelta
@@ -10,6 +11,11 @@ from typing import Any
 
 from app.core.source_apps import CODEX, GEMINI_CLI
 from scripts.sidecar_pkg.identity import canonical_account_id
+from scripts.sidecar_pkg.local_paths import get_sidecar_dir, is_default_sidecar_dir
+
+logger = logging.getLogger(__name__)
+
+_FILE_NAME = "event-watermark.json"
 
 # Readers that filter by this watermark and read their logs one file after another.
 # A turn appended to an already-read file is older than what a later file yields,
@@ -27,10 +33,15 @@ class EventWatermark:
     """Track last-successfully-pushed event timestamp per (provider_id, account_id).
 
     Stored in a JSON file at `path`. The sidecar uses one writer per cycle.
+
+    With `server_url`, the file records which server its positions belong to.
+    Positions of another server are dropped, so extraction starts a normal
+    bootstrap window (the server deduplicates by event id).
     """
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, server_url: str | None = None) -> None:
         self.path = Path(path)
+        self._server_url = (server_url or "").rstrip("/") or None
         self._data: dict[str, str] = {}
         self._transcripts: dict[str, dict[str, Any]] = {}
         self._pending_transcripts: dict[str, dict[str, Any]] = {}
@@ -39,10 +50,14 @@ class EventWatermark:
         self._load()
 
     def _load(self) -> None:
+        stored_url = None
+        loaded = False
         try:
             text = self.path.read_text()
             data = json.loads(text)
             raw = data.get("last_pushed_ts", {})
+            stored_url = data.get("server_url")
+            loaded = True
             transcripts = data.get("anthropic_transcripts")
             if isinstance(transcripts, dict):
                 self._transcripts = transcripts
@@ -58,6 +73,24 @@ class EventWatermark:
             ckey = _key(provider_id, account_id) if sep else key
             if ckey not in self._data or _parse(ts) > _parse(self._data[ckey]):
                 self._data[ckey] = ts
+        self._bind_server(stored_url, loaded)
+
+    def _bind_server(self, stored_url: object, loaded: bool) -> None:
+        if self._server_url is None:
+            self._server_url = stored_url if isinstance(stored_url, str) else None
+        elif stored_url and stored_url != self._server_url:
+            logger.info("Server URL changed: reading the bootstrap window of events again")
+            self._data = {}
+            self._transcripts = {}
+            # Saved by the next commit, i.e. once the new server accepted a push.
+            self._dirty = True
+        elif loaded and not stored_url:
+            # A file from before the URL was recorded: adopt it now, so a later
+            # server change is noticed even if nothing is pushed first.
+            try:
+                self._save()
+            except OSError as e:
+                logger.warning(f"Could not record the server URL in the event watermark: {e}")
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -67,10 +100,13 @@ class EventWatermark:
         tmp = Path(file.name)
         try:
             with file:
-                json.dump(
-                    {"last_pushed_ts": self._data, "anthropic_transcripts": self._transcripts},
-                    file,
-                )
+                state: dict[str, Any] = {
+                    "last_pushed_ts": self._data,
+                    "anthropic_transcripts": self._transcripts,
+                }
+                if self._server_url:
+                    state["server_url"] = self._server_url
+                json.dump(state, file)
             os.replace(tmp, self.path)
         finally:
             tmp.unlink(missing_ok=True)
@@ -128,6 +164,36 @@ class EventWatermark:
         if persist and self._dirty:
             self._save()
             self._dirty = False
+
+
+def open_event_watermark(server_url: str | None) -> EventWatermark:
+    """The watermark of this sidecar's config directory, tied to ``server_url``."""
+    path = get_sidecar_dir() / _FILE_NAME
+    _migrate_legacy_file(path)
+    return EventWatermark(path, server_url)
+
+
+def _migrate_legacy_file(path: Path) -> None:
+    """Move the file of older versions into the default config directory, once.
+
+    A custom ``RUNWAY_CONFIG_DIR`` (a dev run) must not take the installed
+    sidecar's positions. A failure raises ``OSError``: the cycle then sends no
+    events and retries, instead of starting over.
+    """
+    legacy = Path.home() / ".config" / "runway-sidecar" / _FILE_NAME
+    if path.exists() or not legacy.is_file() or not is_default_sidecar_dir(path.parent):
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{_FILE_NAME}.migrating")
+    try:
+        tmp.write_bytes(legacy.read_bytes())
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    try:
+        legacy.unlink()
+    except OSError as e:
+        logger.debug(f"Could not remove the old event watermark {legacy}: {e}")
 
 
 def is_foreign_event(provider_id: str, source_app: str | None) -> bool:

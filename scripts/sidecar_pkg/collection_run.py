@@ -316,11 +316,9 @@ def run_collection(config: dict[str, Any], providers: list[str] | None = None) -
 
     # Lazy import — avoids requiring app/ in environments that only use metrics path.
     try:
-        from scripts.sidecar_pkg.event_watermark import EventWatermark
+        from scripts.sidecar_pkg.event_watermark import open_event_watermark
 
-        _watermark = EventWatermark(
-            Path(os.path.expanduser("~/.config/runway-sidecar/event-watermark.json"))
-        )
+        _watermark = open_event_watermark(config.get("api_url"))
         _events_enabled = True
     except Exception as _e:
         logging.warning(f"Event extraction unavailable: {_e}")

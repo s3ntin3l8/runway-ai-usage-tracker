@@ -114,7 +114,7 @@ def _worker(case: str, source_root: Path, trace_python: bool = False) -> dict:
             from scripts.sidecar_pkg import event_watermark
 
             class Watermark:
-                def __init__(self, _path):
+                def __init__(self, _path, _url=None):
                     pass
 
                 def advance(self, *args):
