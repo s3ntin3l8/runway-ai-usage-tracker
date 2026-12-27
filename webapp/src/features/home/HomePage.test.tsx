@@ -106,6 +106,7 @@ function primeDefaults() {
   vi.mocked(api.fetchSidecars).mockResolvedValue({ sidecars: [] });
   vi.mocked(api.getDashboardLayout).mockResolvedValue({
     provider_order: [],
+    account_order: [],
     card_orders: {},
   });
 }
@@ -406,8 +407,7 @@ describe('HomePage layout reordering', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'reorder' }));
     await waitFor(() =>
       expect(api.putDashboardLayout).toHaveBeenCalledWith({
-        provider_order: ['b:default', 'gone:default', 'a:default'],
-        card_orders: {},
+        account_order: ['b:default', 'gone:default', 'a:default'],
       }),
     );
   });
@@ -425,11 +425,10 @@ describe('HomePage layout reordering', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'reorder' }));
 
-    // mutationFn forwards the reversed key order plus the existing card_orders.
+    // Only the account order is sent, so the provider order stays as saved.
     await waitFor(() =>
       expect(api.putDashboardLayout).toHaveBeenCalledWith({
-        provider_order: ['chatgpt:default', 'claude:default'],
-        card_orders: {},
+        account_order: ['chatgpt:default', 'claude:default'],
       }),
     );
   });

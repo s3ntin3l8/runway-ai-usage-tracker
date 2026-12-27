@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 
@@ -6,6 +7,7 @@ from sqlmodel import Session, SQLModel, create_engine
 
 from app.core.db import get_session
 from app.main import app
+from app.models.db import SystemConfig
 from tests.fixtures.test_client import TestClient
 
 
@@ -38,7 +40,7 @@ def client_fixture(session: Session):
 def test_get_dashboard_layout_empty_default(client: TestClient):
     r = client.get("/api/v1/system/dashboard-layout")
     assert r.status_code == 200
-    assert r.json() == {"provider_order": [], "card_orders": {}}
+    assert r.json() == {"provider_order": [], "account_order": [], "card_orders": {}}
 
 
 def test_put_and_get_roundtrip(client: TestClient, monkeypatch):
@@ -48,6 +50,7 @@ def test_put_and_get_roundtrip(client: TestClient, monkeypatch):
     client.headers["X-Admin-Key"] = "layout-admin"
     body = {
         "provider_order": ["anthropic", "gemini"],
+        "account_order": ["gemini:default", "anthropic:acc1"],
         "card_orders": {"anthropic": ["acc1|Claude Pro||5hr_limit"]},
     }
     r = client.put("/api/v1/system/dashboard-layout", json=body)
@@ -79,3 +82,47 @@ def test_put_overwrites_previous(client: TestClient):
     )
     r = client.get("/api/v1/system/dashboard-layout")
     assert r.json()["provider_order"] == ["b"]
+
+
+def _put(client: TestClient, body: dict) -> dict:
+    assert client.put("/api/v1/system/dashboard-layout", json=body).status_code == 200
+    return client.get("/api/v1/system/dashboard-layout").json()
+
+
+@pytest.mark.parametrize("settings_first", [True, False])
+def test_each_page_keeps_the_other_order(client: TestClient, settings_first: bool):
+    saves = [{"provider_order": ["b", "a"]}, {"account_order": ["a:x", "b:default"]}]
+    if not settings_first:
+        saves.reverse()
+    _put(client, saves[0])
+    layout = _put(client, saves[1])
+    assert layout["provider_order"] == ["b", "a"]
+    assert layout["account_order"] == ["a:x", "b:default"]
+
+
+@pytest.mark.parametrize(
+    ("stored", "providers", "accounts"),
+    [
+        (["b:default", "a:x"], [], ["b:default", "a:x"]),
+        (["b", "a"], ["b", "a"], []),
+    ],
+)
+def test_old_shared_field_is_sorted_by_form(
+    client: TestClient, session: Session, stored: list, providers: list, accounts: list
+):
+    session.add(
+        SystemConfig(
+            dashboard_layout_json=json.dumps({"provider_order": stored, "card_orders": {}})
+        )
+    )
+    session.commit()
+    layout = client.get("/api/v1/system/dashboard-layout").json()
+    assert layout["provider_order"] == providers
+    assert layout["account_order"] == accounts
+
+
+def test_account_keys_from_an_old_client_keep_the_provider_order(client: TestClient):
+    _put(client, {"provider_order": ["b", "a"]})
+    layout = _put(client, {"provider_order": ["a:x"], "card_orders": {}})
+    assert layout["provider_order"] == ["b", "a"]
+    assert layout["account_order"] == ["a:x"]

@@ -49,8 +49,29 @@ class _AppConfigUpdate(BaseModel):
 
 
 class _DashboardLayout(BaseModel):
-    provider_order: list[str] = Field(default_factory=list)
-    card_orders: dict[str, list[str]] = Field(default_factory=dict)
+    # An omitted field keeps its stored value: each page writes only its own order.
+    provider_order: list[str] | None = None  # provider ids (Settings)
+    account_order: list[str] | None = None  # "provider:account" keys (Home)
+    card_orders: dict[str, list[str]] | None = None
+
+
+def _split_order(order: list[str]) -> tuple[list[str], list[str]]:
+    """Split a shared-field order into (provider ids, "provider:account" keys)."""
+    return [k for k in order if ":" not in k], [k for k in order if ":" in k]
+
+
+def _stored_layout(cfg: SystemConfig | None) -> dict[str, Any]:
+    """The persisted layout, with values from the old shared field sorted by form."""
+    try:
+        parsed = json.loads((cfg.dashboard_layout_json if cfg else None) or "{}")
+    except json.JSONDecodeError:
+        parsed = {}
+    providers, accounts = _split_order(parsed.get("provider_order") or [])
+    return {
+        "provider_order": providers,
+        "account_order": parsed.get("account_order", accounts) or [],
+        "card_orders": parsed.get("card_orders") or {},
+    }
 
 
 @router.get("/app-config", dependencies=[Depends(require_admin_key)])
@@ -182,18 +203,7 @@ async def upsert_app_config(
 @limiter.limit("30/minute")
 def get_dashboard_layout(request: Request, session: Session = Depends(get_session)) -> dict:
     """Return the persisted dashboard layout. Empty default if unset."""
-    cfg = session.exec(select(SystemConfig)).first()
-    raw = cfg.dashboard_layout_json if cfg else None
-    if not raw:
-        return {"provider_order": [], "card_orders": {}}
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError:
-        return {"provider_order": [], "card_orders": {}}
-    return {
-        "provider_order": parsed.get("provider_order", []) or [],
-        "card_orders": parsed.get("card_orders", {}) or {},
-    }
+    return _stored_layout(session.exec(select(SystemConfig)).first())
 
 
 @router.put("/dashboard-layout", dependencies=[Depends(require_admin_key)])
@@ -203,12 +213,24 @@ def put_dashboard_layout(
     body: _DashboardLayout,
     session: Session = Depends(get_session),
 ) -> dict:
-    """Store a new dashboard layout for an authenticated administrator."""
+    """Update the dashboard layout for an authenticated administrator."""
     cfg = session.exec(select(SystemConfig)).first()
     if cfg is None:
         cfg = SystemConfig()
         session.add(cfg)
-    cfg.dashboard_layout_json = json.dumps(body.model_dump())
+    layout = _stored_layout(cfg)
+    if body.provider_order is not None:
+        providers, accounts = _split_order(body.provider_order)
+        # A client from before the split sends account keys in this field.
+        if accounts and body.account_order is None:
+            layout["account_order"] = accounts
+        if providers or not accounts:
+            layout["provider_order"] = providers
+    if body.account_order is not None:
+        layout["account_order"] = body.account_order
+    if body.card_orders is not None:
+        layout["card_orders"] = body.card_orders
+    cfg.dashboard_layout_json = json.dumps(layout)
     session.commit()
     audit_log.record(session, request, action="dashboard.layout_update", target_id="dashboard")
     return {"status": "saved"}

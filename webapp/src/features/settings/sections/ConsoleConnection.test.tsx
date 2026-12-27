@@ -130,7 +130,7 @@ it('shows one Claude settings entry and switches to independent Console account 
   const configuredQuota = { ...quota, accounts: [{ account_id: 'alice@example.com', account_label: 'Subscription login', enabled: true }], account_count: 1 };
   const configuredConsole = { ...consoleProvider, accounts: [{ account_id: orgId, account_label: 'Individual Org', enabled: false, session_cookie_set: true }], account_count: 1 };
   vi.mocked(api.fetchProviderConfigs).mockResolvedValue({ providers: [configuredQuota, configuredConsole] });
-  vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: ['anthropic_console', 'anthropic'], card_orders: {} });
+  vi.mocked(api.getDashboardLayout).mockResolvedValue({ provider_order: ['anthropic_console', 'anthropic'], account_order: [], card_orders: {} });
   vi.mocked(api.fetchUntaggedCredentials).mockResolvedValue({ items: [], counts_by_sidecar: {} });
   vi.mocked(api.fetchCredentialInventory).mockResolvedValue({ providers: [], machines: [], unmapped_count: 0, rule_count: 0, pending_usage_events: 0 });
   renderWithProviders(<ProvidersSection />);

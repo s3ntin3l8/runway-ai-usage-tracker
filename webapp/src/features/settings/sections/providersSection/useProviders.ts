@@ -16,21 +16,19 @@ export function useProviders(): UseProvidersResult {
   const queryClient = useQueryClient();
   const saveOrder = useMutation({
     mutationFn: (orderedProviderIds: string[]) =>
-      putDashboardLayout({
-        provider_order: orderedProviderIds,
-        card_orders: layout.data?.card_orders ?? {},
-      }),
+      putDashboardLayout({ provider_order: orderedProviderIds }),
     onMutate: async (orderedProviderIds) => {
       await queryClient.cancelQueries({ queryKey: ['system', 'dashboard-layout'] });
-      queryClient.setQueryData(['system', 'dashboard-layout'], (prev: DashboardLayout | undefined) => ({
-        provider_order: orderedProviderIds,
-        card_orders: prev?.card_orders ?? {},
-      }));
+      queryClient.setQueryData(
+        ['system', 'dashboard-layout'],
+        (prev: DashboardLayout | undefined) =>
+          prev && { ...prev, provider_order: orderedProviderIds },
+      );
     },
     onError: () => {
       toast.error('Could not save provider order');
-      void queryClient.invalidateQueries({ queryKey: ['system', 'dashboard-layout'] });
     },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['system', 'dashboard-layout'] }),
   });
   return { configs, layout, saveOrder };
 }
