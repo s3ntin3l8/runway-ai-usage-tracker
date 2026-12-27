@@ -229,9 +229,11 @@ class TestSettingsServerPairing:
 
     def test_pair_post_redeems_and_saves(self, settings_srv, monkeypatch):
         calls = []
+        tls = {"ca_bundle": "/etc/ssl/private-ca.pem", "tls_insecure": True}
+        settings_srv._get_config().update(tls)
 
-        def fake_redeem(target, hostname=None):
-            calls.append((target, hostname))
+        def fake_redeem(target, hostname=None, config=None):
+            calls.append((target, hostname, {k: config[k] for k in tls}))
             return {
                 "api_url": "https://runway.example.com",
                 KEY: "new",
@@ -246,7 +248,7 @@ class TestSettingsServerPairing:
             {"Origin": f"http://127.0.0.1:{settings_srv.port}"},
         )
         assert status == 200 and json.loads(body)["ok"] is True
-        assert calls == [(PairTarget("https://runway.example.com", "AB3DE-7XYZ9"), "laptop")]
+        assert calls == [(PairTarget("https://runway.example.com", "AB3DE-7XYZ9"), "laptop", tls)]
         assert settings_srv.saved[-1][KEY] == "new"
 
     def test_pair_post_reports_errors(self, settings_srv):

@@ -276,7 +276,8 @@ class _Handler(BaseHTTPRequestHandler):
                 code=pairing.normalize_code((params.get("code") or [""])[0]),
             )
             hostname = self.server.get_status().get("sidecar_id") or None
-            creds = pairing.redeem(target, hostname=hostname)
+            # config carries ca_bundle / tls_insecure, as in the CLI's --pair.
+            creds = pairing.redeem(target, hostname=hostname, config=self.server.get_config())
         except pairing.PairingError as exc:
             self._send_json({"ok": False, "error": str(exc)}, 400)
             return
