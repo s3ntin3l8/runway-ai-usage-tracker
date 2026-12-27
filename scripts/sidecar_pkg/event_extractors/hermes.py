@@ -28,7 +28,8 @@ Calls between the helpers resolve in ``hermes_providers`` and
 Because ``session_model_usage`` accumulates tokens over the lifetime of a task
 slice, this extractor tracks incremental deltas using a local watermark state
 file so ongoing sessions emit only fresh tokens per cycle without duplicate
-drops or double-counting.
+drops or double-counting. A delta is committed only once its event is confirmed
+(``hermes_attempts.confirm_hermes_events``).
 """
 
 from __future__ import annotations
@@ -102,6 +103,7 @@ __all__ = [
     "resolve_hermes_provider_and_canonical",
 ]
 
+from scripts.sidecar_pkg import hermes_attempts
 from scripts.sidecar_pkg.hermes_providers import (
     _HERMES_CANONICAL_MAP,
     _is_free_model,
@@ -137,6 +139,10 @@ def parse_hermes_events(
     state_file: Path | None = None,
 ) -> list[UsageEventPush]:
     """Extract UsageEventPush records from Hermes SQLite database files.
+
+    The deltas are only recorded as pending: the caller confirms the events the
+    server took with ``hermes_attempts.confirm_hermes_events``, and the others
+    are returned again by the next call.
 
     Args:
         db_paths: List of paths to Hermes state.db SQLite files.
@@ -184,6 +190,10 @@ def parse_hermes_events(
 
     since_epoch = since.timestamp()
     events: list[UsageEventPush] = []
+    # (event id, database, slice) of every emitted event, and the ids among
+    # them that this call saw for the first time.
+    emitted: list[tuple[str, str, str]] = []
+    fresh_ids: set[str] = set()
 
     for db_path in db_paths:
         if not db_path.exists():
@@ -204,7 +214,18 @@ def parse_hermes_events(
 
         event_start = len(events)
         db_updates: dict[str, dict[str, Any]] = {}
+        db_emitted: list[tuple[str, str, str]] = []
+        db_fresh: set[str] = set()
         db_key = str(db_path.resolve())
+        # A row with an unconfirmed delta is read even when it has fallen
+        # behind ``since``, or that delta would never be sent.
+        unconfirmed_since = [
+            float(segment["ts"])
+            for mark in watermark_state.get(db_key, {}).get(account_id, {}).values()
+            for segment in mark.get("pending", [])
+            if not segment.get("done")
+        ]
+        query_since = min([since_epoch, *(ts - 1 for ts in unconfirmed_since)])
         try:
             conn.row_factory = sqlite3.Row
             try:
@@ -248,7 +269,7 @@ def parse_hermes_events(
                        OR (smu.last_seen IS NULL AND smu.first_seen IS NULL)
                     ORDER BY MAX(COALESCE(smu.last_seen, 0), COALESCE(smu.first_seen, 0)) ASC
                 """
-                rows = iter_cursor(cur.execute(query, (profile_name, since_epoch)))
+                rows = iter_cursor(cur.execute(query, (profile_name, query_since)))
             except Exception as exc:
                 logger.warning("Failed to query Hermes state DB at %s: %s", db_path, exc)
                 continue
@@ -277,16 +298,6 @@ def parse_hermes_events(
                             raw_first_seen if raw_first_seen is not None else 0.0,
                         )
                     )
-                    # Belt-and-suspenders guard against floating-point precision / rounding
-                    # differences between SQLite and Python timestamps; SQL query already filters smu.last_seen > since_epoch.
-                    if last_seen <= since_epoch:
-                        continue
-
-                    try:
-                        ts = datetime.fromtimestamp(last_seen, tz=UTC)
-                    except Exception:
-                        continue
-
                     curr_calls = int(row["api_call_count"] or 0)
                     curr_in = int(row["input_tokens"] or 0)
                     curr_out = int(row["output_tokens"] or 0)
@@ -314,11 +325,27 @@ def parse_hermes_events(
                         task,
                     )
                     staged = db_updates.get(account_id, {}).get(slice_key)
-                    prev = (
+                    stored = (
                         staged
                         if staged is not None
                         else watermark_state.get(db_key, {}).get(account_id, {}).get(slice_key, {})
                     )
+                    segments = stored.get("pending", [])
+                    # Guard against rounding differences between SQLite and Python
+                    # timestamps, and against the rows read only for ``query_since``.
+                    if last_seen <= since_epoch and all(seg.get("done") for seg in segments):
+                        continue
+
+                    # The unconfirmed segments are sent again as they were; usage
+                    # beyond the last one becomes a segment of its own.
+                    prev = {key: value for key, value in stored.items() if key != "pending"}
+                    deltas: list[tuple[str, float, dict[str, Any], dict[str, Any]]] = []
+                    for segment in segments:
+                        if not segment.get("done") and staged is None:
+                            deltas.append(
+                                (segment["event_id"], segment["ts"], prev, segment["mark"])
+                            )
+                        prev = segment["mark"]
 
                     prev_in = int(prev.get("input_tokens", 0))
                     prev_out = int(prev.get("output_tokens", 0))
@@ -328,20 +355,47 @@ def parse_hermes_events(
                     prev_cost = float(prev.get("cost_usd", 0.0))
                     prev_calls = int(prev.get("api_call_count", 0))
 
-                    delta_in = max(0, curr_in - prev_in)
-                    delta_out = max(0, curr_out - prev_out)
-                    delta_cache_read = max(0, curr_cache_read - prev_cache_read)
-                    delta_cache_write = max(0, curr_cache_write - prev_cache_write)
-                    delta_reasoning = max(0, curr_reasoning - prev_reasoning)
-                    delta_cost = max(0.0, curr_cost - prev_cost)
-
-                    has_tokens = any(
-                        (delta_in, delta_out, delta_cache_read, delta_cache_write, delta_reasoning)
+                    has_tokens = (
+                        curr_in > prev_in
+                        or curr_out > prev_out
+                        or curr_cache_read > prev_cache_read
+                        or curr_cache_write > prev_cache_write
+                        or curr_reasoning > prev_reasoning
                     )
-                    has_cost = delta_cost > 0
+                    has_cost = curr_cost > prev_cost
                     is_new_calls = curr_calls > 0 and curr_calls > prev_calls
 
-                    if not (has_tokens or has_cost or is_new_calls):
+                    if has_tokens or has_cost or is_new_calls:
+                        # Monotonic event ID incorporating slice call count and emission sequence
+                        emission_seq = int(prev.get("emission_seq", 0)) + 1
+                        task_slug = task if task else "main"
+                        event_id = f"hermes|{profile_name}|{session_id}|{model}|{task_slug}|c{curr_calls}s{emission_seq}"
+                        # The watermark moves monotonically.
+                        reached = {
+                            "input_tokens": max(curr_in, prev_in),
+                            "output_tokens": max(curr_out, prev_out),
+                            "cache_read_tokens": max(curr_cache_read, prev_cache_read),
+                            "cache_write_tokens": max(curr_cache_write, prev_cache_write),
+                            "reasoning_tokens": max(curr_reasoning, prev_reasoning),
+                            "cost_usd": max(curr_cost, prev_cost),
+                            "api_call_count": max(curr_calls, prev_calls),
+                            "emission_seq": emission_seq,
+                            "last_seen": max(last_seen, float(prev.get("last_seen", 0.0))),
+                        }
+                        deltas.append((event_id, last_seen, prev, reached))
+                        db_fresh.add(event_id)
+                        base = {key: value for key, value in stored.items() if key != "pending"}
+                        # Pruning goes by the newest usage, confirmed or not.
+                        base["last_seen"] = reached["last_seen"]
+                        db_updates.setdefault(account_id, {})[slice_key] = {
+                            **base,
+                            "pending": [
+                                *segments,
+                                {"event_id": event_id, "ts": last_seen, "mark": reached},
+                            ],
+                        }
+
+                    if not deltas:
                         continue
 
                     # Determine provider_id and canonical mapping
@@ -383,74 +437,73 @@ def parse_hermes_events(
                         event_account_id = account_id
                         event_account_source = None
 
-                    # Monotonic event ID incorporating slice call count and emission sequence
-                    emission_seq = int(prev.get("emission_seq", 0)) + 1
-                    task_slug = task if task else "main"
-                    event_id = f"hermes|{profile_name}|{session_id}|{model}|{task_slug}|c{curr_calls}s{emission_seq}"
-
-                    cost_usd: float | None = delta_cost if delta_cost > 0.0 else None
-
-                    events.append(
-                        UsageEventPush(
-                            provider_id=target_provider_id,
-                            source_app=HERMES,
-                            account_id=event_account_id,
-                            account_source=event_account_source,
-                            event_id=event_id,
-                            ts=ts.isoformat(),
-                            # Only the Gemini pricing rows are keyed on the versioned bucket
-                            # (flash-2.5, ...), so a raw id would miss the lookup; other
-                            # providers (OpenCode, Antigravity) price on the raw model id.
-                            # The raw id stays in event_id so the idempotency key is stable.
-                            model_id=(
-                                normalize_gemini_model(model)
-                                if target_provider_id == "gemini"
-                                else model
-                            ),
-                            # The OpenCode tier (go / zen) the call billed to: the server tells a
-                            # request the Go console log lists from one it never will.
-                            raw_provider_id=opencode_tier(
-                                target_provider_id,
-                                billing_provider,
-                                row["session_billing_provider"] or "",
-                                billing_base_url or row["session_billing_base_url"] or "",
-                            ),
-                            session_id=session_id,
-                            subagent_type=task or None,
-                            cwd=row["cwd"] or None,
-                            git_branch=row["git_branch"] or None,
-                            tokens_input=delta_in,
-                            # Hermes stores the provider's output count, which includes
-                            # reasoning (agent/usage_pricing.py; its Gemini adapter adds
-                            # thoughts into completion_tokens, older ones reported no
-                            # reasoning). Buckets are disjoint. The watermark keeps the
-                            # raw cumulative counters.
-                            tokens_output=max(0, delta_out - delta_reasoning),
-                            tokens_cache_read=delta_cache_read,
-                            tokens_cache_create=delta_cache_write,
-                            tokens_reasoning=delta_reasoning,
-                            cost_usd=cost_usd,
-                            entrypoint=(
-                                f"hermes-{row['source']}"
-                                if row["source"] and row["source"] != "api_server"
-                                else "hermes"
-                            ),
-                            kind="message",
+                    for event_id, event_ts, before, after in deltas:
+                        try:
+                            ts = datetime.fromtimestamp(event_ts, tz=UTC)
+                        except Exception:
+                            continue
+                        delta = {
+                            key: max(0, after.get(key, 0) - before.get(key, 0))
+                            for key in (
+                                "input_tokens",
+                                "output_tokens",
+                                "cache_read_tokens",
+                                "cache_write_tokens",
+                                "reasoning_tokens",
+                                "cost_usd",
+                            )
+                        }
+                        db_emitted.append((event_id, db_key, slice_key))
+                        events.append(
+                            UsageEventPush(
+                                provider_id=target_provider_id,
+                                source_app=HERMES,
+                                account_id=event_account_id,
+                                account_source=event_account_source,
+                                event_id=event_id,
+                                ts=ts.isoformat(),
+                                # Only the Gemini pricing rows are keyed on the versioned bucket
+                                # (flash-2.5, ...), so a raw id would miss the lookup; other
+                                # providers (OpenCode, Antigravity) price on the raw model id.
+                                # The raw id stays in event_id so the idempotency key is stable.
+                                model_id=(
+                                    normalize_gemini_model(model)
+                                    if target_provider_id == "gemini"
+                                    else model
+                                ),
+                                # The OpenCode tier (go / zen) the call billed to: the server tells a
+                                # request the Go console log lists from one it never will.
+                                raw_provider_id=opencode_tier(
+                                    target_provider_id,
+                                    billing_provider,
+                                    row["session_billing_provider"] or "",
+                                    billing_base_url or row["session_billing_base_url"] or "",
+                                ),
+                                session_id=session_id,
+                                subagent_type=task or None,
+                                cwd=row["cwd"] or None,
+                                git_branch=row["git_branch"] or None,
+                                tokens_input=delta["input_tokens"],
+                                # Hermes stores the provider's output count, which includes
+                                # reasoning (agent/usage_pricing.py; its Gemini adapter adds
+                                # thoughts into completion_tokens, older ones reported no
+                                # reasoning). Buckets are disjoint. The watermark keeps the
+                                # raw cumulative counters.
+                                tokens_output=max(
+                                    0, delta["output_tokens"] - delta["reasoning_tokens"]
+                                ),
+                                tokens_cache_read=delta["cache_read_tokens"],
+                                tokens_cache_create=delta["cache_write_tokens"],
+                                tokens_reasoning=delta["reasoning_tokens"],
+                                cost_usd=delta["cost_usd"] if delta["cost_usd"] > 0 else None,
+                                entrypoint=(
+                                    f"hermes-{row['source']}"
+                                    if row["source"] and row["source"] != "api_server"
+                                    else "hermes"
+                                ),
+                                kind="message",
+                            )
                         )
-                    )
-
-                    # Update tracked watermark monotonically
-                    db_updates.setdefault(account_id, {})[slice_key] = {
-                        "input_tokens": max(curr_in, prev_in),
-                        "output_tokens": max(curr_out, prev_out),
-                        "cache_read_tokens": max(curr_cache_read, prev_cache_read),
-                        "cache_write_tokens": max(curr_cache_write, prev_cache_write),
-                        "reasoning_tokens": max(curr_reasoning, prev_reasoning),
-                        "cost_usd": max(curr_cost, prev_cost),
-                        "api_call_count": max(curr_calls, prev_calls),
-                        "emission_seq": emission_seq,
-                        "last_seen": max(last_seen, float(prev.get("last_seen", 0.0))),
-                    }
             except CursorReadError as exc:
                 del events[event_start:]
                 logger.warning("Failed to query Hermes state DB at %s: %s", db_path, exc)
@@ -467,6 +520,8 @@ def parse_hermes_events(
             for account, slices in db_updates.items():
                 watermark_state.setdefault(db_key, {}).setdefault(account, {}).update(slices)
                 state_updates.setdefault(db_key, {}).setdefault(account, {}).update(slices)
+            emitted.extend(db_emitted)
+            fresh_ids |= db_fresh
         finally:
             conn.close()
 
@@ -491,8 +546,17 @@ def parse_hermes_events(
     for db_key, account, slice_key in pruned:
         changes.setdefault(db_key, {}).setdefault(account, {})[slice_key] = None
 
+    appended = _append_hermes_watermark(state_path, changes) if changes else 0
+    if changes and not appended and fresh_ids:
+        # A delta that could not be written down must not be sent: after a
+        # lost response it would come back grown, under a new id, and the
+        # server would count the first part twice.
+        events = [event for event in events if event.event_id not in fresh_ids]
+        emitted = [entry for entry in emitted if entry[0] not in fresh_ids]
+    for event_id, db_key, slice_key in emitted:
+        hermes_attempts.register(event_id, state_path, db_key, account_id, slice_key)
+
     if changes:
-        appended = _append_hermes_watermark(state_path, changes)
         # The log grows by one line per changed database per cycle. Once it
         # holds more lines than the state it carries, the state is the
         # cheaper file to write, so the log is folded back into it.

@@ -185,6 +185,7 @@ class DaemonRunner:
         """Inner implementation of run_once (called only when no cycle is running)."""
         cycle_config = dict(self._config)
         from scripts.sidecar_pkg import source_protocol
+        from scripts.sidecar_pkg.hermes_attempts import confirm_hermes_events
         from scripts.sidecar_pkg.source_settings import report
 
         source_protocol.sync(
@@ -319,6 +320,8 @@ class DaemonRunner:
                 )
                 if not success:
                     break  # don't keep firing batches if the server is rejecting them
+                if not (isinstance(result, dict) and result.get("events_error")):
+                    confirm_hermes_events(ev.get("event_id") for ev in event_batch)
                 if (
                     first_batch
                     and isinstance(result, dict)
@@ -517,8 +520,11 @@ class DaemonRunner:
                 queue_saved = _sidecar_attr("queue_push")(
                     queueable, self._config.get("queue_max_size_mb")
                 )
-                if queue_saved and collection_result.cowork_batch is not None:
-                    collection_result.cowork_batch.mark_owned(queueable.get("events", []))
+                if queue_saved:
+                    # Only this batch is queued; the later ones stay unconfirmed.
+                    confirm_hermes_events(ev.get("event_id") for ev in queueable.get("events", []))
+                    if collection_result.cowork_batch is not None:
+                        collection_result.cowork_batch.mark_owned(queueable.get("events", []))
 
             with self._lock:
                 self.last_error = str(result)
