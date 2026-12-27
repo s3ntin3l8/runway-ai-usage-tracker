@@ -3,6 +3,7 @@ See app/services/queries/__init__.py for the public surface.
 """
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -105,6 +106,45 @@ def _live_open_window_totals(
     return tokens_total, cost_usd, top_model, token_usage
 
 
+def _window_tokens(w: UsageWindow) -> int:
+    return (
+        w.tokens_input
+        + w.tokens_output
+        + w.tokens_cache_read
+        + w.tokens_cache_create
+        + w.tokens_reasoning
+    )
+
+
+def _dedup_closed_windows(windows: Sequence[UsageWindow]) -> list[UsageWindow]:
+    """Collapse reset-time jitter: one logical window can have several stored rows.
+
+    Rows of the same quota series whose `window_end` lies within half a window of
+    the cluster's earliest end are one window (the closer's rollover threshold);
+    the row with the most tokens represents it, the later one on a tie. Distances
+    are measured from that first row, so near-by rows cannot chain into one.
+    """
+    series: dict[tuple[str, str, str, str, str], list[UsageWindow]] = {}
+    for w in windows:
+        key = (w.provider_id, w.account_id, w.window_type, w.series_model_id, w.series_variant)
+        series.setdefault(key, []).append(w)
+
+    kept: list[UsageWindow] = []
+    for rows in series.values():
+        rows.sort(key=lambda w: w.window_end)
+        first = best = rows[0]
+        for w in rows[1:]:
+            # The row's own length, so types without a fixed duration work too.
+            if w.window_end - first.window_end <= (first.window_end - first.window_start) / 2:
+                if _window_tokens(w) >= _window_tokens(best):
+                    best = w
+            else:
+                kept.append(best)
+                first = best = w
+        kept.append(best)
+    return kept
+
+
 def query_windows(
     session: Session,
     *,
@@ -164,35 +204,8 @@ def query_windows(
             return (used / lim) * 100.0
         return None
 
-    # Deduplicate closed windows: usage_windows has microsecond-distinct rows for the
-    # same logical window (each poll slightly adjusts window_end). Keep the row with the
-    # highest token count per (provider, account, window_type, date(window_end)).
-    seen_closed: dict[tuple, int] = {}  # key → best tokens_total
-    raw_closed = session.exec(stmt).all()
-    dedup_closed: dict[tuple, UsageWindow] = {}
-    for w in raw_closed:
-        day_key = (
-            w.provider_id,
-            w.account_id,
-            w.window_type,
-            str(w.window_end)[:10],  # YYYY-MM-DD, ignores microsecond drift
-        )
-        total_toks = (
-            w.tokens_input
-            + w.tokens_output
-            + w.tokens_cache_read
-            + w.tokens_cache_create
-            + w.tokens_reasoning
-        )
-        if day_key not in seen_closed or total_toks > seen_closed[day_key]:
-            seen_closed[day_key] = total_toks
-            dedup_closed[day_key] = w
-
     rows: list[dict] = []
-    for w in dedup_closed.values():
-        total_toks = seen_closed[
-            (w.provider_id, w.account_id, w.window_type, str(w.window_end)[:10])
-        ]
+    for w in _dedup_closed_windows(session.exec(stmt).all()):
         rows.append(
             {
                 "provider_id": w.provider_id,
@@ -206,7 +219,7 @@ def query_windows(
                 "pct_used": w.pct_used,
                 "limit_value": w.limit_value,
                 "unit_type": "tokens",
-                "tokens_total": total_toks,
+                "tokens_total": _window_tokens(w),
                 "tokens_input": w.tokens_input,
                 "tokens_output": w.tokens_output,
                 "tokens_cache_read": w.tokens_cache_read,
