@@ -49,7 +49,6 @@ def close_window(  # noqa: PLR0913 -- window closer aggregates across all grain 
     series_variant: str = "",
     limit_value: float | None = None,
     pct_used: float | None = None,
-    commit_read: bool = False,
 ) -> int:
     """Aggregate usage_events in [window_start, window_end) and write usage_windows rows.
 
@@ -59,13 +58,6 @@ def close_window(  # noqa: PLR0913 -- window closer aggregates across all grain 
     `kind="error"` events are skipped — they represent provider failures, not
     billable usage. This matches event_ingestor, which also excludes them from
     period rollups, keeping window totals consistent with rollup sums.
-
-    If `commit_read` is True, commits the session immediately after the summary SELECT
-    to release SQLite's SHARED read lock before writing begins, avoiding read-then-write
-    lock escalation and allowing SQLite busy_timeout to wait safely under concurrent writers.
-    Because `commit_read=True` commits the session, any prior work staged by the caller is
-    committed as well; callers holding pending uncommitted modifications (such as
-    `maybe_close_previous_window` during live upserts) must keep `commit_read=False`.
     """
     # Summarize the smallest grain in SQLite. Loading every UsageEvent also
     # materializes raw_json and ORM state: a busy monthly window can otherwise
@@ -95,8 +87,6 @@ def close_window(  # noqa: PLR0913 -- window closer aggregates across all grain 
             .group_by(model, sidecar)
         )
     )
-    if commit_read:
-        session.commit()
 
     # Aggregate at the different grains
     # grain_key: (model_id, sidecar_id) -> {msgs, tokens_input, ...}
@@ -138,8 +128,7 @@ def close_window(  # noqa: PLR0913 -- window closer aggregates across all grain 
             totals["cost_usd"] += cost
 
     # Write rows — one per grain, idempotent via SAVEPOINT + IntegrityError catch.
-    # Caller owns commit for inserted rows. If commit_read=True was set, the preceding
-    # summary read was committed; the inserted rows remain pending for the caller to commit.
+    # Caller owns commit for inserted rows.
     inserted = 0
     for (model_id, sidecar_id), totals in agg.items():
         row = UsageWindow(
