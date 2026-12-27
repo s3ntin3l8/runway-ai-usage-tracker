@@ -68,7 +68,7 @@ describe('EventsTab', () => {
 
     expect(await screen.findByText(/showing 1–25 of 60/i)).toBeInTheDocument();
     expect(api.fetchEvents).toHaveBeenLastCalledWith(
-      expect.objectContaining({ since: month.range.since, offset: 0 }),
+      expect.objectContaining({ since: month.range.resolve().since, offset: 0 }),
     );
   });
 
@@ -105,7 +105,7 @@ describe('EventsTab', () => {
     );
     await waitFor(() =>
       expect(api.fetchEvents).toHaveBeenCalledWith(
-        expect.objectContaining({ since: period.range.since, until: period.range.until }),
+        expect.objectContaining({ since: period.range.resolve().since, until: period.range.resolve().until }),
       ),
     );
   });

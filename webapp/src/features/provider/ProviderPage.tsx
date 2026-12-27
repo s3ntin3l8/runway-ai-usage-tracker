@@ -36,7 +36,8 @@ import { ForecastTab } from './ForecastTab';
 import { OverviewTab } from './OverviewTab';
 import { SessionsBrowser } from './SessionsBrowser';
 import { resolveScope } from './period';
-import { useProviderEventRange, type DateRange } from './queries';
+import { useProviderEventRange } from './queries';
+import type { QueryRange } from '@/lib/timeRange';
 import { labelOrMaskedId } from '@/lib/accountDisplay';
 import { useProjectFilter } from '@/hooks/useProjectFilter';
 import { ACCOUNT_FILTER_PARAMS, useBranchFilter, useHideSubagents, useModelFilter } from '@/hooks/useSessionFilters';
@@ -457,7 +458,7 @@ function ProviderFilters({
 }: {
   providerId: string;
   accountId: string;
-  range: DateRange;
+  range: QueryRange;
   showSource: boolean;
   // The Sessions tab: project, model, branch and the subagent toggle.
   showProject: boolean;
