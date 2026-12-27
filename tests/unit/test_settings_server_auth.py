@@ -88,7 +88,7 @@ def test_the_trays_own_url_works(tray):
     location, cookie = _open_tray_url(tray, tray.opened[0])
     assert location == "/"
     status, _, html = _request(tray, "GET", location, cookie=f"other=a b; {cookie}")
-    assert status == 200 and "https://current.example.com" in html
+    assert status == 200 and 'value="https://current.example.com"' in html
     assert tray.auth.launch_token not in html and tray.auth.session_token not in html
     assert _request(tray, "GET", "/status", cookie=cookie)[0] == 200
     assert _request(tray, "POST", "/action/dashboard", cookie=cookie)[0] == 200
@@ -104,7 +104,7 @@ def test_pairing_url_keeps_its_query_through_the_redirect(tray):
     location, cookie = _open_tray_url(tray, tray.opened[0])
     assert location == "/pair?server=https%3A%2F%2Fr.example.com&code=AB3DE-7XYZ9"
     status, _, html = _request(tray, "GET", location, cookie=cookie)
-    assert status == 200 and "https://r.example.com" in html
+    assert status == 200 and 'id="target">https://r.example.com</div>' in html
 
 
 def test_wrong_launch_token_gets_no_cookie(tray):
