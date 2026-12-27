@@ -1,0 +1,683 @@
+{
+  "total": 20,
+  "changed": 8,
+  "new": 0,
+  "removed": 0,
+  "same": 12,
+  "health": {
+    "ok": true,
+    "console": 0,
+    "axe": 0,
+    "entries": []
+  },
+  "entries": [
+    {
+      "file": "dashboard-used-up.desktop.dark.png",
+      "scene": "dashboard-used-up",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 60869,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 257,
+        "y": 208,
+        "width": 1136,
+        "height": 578,
+        "share": 50.7
+      },
+      "text": {
+        "lines": [
+          "+ region \"Next up\":",
+          "+ heading \"Most room right now\" [level=2]",
+          "+ list \"Most room right now\":",
+          "+ listitem:",
+          "+ link \"Ollama Cloud 23% used\":",
+          "+ /url: /provider/ollama?account=dev%40example.com",
+          "+ listitem:",
+          "+ link \"Antigravity Argon 28% used\":",
+          "+ /url: /provider/antigravity?account=dev%40example.com",
+          "+ heading \"Frees up next\" [level=2]",
+          "+ list \"Frees up next\":",
+          "+ listitem:"
+        ],
+        "more": 14
+      },
+      "element": {
+        "label": "div.grid in region \"All providers\"",
+        "x": 256,
+        "y": 442,
+        "width": 1152,
+        "height": 363
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard-used-up.desktop.light.png",
+      "scene": "dashboard-used-up",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 55266,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 257,
+        "y": 208,
+        "width": 1136,
+        "height": 578,
+        "share": 50.7
+      },
+      "text": {
+        "lines": [
+          "+ region \"Next up\":",
+          "+ heading \"Most room right now\" [level=2]",
+          "+ list \"Most room right now\":",
+          "+ listitem:",
+          "+ link \"Ollama Cloud 23% used\":",
+          "+ /url: /provider/ollama?account=dev%40example.com",
+          "+ listitem:",
+          "+ link \"Antigravity Argon 28% used\":",
+          "+ /url: /provider/antigravity?account=dev%40example.com",
+          "+ heading \"Frees up next\" [level=2]",
+          "+ list \"Frees up next\":",
+          "+ listitem:"
+        ],
+        "more": 14
+      },
+      "element": {
+        "label": "div.grid in region \"All providers\"",
+        "x": 256,
+        "y": 442,
+        "width": 1152,
+        "height": 363
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard-used-up.phone.dark.png",
+      "scene": "dashboard-used-up",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 169508,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          1643
+        ],
+        "head": [
+          390,
+          1949
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 175,
+        "width": 390,
+        "height": 1774,
+        "share": 91
+      },
+      "text": {
+        "lines": [
+          "+ region \"Next up\":",
+          "+ heading \"Most room right now\" [level=2]",
+          "+ list \"Most room right now\":",
+          "+ listitem:",
+          "+ link \"Ollama Cloud 23% used\":",
+          "+ /url: /provider/ollama?account=dev%40example.com",
+          "+ listitem:",
+          "+ link \"Antigravity Argon 28% used\":",
+          "+ /url: /provider/antigravity?account=dev%40example.com",
+          "+ heading \"Frees up next\" [level=2]",
+          "+ list \"Frees up next\":",
+          "+ listitem:"
+        ],
+        "more": 14
+      },
+      "element": {
+        "label": "div.flex",
+        "x": 0,
+        "y": 56,
+        "width": 390,
+        "height": 1813
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard-used-up.phone.light.png",
+      "scene": "dashboard-used-up",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 164189,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          1643
+        ],
+        "head": [
+          390,
+          1949
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 175,
+        "width": 390,
+        "height": 1774,
+        "share": 91
+      },
+      "text": {
+        "lines": [
+          "+ region \"Next up\":",
+          "+ heading \"Most room right now\" [level=2]",
+          "+ list \"Most room right now\":",
+          "+ listitem:",
+          "+ link \"Ollama Cloud 23% used\":",
+          "+ /url: /provider/ollama?account=dev%40example.com",
+          "+ listitem:",
+          "+ link \"Antigravity Argon 28% used\":",
+          "+ /url: /provider/antigravity?account=dev%40example.com",
+          "+ heading \"Frees up next\" [level=2]",
+          "+ list \"Frees up next\":",
+          "+ listitem:"
+        ],
+        "more": 14
+      },
+      "element": {
+        "label": "div.flex",
+        "x": 0,
+        "y": 56,
+        "width": 390,
+        "height": 1813
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.desktop.dark.png",
+      "scene": "dashboard",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 58534,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 257,
+        "y": 103,
+        "width": 1136,
+        "height": 551,
+        "share": 48.3
+      },
+      "text": {
+        "lines": [
+          "+ region \"Next up\":",
+          "+ heading \"Most room right now\" [level=2]",
+          "+ list \"Most room right now\":",
+          "+ listitem:",
+          "+ link \"Ollama Cloud 23% used\":",
+          "+ /url: /provider/ollama?account=dev%40example.com",
+          "+ listitem:",
+          "+ link \"Gemini 29% used\":",
+          "+ /url: /provider/gemini?account=dev%40example.com",
+          "+ heading \"Frees up next\" [level=2]",
+          "+ list \"Frees up next\":",
+          "+ listitem:"
+        ],
+        "more": 14
+      },
+      "element": {
+        "label": "div.grid in region \"All providers\"",
+        "x": 256,
+        "y": 309,
+        "width": 1152,
+        "height": 364
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.desktop.light.png",
+      "scene": "dashboard",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 53356,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 257,
+        "y": 103,
+        "width": 1136,
+        "height": 551,
+        "share": 48.3
+      },
+      "text": {
+        "lines": [
+          "+ region \"Next up\":",
+          "+ heading \"Most room right now\" [level=2]",
+          "+ list \"Most room right now\":",
+          "+ listitem:",
+          "+ link \"Ollama Cloud 23% used\":",
+          "+ /url: /provider/ollama?account=dev%40example.com",
+          "+ listitem:",
+          "+ link \"Gemini 29% used\":",
+          "+ /url: /provider/gemini?account=dev%40example.com",
+          "+ heading \"Frees up next\" [level=2]",
+          "+ list \"Frees up next\":",
+          "+ listitem:"
+        ],
+        "more": 14
+      },
+      "element": {
+        "label": "div.grid in region \"All providers\"",
+        "x": 256,
+        "y": 309,
+        "width": 1152,
+        "height": 364
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.phone.dark.png",
+      "scene": "dashboard",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 166269,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          1555
+        ],
+        "head": [
+          390,
+          1861
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 87,
+        "width": 390,
+        "height": 1774,
+        "share": 95.3
+      },
+      "text": {
+        "lines": [
+          "+ region \"Next up\":",
+          "+ heading \"Most room right now\" [level=2]",
+          "+ list \"Most room right now\":",
+          "+ listitem:",
+          "+ link \"Ollama Cloud 23% used\":",
+          "+ /url: /provider/ollama?account=dev%40example.com",
+          "+ listitem:",
+          "+ link \"Gemini 29% used\":",
+          "+ /url: /provider/gemini?account=dev%40example.com",
+          "+ heading \"Frees up next\" [level=2]",
+          "+ list \"Frees up next\":",
+          "+ listitem:"
+        ],
+        "more": 14
+      },
+      "element": {
+        "label": "div.flex",
+        "x": 0,
+        "y": 56,
+        "width": 390,
+        "height": 1725
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.phone.light.png",
+      "scene": "dashboard",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 161557,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          1555
+        ],
+        "head": [
+          390,
+          1861
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 87,
+        "width": 390,
+        "height": 1774,
+        "share": 95.3
+      },
+      "text": {
+        "lines": [
+          "+ region \"Next up\":",
+          "+ heading \"Most room right now\" [level=2]",
+          "+ list \"Most room right now\":",
+          "+ listitem:",
+          "+ link \"Ollama Cloud 23% used\":",
+          "+ /url: /provider/ollama?account=dev%40example.com",
+          "+ listitem:",
+          "+ link \"Gemini 29% used\":",
+          "+ /url: /provider/gemini?account=dev%40example.com",
+          "+ heading \"Frees up next\" [level=2]",
+          "+ list \"Frees up next\":",
+          "+ listitem:"
+        ],
+        "more": 14
+      },
+      "element": {
+        "label": "div.flex",
+        "x": 0,
+        "y": 56,
+        "width": 390,
+        "height": 1725
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.desktop.dark.png",
+      "scene": "history",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.desktop.light.png",
+      "scene": "history",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.phone.dark.png",
+      "scene": "history",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          999
+        ],
+        "head": [
+          390,
+          999
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.phone.light.png",
+      "scene": "history",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          999
+        ],
+        "head": [
+          390,
+          999
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.desktop.dark.png",
+      "scene": "provider",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2057
+        ],
+        "head": [
+          1440,
+          2057
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.desktop.light.png",
+      "scene": "provider",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2057
+        ],
+        "head": [
+          1440,
+          2057
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.phone.dark.png",
+      "scene": "provider",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2473
+        ],
+        "head": [
+          390,
+          2473
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.phone.light.png",
+      "scene": "provider",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2473
+        ],
+        "head": [
+          390,
+          2473
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.desktop.dark.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.desktop.light.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.phone.dark.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1344
+        ],
+        "head": [
+          390,
+          1344
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.phone.light.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1344
+        ],
+        "head": [
+          390,
+          1344
+        ]
+      },
+      "health": [],
+      "gate": []
+    }
+  ]
+}

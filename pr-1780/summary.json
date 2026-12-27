@@ -1,0 +1,669 @@
+{
+  "total": 20,
+  "changed": 8,
+  "new": 0,
+  "removed": 0,
+  "same": 12,
+  "health": {
+    "ok": true,
+    "console": 0,
+    "axe": 0,
+    "entries": []
+  },
+  "entries": [
+    {
+      "file": "dashboard.desktop.dark.png",
+      "scene": "dashboard",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.desktop.light.png",
+      "scene": "dashboard",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.phone.dark.png",
+      "scene": "dashboard",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1897
+        ],
+        "head": [
+          390,
+          1897
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.phone.light.png",
+      "scene": "dashboard",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1897
+        ],
+        "head": [
+          390,
+          1897
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.desktop.dark.png",
+      "scene": "history",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.desktop.light.png",
+      "scene": "history",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.phone.dark.png",
+      "scene": "history",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          999
+        ],
+        "head": [
+          390,
+          999
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.phone.light.png",
+      "scene": "history",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          999
+        ],
+        "head": [
+          390,
+          999
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-ollama.desktop.dark.png",
+      "scene": "provider-ollama",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 329515,
+      "resized": true,
+      "size": {
+        "base": [
+          1440,
+          2023
+        ],
+        "head": [
+          1440,
+          1859
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 187,
+        "width": 1440,
+        "height": 1836,
+        "share": 90.8
+      },
+      "text": {
+        "lines": [
+          "- text: 33% 67% conf",
+          "+ text: 33% Monthly · 67% conf",
+          "- paragraph: Estimated cost per day (7d)",
+          "- text: — current month only",
+          "+ paragraph: Estimated cost this month",
+          "+ text: $0.45 up 12%",
+          "+ paragraph: vs 1–14 Sep",
+          "- heading \"Usage anomalies\" [level=2]",
+          "- text: today vs prior 30 days",
+          "- status: No usage anomalies detected.",
+          "- heading \"Current quota window\" [level=2]",
+          "+ region \"Quota windows\":"
+        ],
+        "more": 17
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-ollama.desktop.light.png",
+      "scene": "provider-ollama",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 327339,
+      "resized": true,
+      "size": {
+        "base": [
+          1440,
+          2023
+        ],
+        "head": [
+          1440,
+          1859
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 187,
+        "width": 1440,
+        "height": 1836,
+        "share": 90.8
+      },
+      "text": {
+        "lines": [
+          "- text: 33% 67% conf",
+          "+ text: 33% Monthly · 67% conf",
+          "- paragraph: Estimated cost per day (7d)",
+          "- text: — current month only",
+          "+ paragraph: Estimated cost this month",
+          "+ text: $0.45 up 12%",
+          "+ paragraph: vs 1–14 Sep",
+          "- heading \"Usage anomalies\" [level=2]",
+          "- text: today vs prior 30 days",
+          "- status: No usage anomalies detected.",
+          "- heading \"Current quota window\" [level=2]",
+          "+ region \"Quota windows\":"
+        ],
+        "more": 17
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-ollama.phone.dark.png",
+      "scene": "provider-ollama",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 108658,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          2344
+        ],
+        "head": [
+          390,
+          2232
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 276,
+        "width": 390,
+        "height": 2068,
+        "share": 88.2
+      },
+      "text": {
+        "lines": [
+          "- text: 33% 67% conf",
+          "+ text: 33% Monthly · 67% conf",
+          "- paragraph: Estimated cost per day (7d)",
+          "- text: — current month only",
+          "+ paragraph: Estimated cost this month",
+          "+ text: $0.45 up 12%",
+          "+ paragraph: vs 1–14 Sep",
+          "- heading \"Usage anomalies\" [level=2]",
+          "- text: today vs prior 30 days",
+          "- status: No usage anomalies detected.",
+          "- heading \"Current quota window\" [level=2]",
+          "+ region \"Quota windows\":"
+        ],
+        "more": 17
+      },
+      "element": {
+        "label": "div.flex in tabpanel \"Overview\"",
+        "x": 16,
+        "y": 233,
+        "width": 358,
+        "height": 1903
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-ollama.phone.light.png",
+      "scene": "provider-ollama",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 106607,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          2344
+        ],
+        "head": [
+          390,
+          2232
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 276,
+        "width": 390,
+        "height": 2068,
+        "share": 88.2
+      },
+      "text": {
+        "lines": [
+          "- text: 33% 67% conf",
+          "+ text: 33% Monthly · 67% conf",
+          "- paragraph: Estimated cost per day (7d)",
+          "- text: — current month only",
+          "+ paragraph: Estimated cost this month",
+          "+ text: $0.45 up 12%",
+          "+ paragraph: vs 1–14 Sep",
+          "- heading \"Usage anomalies\" [level=2]",
+          "- text: today vs prior 30 days",
+          "- status: No usage anomalies detected.",
+          "- heading \"Current quota window\" [level=2]",
+          "+ region \"Quota windows\":"
+        ],
+        "more": 17
+      },
+      "element": {
+        "label": "div.flex in tabpanel \"Overview\"",
+        "x": 16,
+        "y": 233,
+        "width": 358,
+        "height": 1903
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.desktop.dark.png",
+      "scene": "provider",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 237378,
+      "resized": true,
+      "size": {
+        "base": [
+          1440,
+          2057
+        ],
+        "head": [
+          1440,
+          1976
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 187,
+        "width": 1440,
+        "height": 1870,
+        "share": 90.9
+      },
+      "text": {
+        "lines": [
+          "- text: 89% 68% conf",
+          "+ text: 89% Weekly · 68% conf",
+          "- paragraph: Estimated cost per day (7d)",
+          "- text: — current month only",
+          "+ paragraph: Estimated cost this month",
+          "+ text: $85.10 down 13%",
+          "+ paragraph: vs 1–14 Sep",
+          "- heading \"Usage anomalies\" [level=2]",
+          "- text: today vs prior 30 days",
+          "- status: No usage anomalies detected.",
+          "- heading \"Current quota window\" [level=2]",
+          "+ region \"Quota windows\":"
+        ],
+        "more": 29
+      },
+      "element": {
+        "label": "div.flex in tabpanel \"Overview\"",
+        "x": 256,
+        "y": 172,
+        "width": 1152,
+        "height": 1772
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.desktop.light.png",
+      "scene": "provider",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 234561,
+      "resized": true,
+      "size": {
+        "base": [
+          1440,
+          2057
+        ],
+        "head": [
+          1440,
+          1976
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 187,
+        "width": 1440,
+        "height": 1870,
+        "share": 90.9
+      },
+      "text": {
+        "lines": [
+          "- text: 89% 68% conf",
+          "+ text: 89% Weekly · 68% conf",
+          "- paragraph: Estimated cost per day (7d)",
+          "- text: — current month only",
+          "+ paragraph: Estimated cost this month",
+          "+ text: $85.10 down 13%",
+          "+ paragraph: vs 1–14 Sep",
+          "- heading \"Usage anomalies\" [level=2]",
+          "- text: today vs prior 30 days",
+          "- status: No usage anomalies detected.",
+          "- heading \"Current quota window\" [level=2]",
+          "+ region \"Quota windows\":"
+        ],
+        "more": 29
+      },
+      "element": {
+        "label": "div.px-4",
+        "x": 224,
+        "y": 56,
+        "width": 1216,
+        "height": 1920
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.phone.dark.png",
+      "scene": "provider",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 99651,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          2473
+        ],
+        "head": [
+          390,
+          2406
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 276,
+        "width": 390,
+        "height": 2197,
+        "share": 88.8
+      },
+      "text": {
+        "lines": [
+          "- text: 89% 68% conf",
+          "+ text: 89% Weekly · 68% conf",
+          "- paragraph: Estimated cost per day (7d)",
+          "- text: — current month only",
+          "+ paragraph: Estimated cost this month",
+          "+ text: $85.10 down 13%",
+          "+ paragraph: vs 1–14 Sep",
+          "- heading \"Usage anomalies\" [level=2]",
+          "- text: today vs prior 30 days",
+          "- status: No usage anomalies detected.",
+          "- heading \"Current quota window\" [level=2]",
+          "+ region \"Quota windows\":"
+        ],
+        "more": 29
+      },
+      "element": {
+        "label": "div.flex in tabpanel \"Overview\"",
+        "x": 16,
+        "y": 233,
+        "width": 358,
+        "height": 2077
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.phone.light.png",
+      "scene": "provider",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 97432,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          2473
+        ],
+        "head": [
+          390,
+          2406
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 276,
+        "width": 390,
+        "height": 2197,
+        "share": 88.8
+      },
+      "text": {
+        "lines": [
+          "- text: 89% 68% conf",
+          "+ text: 89% Weekly · 68% conf",
+          "- paragraph: Estimated cost per day (7d)",
+          "- text: — current month only",
+          "+ paragraph: Estimated cost this month",
+          "+ text: $85.10 down 13%",
+          "+ paragraph: vs 1–14 Sep",
+          "- heading \"Usage anomalies\" [level=2]",
+          "- text: today vs prior 30 days",
+          "- status: No usage anomalies detected.",
+          "- heading \"Current quota window\" [level=2]",
+          "+ region \"Quota windows\":"
+        ],
+        "more": 29
+      },
+      "element": {
+        "label": "div.flex in tabpanel \"Overview\"",
+        "x": 16,
+        "y": 233,
+        "width": 358,
+        "height": 2077
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.desktop.dark.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.desktop.light.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.phone.dark.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1344
+        ],
+        "head": [
+          390,
+          1344
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.phone.light.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1344
+        ],
+        "head": [
+          390,
+          1344
+        ]
+      },
+      "health": [],
+      "gate": []
+    }
+  ]
+}

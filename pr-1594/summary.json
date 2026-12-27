@@ -1,0 +1,505 @@
+{
+  "total": 16,
+  "changed": 8,
+  "new": 0,
+  "removed": 0,
+  "same": 8,
+  "health": {
+    "ok": true,
+    "console": 0,
+    "axe": 0,
+    "entries": []
+  },
+  "entries": [
+    {
+      "file": "dashboard.desktop.dark.png",
+      "scene": "dashboard",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 55,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          961
+        ],
+        "head": [
+          1440,
+          961
+        ]
+      },
+      "region": {
+        "x": 32,
+        "y": 875,
+        "width": 16,
+        "height": 8,
+        "share": 0
+      },
+      "text": {
+        "lines": [
+          "- text: v3.1.0",
+          "+ text: v3.2.0"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "div.flex",
+        "x": 0,
+        "y": 860,
+        "width": 223,
+        "height": 40
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.desktop.light.png",
+      "scene": "dashboard",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 57,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          961
+        ],
+        "head": [
+          1440,
+          961
+        ]
+      },
+      "region": {
+        "x": 32,
+        "y": 875,
+        "width": 16,
+        "height": 8,
+        "share": 0
+      },
+      "text": {
+        "lines": [
+          "- text: v3.1.0",
+          "+ text: v3.2.0"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "div.flex",
+        "x": 0,
+        "y": 860,
+        "width": 223,
+        "height": 40
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.phone.dark.png",
+      "scene": "dashboard",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2142
+        ],
+        "head": [
+          390,
+          2142
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.phone.light.png",
+      "scene": "dashboard",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2142
+        ],
+        "head": [
+          390,
+          2142
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.desktop.dark.png",
+      "scene": "history",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 55,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 32,
+        "y": 875,
+        "width": 16,
+        "height": 8,
+        "share": 0
+      },
+      "text": {
+        "lines": [
+          "- text: v3.1.0",
+          "+ text: v3.2.0"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "div.flex",
+        "x": 0,
+        "y": 860,
+        "width": 223,
+        "height": 40
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.desktop.light.png",
+      "scene": "history",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 57,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 32,
+        "y": 875,
+        "width": 16,
+        "height": 8,
+        "share": 0
+      },
+      "text": {
+        "lines": [
+          "- text: v3.1.0",
+          "+ text: v3.2.0"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "div.flex",
+        "x": 0,
+        "y": 860,
+        "width": 223,
+        "height": 40
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.phone.dark.png",
+      "scene": "history",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          999
+        ],
+        "head": [
+          390,
+          999
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.phone.light.png",
+      "scene": "history",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          999
+        ],
+        "head": [
+          390,
+          999
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.desktop.dark.png",
+      "scene": "provider",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 55,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2057
+        ],
+        "head": [
+          1440,
+          2057
+        ]
+      },
+      "region": {
+        "x": 32,
+        "y": 875,
+        "width": 16,
+        "height": 8,
+        "share": 0
+      },
+      "text": {
+        "lines": [
+          "- text: v3.1.0",
+          "+ text: v3.2.0"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "div.flex",
+        "x": 0,
+        "y": 860,
+        "width": 223,
+        "height": 40
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.desktop.light.png",
+      "scene": "provider",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 57,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2057
+        ],
+        "head": [
+          1440,
+          2057
+        ]
+      },
+      "region": {
+        "x": 32,
+        "y": 875,
+        "width": 16,
+        "height": 8,
+        "share": 0
+      },
+      "text": {
+        "lines": [
+          "- text: v3.1.0",
+          "+ text: v3.2.0"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "div.flex",
+        "x": 0,
+        "y": 860,
+        "width": 223,
+        "height": 40
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.phone.dark.png",
+      "scene": "provider",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2473
+        ],
+        "head": [
+          390,
+          2473
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.phone.light.png",
+      "scene": "provider",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2473
+        ],
+        "head": [
+          390,
+          2473
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.desktop.dark.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 32,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "region": {
+        "x": 32,
+        "y": 875,
+        "width": 16,
+        "height": 8,
+        "share": 0
+      },
+      "element": {
+        "label": "div.flex",
+        "x": 0,
+        "y": 860,
+        "width": 223,
+        "height": 40
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.desktop.light.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 46,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "region": {
+        "x": 32,
+        "y": 875,
+        "width": 16,
+        "height": 8,
+        "share": 0
+      },
+      "element": {
+        "label": "div.flex",
+        "x": 0,
+        "y": 860,
+        "width": 223,
+        "height": 40
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.phone.dark.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1344
+        ],
+        "head": [
+          390,
+          1344
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.phone.light.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1344
+        ],
+        "head": [
+          390,
+          1344
+        ]
+      },
+      "health": [],
+      "gate": []
+    }
+  ]
+}

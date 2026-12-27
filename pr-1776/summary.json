@@ -1,0 +1,683 @@
+{
+  "total": 20,
+  "changed": 8,
+  "new": 0,
+  "removed": 0,
+  "same": 12,
+  "health": {
+    "ok": true,
+    "console": 0,
+    "axe": 0,
+    "entries": []
+  },
+  "entries": [
+    {
+      "file": "dashboard-used-up.desktop.dark.png",
+      "scene": "dashboard-used-up",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 49697,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 257,
+        "y": 128,
+        "width": 1139,
+        "height": 569,
+        "share": 50
+      },
+      "text": {
+        "lines": [
+          "- link \"used up OpenCode dev@example.com Monthly ·\":",
+          "+ link \"used up OpenCode Monthly ·\":",
+          "- text: OpenCode dev@example.com Monthly ·",
+          "+ text: OpenCode Monthly ·",
+          "- button \"Antigravity (dev@example.com), 100% used\":",
+          "+ button \"Antigravity, 100% used\":",
+          "- paragraph: dev@example.com",
+          "- button \"ChatGPT (dev@example.com), 96% used\":",
+          "+ button \"ChatGPT, 96% used\":",
+          "- paragraph: dev@example.com",
+          "- button \"GitHub Copilot (demo-dev), 61% used\":",
+          "+ button \"GitHub Copilot, 61% used\":"
+        ],
+        "more": 12
+      },
+      "element": {
+        "label": "div.grid in region \"All providers\"",
+        "x": 256,
+        "y": 322,
+        "width": 1152,
+        "height": 364
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard-used-up.desktop.light.png",
+      "scene": "dashboard-used-up",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 45752,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 257,
+        "y": 128,
+        "width": 1139,
+        "height": 569,
+        "share": 50
+      },
+      "text": {
+        "lines": [
+          "- link \"used up OpenCode dev@example.com Monthly ·\":",
+          "+ link \"used up OpenCode Monthly ·\":",
+          "- text: OpenCode dev@example.com Monthly ·",
+          "+ text: OpenCode Monthly ·",
+          "- button \"Antigravity (dev@example.com), 100% used\":",
+          "+ button \"Antigravity, 100% used\":",
+          "- paragraph: dev@example.com",
+          "- button \"ChatGPT (dev@example.com), 96% used\":",
+          "+ button \"ChatGPT, 96% used\":",
+          "- paragraph: dev@example.com",
+          "- button \"GitHub Copilot (demo-dev), 61% used\":",
+          "+ button \"GitHub Copilot, 61% used\":"
+        ],
+        "more": 12
+      },
+      "element": {
+        "label": "div.grid in region \"All providers\"",
+        "x": 256,
+        "y": 322,
+        "width": 1152,
+        "height": 364
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard-used-up.phone.dark.png",
+      "scene": "dashboard-used-up",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 55907,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          1675
+        ],
+        "head": [
+          390,
+          1643
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 114,
+        "width": 390,
+        "height": 1561,
+        "share": 93.2
+      },
+      "text": {
+        "lines": [
+          "- link \"used up OpenCode dev@example.com Monthly ·\":",
+          "+ link \"used up OpenCode Monthly ·\":",
+          "- text: OpenCode dev@example.com Monthly ·",
+          "+ text: OpenCode Monthly ·",
+          "- button \"Antigravity (dev@example.com), 100% used\":",
+          "+ button \"Antigravity, 100% used\":",
+          "- paragraph: dev@example.com",
+          "- button \"ChatGPT (dev@example.com), 96% used\":",
+          "+ button \"ChatGPT, 96% used\":",
+          "- paragraph: dev@example.com",
+          "- button \"GitHub Copilot (demo-dev), 61% used\":",
+          "+ button \"GitHub Copilot, 61% used\":"
+        ],
+        "more": 12
+      },
+      "element": {
+        "label": "div.grid in region \"All providers\"",
+        "x": 16,
+        "y": 433,
+        "width": 358,
+        "height": 1114
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard-used-up.phone.light.png",
+      "scene": "dashboard-used-up",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 52772,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          1675
+        ],
+        "head": [
+          390,
+          1643
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 114,
+        "width": 390,
+        "height": 1561,
+        "share": 93.2
+      },
+      "text": {
+        "lines": [
+          "- link \"used up OpenCode dev@example.com Monthly ·\":",
+          "+ link \"used up OpenCode Monthly ·\":",
+          "- text: OpenCode dev@example.com Monthly ·",
+          "+ text: OpenCode Monthly ·",
+          "- button \"Antigravity (dev@example.com), 100% used\":",
+          "+ button \"Antigravity, 100% used\":",
+          "- paragraph: dev@example.com",
+          "- button \"ChatGPT (dev@example.com), 96% used\":",
+          "+ button \"ChatGPT, 96% used\":",
+          "- paragraph: dev@example.com",
+          "- button \"GitHub Copilot (demo-dev), 61% used\":",
+          "+ button \"GitHub Copilot, 61% used\":"
+        ],
+        "more": 12
+      },
+      "element": {
+        "label": "div.grid in region \"All providers\"",
+        "x": 16,
+        "y": 433,
+        "width": 358,
+        "height": 1114
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.desktop.dark.png",
+      "scene": "dashboard",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 46743,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 257,
+        "y": 190,
+        "width": 1139,
+        "height": 403,
+        "share": 35.4
+      },
+      "text": {
+        "lines": [
+          "- button \"ChatGPT (dev@example.com), 96% used\":",
+          "+ button \"ChatGPT, 96% used\":",
+          "- paragraph: dev@example.com",
+          "- button \"OpenCode (dev@example.com), 62% used — $18.60 used (62.0%) · OpenCode Go API\":",
+          "+ button \"OpenCode, 62% used — $18.60 used (62.0%) · OpenCode Go API\":",
+          "- paragraph: dev@example.com",
+          "- button \"GitHub Copilot (demo-dev), 61% used\":",
+          "+ button \"GitHub Copilot, 61% used\":",
+          "- paragraph: demo-dev",
+          "- text: 100% at reset",
+          "- button \"Claude (Anthropic) (dev@example.com), 61% used\":",
+          "+ text: just lasts until reset"
+        ],
+        "more": 8
+      },
+      "element": {
+        "label": "div.grid in region \"All providers\"",
+        "x": 256,
+        "y": 218,
+        "width": 1152,
+        "height": 363
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.desktop.light.png",
+      "scene": "dashboard",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 43157,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 257,
+        "y": 190,
+        "width": 1139,
+        "height": 403,
+        "share": 35.4
+      },
+      "text": {
+        "lines": [
+          "- button \"ChatGPT (dev@example.com), 96% used\":",
+          "+ button \"ChatGPT, 96% used\":",
+          "- paragraph: dev@example.com",
+          "- button \"OpenCode (dev@example.com), 62% used — $18.60 used (62.0%) · OpenCode Go API\":",
+          "+ button \"OpenCode, 62% used — $18.60 used (62.0%) · OpenCode Go API\":",
+          "- paragraph: dev@example.com",
+          "- button \"GitHub Copilot (demo-dev), 61% used\":",
+          "+ button \"GitHub Copilot, 61% used\":",
+          "- paragraph: demo-dev",
+          "- text: 100% at reset",
+          "- button \"Claude (Anthropic) (dev@example.com), 61% used\":",
+          "+ text: just lasts until reset"
+        ],
+        "more": 8
+      },
+      "element": {
+        "label": "div.grid in region \"All providers\"",
+        "x": 256,
+        "y": 218,
+        "width": 1152,
+        "height": 363
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.phone.dark.png",
+      "scene": "dashboard",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 52714,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          1587
+        ],
+        "head": [
+          390,
+          1555
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 279,
+        "width": 390,
+        "height": 1308,
+        "share": 82.4
+      },
+      "text": {
+        "lines": [
+          "- button \"ChatGPT (dev@example.com), 96% used\":",
+          "+ button \"ChatGPT, 96% used\":",
+          "- paragraph: dev@example.com",
+          "- button \"OpenCode (dev@example.com), 62% used — $18.60 used (62.0%) · OpenCode Go API\":",
+          "+ button \"OpenCode, 62% used — $18.60 used (62.0%) · OpenCode Go API\":",
+          "- paragraph: dev@example.com",
+          "- button \"GitHub Copilot (demo-dev), 61% used\":",
+          "+ button \"GitHub Copilot, 61% used\":",
+          "- paragraph: demo-dev",
+          "- text: 100% at reset",
+          "- button \"Claude (Anthropic) (dev@example.com), 61% used\":",
+          "+ text: just lasts until reset"
+        ],
+        "more": 8
+      },
+      "element": {
+        "label": "div.grid in region \"All providers\"",
+        "x": 16,
+        "y": 345,
+        "width": 358,
+        "height": 1114
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.phone.light.png",
+      "scene": "dashboard",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 49711,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          1587
+        ],
+        "head": [
+          390,
+          1555
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 279,
+        "width": 390,
+        "height": 1308,
+        "share": 82.4
+      },
+      "text": {
+        "lines": [
+          "- button \"ChatGPT (dev@example.com), 96% used\":",
+          "+ button \"ChatGPT, 96% used\":",
+          "- paragraph: dev@example.com",
+          "- button \"OpenCode (dev@example.com), 62% used — $18.60 used (62.0%) · OpenCode Go API\":",
+          "+ button \"OpenCode, 62% used — $18.60 used (62.0%) · OpenCode Go API\":",
+          "- paragraph: dev@example.com",
+          "- button \"GitHub Copilot (demo-dev), 61% used\":",
+          "+ button \"GitHub Copilot, 61% used\":",
+          "- paragraph: demo-dev",
+          "- text: 100% at reset",
+          "- button \"Claude (Anthropic) (dev@example.com), 61% used\":",
+          "+ text: just lasts until reset"
+        ],
+        "more": 8
+      },
+      "element": {
+        "label": "div.grid in region \"All providers\"",
+        "x": 16,
+        "y": 345,
+        "width": 358,
+        "height": 1114
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.desktop.dark.png",
+      "scene": "history",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.desktop.light.png",
+      "scene": "history",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.phone.dark.png",
+      "scene": "history",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          999
+        ],
+        "head": [
+          390,
+          999
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.phone.light.png",
+      "scene": "history",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          999
+        ],
+        "head": [
+          390,
+          999
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.desktop.dark.png",
+      "scene": "provider",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2057
+        ],
+        "head": [
+          1440,
+          2057
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.desktop.light.png",
+      "scene": "provider",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2057
+        ],
+        "head": [
+          1440,
+          2057
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.phone.dark.png",
+      "scene": "provider",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2473
+        ],
+        "head": [
+          390,
+          2473
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.phone.light.png",
+      "scene": "provider",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2473
+        ],
+        "head": [
+          390,
+          2473
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.desktop.dark.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.desktop.light.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.phone.dark.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1344
+        ],
+        "head": [
+          390,
+          1344
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.phone.light.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1344
+        ],
+        "head": [
+          390,
+          1344
+        ]
+      },
+      "health": [],
+      "gate": []
+    }
+  ]
+}

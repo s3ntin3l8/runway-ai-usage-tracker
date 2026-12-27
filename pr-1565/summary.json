@@ -1,0 +1,843 @@
+{
+  "total": 24,
+  "changed": 12,
+  "new": 0,
+  "removed": 0,
+  "same": 12,
+  "health": {
+    "ok": true,
+    "console": 0,
+    "axe": 0,
+    "entries": []
+  },
+  "entries": [
+    {
+      "file": "dashboard.desktop.dark.png",
+      "scene": "dashboard",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          961
+        ],
+        "head": [
+          1440,
+          961
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.desktop.light.png",
+      "scene": "dashboard",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          961
+        ],
+        "head": [
+          1440,
+          961
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.phone.dark.png",
+      "scene": "dashboard",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2142
+        ],
+        "head": [
+          390,
+          2142
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.phone.light.png",
+      "scene": "dashboard",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2142
+        ],
+        "head": [
+          390,
+          2142
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.desktop.dark.png",
+      "scene": "history",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.desktop.light.png",
+      "scene": "history",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.phone.dark.png",
+      "scene": "history",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          999
+        ],
+        "head": [
+          390,
+          999
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.phone.light.png",
+      "scene": "history",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          999
+        ],
+        "head": [
+          390,
+          999
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-activity.desktop.dark.png",
+      "scene": "provider-activity",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 2635,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2149
+        ],
+        "head": [
+          1440,
+          2149
+        ]
+      },
+      "region": {
+        "x": 302,
+        "y": 1731,
+        "width": 55,
+        "height": 369,
+        "share": 0.7
+      },
+      "text": {
+        "lines": [
+          "- row \"Expand details for session an06016b an06016b haiku-4.5 opus-4.8 sonnet-4.6 orbit-api demo-mbp 38m 26 2.97M $3.00…",
+          "- cell \"Expand details for session an06016b\":",
+          "- button \"Expand details for session an06016b\"",
+          "- cell \"an06016b\"",
+          "+ row \"Expand details for session 016b3786 016b3786 haiku-4.5 opus-4.8 sonnet-4.6 orbit-api demo-mbp 38m 26 2.97M $3.00…",
+          "+ cell \"Expand details for session 016b3786\":",
+          "+ button \"Expand details for session 016b3786\"",
+          "+ cell \"016b3786\"",
+          "- row \"Expand details for session an0603c1 an0603c1 opus-4.8 sonnet-4.6 haiku-4.5 orbit-api demo-mbp 1h 44m 26 2.89M $3…",
+          "- cell \"Expand details for session an0603c1\":",
+          "- button \"Expand details for session an0603c1\"",
+          "- cell \"an0603c1\""
+        ],
+        "more": 68
+      },
+      "element": {
+        "label": "div.w-full in tabpanel \"Activity\"",
+        "x": 257,
+        "y": 1680,
+        "width": 1150,
+        "height": 436
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-activity.desktop.light.png",
+      "scene": "provider-activity",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 2495,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2149
+        ],
+        "head": [
+          1440,
+          2149
+        ]
+      },
+      "region": {
+        "x": 302,
+        "y": 1731,
+        "width": 55,
+        "height": 369,
+        "share": 0.7
+      },
+      "text": {
+        "lines": [
+          "- row \"Expand details for session an06016b an06016b haiku-4.5 opus-4.8 sonnet-4.6 orbit-api demo-mbp 38m 26 2.97M $3.00…",
+          "- cell \"Expand details for session an06016b\":",
+          "- button \"Expand details for session an06016b\"",
+          "- cell \"an06016b\"",
+          "+ row \"Expand details for session 016b3786 016b3786 haiku-4.5 opus-4.8 sonnet-4.6 orbit-api demo-mbp 38m 26 2.97M $3.00…",
+          "+ cell \"Expand details for session 016b3786\":",
+          "+ button \"Expand details for session 016b3786\"",
+          "+ cell \"016b3786\"",
+          "- row \"Expand details for session an0603c1 an0603c1 opus-4.8 sonnet-4.6 haiku-4.5 orbit-api demo-mbp 1h 44m 26 2.89M $3…",
+          "- cell \"Expand details for session an0603c1\":",
+          "- button \"Expand details for session an0603c1\"",
+          "- cell \"an0603c1\""
+        ],
+        "more": 68
+      },
+      "element": {
+        "label": "div.w-full in tabpanel \"Activity\"",
+        "x": 257,
+        "y": 1680,
+        "width": 1150,
+        "height": 436
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-activity.phone.dark.png",
+      "scene": "provider-activity",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 1856,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          3006
+        ],
+        "head": [
+          390,
+          3006
+        ]
+      },
+      "region": {
+        "x": 74,
+        "y": 2249,
+        "width": 55,
+        "height": 630,
+        "share": 3
+      },
+      "text": {
+        "lines": [
+          "- row \"Expand details for session an06016b an06016b haiku-4.5 opus-4.8 sonnet-4.6 38m 26 2.97M\":",
+          "- cell \"Expand details for session an06016b\":",
+          "- button \"Expand details for session an06016b\"",
+          "- cell \"an06016b\"",
+          "+ row \"Expand details for session 016b3786 016b3786 haiku-4.5 opus-4.8 sonnet-4.6 38m 26 2.97M\":",
+          "+ cell \"Expand details for session 016b3786\":",
+          "+ button \"Expand details for session 016b3786\"",
+          "+ cell \"016b3786\"",
+          "- row \"Expand details for session an0603c1 an0603c1 opus-4.8 sonnet-4.6 haiku-4.5 1h 44m 26 2.89M\":",
+          "- cell \"Expand details for session an0603c1\":",
+          "- button \"Expand details for session an0603c1\"",
+          "- cell \"an0603c1\""
+        ],
+        "more": 68
+      },
+      "element": {
+        "label": "div.w-full in tabpanel \"Activity\"",
+        "x": 17,
+        "y": 2184,
+        "width": 356,
+        "height": 725
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-activity.phone.light.png",
+      "scene": "provider-activity",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 1769,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          3006
+        ],
+        "head": [
+          390,
+          3006
+        ]
+      },
+      "region": {
+        "x": 74,
+        "y": 2249,
+        "width": 55,
+        "height": 630,
+        "share": 3
+      },
+      "text": {
+        "lines": [
+          "- row \"Expand details for session an06016b an06016b haiku-4.5 opus-4.8 sonnet-4.6 38m 26 2.97M\":",
+          "- cell \"Expand details for session an06016b\":",
+          "- button \"Expand details for session an06016b\"",
+          "- cell \"an06016b\"",
+          "+ row \"Expand details for session 016b3786 016b3786 haiku-4.5 opus-4.8 sonnet-4.6 38m 26 2.97M\":",
+          "+ cell \"Expand details for session 016b3786\":",
+          "+ button \"Expand details for session 016b3786\"",
+          "+ cell \"016b3786\"",
+          "- row \"Expand details for session an0603c1 an0603c1 opus-4.8 sonnet-4.6 haiku-4.5 1h 44m 26 2.89M\":",
+          "- cell \"Expand details for session an0603c1\":",
+          "- button \"Expand details for session an0603c1\"",
+          "- cell \"an0603c1\""
+        ],
+        "more": 68
+      },
+      "element": {
+        "label": "div.w-full in tabpanel \"Activity\"",
+        "x": 17,
+        "y": 2184,
+        "width": 356,
+        "height": 725
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-ollama.desktop.dark.png",
+      "scene": "provider-ollama",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 770,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2023
+        ],
+        "head": [
+          1440,
+          2023
+        ]
+      },
+      "region": {
+        "x": 274,
+        "y": 1757,
+        "width": 834,
+        "height": 9,
+        "share": 0.3
+      },
+      "text": {
+        "lines": [
+          "- text: ol01021f demo-workstation ended 17h 41m ago gpt-oss:120b Duration now Messages 1 Tokens 139.7K Cost < $0.01",
+          "+ text: 021f19fc demo-workstation ended 17h 41m ago gpt-oss:120b Duration now Messages 1 Tokens 139.7K Cost < $0.01",
+          "- text: Input 3.5K Output 3.6K Cache read 125.2K Cache create 7.3K 95% cache ol0103bb demo-workstation ended 23h 25m ag…",
+          "+ text: Input 3.5K Output 3.6K Cache read 125.2K Cache create 7.3K 95% cache 03bb3835 demo-workstation ended 23h 25m ag…",
+          "- text: Input 24.9K Output 8.6K Cache read 346.3K Cache create 14.2K 91% cache ol010427 demo-workstation ended 1d ago q…",
+          "+ text: Input 24.9K Output 8.6K Cache read 346.3K Cache create 14.2K 91% cache 0427ebb3 demo-workstation ended 1d ago q…"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "div.grid in tabpanel \"Overview\"",
+        "x": 256,
+        "y": 1734,
+        "width": 1152,
+        "height": 257
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-ollama.desktop.light.png",
+      "scene": "provider-ollama",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 728,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2023
+        ],
+        "head": [
+          1440,
+          2023
+        ]
+      },
+      "region": {
+        "x": 274,
+        "y": 1757,
+        "width": 833,
+        "height": 9,
+        "share": 0.3
+      },
+      "text": {
+        "lines": [
+          "- text: ol01021f demo-workstation ended 17h 41m ago gpt-oss:120b Duration now Messages 1 Tokens 139.7K Cost < $0.01",
+          "+ text: 021f19fc demo-workstation ended 17h 41m ago gpt-oss:120b Duration now Messages 1 Tokens 139.7K Cost < $0.01",
+          "- text: Input 3.5K Output 3.6K Cache read 125.2K Cache create 7.3K 95% cache ol0103bb demo-workstation ended 23h 25m ag…",
+          "+ text: Input 3.5K Output 3.6K Cache read 125.2K Cache create 7.3K 95% cache 03bb3835 demo-workstation ended 23h 25m ag…",
+          "- text: Input 24.9K Output 8.6K Cache read 346.3K Cache create 14.2K 91% cache ol010427 demo-workstation ended 1d ago q…",
+          "+ text: Input 24.9K Output 8.6K Cache read 346.3K Cache create 14.2K 91% cache 0427ebb3 demo-workstation ended 1d ago q…"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "div.grid in tabpanel \"Overview\"",
+        "x": 256,
+        "y": 1734,
+        "width": 1152,
+        "height": 257
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-ollama.phone.dark.png",
+      "scene": "provider-ollama",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 770,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2344
+        ],
+        "head": [
+          390,
+          2344
+        ]
+      },
+      "region": {
+        "x": 34,
+        "y": 1467,
+        "width": 55,
+        "height": 555,
+        "share": 3.3
+      },
+      "text": {
+        "lines": [
+          "- text: ol01021f demo-workstation ended 17h 41m ago gpt-oss:120b Duration now Messages 1 Tokens 139.7K Cost < $0.01",
+          "+ text: 021f19fc demo-workstation ended 17h 41m ago gpt-oss:120b Duration now Messages 1 Tokens 139.7K Cost < $0.01",
+          "- text: Input 3.5K Output 3.6K Cache read 125.2K Cache create 7.3K 95% cache ol0103bb demo-workstation ended 23h 25m ag…",
+          "+ text: Input 3.5K Output 3.6K Cache read 125.2K Cache create 7.3K 95% cache 03bb3835 demo-workstation ended 23h 25m ag…",
+          "- text: Input 24.9K Output 8.6K Cache read 346.3K Cache create 14.2K 91% cache ol010427 demo-workstation ended 1d ago q…",
+          "+ text: Input 24.9K Output 8.6K Cache read 346.3K Cache create 14.2K 91% cache 0427ebb3 demo-workstation ended 1d ago q…"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "div.flex in tabpanel \"Overview\"",
+        "x": 17,
+        "y": 1400,
+        "width": 356,
+        "height": 752
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-ollama.phone.light.png",
+      "scene": "provider-ollama",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 728,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2344
+        ],
+        "head": [
+          390,
+          2344
+        ]
+      },
+      "region": {
+        "x": 34,
+        "y": 1467,
+        "width": 55,
+        "height": 555,
+        "share": 3.3
+      },
+      "text": {
+        "lines": [
+          "- text: ol01021f demo-workstation ended 17h 41m ago gpt-oss:120b Duration now Messages 1 Tokens 139.7K Cost < $0.01",
+          "+ text: 021f19fc demo-workstation ended 17h 41m ago gpt-oss:120b Duration now Messages 1 Tokens 139.7K Cost < $0.01",
+          "- text: Input 3.5K Output 3.6K Cache read 125.2K Cache create 7.3K 95% cache ol0103bb demo-workstation ended 23h 25m ag…",
+          "+ text: Input 3.5K Output 3.6K Cache read 125.2K Cache create 7.3K 95% cache 03bb3835 demo-workstation ended 23h 25m ag…",
+          "- text: Input 24.9K Output 8.6K Cache read 346.3K Cache create 14.2K 91% cache ol010427 demo-workstation ended 1d ago q…",
+          "+ text: Input 24.9K Output 8.6K Cache read 346.3K Cache create 14.2K 91% cache 0427ebb3 demo-workstation ended 1d ago q…"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "div.flex in tabpanel \"Overview\"",
+        "x": 17,
+        "y": 1400,
+        "width": 356,
+        "height": 752
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.desktop.dark.png",
+      "scene": "provider",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 667,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2057
+        ],
+        "head": [
+          1440,
+          2057
+        ]
+      },
+      "region": {
+        "x": 274,
+        "y": 1791,
+        "width": 833,
+        "height": 9,
+        "share": 0.3
+      },
+      "text": {
+        "lines": [
+          "- text: an0100b4 demo-mbp ended 12h 19m ago opus-4.8 sonnet-4.6 Duration 46m Messages 8 Tokens 854.2K Cost $1.03",
+          "+ text: 00b466e1 demo-mbp ended 12h 19m ago opus-4.8 sonnet-4.6 Duration 46m Messages 8 Tokens 854.2K Cost $1.03",
+          "- text: Input 62.8K Output 16.5K Cache read 743.6K Cache create 31.3K 91% cache an010162 demo-mbp ended 12h 55m ago son…",
+          "+ text: Input 62.8K Output 16.5K Cache read 743.6K Cache create 31.3K 91% cache 016245c0 demo-mbp ended 12h 55m ago son…",
+          "- text: Input 42K Output 11.8K Cache read 513.9K Cache create 21.4K 91% cache an0104de demo-mbp ended 17h 55m ago opus-…",
+          "+ text: Input 42K Output 11.8K Cache read 513.9K Cache create 21.4K 91% cache 04de644b demo-mbp ended 17h 55m ago opus-…"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "div.grid in tabpanel \"Overview\"",
+        "x": 256,
+        "y": 1768,
+        "width": 1152,
+        "height": 257
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.desktop.light.png",
+      "scene": "provider",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 641,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2057
+        ],
+        "head": [
+          1440,
+          2057
+        ]
+      },
+      "region": {
+        "x": 274,
+        "y": 1791,
+        "width": 833,
+        "height": 9,
+        "share": 0.3
+      },
+      "text": {
+        "lines": [
+          "- text: an0100b4 demo-mbp ended 12h 19m ago opus-4.8 sonnet-4.6 Duration 46m Messages 8 Tokens 854.2K Cost $1.03",
+          "+ text: 00b466e1 demo-mbp ended 12h 19m ago opus-4.8 sonnet-4.6 Duration 46m Messages 8 Tokens 854.2K Cost $1.03",
+          "- text: Input 62.8K Output 16.5K Cache read 743.6K Cache create 31.3K 91% cache an010162 demo-mbp ended 12h 55m ago son…",
+          "+ text: Input 62.8K Output 16.5K Cache read 743.6K Cache create 31.3K 91% cache 016245c0 demo-mbp ended 12h 55m ago son…",
+          "- text: Input 42K Output 11.8K Cache read 513.9K Cache create 21.4K 91% cache an0104de demo-mbp ended 17h 55m ago opus-…",
+          "+ text: Input 42K Output 11.8K Cache read 513.9K Cache create 21.4K 91% cache 04de644b demo-mbp ended 17h 55m ago opus-…"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "div.grid in tabpanel \"Overview\"",
+        "x": 256,
+        "y": 1768,
+        "width": 1152,
+        "height": 257
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.phone.dark.png",
+      "scene": "provider",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 667,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2473
+        ],
+        "head": [
+          390,
+          2473
+        ]
+      },
+      "region": {
+        "x": 34,
+        "y": 1595,
+        "width": 55,
+        "height": 556,
+        "share": 3.2
+      },
+      "text": {
+        "lines": [
+          "- text: an0100b4 demo-mbp ended 12h 19m ago opus-4.8 sonnet-4.6 Duration 46m Messages 8 Tokens 854.2K Cost $1.03",
+          "+ text: 00b466e1 demo-mbp ended 12h 19m ago opus-4.8 sonnet-4.6 Duration 46m Messages 8 Tokens 854.2K Cost $1.03",
+          "- text: Input 62.8K Output 16.5K Cache read 743.6K Cache create 31.3K 91% cache an010162 demo-mbp ended 12h 55m ago son…",
+          "+ text: Input 62.8K Output 16.5K Cache read 743.6K Cache create 31.3K 91% cache 016245c0 demo-mbp ended 12h 55m ago son…",
+          "- text: Input 42K Output 11.8K Cache read 513.9K Cache create 21.4K 91% cache an0104de demo-mbp ended 17h 55m ago opus-…",
+          "+ text: Input 42K Output 11.8K Cache read 513.9K Cache create 21.4K 91% cache 04de644b demo-mbp ended 17h 55m ago opus-…"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "div.flex in tabpanel \"Overview\"",
+        "x": 17,
+        "y": 1529,
+        "width": 356,
+        "height": 752
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.phone.light.png",
+      "scene": "provider",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 641,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2473
+        ],
+        "head": [
+          390,
+          2473
+        ]
+      },
+      "region": {
+        "x": 34,
+        "y": 1595,
+        "width": 55,
+        "height": 556,
+        "share": 3.2
+      },
+      "text": {
+        "lines": [
+          "- text: an0100b4 demo-mbp ended 12h 19m ago opus-4.8 sonnet-4.6 Duration 46m Messages 8 Tokens 854.2K Cost $1.03",
+          "+ text: 00b466e1 demo-mbp ended 12h 19m ago opus-4.8 sonnet-4.6 Duration 46m Messages 8 Tokens 854.2K Cost $1.03",
+          "- text: Input 62.8K Output 16.5K Cache read 743.6K Cache create 31.3K 91% cache an010162 demo-mbp ended 12h 55m ago son…",
+          "+ text: Input 62.8K Output 16.5K Cache read 743.6K Cache create 31.3K 91% cache 016245c0 demo-mbp ended 12h 55m ago son…",
+          "- text: Input 42K Output 11.8K Cache read 513.9K Cache create 21.4K 91% cache an0104de demo-mbp ended 17h 55m ago opus-…",
+          "+ text: Input 42K Output 11.8K Cache read 513.9K Cache create 21.4K 91% cache 04de644b demo-mbp ended 17h 55m ago opus-…"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "div.flex in tabpanel \"Overview\"",
+        "x": 17,
+        "y": 1529,
+        "width": 356,
+        "height": 752
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.desktop.dark.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.desktop.light.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.phone.dark.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1344
+        ],
+        "head": [
+          390,
+          1344
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.phone.light.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1344
+        ],
+        "head": [
+          390,
+          1344
+        ]
+      },
+      "health": [],
+      "gate": []
+    }
+  ]
+}
