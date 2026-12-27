@@ -58,7 +58,9 @@ const chartWithData: HistoryChartResponse = {
     {
       key: 'claude:weekly',
       provider_id: 'claude',
+      account_id: 'default',
       window_type: 'weekly',
+      variant: '',
       model_id: '',
       label: 'Claude weekly',
       points: [{ ts: '2026-06-10T00:00:00Z', pct_used: 40 }],
