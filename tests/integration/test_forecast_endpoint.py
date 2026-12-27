@@ -111,6 +111,24 @@ class TestForecastEndpoint:
         response = client.get("/api/v1/usage/forecast?account_id=acc1")
         assert len(response.json()["forecasts"]) == 1
 
+    def test_forecast_endpoint_filters_by_mixed_case_account_id(self, session):
+        _add_latest(session, account_id="OctoCat")
+
+        client = TestClient(fastapi_app)
+        for requested in ("OctoCat", "octocat"):
+            response = client.get(f"/api/v1/usage/forecast?account_id={requested}")
+            assert len(response.json()["forecasts"]) == 1, requested
+
+    def test_forecast_endpoint_keeps_ids_differing_only_in_case_apart(self, session):
+        _add_latest(session, provider_id="p1", account_id="OctoCat", service_name="Upper")
+        _add_latest(session, provider_id="p1", account_id="octocat", service_name="Lower")
+
+        client = TestClient(fastapi_app)
+        for requested, expected in (("OctoCat", "Upper"), ("octocat", "Lower")):
+            response = client.get(f"/api/v1/usage/forecast?account_id={requested}")
+            names = [f["service_name"] for f in response.json()["forecasts"]]
+            assert names == [expected], requested
+
     def test_forecast_endpoint_excludes_unlimited(self, session):
         _add_latest(session, service_name="Limited", is_unlimited=False)
         _add_latest(session, service_name="Unlimited", is_unlimited=True)
