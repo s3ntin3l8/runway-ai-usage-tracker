@@ -5,6 +5,7 @@ has no snapshots yet. Moved verbatim out of `snapshots.query_chart`.
 """
 
 import json as _json
+from collections import Counter
 from datetime import UTC, datetime
 
 from sqlalchemy import text
@@ -25,18 +26,60 @@ _CHART_PERCENT_SQL = text(
     SELECT
         MIN(ts)       AS ts,
         MAX(pct_used) AS pct_used,
-        provider_id, account_id, window_type, model_id
+        provider_id, account_id, window_type, model_id,
+        CASE variant WHEN 'default' THEN '' ELSE variant END AS series_variant
     FROM quota_snapshots
     WHERE ts >= :since
       AND (:until IS NULL OR ts < :until)
       AND pct_used IS NOT NULL
       AND (:provider_id IS NULL OR provider_id = :provider_id)
       AND (:account_id  IS NULL OR account_id  = :account_id)
-    GROUP BY provider_id, account_id, window_type, model_id,
+    GROUP BY provider_id, account_id, window_type, model_id, series_variant,
              (CAST(strftime('%s', ts) AS INTEGER) / :bucket_seconds)
-    ORDER BY provider_id, window_type, model_id, ts ASC
+    ORDER BY provider_id, window_type, model_id, account_id, series_variant, ts ASC
     """
 )
+
+
+def _series_for(
+    series_map: dict[str, dict],
+    *,
+    provider_id: str,
+    account_id: str,
+    window_type: str,
+    variant: str,
+    model_id: str,
+) -> dict:
+    """The chart series of one quota pool, created on first use."""
+    key = f"{provider_id}::{account_id}::{window_type}::{variant}::{model_id}"
+    if key not in series_map:
+        label = f"{provider_id.capitalize()} · {window_type.capitalize()}"
+        if model_id:
+            label += f" · {model_id}"
+        series_map[key] = {
+            "key": key,
+            "provider_id": provider_id,
+            "account_id": account_id,
+            "window_type": window_type,
+            "variant": variant,
+            "model_id": model_id,
+            "label": label,
+            "color_hint": provider_id,
+            "points": [],
+        }
+    return series_map[key]
+
+
+def _name_variants(series: list[dict]) -> None:
+    """Append the variant to the label where one quota has several pools."""
+
+    def quota(s: dict) -> tuple:
+        return (s["provider_id"], s["account_id"], s["window_type"], s["model_id"])
+
+    pools = Counter(quota(s) for s in series)
+    for s in series:
+        if pools[quota(s)] > 1 and s["variant"]:
+            s["label"] += f" · {s['variant']}"
 
 
 def query_chart_percent(
@@ -64,24 +107,17 @@ def query_chart_percent(
 
     series_map: dict[str, dict] = {}
     for s in snaps:
-        use_model = s.model_id or ""
-        key = f"{s.provider_id}::{s.window_type}::{use_model}"
-        if key not in series_map:
-            label = f"{s.provider_id.capitalize()} · {s.window_type.capitalize()}"
-            if use_model:
-                label += f" · {use_model}"
-            series_map[key] = {
-                "key": key,
-                "provider_id": s.provider_id,
-                "window_type": s.window_type,
-                "model_id": use_model,
-                "label": label,
-                "color_hint": s.provider_id,
-                "points": [],
-            }
+        series = _series_for(
+            series_map,
+            provider_id=s.provider_id,
+            account_id=s.account_id,
+            window_type=s.window_type,
+            variant=s.series_variant,
+            model_id=s.model_id or "",
+        )
         ts_dt = parse_sqlite_dt(s.ts)
         ts_iso = iso_utc(ts_dt) if ts_dt is not None else str(s.ts)
-        series_map[key]["points"].append({"ts": ts_iso, "pct_used": s.pct_used})
+        series["points"].append({"ts": ts_iso, "pct_used": s.pct_used})
 
     # Seed any provider/window_type that has current pct_used data in latest_usage
     # but no snapshots yet (e.g. first run after schema migration).
@@ -109,22 +145,17 @@ def query_chart_percent(
         pct = percent_used(card)
         if pct is None:
             continue
-        wt = lu.window_type
-        use_model = lu.model_id or ""
-        key = f"{lu.provider_id}::{wt}::{use_model}"
-        if key not in series_map:
-            label = f"{lu.provider_id.capitalize()} · {wt.capitalize()}"
-            series_map[key] = {
-                "key": key,
-                "provider_id": lu.provider_id,
-                "window_type": wt,
-                "model_id": use_model,
-                "label": label,
-                "color_hint": lu.provider_id,
-                "points": [],
-            }
+        series = _series_for(
+            series_map,
+            provider_id=lu.provider_id,
+            account_id=lu.account_id,
+            window_type=lu.window_type,
+            variant="" if lu.variant == "default" else lu.variant,
+            model_id=lu.model_id or "",
+        )
         # Only add seed point if this series has no snapshot yet (avoid duplicating last value)
-        if not series_map[key]["points"]:
-            series_map[key]["points"].append({"ts": now_iso, "pct_used": pct})
+        if not series["points"]:
+            series["points"].append({"ts": now_iso, "pct_used": pct})
 
+    _name_variants(list(series_map.values()))
     return {"series": list(series_map.values())}

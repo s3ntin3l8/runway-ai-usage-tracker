@@ -53,7 +53,7 @@ describe('WindowDetailSheet', () => {
     vi.mocked(api.fetchHistoryWindowDetail).mockResolvedValue({
       fill_series: [{ ts: '2026-06-02T00:00:00Z', pct_used: 30 }],
       fill_by_model: [
-        { model_id: 'opus', series: [{ ts: '2026-06-02T00:00:00Z', pct_used: 20 }] },
+        { model_id: 'opus', variant: '', series: [{ ts: '2026-06-02T00:00:00Z', pct_used: 20 }] },
       ],
       by_model: [],
     });
@@ -142,6 +142,7 @@ describe('WindowDetailSheet', () => {
       fill_series: [{ ts: '2026-06-02T00:00:00Z', pct_used: 30 }],
       fill_by_model: Array.from({ length: 8 }, (_, i) => ({
         model_id: `m${i + 1}`,
+        variant: '',
         series: [{ ts: '2026-06-02T00:00:00Z', pct_used: 10 }],
       })),
       by_model: [],
@@ -155,5 +156,22 @@ describe('WindowDetailSheet', () => {
     expect(series.map((s) => s.name)).not.toContain('Other (2)');
     // And the chart says what it left out.
     expect(screen.getByText('+2 more models not shown')).toBeInTheDocument();
+  });
+
+  it('draws each all-up variant pool as its own line, with no common total', async () => {
+    const point = (pct_used: number) => [{ ts: '2026-06-02T00:00:00Z', pct_used }];
+    vi.mocked(api.fetchHistoryWindowDetail).mockResolvedValue({
+      fill_series: point(80),
+      fill_by_model: [
+        { model_id: '', variant: 'Chat', series: point(80) },
+        { model_id: '', variant: 'Premium', series: point(5) },
+        { model_id: 'opus', variant: '', series: point(20) },
+      ],
+      by_model: [],
+    });
+    renderWithProviders(<WindowDetailSheet row={row()} onClose={vi.fn()} />);
+    await screen.findByTestId('echart');
+    const series = (lastOption as { series: { name: string }[] }).series;
+    expect(series.map((s) => s.name)).toEqual(['Chat', 'Premium', 'opus']);
   });
 });

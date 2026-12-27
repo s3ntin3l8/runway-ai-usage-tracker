@@ -48,25 +48,34 @@ function DetailBody({ row }: { row: HistoryWindowRow }) {
 
   const built = useMemo(() => {
     if (!detail.data) return null;
-    const byModel = detail.data.fill_by_model.filter((m) => m.model_id !== '');
+    // One line per quota pool. Several all-up pools (variants) have no common
+    // total, so each is drawn under its own name instead of a "Total" line.
+    const pools = detail.data.fill_by_model;
+    const severalAllUp = pools.filter((m) => m.model_id === '').length > 1;
+    const lines = pools.filter((m) => m.model_id !== '' || severalAllUp);
+    const nameOf = (m: (typeof pools)[number]) =>
+      pools.filter((p) => p.model_id === m.model_id).length > 1 && m.variant
+        ? [m.model_id, m.variant].filter(Boolean).join(' · ')
+        : m.model_id || 'Total';
     // The palette has six colours: the model lines past the sixth are left
     // out rather than drawn. A fill curve is a percentage of that model's
     // OWN limit, so the overflow cannot be summed into one curve — 60% of
     // one limit plus 60% of another is 120% of neither. The chart says how
     // many models are out of the picture instead.
-    const { kept, hiddenCount } = splitChartSeries(byModel);
+    const { kept, hiddenCount } = splitChartSeries(lines);
+    const total = {
+      name: 'Total',
+      type: 'line' as const,
+      showSymbol: false,
+      data: detail.data.fill_series.map((p) => [Date.parse(p.ts), p.pct_used]),
+      lineStyle: { width: 2, color: t.accent },
+      itemStyle: { color: t.accent },
+      areaStyle: { color: t.accent, opacity: 0.08 },
+    };
     const series = [
-      {
-        name: 'Total',
-        type: 'line' as const,
-        showSymbol: false,
-        data: detail.data.fill_series.map((p) => [Date.parse(p.ts), p.pct_used]),
-        lineStyle: { width: 2, color: t.accent },
-        itemStyle: { color: t.accent },
-        areaStyle: { color: t.accent, opacity: 0.08 },
-      },
+      ...(severalAllUp ? [] : [total]),
       ...kept.map((m, i) => ({
-        name: m.model_id,
+        name: nameOf(m),
         type: 'line' as const,
         showSymbol: false,
         data: m.series.map((p) => [Date.parse(p.ts), p.pct_used]),

@@ -38,6 +38,7 @@ class _ParsedRow:
     account_id: str
     window_type: str
     model_id: str
+    variant: str
     ts: datetime | None
     reset_at: datetime | None
     pct_used: float | None
@@ -462,6 +463,7 @@ _SNAPSHOTS_COUNT_SQL = text(
             pct_used,
             ROW_NUMBER() OVER (
                 PARTITION BY provider_id, account_id, window_type, model_id,
+                             CASE variant WHEN 'default' THEN '' ELSE variant END,
                              (CAST(strftime('%s', ts) AS INTEGER) / :bucket_seconds)
                 ORDER BY ts DESC
             ) AS rn
@@ -483,8 +485,10 @@ _SNAPSHOTS_PAGE_SQL = text(
         SELECT
             ts, pct_used, reset_at,
             provider_id, account_id, window_type, model_id,
+            CASE variant WHEN 'default' THEN '' ELSE variant END AS series_variant,
             ROW_NUMBER() OVER (
                 PARTITION BY provider_id, account_id, window_type, model_id,
+                             CASE variant WHEN 'default' THEN '' ELSE variant END,
                              (CAST(strftime('%s', ts) AS INTEGER) / :bucket_seconds)
                 ORDER BY ts DESC
             ) AS rn
@@ -496,22 +500,22 @@ _SNAPSHOTS_PAGE_SQL = text(
     ),
     last_per_bucket AS (
         SELECT ts, pct_used, reset_at,
-               provider_id, account_id, window_type, model_id
+               provider_id, account_id, window_type, model_id, series_variant
         FROM bucketed
         WHERE rn = 1
     ),
     with_delta AS (
         SELECT ts, pct_used, reset_at,
-               provider_id, account_id, window_type, model_id,
+               provider_id, account_id, window_type, model_id, series_variant,
                LAG(pct_used) OVER (
-                   PARTITION BY provider_id, account_id, window_type, model_id
+                   PARTITION BY provider_id, account_id, window_type, model_id, series_variant
                    ORDER BY ts ASC
                ) AS prev_pct
         FROM last_per_bucket
     )
     SELECT
         ts, pct_used, reset_at,
-        provider_id, account_id, window_type, model_id,
+        provider_id, account_id, window_type, model_id, series_variant,
         CASE
             WHEN prev_pct IS NULL OR pct_used IS NULL THEN NULL
             ELSE ROUND(pct_used - prev_pct, 2)
@@ -521,7 +525,8 @@ _SNAPSHOTS_PAGE_SQL = text(
     -- still runs over the unfiltered bucketed series, so deltas remain
     -- "vs. previous existing bucket" (zero rows just don't surface).
     WHERE pct_used IS NULL OR pct_used > 0
-    ORDER BY ts DESC
+    -- Pools polled together share a ts: name them all so pages stay stable.
+    ORDER BY ts DESC, provider_id, account_id, window_type, model_id, series_variant
     LIMIT :limit OFFSET :offset
     """
 ).bindparams(bindparam("provider_ids", expanding=True))
@@ -583,6 +588,7 @@ def query_snapshots(
                 account_id=r.account_id,
                 window_type=r.window_type,
                 model_id=r.model_id,
+                variant=r.series_variant,
                 ts=parse_sqlite_dt(r.ts),
                 reset_at=parse_sqlite_dt(r.reset_at),
                 pct_used=r.pct_used,
@@ -610,6 +616,7 @@ def query_snapshots(
                 "window_type": wt,
                 "model_id": mid,
                 "model_label": model_label,
+                "variant": r.variant,
                 "ts": ts_iso,
                 "pct_used": r.pct_used,
                 "delta": r.delta,
@@ -688,12 +695,13 @@ def query_window_detail(
     window_end: "datetime",
     days: float | None = None,
 ) -> dict:
-    """Return fill_by_model (quota_snapshots per model) and by_model (usage_events) for one window.
+    """Return fill_by_model (quota_snapshots per pool) and by_model (usage_events) for one window.
 
-    fill_by_model is a list of {model_id, series: [{ts, pct_used}]}, one entry per distinct
-    model_id in quota_snapshots.  Providers with a single all-up quota (model_id="") produce
-    one entry with model_id=""; providers with per-model quotas (e.g. Gemini flash/pro) produce
-    one entry per model.  The frontend labels entries with model_id if multiple exist.
+    fill_by_model is a list of {model_id, variant, series: [{ts, pct_used}]}, one entry per
+    distinct (model_id, variant) in quota_snapshots.  A single all-up quota produces one entry
+    with both empty; per-model quotas (e.g. Gemini flash/pro) and per-pool variants (e.g. GitHub
+    chat/premium) produce one entry each.  fill_series repeats the first entry, which is an
+    all-up (model_id="") pool when there is one.
 
     by_model counts non-error events in [window_start, window_end); events without
     a model are in the window's total but get no row.
@@ -741,16 +749,14 @@ def query_window_detail(
         epoch = int(ts.timestamp())
         return epoch - (epoch % _bucket_seconds)
 
-    by_model_snaps: dict[str, dict[int, QuotaSnapshot]] = {}
+    pool_snaps: dict[tuple[str, str], dict[int, QuotaSnapshot]] = {}
     for s in snaps:
-        mid = s.model_id or ""
-        if mid not in by_model_snaps:
-            by_model_snaps[mid] = {}
-        bk = _bucket_key(s.ts)
-        by_model_snaps[mid][bk] = s  # last snapshot in each bucket wins
+        variant = "" if s.variant == "default" else s.variant
+        # Last snapshot in each bucket wins.
+        pool_snaps.setdefault((s.model_id or "", variant), {})[_bucket_key(s.ts)] = s
 
     fill_by_model = []
-    for mid, bk_map in sorted(by_model_snaps.items()):
+    for (mid, variant), bk_map in sorted(pool_snaps.items()):
         series = [
             {
                 "ts": s.ts.isoformat() if s.ts.tzinfo else s.ts.isoformat() + "+00:00",
@@ -758,22 +764,10 @@ def query_window_detail(
             }
             for s in sorted(bk_map.values(), key=lambda x: x.ts)
         ]
-        fill_by_model.append({"model_id": mid, "series": series})
+        fill_by_model.append({"model_id": mid, "variant": variant, "series": series})
 
-    # Keep fill_series as a backwards-compat alias: all-up (model_id="") if present,
-    # otherwise the first model's series.
-    if "" in by_model_snaps:
-        fill_series = [
-            {
-                "ts": s.ts.isoformat() if s.ts.tzinfo else s.ts.isoformat() + "+00:00",
-                "pct_used": s.pct_used,
-            }
-            for s in sorted(by_model_snaps[""].values(), key=lambda x: x.ts)
-        ]
-    elif fill_by_model:
-        fill_series = fill_by_model[0]["series"]  # type: ignore[assignment]
-    else:
-        fill_series = []
+    # Backwards-compat alias. The sort above puts all-up (model_id="") pools first.
+    fill_series = fill_by_model[0]["series"] if fill_by_model else []
 
     # Read events, not daily rollups: a window starts and ends inside a day.
     # Grouping on the coalesced expression keeps SQLite on the
