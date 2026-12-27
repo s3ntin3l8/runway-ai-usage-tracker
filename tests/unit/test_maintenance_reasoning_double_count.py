@@ -24,6 +24,7 @@ from app.services.maintenance.reasoning_double_count import (
     plan_reasoning_double_count,
 )
 from app.services.window_closer import close_window
+from scripts import split_reasoning_tokens as cli
 from tests.unit.test_event_ingestor import _make_push, _seeded_session
 
 ACCOUNT = "u@codex.test"
@@ -296,13 +297,10 @@ def test_data_health_check_detects_previews_and_fixes():
 
 
 def test_the_cli_reports_then_applies(monkeypatch, capsys):
-    from scripts import split_reasoning_tokens as cli
-
     with _seeded_session() as session:
         _ingest(session, [_push(1)])
         monkeypatch.setattr(cli, "engine", session.get_bind())
         monkeypatch.setattr(cli, "init_db", lambda: None)
-        monkeypatch.setattr(cli, "Session", type(session))  # conftest mocks the import
 
         session.commit()
         cli.main([])
