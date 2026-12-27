@@ -385,7 +385,11 @@ def test_a_worktree_without_a_venv_runs_the_checks_with_the_main_checkouts(tmp_p
     commands = []
     monkeypatch.setattr(dc, "execute", lambda command, **_: commands.append(command))
     dc.check("mypy", [])
-    assert commands == [[str(dc._interpreter(main / ".venv")), "-m", "mypy", "."]]
+    python = str(dc._interpreter(main / ".venv"))
+    assert commands == [
+        [python, "-m", "mypy", "."],
+        [python, "-m", "mypy", "--explicit-package-bases", "-p", "scripts.sidecar_pkg"],
+    ]
 
 
 def test_the_worktrees_own_venv_wins_over_the_main_checkouts(tmp_path, monkeypatch):

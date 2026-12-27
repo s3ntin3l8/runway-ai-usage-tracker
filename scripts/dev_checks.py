@@ -463,6 +463,8 @@ def check(
         execute([python, "-m", "pip_audit", "-r", "requirements.txt"])
     elif task == "mypy":
         execute([python, "-m", "mypy", "."])
+        # `mypy .` excludes scripts/; the sidecar package needs its own run.
+        execute([python, "-m", "mypy", "--explicit-package-bases", "-p", "scripts.sidecar_pkg"])
     elif task in {"test", "unit"}:
         with isolated_environment() as (root, isolated_paths):
             args = ["tests/unit/", "-q"] if task == "unit" else []

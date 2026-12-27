@@ -198,14 +198,54 @@ ignore_missing_imports = true
 # module named". CI never builds those trees, so only contributors who ran
 # `make sidecar-app` locally hit it.
 exclude_gitignore = true
-# `scripts/` is excluded wholesale: it is a namespace package, so mypy finds
-# `scripts/demo/env.py` under two module names and aborts the run, and
-# bringing the directory in surfaces several dozen pre-existing errors that
-# cannot be cleared without an unrelated namespace-package fix.
-exclude = ["tests", "scripts", "sidecar_app", "scratch", "evidence"]
+# `scripts/` is excluded from `mypy .`: it is a namespace package, so mypy finds
+# `scripts/demo/env.py` under two module names and aborts the run. The one part
+# that is checked, `scripts/sidecar_pkg`, has its own run
+# (`--explicit-package-bases -p scripts.sidecar_pkg`, see scripts/dev_checks.py).
+# The lookahead keeps that package visible to it: `exclude` also filters what
+# `-p` discovers, and a plain "scripts" leaves only its `__init__.py`.
+exclude = ["tests", "scripts(?!/sidecar_pkg/)", "sidecar_app", "scratch", "evidence"]
 
+# Collectors that still fail to type-check. The list may only shrink.
 [[tool.mypy.overrides]]
-module = "app.services.collectors.*"
+module = [
+    "app.services.collectors.base",
+    "app.services.collectors.gemini_oauth",
+    "app.services.collectors.github",
+    "app.services.collectors.kimi_coding",
+    "app.services.collectors.minimax",
+]
+ignore_errors = true
+
+# Sidecar modules that still fail to type-check on Linux, Windows or macOS.
+# The list may only shrink: fix a module rather than adding one.
+[[tool.mypy.overrides]]
+module = [
+    "scripts.sidecar_pkg.claude_renewal_lock",
+    "scripts.sidecar_pkg.collection_run",
+    "scripts.sidecar_pkg.config_logging",
+    "scripts.sidecar_pkg.cookie_extractor",
+    "scripts.sidecar_pkg.event_extractors.anthropic",
+    "scripts.sidecar_pkg.event_extractors.opencode",
+    "scripts.sidecar_pkg.event_extractors.xai",
+    "scripts.sidecar_pkg.generic_collector",
+    "scripts.sidecar_pkg.git_identity",
+    "scripts.sidecar_pkg.keychain_client",
+    "scripts.sidecar_pkg.macos_cookies",
+    "scripts.sidecar_pkg.macos_keychain_store",
+    "scripts.sidecar_pkg.minimax_code_probe",
+    "scripts.sidecar_pkg.minimax_code_renewer",
+    "scripts.sidecar_pkg.offline_queue",
+    "scripts.sidecar_pkg.opencode_credentials",
+    "scripts.sidecar_pkg.pid_http",
+    "scripts.sidecar_pkg.runtime_cleanup",
+    "scripts.sidecar_pkg.safari_cookies",
+    "scripts.sidecar_pkg.session_names",
+    "scripts.sidecar_pkg.source_consent",
+    "scripts.sidecar_pkg.source_protocol",
+    "scripts.sidecar_pkg.source_setup",
+    "scripts.sidecar_pkg.wincred",
+]
 ignore_errors = true
 
 # Audit R13: tighten typing on the layers most prone to silent bugs.

@@ -526,7 +526,9 @@ class TokenCache(TokenCacheStore):
             return True
         return canonical_account_id(account_id) == selection[1]
 
-    def current_source_metadata(self, provider: str, account_id: str) -> dict[str, Any] | None:
+    def current_source_metadata(
+        self, provider: str, account_id: str | None
+    ) -> dict[str, Any] | None:
         selection = active_source.get()
         if not selection or selection[0] != provider:
             return None

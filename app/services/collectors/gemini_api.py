@@ -1,6 +1,6 @@
 import logging
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
@@ -11,6 +11,7 @@ from app.core.utils import (
     error_card,
     http_request_with_retry,
 )
+from app.services.collectors.oauth_base import OAuthBaseCollector
 from app.services.identity_lookup import google_userinfo_email
 from app.services.token_cache import token_cache
 
@@ -28,8 +29,18 @@ MODEL_DISPLAY_NAMES = {
 }
 
 
-class GeminiApiMixin:
+# Type checking only: the mixin is always composed into a collector, so mypy
+# reads the shared attributes from OAuthBaseCollector. At runtime it stays a plain class.
+if TYPE_CHECKING:
+    _MixinBase = OAuthBaseCollector
+else:
+    _MixinBase = object
+
+
+class GeminiApiMixin(_MixinBase):
     """Mixin for Gemini Cloud Code API collection."""
+
+    _last_429_backoff_until: datetime | None
 
     def _map_model_to_class(self, model_name: str) -> str:
         """Map raw model name to card category (pro, flash, flash-lite)."""
@@ -190,7 +201,7 @@ class GeminiApiMixin:
                     error_card("Gemini", "🔵", "No quota buckets returned", error_type="api_error")
                 ]
 
-            results = []
+            results: list[dict[str, Any]] = []
             seen_classes = set()
 
             # Multiple buckets can map to the same model class (e.g. both

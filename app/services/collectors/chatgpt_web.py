@@ -1,11 +1,12 @@
 import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
 from app.core.utils import HealthCalculator, PaceCalculator, http_request_with_retry, human_delta
+from app.services.collectors.base import BaseCollector
 from app.services.token_cache import token_cache
 
 logger = logging.getLogger(__name__)
@@ -47,8 +48,24 @@ def _window_variant_label(window_type: str) -> str:
     )
 
 
-class ChatGPTWebMixin:
+# Type checking only: the mixin is always composed into a collector, so mypy
+# reads the shared attributes from BaseCollector. At runtime it stays a plain class.
+if TYPE_CHECKING:
+    _MixinBase = BaseCollector
+else:
+    _MixinBase = object
+
+
+class ChatGPTWebMixin(_MixinBase):
     """Mixin for ChatGPT Web API collection."""
+
+    if TYPE_CHECKING:
+        # Provided by ChatGPTWebOAuthMixin on the composed collector.
+        async def _get_device_id(self) -> str:
+            raise NotImplementedError
+
+        def _adopt_pending_identity(self, email: str | None) -> None:
+            raise NotImplementedError
 
     async def _fetch_api_data(
         self,
@@ -133,6 +150,7 @@ class ChatGPTWebMixin:
 
             pct = window.get("used_percent", 0.0)
             reset_ts = window.get("reset_at")
+            reset_at: datetime | None
             if reset_ts:
                 reset_at = datetime.fromtimestamp(reset_ts, tz=UTC)
             else:

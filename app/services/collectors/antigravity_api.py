@@ -2,13 +2,14 @@ import hashlib
 import logging
 import re
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
 from app.core.date_utils import parse_iso8601_utc
 from app.core.utils import HealthCalculator, PaceCalculator, error_card, http_request_with_retry
 from app.core.version import normalize_version
+from app.services.collectors.oauth_base import OAuthBaseCollector
 from app.services.identity_lookup import google_userinfo_email
 
 logger = logging.getLogger(__name__)
@@ -190,7 +191,15 @@ _WARNED_UNKNOWN_POOLS: set[str] = set()
 _WARNED_MISSING_POOLS: set[str] = set()
 
 
-class AntigravityApiMixin:
+# Type checking only: the mixin is always composed into a collector, so mypy
+# reads the shared attributes from OAuthBaseCollector. At runtime it stays a plain class.
+if TYPE_CHECKING:
+    _MixinBase = OAuthBaseCollector
+else:
+    _MixinBase = object
+
+
+class AntigravityApiMixin(_MixinBase):
     """Mixin that fetches Antigravity quota from the Code Assist cloud API.
 
     Two calls mirror exactly what ``agy /usage`` does:
@@ -198,6 +207,8 @@ class AntigravityApiMixin:
       2. ``retrieveUserQuotaSummary`` → QuotaSummary with up to 3 pools
          (gemini weekly+5h, frontier weekly+5h, argon weekly)
     """
+
+    _last_429_backoff_until: datetime | None
 
     async def _ag_post(
         self,

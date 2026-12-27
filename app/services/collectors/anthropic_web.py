@@ -14,7 +14,7 @@ import json
 import logging
 import re
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
@@ -36,6 +36,7 @@ from app.services.collectors.anthropic_common import (
     build_anthropic_limit_cards,
     classify_anthropic_window_type,
 )
+from app.services.collectors.base import BaseCollector
 from app.services.token_cache import token_cache
 
 logger = logging.getLogger(__name__)
@@ -44,7 +45,15 @@ logger = logging.getLogger(__name__)
 _pending_tasks: set[asyncio.Task] = set()
 
 
-class AnthropicWebMixin:
+# Type checking only: the mixin is always composed into a collector, so mypy
+# reads the shared attributes from BaseCollector. At runtime it stays a plain class.
+if TYPE_CHECKING:
+    _MixinBase = BaseCollector
+else:
+    _MixinBase = object
+
+
+class AnthropicWebMixin(_MixinBase):
     """
     Mixin providing Web API collection for Anthropic (Claude).
     Intended to be composed into AnthropicCollector.
@@ -114,8 +123,8 @@ class AnthropicWebMixin:
             self.current_input_source = (
                 "server" if metadata.get("source_type") == "env" else "config"
             )
-        if native_source or await asyncio.to_thread(
-            selected_organization, "anthropic", self.account_id
+        if native_source or bool(
+            await asyncio.to_thread(selected_organization, "anthropic", self.account_id)
         ):
             if not native_source and not metadata:
                 self.current_input_source = "config"
@@ -231,7 +240,7 @@ class AnthropicWebMixin:
         return self._parse_web_usage(verified.usage, verified.org_data, verified.account)
 
     def _extract_identity_from_web(
-        self, org_data: dict[str, Any], account_data: dict[str, Any] | None = None
+        self, org_data: dict[str, Any] | None, account_data: dict[str, Any] | None = None
     ) -> str:
         """Extract account identity string from Web API organization/account response."""
         from app.services.claude_verification import claude_identity_string
