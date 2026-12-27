@@ -26,16 +26,32 @@ FRESH_SECONDS = 2 * 24 * 3600
 GOOD_OUTCOMES = frozenset({"ok", "truncated"})
 
 
+# ``(start_ms, end_ms)``, both exclusive; ``end_ms`` 0 is a hole that has not recovered.
+Holes = tuple[tuple[int, int], ...]
+
+
+def holes_of(state: OpenCodeConsoleState) -> Holes:
+    """The account's coverage holes, the single hole of an earlier release included."""
+    if state.holes_json is None:
+        if not state.hole_start_ms:
+            return ()
+        return ((state.hole_start_ms, state.hole_end_ms),)
+    return tuple((int(start), int(end)) for start, end in json.loads(state.holes_json))
+
+
+def in_holes(ts_ms: int, holes: Holes) -> bool:
+    return any(start < ts_ms and (not end or ts_ms < end) for start, end in holes)
+
+
 @dataclass(frozen=True)
 class Window:
-    """What the console has read for one account: from ``since_ms`` on, bar one ``hole``."""
+    """What the console has read for one account: from ``since_ms`` on, bar the ``holes``."""
 
     since_ms: int
-    hole_start_ms: int = 0
-    hole_end_ms: int = 0
+    holes: Holes = ()
 
     def holds(self, ts_ms: int) -> bool:
-        return ts_ms >= self.since_ms and not (self.hole_start_ms < ts_ms < self.hole_end_ms)
+        return ts_ms >= self.since_ms and not in_holes(ts_ms, self.holes)
 
 
 @dataclass(frozen=True)
@@ -58,9 +74,7 @@ class Coverage:
 def console_coverage(session: Session, *, now: float | None = None) -> Coverage:
     cutoff = (time.time() if now is None else now) - FRESH_SECONDS
     healthy = {
-        canonical_account_id(row.account_id): Window(
-            row.covered_since_ms, row.hole_start_ms, row.hole_end_ms
-        )
+        canonical_account_id(row.account_id): Window(row.covered_since_ms, holes_of(row))
         for row in session.exec(select(OpenCodeConsoleState)).all()
         if row.last_outcome in GOOD_OUTCOMES
         and row.last_cycle_at >= cutoff
@@ -111,7 +125,7 @@ def retire_superseded_pending(session: Session, coverage: Coverage) -> int:
     for row in rows:
         # A hole is a stretch the console skipped on purpose: its held events stay.
         ts_ms = int(row.ts.timestamp() * 1000)
-        in_hole = any(w.hole_start_ms < ts_ms < w.hole_end_ms for w in coverage.healthy.values())
+        in_hole = any(in_holes(ts_ms, w.holes) for w in coverage.healthy.values())
         if not in_hole and _in_go_log(row.payload_json):
             session.delete(row)
             retired += 1
