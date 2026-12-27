@@ -1,5 +1,6 @@
 """Merging accounts stays linear and survives concurrent writes (#1682)."""
 
+import contextlib
 import threading
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -82,7 +83,7 @@ def _ingest(engine, event_id: str, errors: list[BaseException]) -> None:
                 SimpleNamespace(session=session, payload=payload)
             )
             assert events_error is False
-    except BaseException as exc:  # noqa: BLE001 - surfaced by the test thread
+    except Exception as exc:  # surfaced by the test thread
         errors.append(exc)
 
 
@@ -206,10 +207,9 @@ def test_read_then_write_repairs_reserve_the_writer_first(engine, operation):
     statements: list[str] = []
     event.listen(engine, "before_cursor_execute", lambda *a: statements.append(a[2]))
     with Session(engine) as session:
-        try:
+        # The unmerge has nothing to undo and refuses; only its statements matter here.
+        with contextlib.suppress(UnmergeRefusedError):
             operation(session)
-        except UnmergeRefusedError:
-            pass
 
     assert statements[0] == "BEGIN"
     assert statements[1].startswith("UPDATE sidecar_source_revision")
