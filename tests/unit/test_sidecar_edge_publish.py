@@ -1,4 +1,4 @@
-"""The edge ``publish`` job ships the signed set even when a platform leg is lost."""
+"""The edge ``guard`` picks the commit, and ``publish`` ships the signed set for it."""
 
 import os
 import pathlib
@@ -37,6 +37,57 @@ def test_every_step_after_the_artifact_check_requires_the_artifact():
     assert rest
     assert all(step.get("if") == FOUND for step in rest)
     assert _publish()["permissions"]["actions"] == "read"
+
+
+def _guard_step() -> dict:
+    jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    return next(s for s in jobs["guard"]["steps"] if s.get("id") == "tip")
+
+
+@pytest.mark.parametrize(
+    ("event", "attempt", "main", "built"),
+    [
+        ("push", "1", "aaa", "aaa"),
+        ("push", "1", "bbb", "bbb"),
+        ("push", "2", "aaa", "aaa"),
+        ("push", "2", "bbb", None),
+        ("workflow_dispatch", "1", "aaa", "aaa"),
+        ("workflow_dispatch", "1", "bbb", None),
+        ("push", "1", "", None),
+    ],
+)
+def test_guard_picks_the_commit_to_build(tmp_path, event, attempt, main, built):
+    """The run's own commit is ``aaa``; ``main`` is what origin/main resolves to."""
+    bash = _bash()
+    git = tmp_path / "git"
+    git.write_text(
+        '#!/bin/sh\nif [ "$1" = rev-parse ]; then echo aaa\n'
+        f"elif [ -n '{main}' ]; then printf '{main}\\trefs/heads/main\\n'; fi\n"
+    )
+    git.chmod(0o755)
+    output = tmp_path / "output"
+    output.touch()
+    env = {
+        **os.environ,
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "GITHUB_OUTPUT": str(output),
+        "EVENT_NAME": event,
+        "RUN_ATTEMPT": attempt,
+    }
+    run = _guard_step()["run"]
+    result = subprocess.run([bash, "-eo", "pipefail", "-c", run], env=env, check=False)
+    assert (result.returncode == 0) == (built is not None)
+    assert output.read_text() == (f"sha={built}\n" if built else "")
+
+
+def test_everything_downstream_uses_the_commit_the_guard_picked():
+    jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    picked = "${{ needs.guard.outputs.sha }}"
+    assert jobs["build"]["with"]["ref"] == picked
+    checkout = next(s for s in _publish()["steps"] if "actions/checkout" in s.get("uses", ""))
+    assert checkout["with"]["ref"] == picked
+    assert picked in _step("Publish to rolling edge prerelease")["with"]["body"]
+    assert "${{ github.sha }}" not in WORKFLOW.read_text(encoding="utf-8")
 
 
 def _bash() -> str:

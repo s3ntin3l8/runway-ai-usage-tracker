@@ -17,6 +17,8 @@ on:
       - 'scripts/sign_release_assets.py'
       - 'sidecar_app/**'
       - 'package.json'
+      # The manifest sidecar-build.yml installs the binary's dependencies from.
+      - 'pyproject.toml'
       - 'installer/**'
       # The sidecar binary bundles app/ modules too (the CLI spec bundles
       # scripts/sidecar.py, which imports app.services.model_normalization
@@ -44,15 +46,24 @@ concurrency:
 
 jobs:
   guard:
-    # Edge is "rolling = tip of main". Refuse to build/publish a stale or divergent
-    # commit: re-runs execute at the original (possibly rebased-out) SHA, and a
-    # workflow_dispatch can target any ref. Either would force-move the `edge` tag to
-    # a commit that isn't main's tip and ship a misleading +edge.<sha> (issue #106).
+    # Edge is "rolling = tip of main", and this job picks the commit to build.
+    # A push whose commit main has already moved past builds the current tip
+    # instead: the newer commit may be outside `paths:` and start no run, so
+    # failing would leave this change unbuilt (issue #1685). Re-runs execute at
+    # the original (possibly rebased-out) SHA and a workflow_dispatch can target
+    # any ref, so both are still refused unless they are at the tip: either would
+    # force-move the `edge` tag and ship a misleading +edge.<sha> (issue #106).
     runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.tip.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Verify HEAD is the tip of origin/main
+      - name: Pick the tip of origin/main
+        id: tip
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           HEAD_SHA=$(git rev-parse HEAD)
           MAIN_SHA=$(git ls-remote origin refs/heads/main | cut -f1)
@@ -61,10 +72,13 @@ jobs:
             echo "::error::Could not resolve origin/main tip."; exit 1
           fi
           if [ "$HEAD_SHA" != "$MAIN_SHA" ]; then
-            echo "::error::Refusing edge build: HEAD ($HEAD_SHA) is not the tip of origin/main ($MAIN_SHA). Edge builds only the current tip of main; stale/divergent dispatches and re-runs are rejected (issue #106)."
-            exit 1
+            if [ "$EVENT_NAME" != "push" ] || [ "$RUN_ATTEMPT" != "1" ]; then
+              echo "::error::Refusing edge build: HEAD ($HEAD_SHA) is not the tip of origin/main ($MAIN_SHA). Edge builds only the current tip of main; stale/divergent dispatches and re-runs are rejected (issue #106)."
+              exit 1
+            fi
+            echo "::notice::main moved past $HEAD_SHA; building its tip $MAIN_SHA instead."
           fi
-          echo "OK — building the current tip of main."
+          echo "sha=$MAIN_SHA" >> "$GITHUB_OUTPUT"
 
   build:
     needs: guard
@@ -73,7 +87,7 @@ jobs:
       id-token: write  # Sigstore signing in sidecar-build.yml's attest job
     uses: ./.github/workflows/sidecar-build.yml
     with:
-      ref: ${{ github.sha }}
+      ref: ${{ needs.guard.outputs.sha }}
       label: edge
       # A flaky macOS/Windows runner must not hold back the rest of the
       # rolling channel — publish whatever built.
@@ -110,6 +124,9 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: steps.assets.outputs.found == 'true'
+        with:
+          # The commit that was built: the `edge` tag is moved to it below.
+          ref: ${{ needs.guard.outputs.sha }}
 
       - name: Download signed asset set
         if: steps.assets.outputs.found == 'true'
@@ -160,5 +177,5 @@ jobs:
           tag_name: edge
           prerelease: true
           name: "Edge (rolling)"
-          body: "Rolling sidecar build from ${{ github.sha }}. Not a stable release."
+          body: "Rolling sidecar build from ${{ needs.guard.outputs.sha }}. Not a stable release."
           files: edge-dist/*

@@ -21,6 +21,9 @@ walks and asserts that every module in it is covered by the workflow's
 ``paths:`` filter, so the next shared module to be imported by the sidecar
 fails here instead of shipping a stale collector.
 
+The same holds for the dependencies: every file ``sidecar-build.yml`` installs
+from decides what the binary carries, so the filter has to watch those too.
+
 The closure is computed the way PyInstaller computes it — from every spec's
 entry point, following relative imports, and treating a spec's declared
 ``hiddenimports`` as roots — because a spec that ships a module the static
@@ -34,12 +37,14 @@ from __future__ import annotations
 import ast
 import pathlib
 import re
+import shlex
 
 import pytest
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 EDGE_WF = ROOT / ".github" / "workflows" / "sidecar-edge.yml"
+BUILD_WF = ROOT / ".github" / "workflows" / "sidecar-build.yml"
 SPEC_DIR = ROOT / "sidecar_app" / "spec"
 
 # The spec files, each with its own Analysis() entry point.
@@ -274,6 +279,41 @@ def _edge_watch_paths() -> list[str]:
     assert isinstance(trigger, dict), "sidecar-edge.yml has no push trigger"
     push = trigger["push"]
     return list(push.get("paths", []))
+
+
+def _installed_from() -> set[str]:
+    """The repo files ``sidecar-build.yml``'s ``pip install`` steps read.
+
+    A local project (``.``, ``.[extra]``) is read from ``pyproject.toml``;
+    ``-r`` and ``-c`` name their file.
+    """
+    workflow = yaml.safe_load(BUILD_WF.read_text(encoding="utf-8"))
+    files: set[str] = set()
+    for job in workflow["jobs"].values():
+        for step in job["steps"]:
+            run = step.get("run", "").replace("\\\n", " ")
+            for command in re.findall(r"\bpip3? install\b([^\n;&|]*)", run):
+                args = shlex.split(command, comments=True)
+                for index, arg in enumerate(args):
+                    if arg == "." or arg.startswith(".["):
+                        files.add("pyproject.toml")
+                    elif arg in ("-r", "-c", "--requirement", "--constraint"):
+                        files.add(args[index + 1])
+    return files
+
+
+class TestSidecarEdgeBuildWatchesDependencies:
+    def test_edge_build_watches_every_file_the_build_installs_from(self):
+        installed = _installed_from()
+        # An empty scan would pass vacuously.
+        assert "pyproject.toml" in installed
+        watched = [_glob_to_regex(pattern) for pattern in _edge_watch_paths()]
+        uncovered = sorted(f for f in installed if not any(rx.match(f) for rx in watched))
+        assert not uncovered, (
+            f"sidecar-edge.yml's paths: filter does not cover {uncovered}, which "
+            "sidecar-build.yml installs from. A dependency change would not rebuild "
+            "the edge sidecar."
+        )
 
 
 class TestSidecarEdgeBuildWatchesBundledAppCode:
