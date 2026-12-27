@@ -151,7 +151,8 @@ def default_dirs(tmp_path, monkeypatch):
         json.dumps(
             {
                 "last_pushed_ts": {"anthropic|a": "2026-01-02T00:00:00+00:00"},
-                "anthropic_transcripts": {"/t.jsonl": {"account": "a", "offset": 42}},
+                # The key is str(path), which has a backslash on Windows.
+                "anthropic_transcripts": {str(Path("/t.jsonl")): {"account": "a", "offset": 42}},
             }
         )
     )
