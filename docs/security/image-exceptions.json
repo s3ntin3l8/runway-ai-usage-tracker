@@ -1588,6 +1588,32 @@
       "expires_at": "2027-01-15T12:00:00Z"
     },
     {
+      "id": "CVE-2026-159452",
+      "namespace": "debian:distro:debian:13",
+      "package": "libsqlite3-0",
+      "version": "3.46.1-7+deb13u2",
+      "architecture": "amd64",
+      "reason": "Affected component is `fts5PoslistFilterCallback()`, reached only by a column-filtered `MATCH` query against a malformed FTS5 index (a crafted database file or SQL that writes FTS5 shadow tables). Runway defines no FTS5 table, runs no `MATCH` query and opens no SQLite database but its own, so the affected code is not reachable.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-159452",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1647",
+      "reviewed_at": "2026-12-27T10:15:00Z",
+      "expires_at": "2027-01-15T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-159452",
+      "namespace": "debian:distro:debian:13",
+      "package": "libsqlite3-0",
+      "version": "3.46.1-7+deb13u2",
+      "architecture": "arm64",
+      "reason": "Affected component is `fts5PoslistFilterCallback()`, reached only by a column-filtered `MATCH` query against a malformed FTS5 index (a crafted database file or SQL that writes FTS5 shadow tables). Runway defines no FTS5 table, runs no `MATCH` query and opens no SQLite database but its own, so the affected code is not reachable.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-159452",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1647",
+      "reviewed_at": "2026-12-27T10:15:00Z",
+      "expires_at": "2027-01-15T12:00:00Z"
+    },
+    {
       "id": "CVE-2026-120664",
       "namespace": "debian:distro:debian:13",
       "package": "libssl3t64",

@@ -1,5 +1,6 @@
 """Unit tests for sidecar_app.autostart — macOS and Windows paths."""
 
+import pathlib
 import sys
 import types
 from unittest.mock import MagicMock, patch
@@ -75,7 +76,7 @@ class TestMacOSAutostart:
         ):
             mod.install_login_item()
 
-        mock_mkdir.assert_called_once_with(parents=True, exist_ok=True)
+        assert mock_mkdir.call_count == 2  # log dir and LaunchAgents dir
         mock_write.assert_called_once()
         written_content: str = mock_write.call_args[0][0]
         assert "/usr/bin/runway-sidecar" in written_content
@@ -85,33 +86,36 @@ class TestMacOSAutostart:
         # No launchctl load — that was the source of the duplicate-instance bug.
         mock_run.assert_not_called()
 
-    def test_remove_calls_unload_and_removes_plist(self) -> None:
+    def test_install_creates_missing_launch_agents_dir(self, tmp_path: pathlib.Path) -> None:
         mod = self._get_mod()
+        plist = tmp_path / "Library" / "LaunchAgents" / "com.runway.sidecar.plist"
         with (
-            patch("pathlib.Path.exists", return_value=True),
-            patch("pathlib.Path.unlink") as mock_unlink,
+            patch.object(mod, "_MACOS_PLIST_PATH", plist),
+            patch.object(mod, "_MACOS_LOG_DIR", tmp_path / "logs"),
+        ):
+            mod.install_login_item()
+
+        assert plist.is_file()
+
+    def test_remove_deletes_plist_without_launchctl(self, tmp_path: pathlib.Path) -> None:
+        """``launchctl unload`` would stop the tray before the plist is deleted."""
+        mod = self._get_mod()
+        plist = tmp_path / "com.runway.sidecar.plist"
+        plist.write_text("<plist/>", encoding="utf-8")
+        with (
+            patch.object(mod, "_MACOS_PLIST_PATH", plist),
             patch("subprocess.run") as mock_run,
         ):
             mod.remove_login_item()
 
-        mock_run.assert_called_once()
-        run_cmd = mock_run.call_args[0][0]
-        assert run_cmd[0] == "launchctl"
-        assert run_cmd[1] == "unload"
-        mock_unlink.assert_called_once()
+        assert not plist.exists()
+        mock_run.assert_not_called()
 
-    def test_remove_is_idempotent_when_not_installed(self) -> None:
+    def test_remove_is_idempotent_when_not_installed(self, tmp_path: pathlib.Path) -> None:
         """remove_login_item() should be a no-op when the plist is absent."""
         mod = self._get_mod()
-        with (
-            patch("pathlib.Path.exists", return_value=False),
-            patch("pathlib.Path.unlink") as mock_unlink,
-            patch("subprocess.run") as mock_run,
-        ):
+        with patch.object(mod, "_MACOS_PLIST_PATH", tmp_path / "absent.plist"):
             mod.remove_login_item()  # must not raise
-
-        mock_run.assert_not_called()
-        mock_unlink.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
