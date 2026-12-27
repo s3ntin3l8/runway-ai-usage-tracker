@@ -247,6 +247,9 @@ def test_grok_account_extractor_uses_xai_watermark_and_bootstrap_window(tmp_path
     extractor = sidecar._make_account_extractor(parse_xai_events, lambda: [updates])
 
     class BootstrapWatermark:
+        def start_scan(self, provider_id):
+            assert provider_id == "xai"
+
         def last_pushed(self, provider_id, account_id):
             assert provider_id == "xai"
             assert account_id == "alice@example.com"
@@ -263,6 +266,9 @@ def test_grok_account_extractor_uses_xai_watermark_and_bootstrap_window(tmp_path
     ] == ["xai|grok|sess1|recent|unknown"]
 
     class ReplayingWatermark:
+        def start_scan(self, provider_id):
+            pass
+
         def last_pushed(self, provider_id, account_id):
             assert provider_id == "xai"
             return recent_turn

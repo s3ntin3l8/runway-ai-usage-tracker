@@ -9,11 +9,11 @@ from datetime import UTC, datetime, timedelta
 
 logger = logging.getLogger(__name__)
 
-from sqlalchemy import bindparam, text
+from sqlalchemy import bindparam, func, text
 from sqlmodel import Session, select
 
 from app.core.date_utils import parse_iso8601_utc
-from app.models.db import UsageEvent, UsagePeriodRollup, UsageWindow
+from app.models.db import UsageEvent, UsageWindow
 from app.models.utc_datetime import iso_utc
 from app.services.queries.chart_percent import query_chart_percent
 from app.services.queries.time_buckets import bucket_seconds_for, parse_sqlite_dt
@@ -688,12 +688,15 @@ def query_window_detail(
     window_end: "datetime",
     days: float | None = None,
 ) -> dict:
-    """Return fill_by_model (quota_snapshots per model) and by_model (rollup) for one window.
+    """Return fill_by_model (quota_snapshots per model) and by_model (usage_events) for one window.
 
     fill_by_model is a list of {model_id, series: [{ts, pct_used}]}, one entry per distinct
     model_id in quota_snapshots.  Providers with a single all-up quota (model_id="") produce
     one entry with model_id=""; providers with per-model quotas (e.g. Gemini flash/pro) produce
     one entry per model.  The frontend labels entries with model_id if multiple exist.
+
+    by_model counts non-error events in [window_start, window_end); events without
+    a model are in the window's total but get no row.
 
     When `days` is provided the snapshot lookup window is additionally clamped to
     `now - days` so the fill series matches the chart's visible time range.
@@ -772,58 +775,47 @@ def query_window_detail(
     else:
         fill_series = []
 
-    start_key = window_start.strftime("%Y-%m-%d")
-    end_key = window_end.strftime("%Y-%m-%d")
-
-    rollup_rows = session.exec(
-        select(UsagePeriodRollup).where(
-            UsagePeriodRollup.provider_id == provider_id,
-            UsagePeriodRollup.account_id == account_id,
-            UsagePeriodRollup.period_type == "day",
-            UsagePeriodRollup.period_key >= start_key,
-            UsagePeriodRollup.period_key <= end_key,
-            UsagePeriodRollup.model_id != "",
-            UsagePeriodRollup.sidecar_id == "",
+    # Read events, not daily rollups: a window starts and ends inside a day.
+    # Grouping on the coalesced expression keeps SQLite on the
+    # (provider, account, ts) index; a bare model_id would pull it to the
+    # (provider, account, model, ts) one and scan the account's whole history.
+    model = func.coalesce(UsageEvent.model_id, "")
+    fields = (
+        "tokens_input",
+        "tokens_output",
+        "tokens_cache_read",
+        "tokens_cache_create",
+        "tokens_reasoning",
+        "cost_usd",
+        "cost_input",
+        "cost_output",
+        "cost_cache_read",
+        "cost_cache_create",
+    )
+    rows = session.execute(
+        select(  # type: ignore[call-overload]
+            model.label("model_id"),
+            func.count().label("msgs"),
+            *(func.sum(getattr(UsageEvent, f)).label(f) for f in fields),
         )
-    ).all()
+        .where(
+            UsageEvent.provider_id == provider_id,
+            UsageEvent.account_id == account_id,
+            # Same filter as close_window. An equality on kind would also pull
+            # SQLite to the (kind, ts) index.
+            UsageEvent.kind != "error",
+            UsageEvent.ts >= window_start,
+            UsageEvent.ts < window_end,
+            model != "",
+        )
+        .group_by(model)
+    ).mappings()
 
     model_agg: dict[str, dict] = {}
-    for r in rollup_rows:
-        m = r.model_id
-        if m not in model_agg:
-            model_agg[m] = {
-                "model_id": m,
-                "tokens_input": 0,
-                "tokens_output": 0,
-                "tokens_cache_read": 0,
-                "tokens_cache_create": 0,
-                "tokens_reasoning": 0,
-                "tokens_total": 0,
-                "cost_usd": 0.0,
-                "cost_input": 0.0,
-                "cost_output": 0.0,
-                "cost_cache_read": 0.0,
-                "cost_cache_create": 0.0,
-                "msgs": 0,
-            }
-        model_agg[m]["tokens_input"] += r.tokens_input
-        model_agg[m]["tokens_output"] += r.tokens_output
-        model_agg[m]["tokens_cache_read"] += r.tokens_cache_read
-        model_agg[m]["tokens_cache_create"] += r.tokens_cache_create
-        model_agg[m]["tokens_reasoning"] += r.tokens_reasoning
-        model_agg[m]["tokens_total"] += (
-            r.tokens_input
-            + r.tokens_output
-            + r.tokens_cache_read
-            + r.tokens_cache_create
-            + r.tokens_reasoning
-        )
-        model_agg[m]["cost_usd"] += r.cost_usd
-        model_agg[m]["cost_input"] += r.cost_input
-        model_agg[m]["cost_output"] += r.cost_output
-        model_agg[m]["cost_cache_read"] += r.cost_cache_read
-        model_agg[m]["cost_cache_create"] += r.cost_cache_create
-        model_agg[m]["msgs"] += r.msgs
+    for r in rows:
+        entry = dict(r)
+        entry["tokens_total"] = sum(entry[f] for f in fields if f.startswith("tokens_"))
+        model_agg[entry["model_id"]] = entry
 
     by_model = sorted(model_agg.values(), key=lambda x: x["tokens_total"], reverse=True)
     # Add backwards-compat "tokens" alias alongside "tokens_total"

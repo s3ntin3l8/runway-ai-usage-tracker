@@ -24,12 +24,21 @@ def get_sidecar_dir() -> Path:
     override = os.getenv("RUNWAY_CONFIG_DIR")
     if override:
         return Path(override) / "sidecar"
+    return _platform_sidecar_dir()
+
+
+def _platform_sidecar_dir() -> Path:
     if platform.system() == "Windows":
         app_data = os.getenv("APPDATA")
         if app_data:
             return Path(app_data) / "runway" / "sidecar"
         return Path.home() / "AppData" / "Roaming" / "runway" / "sidecar"
     return Path.home() / ".config" / "runway" / "sidecar"
+
+
+def is_default_sidecar_dir(path: Path) -> bool:
+    """True when ``path`` is the directory used without ``RUNWAY_CONFIG_DIR``."""
+    return path.resolve() == _platform_sidecar_dir().resolve()
 
 
 def get_config_path() -> Path:
