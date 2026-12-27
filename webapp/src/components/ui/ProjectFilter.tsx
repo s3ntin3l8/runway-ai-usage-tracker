@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { useProjectFilter } from '@/hooks/useProjectFilter';
 import { NO_PROJECT } from '@/hooks/useSessionFilters';
-import { useProjects, type DateRange } from '@/features/provider/queries';
+import { useProjects } from '@/features/provider/queries';
+import type { QueryRange } from '@/lib/timeRange';
 import { cn } from '@/lib/cn';
 import { Input } from './Input';
 
@@ -10,7 +11,7 @@ import { Input } from './Input';
 // plain select is unusable. Type to narrow, click to pick; "All projects" clears,
 // and "No project" selects sessions whose events carry no project label.
 // Plain pressed-state buttons (not a listbox): the options are ordinary tab stops.
-export function ProjectFilter({ providerId, range }: { providerId: string; range?: DateRange }) {
+export function ProjectFilter({ providerId, range }: { providerId: string; range?: QueryRange }) {
   const [project, setProject] = useProjectFilter();
   const [query, setQuery] = useState('');
   const projects = useProjects(providerId, range);

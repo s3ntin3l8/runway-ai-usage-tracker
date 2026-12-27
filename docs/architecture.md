@@ -245,6 +245,13 @@ A credential's *origin* (`env:ZAI_API_KEY`, `path:/…/auth.json`,
   unchanged after a CLI re-login and exactly one account was ever tagged there,
   the manifest carries the binding to the new origin (`set_by=rotation`).
 
+**Login switches and usage events.** CLI logs name no account. The sidecar
+remembers which account each local login last had (`logins` in
+`event-watermark.json`); when it changes, the new account reads Claude, Codex,
+Gemini and Grok logs from the old account's watermark, not the bootstrap window.
+The server also keeps a `local` row on its account when a `local` push names a
+different one. Operator tags and `default` → a real identity still move rows.
+
 **Account-switch detection.** Collectors whose provider reports the account's
 email (Claude via `/api/account`, ChatGPT via the usage endpoint, Ollama via the
 page header) set `verified_identity`. If it resolves to a different account than

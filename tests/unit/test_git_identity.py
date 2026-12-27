@@ -376,6 +376,35 @@ class TestPersistentCache:
 
 
 @pytest.mark.skipif(not _git_available(), reason="git is not installed")
+def test_a_directory_that_becomes_a_repository_is_named_on_the_next_cycle(tmp_path, monkeypatch):
+    # Keep git from finding a repository above the temporary directory.
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    repo = tmp_path / "some-folder"
+    repo.mkdir()
+    first: list[dict[str, Any]] = [{"cwd": str(repo)}]
+    assert git_identity.annotate_project_refs(first) == 0
+
+    repo.rmdir()
+    _make_repo(repo)
+    second: list[dict[str, Any]] = [{"cwd": str(repo)}]
+    git_identity.annotate_project_refs(second)
+
+    assert second[0]["project_ref"] == "fake-repo"
+
+
+def test_a_failed_lookup_runs_once_per_cycle(monkeypatch):
+    calls: list[str] = []
+    monkeypatch.setattr(git_identity, "_resolve", calls.append)
+    events: list[dict[str, Any]] = [{"cwd": "/fake/slow"}, {"cwd": "/fake/slow"}]
+
+    git_identity.annotate_project_refs(events)
+    assert calls == ["/fake/slow"]
+
+    git_identity.annotate_project_refs(events)
+    assert calls == ["/fake/slow", "/fake/slow"]
+
+
+@pytest.mark.skipif(not _git_available(), reason="git is not installed")
 def test_a_collection_cycle_annotates_events_and_persists_the_cache(tmp_path, monkeypatch):
     """The cycle wires the state file: an event from a git directory leaves the sidecar
     with its repository name, and the directory is remembered under the sidecar dir."""

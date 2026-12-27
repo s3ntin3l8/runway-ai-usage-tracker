@@ -183,9 +183,14 @@ def settings_srv(monkeypatch):
     srv.stop()
 
 
-def _http(srv, method, path, body=None, headers=None):
+def _cookie(srv):
+    return srv.auth.session_cookie(srv.port).split(";")[0]
+
+
+def _http(srv, method, path, body=None, headers=None, session=True):
+    headers = {**({"Cookie": _cookie(srv)} if session else {}), **(headers or {})}
     req = urllib.request.Request(
-        f"http://127.0.0.1:{srv.port}{path}", data=body, method=method, headers=headers or {}
+        f"http://127.0.0.1:{srv.port}{path}", data=body, method=method, headers=headers
     )
     try:
         with urllib.request.urlopen(req, timeout=5) as r:  # noqa: S310
@@ -200,6 +205,7 @@ class TestSettingsServerPairing:
         assert settings_srv.opened == [
             f"http://127.0.0.1:{settings_srv.port}/pair?"
             "server=https%3A%2F%2Frunway.example.com&code=AB3DE-7XYZ9"
+            f"&token={settings_srv.auth.launch_token}"
         ]
         assert settings_srv.saved == []  # nothing changes without the click
 

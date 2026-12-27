@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import ValidationError
 from sqlmodel import Session, select
 
+from app.core.body_limit import SELF_CAPPED_BODY
 from app.core.db import get_session
 from app.core.rate_limit import limiter
 from app.core.security import require_admin_key, validate_ingest_auth
@@ -57,7 +58,7 @@ def _apply_source_report(
     }
 
 
-@router.post("/source-sync")
+@router.post("/source-sync", max_body_size=SELF_CAPPED_BODY)
 @limiter.limit("60/minute")
 async def sync_sources(
     request: Request,

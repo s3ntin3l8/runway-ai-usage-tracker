@@ -31,3 +31,18 @@ def _fresh_alert_locks(monkeypatch):
     """
     monkeypatch.setattr(credential_alerts_module, "_check_lock", asyncio.Lock())
     monkeypatch.setattr(webhooks_module, "_fire_lock", asyncio.Lock())
+
+
+@pytest.fixture
+def unhurried_lock(monkeypatch):
+    """Give racing writers a lock budget a loaded test runner cannot exhaust.
+
+    A checkpoint write or read waits at most LOCK_WAIT_SECONDS (250 ms) for SQLite's
+    lock. On a busy runner the winner can hold it longer, so the loser was refused with
+    checkpoint_unavailable instead of seeing the winner's result (#1415, #1834). The
+    race tests check which outcomes are possible, not the bound; the bound has its own
+    tests, which keep the real value, so this fixture is not autouse.
+    """
+    from app.services import claude_cloud_checkpoints as checkpoints
+
+    monkeypatch.setattr(checkpoints, "LOCK_WAIT_SECONDS", 10.0)

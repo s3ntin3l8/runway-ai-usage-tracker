@@ -87,7 +87,7 @@ Chrome or Edge 127+, the reason in the warning tells you which case applies:
 
 ### Why: App-Bound Encryption
 
-Chrome and Edge 127+ tie cookie decryption to the browser's own app bundle, so
+On Windows and macOS, Chrome and Edge 127+ tie cookie decryption to the browser's own app bundle, so
 external tools cannot decrypt the cookies with the macOS Keychain or Windows
 DPAPI. Cross-check by signing in to the same provider in Safari (macOS) or
 Firefox and re-running a cycle: if the cookie is then found, encryption was the
@@ -96,7 +96,8 @@ blocker.
 ### What works
 
 - **macOS: Safari.** Its cookie store is unencrypted; sign in there, and grant Runway Sidecar **Full Disk Access** in **System Settings → Privacy & Security → Full Disk Access** (see [macOS permissions](source-consent.md#macos-permissions)). Safari fallback covers Claude, OpenCode, ChatGPT, Kimi and Ollama.
-- **Windows and Linux: Firefox.** Its cookie database is unencrypted and stays readable while the browser runs; no restart or policy change. Edge has the same restriction as Chrome.
+- **Linux: Chrome, Chromium or Edge.** App-bound encryption does not apply. Values encrypted with a keyring secret (`v11`) need an unlocked Secret Service keyring (for example GNOME Keyring) that the sidecar can reach over the session D-Bus.
+- **Windows and Linux: Firefox.** Its cookie database is unencrypted and stays readable while the browser runs; no restart or policy change. On Windows, Edge has the same restriction as Chrome.
 - **Environment variables or the Settings paste.** These work in any browser and in Docker. Copy the cookie value from DevTools → Application → Cookies for the provider's domain.
 
 | Provider | Variable |

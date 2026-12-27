@@ -7,7 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { QueryBoundary } from '@/components/ui/QueryBoundary';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { HistoryChart } from '@/features/history/HistoryChart';
-import { useProviderHistoryChart, type DateRange } from './queries';
+import { useProviderHistoryChart } from './queries';
+import type { QueryRange } from '@/lib/timeRange';
 import type { Metric } from '@/features/history/queries';
 
 export function ProviderTrendCard({
@@ -26,7 +27,7 @@ export function ProviderTrendCard({
   compact?: boolean;
   // When set, the bars are scoped to this closed period; otherwise a fixed
   // last-7-days window is used.
-  range?: DateRange;
+  range?: QueryRange;
   // Drop cache tokens from the bars (token metric only — see HistoryChart).
   excludeCache?: boolean;
 }) {

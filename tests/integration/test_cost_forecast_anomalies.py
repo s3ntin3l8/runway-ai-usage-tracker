@@ -121,7 +121,7 @@ class TestCostForecastEndpoint:
     def test_cost_forecast_excludes_cache_cost_from_mtd_and_daily_burn(self, session):
         now = _now()
         month_key = now.strftime("%Y-%m")
-        day_key = now.strftime("%Y-%m-%d")
+        day_key = (now - timedelta(days=1)).strftime("%Y-%m-%d")
         session.add(
             _rollup(
                 period_type="month",
@@ -146,9 +146,33 @@ class TestCostForecastEndpoint:
         data = response.json()
 
         assert data["current_month_to_date"] == pytest.approx(9.0)
-        # One current-day row contributes $7; the forecast always divides by 7.
+        # One day row contributes $7; the forecast always divides by 7.
         assert data["daily_burn_avg_7d"] == pytest.approx(1.0)
         assert data["by_provider"][0]["current_month_to_date"] == pytest.approx(9.0)
+
+    @pytest.mark.parametrize(
+        "today",
+        ["2026-10-15T00:00:00Z", "2026-10-15T12:00:00Z", "2026-10-15T23:59:59Z"],
+    )
+    def test_cost_forecast_averages_seven_complete_days(self, session, today):
+        """$10 on each of days 0 to 10 back averages $10 at any time of day."""
+        now = datetime.fromisoformat(today)
+        for n in range(11):
+            day = (now - timedelta(days=n)).strftime("%Y-%m-%d")
+            session.add(_rollup(period_key=day, cost_usd=10.0))
+        session.add(_rollup(period_type="month", period_key="2026-10", cost_usd=110.0))
+        session.commit()
+
+        with time_machine.travel(today, tick=False):
+            response = _client().get("/api/v1/usage/cost-forecast")
+
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert data["daily_burn_avg_7d"] == pytest.approx(10.0)
+        assert data["by_provider"][0]["daily_burn_avg_7d"] == pytest.approx(10.0)
+        # Today's spend stays in month-to-date (16 days of the month are left).
+        assert data["current_month_to_date"] == pytest.approx(110.0)
+        assert data["projected_eom"] == pytest.approx(110.0 + 10.0 * 16)
 
     def test_cost_forecast_per_provider_breakdown(self, session):
         now = _now()

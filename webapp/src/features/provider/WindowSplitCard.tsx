@@ -6,6 +6,7 @@ import type { FleetEntry, LimitCard, WindowAggregation } from '@/api/types';
 import { relabelSidecarSplit, useSidecarNames } from '@/features/fleet/queries';
 import { useUsageSource } from '@/hooks/useUsageSource';
 import { chipLabel } from '@/lib/quota';
+import { fixedRange } from '@/lib/timeRange';
 import { useProviderCumulativeRange } from './queries';
 import { coversRange, quotaWindowRange } from './quotaWindowRange';
 import { SourceSplitCard } from './SourceSplitCard';
@@ -43,7 +44,7 @@ export function WindowSplitCard({
   const fetched = useProviderCumulativeRange(
     entry.provider_id,
     entry.account_id,
-    range ?? { since: '', until: '' },
+    fixedRange(range ?? { since: '', until: '' }),
     range !== null && sent === null,
   );
 
