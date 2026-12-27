@@ -23,6 +23,7 @@ from app.services.account_identity import (
 )
 from app.services.credential_tags import CredentialTagRepo
 from app.services.event_ingestor import EventIngestor, redirect_push
+from app.services.maintenance.reasoning_double_count import FIX_EPOCH
 from app.services.source_controls_rev import reserve_source_writes
 from app.services.token_cache import token_cache
 
@@ -457,6 +458,10 @@ def _promote_pending_event_rows(
         payload = UsageEventPush.model_validate_json(row.payload_json).model_copy(
             update={"account_id": account_id, "account_source": "tag"}
         )
+        if payload.reasoning_split is None and row.last_seen < FIX_EPOCH:
+            # Held since before any sidecar split its buckets: promotion must not
+            # make these counts look unproven.
+            payload = payload.model_copy(update={"reasoning_split": False})
         if redirected:
             payload = redirect_push(payload, target_provider_id, account_id)
         # OpenCode doesn't identify which credential origin handled a

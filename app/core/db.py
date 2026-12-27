@@ -417,6 +417,8 @@ _DEFERRED_COLUMNS: list[tuple[str, str, str]] = [
     ("usage_events", "app_version", "VARCHAR"),
     ("usage_events", "web_search_requests", "INTEGER NOT NULL DEFAULT 0"),
     ("usage_events", "web_fetch_requests", "INTEGER NOT NULL DEFAULT 0"),
+    # Marks rows whose output excludes reasoning, so the repair never subtracts twice.
+    ("usage_events", "reasoning_split", "INTEGER"),
     ("provider_pricing", "cache_create_1h_per_mtok", "FLOAT NOT NULL DEFAULT 0"),
     # Optional long-prompt tier (NULL = no tier); see ProviderPricing.
     ("provider_pricing", "long_prompt_threshold_tokens", "INTEGER"),

@@ -61,6 +61,7 @@ applied until it's fixed — the dependency order below reflects that.
 | `orphan_gauge_series` · Warn | Quota history belongs to an inactive account | A quota series with no config or activity for 30 days. | Merge into a configured account or delete. |
 | `superseded_default_cards` · Warn | A stale generic card sits next to the live one | Cards under `default` not refreshed for an hour while a real account has a healthy card from the last hour. A provider with an active (enabled, not archived) `default` account is left alone. | Delete the stale cards (history and events stay). |
 | `misidentified_gauge_series` · Error | Gauge data has no supporting evidence | Quota history for an account with no events, credentials or config. | Merge or delete the series. |
+| `reasoning_double_count` · Warn | Reasoning tokens counted twice | Codex, Hermes and MiniMax Code events whose output tokens still include their reasoning tokens (stored by a sidecar from before the [token buckets](collection_logic.md#token-buckets) were split). | Subtract reasoning from output, reprice (reported costs are kept), rebuild the affected rollups and closed windows. |
 | `unpriced_models` · Warn | Some token usage has no reliable cost | Token-bearing events with zero stored cost (free-tier ids are never listed). | Recompute once a rate exists, or add a pricing seed. |
 | `stale_priced_models` · Warn | Some stored cost estimates use an outdated rate | Estimates that differ from the rate in effect at the event's date. | Recompute the estimates. |
 | `fallback_priced_events` · Warn | Old usage was billed through a family price | Events priced through a family fallback row. | Re-price against the exact row. |
@@ -88,6 +89,17 @@ Dependencies are declared per check (`blocked_by`): `config_default_keyed` block
 `superseded_default_cards` also blocks `lone_default_events`, whose fixer merges
 `default` quota cards onto the live account, so the stale cards are deleted first. A
 **Blocked** badge names the prerequisite.
+
+**What `reasoning_double_count` repairs.** Each event carries a marker
+(`usage_events.reasoning_split`), so nothing is subtracted twice. Fixed sidecars
+flag their events, and the repair marks what it corrects. Ingest marks an
+unflagged event as raw only when the sidecar reports a plain release up to
+`3.3.2`. Unmarked events ingested before the extractor fix (2026-12-27 04:07
+UTC) are raw too. Any other unmarked event (from an edge or source build, or
+stored between the fix and this server version) may already be corrected: it is
+left alone and counted as `left_unproven`. Sidecars can be updated before or
+after the fix; a sidecar still on `3.3.2` produces new findings until it is
+updated. An interrupted run is finished by running it again.
 
 **Pricing rule behind `stale_priced_models`.** A real price change is a new
 `provider_pricing` row with a new `effective_from`; editing a row in place is only
@@ -145,6 +157,7 @@ scan passes. To restore one, stop the server, remove any `runway.db-wal` /
 | `link_minimax_background_sessions.py` | The `minimax_background_sessions` repair; run it on the host that ran MiniMax Code. |
 | `remove_cloud_coarse_events.py` | The `cloud_coarse_events` repair. |
 | `reset_cloud_events.py` | The `cloud_events_reset` repair; `--windows-from` / `--windows-to` replay the window rebuild of an interrupted run. |
+| `split_reasoning_tokens.py` | The `reasoning_double_count` repair. |
 | `reprice_fallback_priced_events.py` | The `fallback_priced_events` repair. |
 | `recost_events.py` | Full re-price of `cost_usd` and the derived cost tables. `--estimate-only` applies the `stale_priced_models` rule; `--skip-rollups` and `--skip-windows` leave derived tables alone. Only needed after a calculator change; for a pricing correction use the in-app fix. |
 | `assign_default_events.py` | Assign events on `default` to their identified account. |
