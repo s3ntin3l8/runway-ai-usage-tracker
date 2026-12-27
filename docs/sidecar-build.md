@@ -127,6 +127,9 @@ outgrow the updater. Signature verification remains mandatory.
 `--self-update` (alias `--update`) downloads, verifies and installs the latest
 build, then exits. The build it replaces is kept alongside as `<name>.previous`
 with its version in `<name>.previous.version`; `--rollback` swaps it back.
+On Linux and macOS the new build is first copied to `<name>.staging-<pid>` beside
+the install, so an interrupted update leaves the old build whole; the next start
+or update removes the leftover.
 
 Self-update only works for the packaged (PyInstaller) binaries. **From-source
 runs and Docker containers are notify-only** — update them with `git pull` or
