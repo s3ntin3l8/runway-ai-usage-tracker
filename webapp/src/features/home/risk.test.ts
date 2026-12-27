@@ -389,6 +389,12 @@ describe('applyLayoutOrder', () => {
     const ordered = applyLayoutOrder(items, [], ['anthropic', 'a']);
     expect(ordered.map((i) => i.entry.provider_id)).toEqual(['anthropic_console', 'a']);
   });
+
+  it('ranks a family by its first entry in the provider order', () => {
+    const items = buildRiskItems([entry('a', 1), entry('anthropic', 2)], []);
+    const ordered = applyLayoutOrder(items, [], ['anthropic_console', 'a', 'anthropic']);
+    expect(ordered.map((i) => i.entry.provider_id)).toEqual(['anthropic', 'a']);
+  });
 });
 
 describe('mergeVisibleOrder', () => {

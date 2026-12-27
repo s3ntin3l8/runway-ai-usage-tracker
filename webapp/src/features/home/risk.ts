@@ -191,7 +191,11 @@ export function applyLayoutOrder(
   const byAccount = !!accountOrder?.length;
   const order = byAccount ? accountOrder : (providerOrder ?? []).map(providerFamilyId);
   if (order.length === 0) return items;
-  const rank = new Map(order.map((key, i) => [key, i]));
+  // Two providers can share a family; the first one sets its place.
+  const rank = new Map<string, number>();
+  order.forEach((key, i) => {
+    if (!rank.has(key)) rank.set(key, i);
+  });
   const rankOf = (item: RiskItem) =>
     rank.get(byAccount ? item.key : providerFamilyId(item.entry.provider_id)) ?? order.length;
   return [...items].sort((a, b) => rankOf(a) - rankOf(b));
