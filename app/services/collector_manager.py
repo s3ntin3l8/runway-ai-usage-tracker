@@ -1252,13 +1252,17 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
         results: list[dict[str, Any]] = []
         client = await self._get_client()
 
-        for key, sc in self.smart_collectors.items():
+        # A poll's sync_collectors can add or remove entries while we await.
+        for key in list(self.smart_collectors):
             if key.startswith(target_prefix):
                 if (
                     account_id is None
                     or key == f"{provider_id}:{account_id}"
                     or (account_id == "default" and key == verifier_key(provider_id))
                 ):
+                    sc = self.smart_collectors.get(key)
+                    if sc is None:
+                        continue
                     await sc.reset()
                     try:
                         res = await self._collect_with_semaphore(key, client)
@@ -1312,10 +1316,12 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
         """Reset internal state for specific collector(s)."""
         target_prefix = f"{provider_id}:"
 
-        for key, sc in self.smart_collectors.items():
+        for key in list(self.smart_collectors):
             if key.startswith(target_prefix):
                 if account_id is None or key == f"{provider_id}:{account_id}":
-                    await sc.reset()
+                    sc = self.smart_collectors.get(key)
+                    if sc is not None:
+                        await sc.reset()
 
     def get_supported_strategies(self, provider_id: str) -> list[dict]:
         """

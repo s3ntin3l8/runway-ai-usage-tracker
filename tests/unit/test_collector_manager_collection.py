@@ -370,3 +370,63 @@ class TestRenewalWaitReason:
         monkeypatch.setattr("sqlmodel.Session", broken_session)
         assert manager._read_sidecar_keep_alive("host-a") == (None, None)
         assert manager._read_sidecar_keep_alive("") == (None, None)
+
+
+class TestManualCollectDuringSync:
+    """A poll can add or remove collectors while a manual collect or reset is awaiting."""
+
+    @pytest.mark.asyncio
+    async def test_collect_one_survives_collector_added_during_upstream_wait(self, manager):
+        manager.smart_collectors = {"github:alice": AsyncMock()}
+        waiting, release = asyncio.Event(), asyncio.Event()
+
+        async def slow_upstream(key, _client):
+            waiting.set()
+            await release.wait()
+            return [{"key": key}]
+
+        with (
+            patch.object(manager, "_get_client", new_callable=AsyncMock),
+            patch.object(manager, "_collect_with_semaphore", side_effect=slow_upstream),
+        ):
+            task = asyncio.create_task(manager.collect_one("github"))
+            await waiting.wait()
+            manager.smart_collectors["github:bob"] = AsyncMock()
+            release.set()
+            result = await task
+
+        assert result == [{"key": "github:alice"}]
+
+    @pytest.mark.asyncio
+    async def test_collect_one_skips_collector_removed_meanwhile(self, manager):
+        alice, bob = AsyncMock(), AsyncMock()
+        manager.smart_collectors = {"github:alice": alice, "github:bob": bob}
+
+        async def remove_bob(key, _client):
+            manager.smart_collectors.pop("github:bob")
+            return [{"key": key}]
+
+        with (
+            patch.object(manager, "_get_client", new_callable=AsyncMock),
+            patch.object(manager, "_collect_with_semaphore", side_effect=remove_bob),
+        ):
+            result = await manager.collect_one("github")
+
+        assert result == [{"key": "github:alice"}]
+        bob.reset.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_reset_collector_survives_changes_during_reset(self, manager):
+        alice, bob, carol = AsyncMock(), AsyncMock(), AsyncMock()
+        manager.smart_collectors = {"github:alice": alice, "github:bob": bob}
+
+        async def change_accounts():
+            manager.smart_collectors.pop("github:bob")
+            manager.smart_collectors["github:carol"] = carol
+
+        alice.reset.side_effect = change_accounts
+
+        await manager.reset_collector("github")
+
+        alice.reset.assert_awaited_once()
+        bob.reset.assert_not_awaited()
