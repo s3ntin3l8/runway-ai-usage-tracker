@@ -54,6 +54,7 @@ class TestCollectorManagerCollection:
                 "account_id": "alice@example.com",
                 "source_id": "server:anthropic",
                 "state": "failed",
+                "card_accounts": [],
                 "reason": "collection timed out",
             }
         ]

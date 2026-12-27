@@ -6,13 +6,15 @@ Publication and identity binding stay on CollectorManager.
 
 import asyncio
 import logging
+import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 import httpx
 
-from app.core.utils import scrub_log
+from app.core.utils import error_card, scrub_log
 from app.services.credential_sources import is_sidecar_source
+from app.services.source_memory import SourceMemory, credential_fingerprint
 from app.services.source_outcome import source_outcome
 from app.services.token_cache import token_cache
 
@@ -38,6 +40,9 @@ class CollectorFailover:
     CollectorManager keeps the registry, preference state, health stamping,
     and the Claude publication/identity cluster this loop calls back into.
     """
+
+    # smart-collector key -> what its sources' polls remember (set up by CollectorManager)
+    _source_memory: dict[str, SourceMemory]
 
     def __getattr__(self, name: str) -> Any:
         """Methods that stay on CollectorManager are reached through the subclass.
@@ -210,6 +215,180 @@ class CollectorFailover:
             # A rejected or unusable attempt proves nothing about which cards still exist.
             smart.set_collection_state("failed", "no credential source returned usable data")
 
+    def forget_source_memory(self, key: str | None = None) -> None:
+        """Let the next collection fetch at once: no poll interval, no 429 backoff.
+
+        For manual collects and resets; ``None`` forgets every collector's.
+        """
+        if key is None:
+            self._source_memory.clear()
+        else:
+            self._source_memory.pop(key, None)
+
+    def _open_source_memory(
+        self, key: str, provider_id: str, account_id: str, candidates: list[dict[str, Any]]
+    ) -> tuple[SourceMemory, tuple]:
+        """This collector's memory, and the fingerprint of its enabled sources.
+
+        Rested sources count: a new, removed, reordered or changed credential ends the
+        poll interval early, a rest running out does not.
+        """
+        memory = self._source_memory.setdefault(key, SourceMemory())
+        ordered = self.ordered_candidates(provider_id, account_id, candidates, include_resting=True)
+        return memory, tuple(credential_fingerprint(candidate) for candidate in ordered)
+
+    @staticmethod
+    def _within_poll_interval(
+        smart: "SmartCollector",
+        memory: SourceMemory,
+        fingerprint: tuple,
+        identity_verification: bool,
+    ) -> list[dict[str, Any]] | None:
+        """The last publication while it is fresh; ``None`` means fetch again."""
+        # A verifier has its own schedule (``_due_for_verification``), not a poll interval.
+        fresh = (
+            None
+            if identity_verification
+            else memory.fresh_cycle(fingerprint, smart.ttl, time.time())
+        )
+        if fresh is None:
+            memory.forget_cycle()
+            return None
+        smart.set_collection_state("cached", "fresh cache hit")
+        return smart.cached_copy(*fresh)
+
+    @staticmethod
+    def _note_backoff(
+        smart: "SmartCollector", memory: SourceMemory, candidate: dict[str, Any]
+    ) -> None:
+        """Keep a 429 the attempt ran into past the next reset."""
+        backoff = smart.rate_limit_window()
+        if isinstance(backoff, float):
+            memory.limit(candidate, time.time() + backoff)
+
+    @staticmethod
+    def _remember_publication(
+        smart: "SmartCollector",
+        memory: SourceMemory,
+        fingerprint: tuple,
+        candidate: dict[str, Any],
+        cards: list[dict[str, Any]],
+    ) -> None:
+        if smart.last_collection_state in ("complete", "partial"):
+            memory.remember_success(fingerprint, candidate, cards, time.time())
+
+    @staticmethod
+    def _rate_limited_result(
+        smart: "SmartCollector",
+        memory: SourceMemory,
+        candidates: list[dict[str, Any]],
+        failure: list[dict[str, Any]] | None,
+    ) -> list[dict[str, Any]] | None:
+        """What to show when a cycle published nothing because of a 429 backoff.
+
+        ``None`` leaves the cycle's own result: no source is backing off, or another
+        source failed for a different reason, which the card should say.
+        """
+        now = time.time()
+        backing_off, wait = memory.limited(candidates, now)
+        if not backing_off or any(
+            card.get("error_type") != "rate_limited" for card in failure or []
+        ):
+            return None
+        smart.set_collection_state("failed", "provider rate limited")
+        last_good = memory.last_good(candidates, now)
+        if last_good is not None:
+            return smart.cached_copy(*last_good)
+        if failure:
+            return failure
+        msg = f"{wait / 60:.1f}m" if wait >= 60 else f"{wait:.0f}s"
+        return [
+            error_card(
+                smart.collector_name,
+                "⏳",
+                f"Rate Limited (429) - Try in {msg}",
+                error_type="rate_limited",
+                provider_id=getattr(smart.collector, "PROVIDER_ID", None),
+            )
+        ]
+
+    async def _attempt_pool(
+        self, provider_id: object, account_id: str, identity_verification: bool
+    ) -> list[dict[str, Any]]:
+        """The stored sources this collector may try."""
+        if not isinstance(provider_id, str):
+            return []
+        candidates = await self.source_candidates(provider_id, account_id, identity_verification)
+        # A regular default collector must not race the verifier for pending
+        # sources. The dedicated collector sees only pending sidecar bundles.
+        return [
+            candidate
+            for candidate in candidates
+            if bool(candidate.get("identity_pending")) == identity_verification
+        ]
+
+    async def _collect_unsourced(
+        self, key: str, smart: "SmartCollector", client: httpx.AsyncClient
+    ) -> list[dict[str, Any]]:
+        """A collector with no stored source: ``SmartCollector`` keeps its own TTL and backoff."""
+        if self._source_memory.pop(key, None) is not None:
+            # The sources are gone: their state must not answer for another credential.
+            await smart.reset()
+        return await asyncio.wait_for(smart.collect(client), timeout=SOURCE_BUDGET_SECONDS)
+
+    async def _bind_source_identity(
+        self,
+        smart: "SmartCollector",
+        provider_id: str,
+        account_id: str,
+        candidate: dict[str, Any],
+        cache_slot: str,
+        result: list[dict[str, Any]],
+    ) -> list[dict[str, Any]] | None:
+        """Bind a default source to the identity its own attempt proved.
+
+        ``None`` lets the result be published; otherwise it is what to publish instead.
+        """
+        if not (
+            account_id == "default"
+            and is_sidecar_source(candidate)
+            and candidate.get("credential_origin")
+        ):
+            return None
+        collector = smart.collector
+        # A provider may learn a stable identity only after calling its
+        # upstream API (Antigravity userinfo is one example). Bind that
+        # identity to the exact source used for this successful attempt.
+        # Never infer it from another account's historical usage.
+        resolved_id = getattr(collector, "account_id", None)
+        if not (
+            isinstance(resolved_id, str)
+            and resolved_id.strip()
+            and resolved_id.strip().lower() != "default"
+        ):
+            # Let an unresolved source call its API so it can prove its
+            # identity, but never publish an unidentified quota card into
+            # the shared default account history.
+            await self._preview_unresolved_source(provider_id, candidate, result)
+            # Keep going: a source that works but cannot name its account must not
+            # starve the other pending sources of their own verification.
+            smart.set_collection_state("skipped", "account identity is not verified yet")
+            return []
+        if not await self.promote_source_identity(
+            provider_id,
+            account_id,
+            candidate["source_id"],
+            resolved_id,
+            cache_account_id=cache_slot,
+            **self._source_proof_kwargs(collector),
+        ) and (
+            rejection_reason := await asyncio.to_thread(
+                self._promotion_rejection_reason, provider_id, candidate, collector
+            )
+        ):
+            return self._discard_stale_source_result(smart, rejection_reason)
+        return None
+
     async def _collect_with_source_failover(
         self,
         key: str,
@@ -226,37 +405,32 @@ class CollectorFailover:
         )
         default_account_label = getattr(collector, "account_label", None)
         identity_verification = is_verifier_key(key)
-        candidates: list[dict[str, Any]] = []
-        if isinstance(provider_id, str):
-            candidates = await self.source_candidates(
-                provider_id, account_id, identity_verification
-            )
-            # A regular default collector must not race the verifier for pending
-            # sources. The dedicated collector sees only pending sidecar bundles.
-            candidates = [
-                candidate
-                for candidate in candidates
-                if bool(candidate.get("identity_pending")) == identity_verification
-            ]
+        candidates = await self._attempt_pool(provider_id, account_id, identity_verification)
         if not candidates or not isinstance(provider_id, str):
             if identity_verification:
                 return []
-            return await asyncio.wait_for(smart.collect(client), timeout=25.0)
+            return await self._collect_unsourced(key, smart, client)
 
         # Ownership is judged against every source of the account (a pasted config
         # bundle can hold a machine's refresh secret), including ones filtered out below.
         all_candidates = list(candidates)
+        memory, fingerprint = self._open_source_memory(key, provider_id, account_id, candidates)
         candidates = await self._due_for_verification(
             identity_verification,
             provider_id,
             self.ordered_candidates(provider_id, account_id, candidates),
         )
         if not candidates:
+            memory.forget_cycle()
             if not identity_verification:
                 # The collector still holds the previous poll's state; without this an
                 # empty "complete" result would reconcile the account's cards away.
                 smart.set_collection_state("skipped", "every credential source is disabled")
             return []
+
+        cached = self._within_poll_interval(smart, memory, fingerprint, identity_verification)
+        if cached is not None:
+            return cached
 
         successful_result: list[dict[str, Any]] | None = None
         last_kept_failure_result: list[dict[str, Any]] | None = None
@@ -282,6 +456,9 @@ class CollectorFailover:
                 )
                 renewal_candidate = candidate
                 continue
+            if memory.is_limited(candidate, time.time()):
+                # Its 429 backoff is still running; another source may be tried.
+                continue
             # Only before a real attempt: a source skipped above must not wipe the
             # state an earlier attempt of this cycle recorded.
             if attempted:
@@ -294,6 +471,7 @@ class CollectorFailover:
                 result = await self._attempt_source(
                     smart, client, remaining, (provider_id, account_id, candidate["source_id"])
                 )
+            self._note_backoff(smart, memory, candidate)
             if result is None:
                 health_updates[candidate["source_id"]] = "unavailable"
                 continue
@@ -319,7 +497,7 @@ class CollectorFailover:
                 # Any failed attempt that did not trigger the auth_failed short-circuit
                 # (e.g. missing_config, api_error, or empty response) is functionally down.
                 # Note: Transient errors (rate_limited, timeout) trigger failover to try the
-                # next candidate; rate-limit backoff is managed upstream by SmartCollector._mark_429.
+                # next candidate; a 429's backoff is kept per source in SourceMemory.
                 # The 'unavailable' status persists across polls until overwritten by the next
                 # successful collection pass.
                 health_updates[candidate["source_id"]] = "unavailable"
@@ -335,46 +513,11 @@ class CollectorFailover:
                 continue
             if outcome == "healthy":
                 health_updates[candidate["source_id"]] = "healthy"
-            # A provider may learn a stable identity only after calling its
-            # upstream API (Antigravity userinfo is one example). Bind that
-            # identity to the exact source used for this successful attempt.
-            # Never infer it from another account's historical usage.
-            resolved_id = getattr(collector, "account_id", None)
-            if (
-                account_id == "default"
-                and is_sidecar_source(candidate)
-                and candidate.get("credential_origin")
-                and isinstance(resolved_id, str)
-                and resolved_id.strip()
-                and resolved_id.strip().lower() != "default"
-            ):
-                if not await self.promote_source_identity(
-                    provider_id,
-                    account_id,
-                    candidate["source_id"],
-                    resolved_id,
-                    cache_account_id=cache_slot,
-                    **self._source_proof_kwargs(collector),
-                ) and (
-                    rejection_reason := await asyncio.to_thread(
-                        self._promotion_rejection_reason, provider_id, candidate, collector
-                    )
-                ):
-                    successful_result = self._discard_stale_source_result(smart, rejection_reason)
-                    continue
-            elif (
-                account_id == "default"
-                and is_sidecar_source(candidate)
-                and candidate.get("credential_origin")
-            ):
-                # Let an unresolved source call its API so it can prove its
-                # identity, but never publish an unidentified quota card into
-                # the shared default account history.
-                await self._preview_unresolved_source(provider_id, candidate, result)
-                # Keep going: a source that works but cannot name its account must not
-                # starve the other pending sources of their own verification.
-                smart.set_collection_state("skipped", "account identity is not verified yet")
-                successful_result = []
+            withheld = await self._bind_source_identity(
+                smart, provider_id, account_id, candidate, cache_slot, result
+            )
+            if withheld is not None:
+                successful_result = withheld
                 continue
             if not await self._claude_organization_allows_publication(
                 provider_id, collector, candidate
@@ -384,16 +527,17 @@ class CollectorFailover:
             successful_result = self._protect_claude_cards(
                 provider_id, collector, candidate, result
             )
+            self._remember_publication(smart, memory, fingerprint, candidate, successful_result)
             break
         # Every source tried but not promoted (a promotion deletes its pending row, so
         # noting it is a no-op) is scheduled for a later retry.
         await self._note_unverified(identity_verification, provider_id, attempted)
-        if successful_result is None:
-            await self._settle_unpublished_state(
-                smart,
-                provider_id,
-                renewal_candidate if last_kept_failure_result is None else None,
-            )
-        return (
-            successful_result if successful_result is not None else (last_kept_failure_result or [])
+        if successful_result is not None:
+            return successful_result
+        limited = self._rate_limited_result(smart, memory, candidates, last_kept_failure_result)
+        if limited is not None:
+            return limited
+        await self._settle_unpublished_state(
+            smart, provider_id, renewal_candidate if last_kept_failure_result is None else None
         )
+        return last_kept_failure_result or []

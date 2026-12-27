@@ -1,9 +1,12 @@
+import time
 from collections import deque
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.services.collector_manager import CollectorManager
 from app.services.poller import BackgroundPoller
+from app.services.smart_collector import SmartCollector
 
 
 def _make_cards(used: float, provider="anthropic", account="acc1"):
@@ -26,6 +29,11 @@ def _make_cards(used: float, provider="anthropic", account="acc1"):
     ]
 
 
+def _fresh(provider="anthropic", account="acc1"):
+    """The outcome of a collection that just read this account."""
+    return [{"provider_id": provider, "state": "complete", "card_accounts": [account]}]
+
+
 @pytest.mark.asyncio
 async def test_interval_unchanged_after_one_poll():
     """One poll with same values doesn't trigger sleep."""
@@ -33,6 +41,7 @@ async def test_interval_unchanged_after_one_poll():
     cards = _make_cards(100.0)
     with patch("app.services.poller.manager") as mock_mgr, patch("app.services.poller.Session"):
         mock_mgr.collect_all = AsyncMock(return_value=cards)
+        mock_mgr.last_collection_outcomes = _fresh()
         await p.poll_now()
     assert p._interval == 900
 
@@ -44,6 +53,7 @@ async def test_sleep_triggered_after_3_identical_polls():
     cards = _make_cards(100.0)
     with patch("app.services.poller.manager") as mock_mgr, patch("app.services.poller.Session"):
         mock_mgr.collect_all = AsyncMock(return_value=cards)
+        mock_mgr.last_collection_outcomes = _fresh()
         for _ in range(3):
             await p.poll_now()
     assert p._interval == 7200
@@ -60,36 +70,38 @@ async def test_wake_on_changed_value():
     changed_cards = _make_cards(500.0)  # different value
     with patch("app.services.poller.manager") as mock_mgr, patch("app.services.poller.Session"):
         mock_mgr.collect_all = AsyncMock(return_value=changed_cards)
+        mock_mgr.last_collection_outcomes = _fresh()
         await p.poll_now()
     assert p._interval == 900
 
 
 @pytest.mark.asyncio
 async def test_cached_cards_excluded_from_sleep_tracking():
-    """Cards with data_source='cache' don't count toward dormancy."""
+    """A cached reading says nothing about activity, whatever its data_source says."""
+    collector = MagicMock(
+        PROVIDER_ID="anthropic",
+        account_id="acc1",
+        credential_account_id="acc1",
+        is_configured=AsyncMock(return_value=True),
+        collect=AsyncMock(return_value=_make_cards(100.0)),
+    )
+    smart = SmartCollector(collector, "Test", ttl=3600)
+    manager = CollectorManager()
+    manager.smart_collectors["anthropic:acc1"] = smart
+    manager.last_sync_time = time.time()
     p = BackgroundPoller(interval_seconds=900)
-    cards = [
-        {
-            "service_name": "Test",
-            "icon": "T",
-            "remaining": "50%",
-            "unit": "tokens",
-            "reset": "monthly",
-            "health": "good",
-            "pace": "ok",
-            "detail": "",
-            "provider_id": "anthropic",
-            "account_id": "acc1",
-            "used_value": 100.0,
-            "limit_value": 1000.0,
-            "data_source": "cache",  # should be excluded
-        }
-    ]
-    with patch("app.services.poller.manager") as mock_mgr, patch("app.services.poller.Session"):
-        mock_mgr.collect_all = AsyncMock(return_value=cards)
-        for _ in range(5):  # more than 3 polls
+    with (
+        patch("app.services.poller.manager", manager),
+        patch("app.services.poller.Session"),
+        patch.object(manager, "_record_source_health", return_value=None),
+    ):
+        for _ in range(4):
             await p.poll_now()
-    assert "anthropic:acc1" not in p._snapshot_hashes
+    await manager.close()
+
+    assert collector.collect.await_count == 1
+    assert smart.last_collection_state == "cached"
+    assert len(p._snapshot_hashes["anthropic:acc1"]) == 1
     assert p._interval == 900  # no sleep triggered
 
 

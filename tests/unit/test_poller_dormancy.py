@@ -6,6 +6,8 @@ import pytest
 
 from app.services.poller import BackgroundPoller
 
+_FRESH = [{"provider_id": "anthropic", "state": "complete", "card_accounts": ["acc1"]}]
+
 
 def _card(
     used: float, service: str = "Claude", window: str = "weekly", provider: str = "anthropic"
@@ -46,6 +48,7 @@ async def test_two_windows_same_values_but_different_identity_stay_distinct():
 
     with patch("app.services.poller.manager") as mock_mgr, patch("app.services.poller.Session"):
         mock_mgr.collect_all = varying_second_window
+        mock_mgr.last_collection_outcomes = _FRESH
         for _ in range(3):
             await p.poll_now()
 
@@ -64,6 +67,7 @@ async def test_dormancy_includes_window_identity_in_hash():
 
     with patch("app.services.poller.manager") as mock_mgr, patch("app.services.poller.Session"):
         mock_mgr.collect_all = AsyncMock(return_value=cards)
+        mock_mgr.last_collection_outcomes = _FRESH
         for _ in range(3):
             await p.poll_now()
 

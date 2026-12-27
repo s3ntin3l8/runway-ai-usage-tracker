@@ -214,6 +214,14 @@ class SmartCollector:
         self._last_429_time = None
         self.last_retry_after = None
 
+    def rate_limit_window(self) -> float | None:
+        """Seconds left of the 429 backoff recorded since the last reset, if any."""
+        return self._get_429_backoff_remaining(time.time()) or None
+
+    def cached_copy(self, result: list[dict[str, Any]], since: float) -> list[dict[str, Any]]:
+        """``result``, fetched at ``since``, tagged the way a cache hit is."""
+        return self._tag_as_cached(result, time.time(), since=since)
+
     def set_collection_state(self, state: str, reason: str) -> None:
         """Record the outcome that gates complete-snapshot reconciliation."""
         self.last_collection_state = state
@@ -404,7 +412,9 @@ class SmartCollector:
                     )
                 ]
 
-    def _tag_as_cached(self, result: list[dict[str, Any]], now: float) -> list[dict[str, Any]]:
+    def _tag_as_cached(
+        self, result: list[dict[str, Any]], now: float, *, since: float | None = None
+    ) -> list[dict[str, Any]]:
         """
         Add [Cached X seconds ago] tag to detail field.
         Preserves original data_source and input_source.
@@ -426,11 +436,12 @@ class SmartCollector:
         Args:
             result: Original result from collector
             now: Current timestamp
+            since: When ``result`` was fetched, if not the last successful fetch
 
         Returns:
             Result with updated detail field including cache age
         """
-        last_success = self.last_success_time or 0.0
+        last_success = since if since is not None else self.last_success_time or 0.0
         age = now - last_success
         age_str = f"{age:.0f}s" if age < 60 else f"{age / 60:.1f}m"
         is_stale = age > self.STALE_CEILING_SECONDS

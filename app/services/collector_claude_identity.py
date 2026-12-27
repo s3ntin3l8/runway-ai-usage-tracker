@@ -320,6 +320,9 @@ class CollectorClaudeIdentity:
             collector.account_label_cache = default_label
         if hasattr(collector, "credential_account_id"):
             collector.credential_account_id = account_id
+        # One source's Retry-After must not set another's backoff.
+        if hasattr(collector, "last_retry_after"):
+            collector.last_retry_after = None
         # Proof from one source's response must never be read as another's.
         collector.verified_identity = None
         collector.verified_subject = None

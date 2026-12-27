@@ -97,6 +97,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
 
         # Active collectors keyed by "provider_id:account_id"
         self.smart_collectors: dict[str, SmartCollector] = {}
+        self._source_memory = {}
         self._client = None
         self.last_sync_time: float = 0.0
         # After a failed config load, retry soon but not on every request.
@@ -689,6 +690,12 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                         # (last_success_at / is_active), see ``_record_source_health``.
                         "source_id": f"server:{provider_id}",
                         "state": state,
+                        # The accounts the cards name, which can differ from the collector's.
+                        "card_accounts": sorted(
+                            {str(c.get("account_id")) for c in res if c.get("account_id")}
+                        )
+                        if isinstance(res, list)
+                        else [],
                         # Why a failed/skipped source goes stale; shown on the card.
                         "reason": (
                             "collection timed out"
@@ -731,7 +738,9 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                 self._record_source_health, provider_id, account_id, health_updates
             )
             self._apply_source_health(provider_id, fresh or [])
-            if not health_updates and key.endswith(":default"):
+            # ``_source_memory`` marks a collector fed by stored sources, which tries
+            # none inside its poll interval or a backoff.
+            if not health_updates and key.endswith(":default") and key not in self._source_memory:
                 # No cache-backed source was tried, so the default collector used
                 # credentials the server host found itself (env var).
                 # A cache hit or skipped collection never exercised the credential, so it
@@ -1263,6 +1272,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                     sc = self.smart_collectors.get(key)
                     if sc is None:
                         continue
+                    self.forget_source_memory(key)
                     await sc.reset()
                     try:
                         res = await self._collect_with_semaphore(key, client)
@@ -1321,6 +1331,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                 if account_id is None or key == f"{provider_id}:{account_id}":
                     sc = self.smart_collectors.get(key)
                     if sc is not None:
+                        self.forget_source_memory(key)
                         await sc.reset()
 
     def get_supported_strategies(self, provider_id: str) -> list[dict]:

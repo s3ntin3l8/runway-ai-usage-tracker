@@ -105,6 +105,16 @@ never change the quota percentage.
 provider into a backoff state and the collector is skipped until it ends. There
 is no generic "fall through to the web strategy on 429" rule.
 
+For an account with stored credential sources, `SmartCollector` is reset before
+each source attempt, so the poll interval and the `429` backoff are kept beside
+it (`app/services/source_memory.py`). A poll inside the interval returns the last
+publication without trying a source. A rate-limited source waits out its
+`Retry-After` while the others can still be tried. A manual collect or reset, or
+a changed credential, fetches at once.
+
+The poller's dormancy check counts only accounts whose collection was `complete`
+or `partial` that cycle; cached cards say nothing about activity.
+
 The sidecar is not a strategy. It is a separate producer and never competes with
 a server strategy for the same card; reconciliation above decides which
 contribution a slot shows.

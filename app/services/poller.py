@@ -180,8 +180,18 @@ class BackgroundPoller:
             except Exception as e:
                 logger.error(f"Error during background poll: {e}")
 
-    def _update_sleep_state(self, cards: list) -> None:
-        """Track quota state per account; adjust poll interval on dormancy or wake."""
+    def _update_sleep_state(self, cards: list, outcomes: list[dict[str, Any]]) -> None:
+        """Track quota state per account; adjust poll interval on dormancy or wake.
+
+        Only a fresh reading says anything about activity. A cached card keeps its original
+        ``data_source``, so freshness comes from the account's collection outcome.
+        """
+        fresh = {
+            (outcome.get("provider_id"), account_id)
+            for outcome in outcomes
+            if outcome.get("state") in ("complete", "partial")
+            for account_id in outcome.get("card_accounts", [])
+        }
         # Build one composite representation per key for this poll cycle
         poll_states: dict[str, list] = {}
         for card_dict in cards:
@@ -189,8 +199,8 @@ class BackgroundPoller:
                 card = LimitCard(**card_dict)
                 if not card.provider_id or not card.account_id:
                     continue
-                if card.data_source == "cache":
-                    continue  # cached cards don't represent fresh activity
+                if (card.provider_id, card.account_id) not in fresh:
+                    continue
                 key = f"{card.provider_id}:{card.account_id}"
                 # Include service_name, window_type, and variant so two windows that happen
                 # to share the same (used, limit) pair don't collapse into one dormancy signal.
@@ -375,7 +385,7 @@ class BackgroundPoller:
         # run between a card's proof check and the commit of its write.
         async with identity_lock():
             cards, outcomes = await asyncio.to_thread(self._persist_poll, cards, outcomes)
-        self._update_sleep_state(cards)
+        self._update_sleep_state(cards, outcomes)
         if not cards and not outcomes:
             logger.debug("No metrics collected during background poll.")
 
