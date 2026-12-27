@@ -322,6 +322,8 @@ def get_audit_log(
                 "id": r.id,
                 "ts": iso_utc(r.ts) if r.ts else None,
                 "actor": r.actor,
+                "actor_type": r.actor_type,
+                "actor_meta_json": r.actor_meta_json,
                 "source_ip": r.source_ip,
                 "action": r.action,
                 "target_id": r.target_id,
@@ -453,6 +455,19 @@ async def cleanup_database(
             session.commit()
 
         await asyncio.to_thread(_cleanup_rows)
+        operations = []  # the prune options are no-ops and change nothing
+        if body.clear_cache:
+            operations.append("clear_cache")
+        if body.remove_inactive_sidecars_days is not None:
+            operations.append("remove_inactive_sidecars_days")
+        await asyncio.to_thread(
+            audit_log.record,
+            session,
+            request,
+            action="system.cleanup",
+            target_id=None,
+            payload={"fields": operations},
+        )
         # Deleted LatestUsage rows / removed sidecars must not keep showing up
         # via a stale fleet/forecast/top-* response cache — clear it whenever
         # this endpoint actually mutated something.

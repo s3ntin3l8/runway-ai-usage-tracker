@@ -2,11 +2,17 @@
 
 import httpx
 import pytest
+from fastapi import Request
 from sqlmodel import Session as RealSession
 
 ORG_A = "11111111-1111-4111-8111-111111111111"
 ORG_B = "22222222-2222-4222-8222-222222222222"
 ORG_C = "33333333-3333-4333-8333-333333333333"
+
+
+def _admin_request() -> Request:
+    """What the audit log reads from a request, for tests that call a handler directly."""
+    return Request({"type": "http", "headers": []})
 
 
 @pytest.mark.asyncio
@@ -238,6 +244,7 @@ async def test_organization_picker_persists_exact_source_binding(claude_db, monk
         assert result["selection_required"] is True
         assert result["complete"] is True
         await select_claude_source_organization(
+            _admin_request(),
             source_id,
             ClaudeOrganizationSelection(provider_id="anthropic", organization_id=ORG_B),
             session,
@@ -291,6 +298,7 @@ async def test_selection_rejects_wrong_provider_malformed_or_unavailable_org(
     with RealSession(claude_db) as session:
         with pytest.raises(HTTPException) as exc:
             await select_claude_source_organization(
+                _admin_request(),
                 source_id,
                 ClaudeOrganizationSelection(provider_id=provider, organization_id=organization),
                 session,
@@ -1094,6 +1102,7 @@ async def test_the_organization_picker_names_and_prices_a_console_account(claude
     with RealSession(claude_db) as session:
         await get_claude_source_organizations(source_id, "anthropic_console", session, None)
         await select_claude_source_organization(
+            _admin_request(),
             source_id,
             ClaudeOrganizationSelection(provider_id="anthropic_console", organization_id=ORG_A),
             session,

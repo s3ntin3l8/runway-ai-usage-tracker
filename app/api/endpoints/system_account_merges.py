@@ -509,6 +509,7 @@ def put_discovered_account_label(
         )
     ).first()
     label = body.account_label.strip() if body.account_label else None
+    changed = ["account_label"] if label != (row.account_label if row else None) else []
     if row is None:
         row = ProviderAccountLabel(
             provider_id=provider_id, account_id=account_id, account_label=label
@@ -517,6 +518,13 @@ def put_discovered_account_label(
     else:
         row.account_label = label
     session.commit()
+    audit_log.record(
+        session,
+        request,
+        action="provider.account_label_update",
+        target_id=f"{provider_id}/{account_id}",
+        payload={"fields": changed},
+    )
     return {"status": "saved", "provider_id": provider_id, "account_id": account_id}
 
 

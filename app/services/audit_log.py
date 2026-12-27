@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 from fastapi import Request
@@ -36,6 +37,11 @@ def resolve_source_ip(request: Request) -> str | None:
     if request.client:
         return request.client.host
     return None
+
+
+def changed_fields(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[str]:
+    """Names (never values) of the fields that differ between two snapshots."""
+    return sorted(name for name, value in after.items() if before.get(name) != value)
 
 
 def record(
