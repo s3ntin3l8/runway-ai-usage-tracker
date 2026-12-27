@@ -6,7 +6,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
-from app.core.config import settings
 from app.services.collectors.ollama import OllamaCollector
 from app.services.smart_collector import SmartCollector
 from tests.unit._ollama_helpers import (
@@ -143,42 +142,19 @@ async def test_ollama_remaining_bars_and_free_tier():
 
 
 @pytest.mark.asyncio
-@pytest.mark.skip(reason="browser-cookie / local fallback moved to sidecar")
 async def test_ollama_no_auth():
     collector = OllamaCollector()
 
-    with patch("app.services.collectors.ollama.get_session_cookies", return_value=[]):
-        with patch.object(settings, "OLLAMA_SESSION_TOKEN", ""):
-            client = AsyncMock(spec=httpx.AsyncClient)
-            results = await collector.collect(client)
+    with (
+        patch.object(collector, "_get_cookie_header", AsyncMock(return_value=None)),
+        patch.object(collector, "_get_api_key", AsyncMock(return_value=None)),
+    ):
+        results = await collector.collect(AsyncMock(spec=httpx.AsyncClient))
 
-            # BaseCollector should call _error_handler if primary returns empty list and no fallbacks
-            assert len(results) == 1
-            assert results[0]["remaining"] == "ERR"
-            assert "Not logged in" in results[0]["detail"]
-
-
-@pytest.mark.asyncio
-@pytest.mark.skip(reason="browser-cookie / local fallback moved to sidecar")
-async def test_ollama_primary_strategy(ollama_html):
-    collector = OllamaCollector()
-
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.text = ollama_html
-
-    with patch("app.services.collectors.ollama.get_session_cookies", return_value=["fake_cookie"]):
-        with patch.object(settings, "OLLAMA_SESSION_TOKEN", ""):
-            with patch(
-                "app.services.collectors.ollama.http_request_with_retry",
-                AsyncMock(return_value=mock_resp),
-            ):
-                client = AsyncMock(spec=httpx.AsyncClient)
-                cards = await collector._primary_strategy(client)
-
-                assert len(cards) == 2
-                assert cards[0]["service_name"] == "Ollama"
-                assert cards[0].get("window_type") == "session"
+    # BaseCollector calls _error_handler when every strategy returns nothing
+    assert len(results) == 1
+    assert results[0]["remaining"] == "ERR"
+    assert "Not logged in" in results[0]["detail"]
 
 
 def test_parse_real_html():

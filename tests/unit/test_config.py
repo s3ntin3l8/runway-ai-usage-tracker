@@ -62,13 +62,6 @@ class TestSettings:
                 assert not hasattr(config.settings, name)
             assert config.settings.GITHUB_OAUTH_PATH.endswith("github_oauth.json")
 
-    def test_settings_validation(self):
-        """Test that invalid settings raise validation errors."""
-
-        # Invalid settings should be caught
-        # (This is a placeholder - actual test would depend on Settings implementation)
-        pass
-
 
 class TestConfigEnvironmentVariables:
     """Test environment variable handling for different providers."""
@@ -80,13 +73,6 @@ class TestConfigEnvironmentVariables:
         yield
         os.environ.clear()
         os.environ.update(original)
-
-    def test_claude_token_from_env(self):
-        """Test CLAUDE_CODE_OAUTH_TOKEN is properly loaded."""
-        test_token = "sk-ant-test-token-12345"
-        with patch.dict(os.environ, {"CLAUDE_CODE_OAUTH_TOKEN": test_token}):
-            # Token would be loaded from environment
-            pass
 
 
 class TestConfigEnvFileLoading:

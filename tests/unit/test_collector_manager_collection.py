@@ -11,19 +11,56 @@ import pytest
 from tests.unit._collector_manager_helpers import manager_fixture  # noqa: F401 — fixture
 
 
-class TestCollectorManagerWarmup:
-    @pytest.mark.skip(reason="keychain warmup removed; keychain access moved to sidecar")
-    @pytest.mark.asyncio
-    async def test_warmup_keychain_non_darwin(self, manager):
-        pass
-
-    @pytest.mark.skip(reason="keychain warmup removed; keychain access moved to sidecar")
-    @pytest.mark.asyncio
-    async def test_warmup_keychain_disabled(self, manager):
-        pass
+def _smart(account_id: str, collect):
+    """A SmartCollector stand-in that the real per-collector path can drive."""
+    smart = MagicMock()
+    smart.collector.PROVIDER_ID = "gemini"
+    smart.collector.account_id = account_id
+    smart.collector.credential_account_id = account_id
+    smart.collect = collect
+    smart.last_collection_state = "complete"
+    smart.last_collection_reason = "fresh provider response"
+    return smart
 
 
 class TestCollectorManagerCollection:
+    @pytest.mark.asyncio
+    async def test_a_raising_and_a_hanging_collector_do_not_cost_the_good_ones_cards(self, manager):
+        async def works(_client):
+            return [{"service_name": "OK", "account_id": "good@example.com"}]
+
+        async def raises(_client):
+            raise RuntimeError("boom")
+
+        async def hangs(_client):
+            await asyncio.Event().wait()
+
+        manager.smart_collectors = {
+            f"gemini:{name}@example.com": _smart(f"{name}@example.com", collect)
+            for name, collect in (("bad", raises), ("stuck", hangs), ("good", works))
+        }
+        real_wait = asyncio.wait
+
+        with (
+            patch.object(manager, "sync_collectors", new_callable=AsyncMock),
+            patch.object(manager, "_get_client", new_callable=AsyncMock),
+            # The 45s global deadline, shortened.
+            patch(
+                "app.services.collector_manager.asyncio.wait",
+                new=lambda tasks, timeout: real_wait(tasks, timeout=0.5),
+            ),
+        ):
+            result = await manager.collect_all()
+
+        assert result == [{"service_name": "OK", "account_id": "good@example.com"}]
+        assert {
+            o["account_id"]: (o["state"], o["reason"]) for o in manager.last_collection_outcomes
+        } == {
+            "bad@example.com": ("failed", "collection raised RuntimeError"),
+            "stuck@example.com": ("failed", "collection timed out"),
+            "good@example.com": ("complete", "fresh provider response"),
+        }
+
     @pytest.mark.asyncio
     async def test_global_timeout_cancellation_is_a_failed_outcome(self, manager):
         smart = MagicMock()
@@ -79,36 +116,6 @@ class TestCollectorManagerCollection:
             services = [r["service_name"] for r in results]
             assert "S1" in services
             assert "S2" in services
-
-    @pytest.mark.asyncio
-    async def test_collect_all_timeout(self, manager):
-        """Test that global timeout is handled gracefully."""
-
-        # Mock _do_collect to simulate a timeout or empty result
-        async def mock_do_collect():
-            return []
-
-        with patch.object(manager, "_do_collect", side_effect=mock_do_collect):
-            # Reset future to ensure leader logic runs
-            manager._collect_future = None
-            results = await manager.collect_all()
-            assert results == []
-
-    @pytest.mark.asyncio
-    async def test_collect_all_handles_exceptions(self, manager):
-        """Test that exceptions in one collector don't crash everything."""
-
-        # Use a simple mock for _do_collect to verify it returns results correctly
-        async def mock_do_collect():
-            return [{"service_name": "OK"}]
-
-        with patch.object(manager, "_do_collect", side_effect=mock_do_collect):
-            # Reset future to ensure leader logic runs
-            manager._collect_future = None
-            results = await manager.collect_all()
-
-            assert len(results) == 1
-            assert results[0]["service_name"] == "OK"
 
 
 def test_keep_alive_providers_are_the_ones_with_a_sidecar_renewer():
