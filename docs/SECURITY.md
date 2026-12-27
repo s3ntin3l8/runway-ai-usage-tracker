@@ -26,6 +26,10 @@ move session cookies to `client.cookies` or the `cookies=` parameter.
 - Put secrets in a secret store (GitHub repository secrets in CI), inject them through `env:` at runtime, and never log them.
 - Enable the git hooks (`make install`); the secret scan and the rest of the commit checks are described in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Request size
+
+Every request body is capped at 8 MiB (`app/core/body_limit.py`), before authentication and for chunked bodies as well as a declared `Content-Length`; a larger one gets `413`. FastAPI reads a body before it runs any auth dependency, so this cap, not the auth check, is what bounds an anonymous caller's memory use. The sidecar routes signed with the ingest HMAC enforce the same 8 MiB themselves, after checking the signature headers. The cap is per request, not a bound on concurrent requests.
+
 ## Ingestion (sidecars)
 
 Sidecars send metrics, tokens and per-message events to `POST /api/v1/fleet/ingest`, authenticated with HMAC-SHA256 over the JSON body and an `X-Timestamp`, keyed by `INGEST_API_KEY` (or an enrolled device key).
