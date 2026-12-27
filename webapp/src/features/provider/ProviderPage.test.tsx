@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation } from 'react-router';
 import { renderWithProviders } from '@/test/utils';
@@ -52,6 +52,17 @@ vi.mock('./DebugTab', () => ({ DebugTab: () => <div data-testid="debug-tab" /> }
 function LocationProbe() {
   return <div data-testid="location-search">{useLocation().search}</div>;
 }
+
+const archivedConfigs = (accountId: string) => {
+  const base = providerConfigs();
+  return {
+    ...base,
+    providers: base.providers.map((p) => ({
+      ...p,
+      accounts: [{ account_id: accountId, archived: true }],
+    })),
+  };
+};
 
 const renderPage = (route = '/provider/anthropic') =>
   renderWithProviders(
@@ -274,6 +285,108 @@ describe('ProviderPage', () => {
     renderPage('/provider/anthropic?account=b@x.com');
     expect(await screen.findByTestId('overview-tab')).toHaveTextContent('b@x.com');
   });
+
+  it('does not show the live account for an archived ?account=', async () => {
+    vi.mocked(api.fetchFleetUsage).mockResolvedValue(
+      fleetResponse([fleetEntry({ account_id: 'live@x.com' })]),
+    );
+    vi.mocked(api.fetchProviderConfigs).mockResolvedValue(
+      archivedConfigs('old@x.com') as never,
+    );
+    vi.mocked(api.collectProvider).mockResolvedValue({ status: 'ok' } as never);
+    vi.mocked(api.resetProvider).mockResolvedValue({ status: 'ok' });
+    renderPage('/provider/anthropic?account=old@x.com');
+
+    expect(await screen.findByText('This account is archived')).toBeInTheDocument();
+    expect(screen.queryByTestId('overview-tab')).not.toBeInTheDocument();
+    // The live account is still reachable.
+    expect(screen.getByRole('combobox', { name: 'Provider account' })).toHaveTextContent(
+      'Choose account',
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: /collect now/i }));
+    await waitFor(() =>
+      expect(api.collectProvider).toHaveBeenCalledWith('anthropic', 'old@x.com'),
+    );
+    await userEvent.click(screen.getByRole('button', { name: /more provider actions/i }));
+    await userEvent.click(await screen.findByText('Clear failure state'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Clear failure state' }));
+    await waitFor(() => expect(api.resetProvider).toHaveBeenCalledWith('anthropic', 'old@x.com'));
+
+  });
+
+  it('restores the archived account named in ?account=', async () => {
+    vi.mocked(api.fetchFleetUsage).mockResolvedValue(
+      fleetResponse([fleetEntry({ account_id: 'live@x.com' })]),
+    );
+    vi.mocked(api.fetchProviderConfigs).mockResolvedValue(
+      archivedConfigs('old@x.com') as never,
+    );
+    vi.mocked(api.putProviderConfigForAccount).mockResolvedValue({} as never);
+    renderPage('/provider/anthropic?account=old@x.com');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore' }));
+    await waitFor(() =>
+      expect(api.putProviderConfigForAccount).toHaveBeenCalledWith('anthropic', 'old@x.com', {
+        archived: false,
+      }),
+    );
+    const { toast } = await import('sonner');
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Provider restored', expect.anything()),
+    );
+  });
+
+  it('shows the no-data state for a ?account= that no longer exists', async () => {
+    vi.mocked(api.fetchFleetUsage).mockResolvedValue(
+      fleetResponse([fleetEntry({ account_id: 'live@x.com' })]),
+    );
+    renderPage('/provider/anthropic?account=gone@x.com');
+    expect(await screen.findByText(/no data for this provider/i)).toBeInTheDocument();
+    expect(screen.getByText(/this account of "anthropic"/)).toBeInTheDocument();
+    expect(screen.queryByTestId('overview-tab')).not.toBeInTheDocument();
+  });
+
+  it.each(['/provider/anthropic?account=a@x.com', '/provider/anthropic'])(
+    'undoes the archive of the account that was archived (%s)',
+    async (route) => {
+      const { toast } = await import('sonner');
+      const a = fleetEntry({ account_id: 'a@x.com' });
+      const b = fleetEntry({ account_id: 'b@x.com' });
+      vi.mocked(api.fetchFleetUsage)
+        .mockResolvedValueOnce(fleetResponse([a, b]))
+        .mockResolvedValue(fleetResponse([b]));
+      vi.mocked(api.putProviderConfigForAccount).mockResolvedValue({} as never);
+      renderPage(route);
+      await screen.findByTestId('overview-tab');
+
+      await userEvent.click(screen.getByRole('button', { name: /more provider actions/i }));
+      await userEvent.click(await screen.findByText('Archive provider'));
+      await userEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+      await waitFor(() =>
+        expect(toast.success).toHaveBeenCalledWith('Provider archived', expect.anything()),
+      );
+      // The refetch drops A. Without `?account=` the page moves on to B.
+      if (route.includes('account=')) {
+        await waitFor(() => expect(screen.queryByTestId('overview-tab')).not.toBeInTheDocument());
+      } else {
+        await waitFor(() =>
+          expect(screen.getByTestId('overview-tab')).toHaveTextContent('b@x.com'),
+        );
+      }
+
+      const options = vi.mocked(toast.success).mock.lastCall?.[1] as unknown as {
+        action: { onClick: () => void };
+      };
+      act(() => options.action.onClick());
+      await waitFor(() =>
+        expect(api.putProviderConfigForAccount).toHaveBeenLastCalledWith('anthropic', 'a@x.com', {
+          archived: false,
+        }),
+      );
+    },
+  );
 
   it('shows the time-range picker on period-aware tabs with the default range', async () => {
     vi.mocked(api.fetchFleetUsage).mockResolvedValue(fleetResponse([fleetEntry()]));
