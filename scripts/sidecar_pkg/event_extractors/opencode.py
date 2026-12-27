@@ -256,8 +256,26 @@ def _v2_row_status(raw: dict, msg_type: str, time_created_ms: int, now_ms: int) 
     return "pending" if now_ms - int(time_created_ms) < _V2_PENDING_GRACE_MS else "skip"
 
 
+def _v1_row_pending(data: dict, time_created_ms: int, now_ms: int) -> bool:
+    """True when a v1 row is still streaming and must be held back.
+
+    Same watermark reasoning as ``_v2_row_status``. Unlike v2, a row still
+    unsettled after the grace period is collected rather than skipped: v1
+    history may lack ``time.completed``.
+    """
+    time_obj = data.get("time") or {}
+    if (
+        time_obj.get("completed") is not None
+        or isinstance(data.get("error"), dict)
+        or data.get("finish")
+        or _has_usage(data)
+    ):
+        return False
+    return now_ms - int(time_created_ms) < _V2_PENDING_GRACE_MS
+
+
 def _has_usage(raw: dict) -> bool:
-    """True when a v2 payload recorded any cost or a non-zero token count."""
+    """True when a message payload recorded any cost or a non-zero token count."""
     if raw.get("cost"):
         return True
     tokens = raw.get("tokens") or {}
@@ -394,6 +412,8 @@ def parse_opencode_events(
                         data = json.loads(data_json) if data_json else {}
                     except Exception:
                         continue
+                    if _v1_row_pending(data, time_created_ms, now_ms):
+                        break
 
                 # Convert ms epoch to datetime
                 try:
