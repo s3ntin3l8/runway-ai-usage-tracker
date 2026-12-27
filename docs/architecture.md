@@ -370,7 +370,9 @@ retires the source id. The merge is recorded in `provider_account_merges`, and t
 ingest resolves a claim of a merged-away id through that record (following a chain
 alice → bob → carol; a merge whose source or destination was already merged away
 is refused), so a machine that keeps pushing the old id files its credential under
-the destination instead of resurrecting the source. A merged-away account is not
+the destination instead of resurrecting the source. Usage events resolve the same
+way, so a new or replayed event claiming the source stays with the destination; a
+merge of `default` does not claim new unattributed events. A merged-away account is not
 an account any more, and the read surfaces say where it went:
 
 - `provider-configs` lists `merged_accounts` per provider and marks each merged
