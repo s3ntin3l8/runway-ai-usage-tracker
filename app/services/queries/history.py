@@ -13,6 +13,7 @@ from app.core.date_utils import parse_iso8601_utc
 from app.models.db import UsagePeriodRollup
 from app.models.utc_datetime import iso_utc
 from app.services.queries.shared import parse_period_key
+from app.services.quota_pct import percent_used
 
 
 def _card_metadata_lookup(
@@ -549,16 +550,9 @@ def query_history_deltas(
             continue
         if account_id and card.get("account_id") != account_id:
             continue
-        pct = card.get("pct_used")
+        pct = percent_used(card)
         if pct is not None and pct >= 90:
             critical_series_count += 1
-        elif (
-            card.get("used_value") is not None
-            and card.get("limit_value")
-            and card["limit_value"] > 0
-        ):
-            if (card["used_value"] / card["limit_value"]) >= 0.9:
-                critical_series_count += 1
 
     return {
         "token_delta_total": float(token_delta_total),

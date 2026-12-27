@@ -27,6 +27,7 @@ from sqlmodel import Session
 
 from app.models.schemas import ForecastEntry, ForecastResponse, LimitCard
 from app.services.forecast_shared import LIMIT_PCT, MIN_BUCKETS_FOR_TREND, NowState, Projection
+from app.services.quota_pct import percent_used
 
 if TYPE_CHECKING:
     from app.services.forecast_trend import TrendFit
@@ -299,17 +300,6 @@ def _confidence_and_elapsed(
     return confidence, elapsed_secs
 
 
-def _derive_now_pct(card: LimitCard) -> float | None:
-    """Derive the card's current pct_used from available fields."""
-    if card.pct_used is not None:
-        return card.pct_used
-    if card.unit_type == "percent" and card.used_value is not None:
-        return card.used_value
-    if card.used_value is not None and card.limit_value and card.limit_value > 0:
-        return card.used_value / card.limit_value * LIMIT_PCT
-    return None
-
-
 # Cache type for the batch optimisation path.
 # Key: (provider_id, account_id, window_type, variant, model_id)
 # Value: finest-resolution [(ts, pct_used)] sorted oldest-first, where `ts` is
@@ -432,7 +422,7 @@ def _compute_quota_forecast(  # noqa: PLR0912
     window_start, reset_at_dt, total_window_secs = result
     confidence, _elapsed = _confidence_and_elapsed(window_start, total_window_secs, now)
 
-    now_pct = _derive_now_pct(card)
+    now_pct = percent_used(card)
     limit_value = card.limit_value or LIMIT_PCT
     now_state = NowState(used=card.used_value, pct=now_pct)
 
@@ -512,7 +502,7 @@ def compute_forecast(
     if card.unit == "pay-as-you-go":
         return None
     # Without a limit_value and with no derivable pct, there is no % basis for forecasting.
-    if card.limit_value is None and _derive_now_pct(card) is None:
+    if card.limit_value is None and percent_used(card) is None:
         return None
     return _compute_quota_forecast(
         card, session, now, snapshot_cache=snapshot_cache, include_series=include_series

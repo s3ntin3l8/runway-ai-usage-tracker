@@ -22,6 +22,7 @@ from app.services.latest_usage_contributions import (
     reconcile_latest_usage_snapshot,
     upsert_contribution,
 )
+from app.services.quota_pct import percent_used
 
 # Re-exported so existing imports from app.services.accumulator keep working.
 # A patch must target the module whose code reads the name, which is not
@@ -130,14 +131,7 @@ def _append_quota_snapshot(
     """Append a quota snapshot when the card carries a usable percentage."""
     card = prepared.card
     # Append quota snapshot for % used history (only when quota data is present).
-    # Derive pct_used from used_value when unit_type=percent (e.g. Claude web scraper)
-    # or from used_value/limit_value ratio when both are present.
-    effective_pct = card.pct_used
-    if effective_pct is None and card.used_value is not None:
-        if card.unit_type == "percent":
-            effective_pct = card.used_value
-        elif card.limit_value and card.limit_value > 0:
-            effective_pct = (card.used_value / card.limit_value) * 100.0
+    effective_pct = percent_used(card)
 
     if effective_pct is not None:
         reset_at_dt = None

@@ -11,6 +11,7 @@ from app.api.endpoints.shared import (
     USAGE_SOURCES_CACHE_TTL,
     local_period_anchors,
 )
+from app.services.quota_pct import percent_used
 
 if TYPE_CHECKING:
     from app.models.db import ProviderConfig
@@ -431,20 +432,14 @@ def _longest_window_card(cards: list[dict[str, Any]]) -> dict[str, Any] | None:
 def _pick_critical_card(cards: list[dict[str, Any]]) -> dict[str, Any]:
     """Spec §5.1 'Most Restrictive Wins' — return the card most exhausted.
 
-    Uses pct_used when available, else falls back to (used_value / limit_value).
+    Ranks by `percent_used`.
     Cards without quota signal are deprioritized but not dropped.
     """
 
     def score(c: dict[str, Any]) -> float:
-        pct = c.get("pct_used")
-        if pct is not None:
-            return float(pct)
-        used = c.get("used_value")
-        limit = c.get("limit_value")
-        if used is not None and limit and limit > 0:
-            return (used / limit) * 100.0
+        pct = percent_used(c)
         # Unlimited / no-quota cards score below any real bar
-        return -1.0
+        return -1.0 if pct is None else pct
 
     return max(cards, key=score)
 
