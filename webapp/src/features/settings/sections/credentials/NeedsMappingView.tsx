@@ -10,6 +10,7 @@ import type { UntaggedCredential } from '@/api/types';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { QueryBoundary } from '@/components/ui/QueryBoundary';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { PendingUsageEventsCard } from '@/features/fleet/PendingUsageEventsCard';
 import {
@@ -76,47 +77,52 @@ export function NeedsMappingView({ pendingUsageEvents }: { pendingUsageEvents: n
             </Button>
           ) : null}
         </div>
-        {untagged.isPending ? (
-          <Skeleton className="mt-3 h-12 w-full" />
-        ) : items.length === 0 ? (
-          <EmptyState
-            icon={CircleCheck}
-            title="Every credential has an account"
-            description="Nothing is waiting to be mapped."
-          />
-        ) : (
-          <ul className="mt-2 divide-y divide-edge" aria-label="Credentials without an account">
-            {items.map((item) => (
-              <li
-                key={`${item.sidecar_id}/${item.provider_id}/${item.credential_origin}`}
-                className="flex flex-wrap items-center justify-between gap-2 py-2.5"
-              >
-                <div className="min-w-0">
-                  <p className="text-[13px] font-medium">
-                    {item.provider_id}
-                    {sourceDescription(item).label ? (
-                      <span className="text-[11px] font-normal text-fg-muted">
-                        {' '}
-                        {sourceLabel(item)}
-                      </span>
-                    ) : null}
-                  </p>
-                  <p className="text-[11px] text-fg-subtle">
-                    <span className="font-mono">{displayOrigin(item.credential_origin)}</span>
-                    {' · on '}
-                    {sidecarLabel(names, item.sidecar_id)}
-                    {' · first seen '}
-                    {timeAgo(item.first_seen)}
-                    {item.claimed_account_id ? ` · claims ${item.claimed_account_id}` : ''}
-                  </p>
-                </div>
-                <Button size="sm" variant="secondary" onClick={() => setResolving(item)}>
-                  Assign account
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <QueryBoundary
+          query={untagged}
+          loading={<Skeleton className="mt-3 h-12 w-full" />}
+          isEmpty={() => items.length === 0}
+          empty={
+            <EmptyState
+              icon={CircleCheck}
+              title="Every credential has an account"
+              description="Nothing is waiting to be mapped."
+            />
+          }
+        >
+          {() => (
+            <ul className="mt-2 divide-y divide-edge" aria-label="Credentials without an account">
+              {items.map((item) => (
+                <li
+                  key={`${item.sidecar_id}/${item.provider_id}/${item.credential_origin}`}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-medium">
+                      {item.provider_id}
+                      {sourceDescription(item).label ? (
+                        <span className="text-[11px] font-normal text-fg-muted">
+                          {' '}
+                          {sourceLabel(item)}
+                        </span>
+                      ) : null}
+                    </p>
+                    <p className="text-[11px] text-fg-subtle">
+                      <span className="font-mono">{displayOrigin(item.credential_origin)}</span>
+                      {' · on '}
+                      {sidecarLabel(names, item.sidecar_id)}
+                      {' · first seen '}
+                      {timeAgo(item.first_seen)}
+                      {item.claimed_account_id ? ` · claims ${item.claimed_account_id}` : ''}
+                    </p>
+                  </div>
+                  <Button size="sm" variant="secondary" onClick={() => setResolving(item)}>
+                    Assign account
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </QueryBoundary>
       </Card>
 
       {pendingUsageEvents > 0 ? <PendingUsageEventsCard /> : null}

@@ -9,6 +9,9 @@
 
 import { useMemo } from 'react';
 import type { CumulativeBucket, FleetEntry } from '@/api/types';
+import { LoadError } from '@/components/ui/QueryBoundary';
+import { Card } from '@/components/ui/Card';
+import { loadFailed } from '@/components/ui/queryState';
 import { StatTile } from '@/components/ui/StatTile';
 import { moneyLabel as moneyLabelFor } from '@/lib/billingType';
 import { sumTokens } from '@/lib/cumulative';
@@ -125,6 +128,17 @@ export function ProviderKpis({
   const projectionPlaceholder = (label: string) => (
     <StatTile label={label} value="—" hint="current month only" />
   );
+
+  // The tiles read totals out of these: without them they would show zeros.
+  // The live cumulative also carries the lifetime bucket.
+  const totals = [cumulative, liveCumulative, cost];
+  if (totals.some(loadFailed)) {
+    return (
+      <Card>
+        <LoadError queries={[...totals, forecast]} title="Could not load the totals" />
+      </Card>
+    );
+  }
 
   // --- Quota: current %, projected, spend, burn, tokens, cache-hit ---
   if (kind === 'quota') {

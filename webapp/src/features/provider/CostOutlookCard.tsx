@@ -4,10 +4,14 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Gauge } from '@/components/ui/Gauge';
+import { QueryBoundary } from '@/components/ui/QueryBoundary';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { formatCost } from '@/lib/format';
 import { statusForPct } from '@/lib/quota';
 import { useProviderCostForecast } from './queries';
+
+const monthPct = (data: { current_month_to_date: number; projected_eom: number }) =>
+  data.projected_eom > 0 ? (data.current_month_to_date / data.projected_eom) * 100 : 0;
 
 export function CostOutlookCard({
   providerId,
@@ -29,46 +33,36 @@ export function CostOutlookCard({
         ) : null}
       </CardHeader>
       <CardContent>
-        {cost.isPending ? (
-          <Skeleton className="h-20 w-full" />
-        ) : cost.data ? (
-          <>
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[13px] text-fg-muted">
-                <strong className="font-mono tabular text-fg">
-                  {formatCost(cost.data.current_month_to_date)}
-                </strong>{' '}
-                spent
-              </span>
-              <span className="text-[13px] text-fg-muted">
-                →{' '}
-                <strong className="font-mono tabular text-fg">
-                  {formatCost(cost.data.projected_eom)}
-                </strong>{' '}
-                projected
-              </span>
-            </div>
-            <Gauge
-              pct={
-                cost.data.projected_eom > 0
-                  ? (cost.data.current_month_to_date / cost.data.projected_eom) * 100
-                  : 0
-              }
-              status={statusForPct(
-                cost.data.projected_eom > 0
-                  ? (cost.data.current_month_to_date / cost.data.projected_eom) * 100
-                  : 0,
-              )}
-              className="mt-2"
-              label="Month budget used"
-            />
-            <p className="mt-2 text-[11px] text-fg-subtle">
-              {formatCost(cost.data.daily_burn_avg_7d)}/day average over the last 7 days.
-            </p>
-          </>
-        ) : (
-          <p className="py-6 text-center text-xs text-fg-subtle">No cost data yet.</p>
-        )}
+        <QueryBoundary query={cost} loading={<Skeleton className="h-20 w-full" />}>
+          {(data) => (
+            <>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-[13px] text-fg-muted">
+                  <strong className="font-mono tabular text-fg">
+                    {formatCost(data.current_month_to_date)}
+                  </strong>{' '}
+                  spent
+                </span>
+                <span className="text-[13px] text-fg-muted">
+                  →{' '}
+                  <strong className="font-mono tabular text-fg">
+                    {formatCost(data.projected_eom)}
+                  </strong>{' '}
+                  projected
+                </span>
+              </div>
+              <Gauge
+                pct={monthPct(data)}
+                status={statusForPct(monthPct(data))}
+                className="mt-2"
+                label="Month budget used"
+              />
+              <p className="mt-2 text-[11px] text-fg-subtle">
+                {formatCost(data.daily_burn_avg_7d)}/day average over the last 7 days.
+              </p>
+            </>
+          )}
+        </QueryBoundary>
       </CardContent>
     </Card>
   );

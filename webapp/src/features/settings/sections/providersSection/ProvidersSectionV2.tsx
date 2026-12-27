@@ -18,6 +18,8 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
+import { LoadError } from '@/components/ui/QueryBoundary';
+import { loadFailed } from '@/components/ui/queryState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
 import { setPullToRefreshSuspended } from '@/lib/pullToRefresh';
@@ -145,7 +147,8 @@ export function ProvidersSectionV2({
   // stuck pull-to-refresh.
   useEffect(() => () => setPullToRefreshSuspended(false), []);
 
-  if (configs.isPending) {
+  if (loadFailed(configs)) return <LoadError queries={[configs]} />;
+  if (!configs.data) {
     return (
       <div className="flex flex-col gap-2">
         {Array.from({ length: 5 }, (_, i) => (

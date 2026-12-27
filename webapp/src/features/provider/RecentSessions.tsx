@@ -6,6 +6,7 @@ import type { SessionEntry } from '@/api/types';
 import { TokenBar } from '@/components/charts/TokenBar';
 import { Badge } from '@/components/ui/Badge';
 import { Card, CardContent } from '@/components/ui/Card';
+import { QueryBoundary } from '@/components/ui/QueryBoundary';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { buildSidecarNameMap, sidecarLabel, useSidecars } from '@/features/fleet/queries';
 import { formatCost, formatCount, formatDuration, formatTokens, timeAgo } from '@/lib/format';
@@ -121,28 +122,35 @@ export function RecentSessions({
       <h2 className="text-[13px] font-semibold tracking-tight">
         {label ? `Recent sessions · ${label}` : 'Recent sessions'}
       </h2>
-      {q.isPending ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-36 w-full" />
-          ))}
-        </div>
-      ) : sessions.length === 0 ? (
-        <p className="py-6 text-center text-xs text-fg-subtle">
-          No sessions yet — session data needs a sidecar feeding events.
-        </p>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          {sessions.slice(0, 3).map((s) => (
-            <SessionCard
-              key={s.session_id}
-              s={s}
-              excludeCache={excludeCache}
-              sidecarName={labelFor(s)}
-            />
-          ))}
-        </div>
-      )}
+      <QueryBoundary
+        query={q}
+        loading={
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-36 w-full" />
+            ))}
+          </div>
+        }
+        isEmpty={() => sessions.length === 0}
+        empty={
+          <p className="py-6 text-center text-xs text-fg-subtle">
+            No sessions yet — session data needs a sidecar feeding events.
+          </p>
+        }
+      >
+        {() => (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            {sessions.slice(0, 3).map((s) => (
+              <SessionCard
+                key={s.session_id}
+                s={s}
+                excludeCache={excludeCache}
+                sidecarName={labelFor(s)}
+              />
+            ))}
+          </div>
+        )}
+      </QueryBoundary>
     </div>
   );
 }

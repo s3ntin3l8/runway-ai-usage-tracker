@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { CumulativeModelBucket } from '@/api/types';
 import { ModelDonut } from '@/components/charts/ModelDonut';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -11,6 +12,7 @@ export function SourceSplitCard({
   isLoading,
   emptyText,
   excludeCache,
+  error,
 }: {
   title: string;
   note?: string;
@@ -18,6 +20,8 @@ export function SourceSplitCard({
   isLoading: boolean;
   emptyText: string;
   excludeCache: boolean;
+  /** Shown instead of the split when its request failed. */
+  error?: ReactNode;
 }) {
   return (
     <Card>
@@ -26,7 +30,9 @@ export function SourceSplitCard({
         {note ? <span className="text-[11px] text-fg-subtle">{note}</span> : null}
       </CardHeader>
       <CardContent>
-        {isLoading ? (
+        {error ? (
+          error
+        ) : isLoading ? (
           <Skeleton className="h-44 w-full" />
         ) : Object.keys(split).length > 0 ? (
           <ModelDonut byModel={split} className="h-44" excludeCache={excludeCache} />

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { QueryBoundary } from '@/components/ui/QueryBoundary';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
 import { useProjectFilter } from '@/hooks/useProjectFilter';
@@ -108,52 +109,59 @@ export function SessionsBrowser({
         <CardTitle>Sessions · {scopeLabel}</CardTitle>
       </CardHeader>
 
-      {q.isPending ? (
-        <CardContent>
-          <Skeleton className="h-96 w-full" />
-        </CardContent>
-      ) : total === 0 ? (
-        <CardContent>
-          <p className="py-12 text-center text-xs text-fg-subtle">
-            No sessions in {scopeLabel}
-            {project ? ` for ${project}` : ''} — sessions arrive via sidecar ingest.
-          </p>
-        </CardContent>
-      ) : (
-        <>
-          <SessionsTable
-            sessions={sessions}
-            excludeCache={excludeCache}
-            sort={{ by: sortBy, dir: sortDir }}
-            onSort={handleSort}
-          />
-          <div className="flex items-center justify-between gap-2 border-t border-edge px-4 py-3">
-            <span className="text-[11px] text-fg-subtle tabular">
-              Showing {start}–{end} of {total}
-            </span>
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={page === 0}
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
-                aria-label="Previous page"
-              >
-                <ChevronLeft className="size-3.5" aria-hidden /> Prev
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={!hasNext}
-                onClick={() => setPage((p) => p + 1)}
-                aria-label="Next page"
-              >
-                Next <ChevronRight className="size-3.5" aria-hidden />
-              </Button>
+      <QueryBoundary
+        query={q}
+        loading={
+          <CardContent>
+            <Skeleton className="h-96 w-full" />
+          </CardContent>
+        }
+        isEmpty={() => total === 0}
+        empty={
+          <CardContent>
+            <p className="py-12 text-center text-xs text-fg-subtle">
+              No sessions in {scopeLabel}
+              {project ? ` for ${project}` : ''} — sessions arrive via sidecar ingest.
+            </p>
+          </CardContent>
+        }
+      >
+        {() => (
+          <>
+            <SessionsTable
+              sessions={sessions}
+              excludeCache={excludeCache}
+              sort={{ by: sortBy, dir: sortDir }}
+              onSort={handleSort}
+            />
+            <div className="flex items-center justify-between gap-2 border-t border-edge px-4 py-3">
+              <span className="text-[11px] text-fg-subtle tabular">
+                Showing {start}–{end} of {total}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={page === 0}
+                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  aria-label="Previous page"
+                >
+                  <ChevronLeft className="size-3.5" aria-hidden /> Prev
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={!hasNext}
+                  onClick={() => setPage((p) => p + 1)}
+                  aria-label="Next page"
+                >
+                  Next <ChevronRight className="size-3.5" aria-hidden />
+                </Button>
+              </div>
             </div>
-          </div>
-        </>
-      )}
+          </>
+        )}
+      </QueryBoundary>
     </Card>
   );
 }

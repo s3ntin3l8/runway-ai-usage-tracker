@@ -8,6 +8,8 @@ import { UntrackedSpendNote } from '@/components/ui/UntrackedSpendNote';
 import { useMemo } from 'react';
 import type { CumulativeBucket, CumulativeModelBucket, FleetEntry } from '@/api/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { LoadError, QueryBoundary } from '@/components/ui/QueryBoundary';
+import { loadFailed } from '@/components/ui/queryState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
@@ -114,8 +116,11 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
       note="Client app"
       split={appSplitByLabel}
       isLoading={sourceApps.isPending}
-      emptyText={
-        sourceApps.isError ? 'Could not load the usage by app.' : `No usage in ${scopeLabel}.`
+      emptyText={`No usage in ${scopeLabel}.`}
+      error={
+        loadFailed(sourceApps) ? (
+          <LoadError queries={[sourceApps]} title="Could not load the usage by app." />
+        ) : undefined
       }
       excludeCache={excludeCache}
     />
@@ -129,6 +134,7 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
       split={scopeBucket?.by_model ?? {}}
       isLoading={cumulative.isPending}
       emptyText={`No usage in ${scopeLabel}.`}
+      error={loadFailed(cumulative) ? <LoadError queries={[cumulative]} /> : undefined}
       excludeCache={excludeCache}
     />
   );
@@ -153,22 +159,27 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
             <CardTitle>Token mix · {scopeLabel}</CardTitle>
           </CardHeader>
           <CardContent>
-            {cumulative.isPending ? (
-              <Skeleton className="h-44 w-full" />
-            ) : hasTokenData(scopeBucket, excludeCache) ? (
-              <TokenDonut bucket={scopeBucket} className="h-44" excludeCache={excludeCache} />
-            ) : (
-              <p className="py-12 text-center text-xs text-fg-subtle">
-                No usage in {scopeLabel}.
-              </p>
-            )}
+            <QueryBoundary
+              query={cumulative}
+              loading={<Skeleton className="h-44 w-full" />}
+              isEmpty={() => !hasTokenData(scopeBucket, excludeCache)}
+              empty={
+                <p className="py-12 text-center text-xs text-fg-subtle">
+                  No usage in {scopeLabel}.
+                </p>
+              }
+            >
+              {() => (
+                <TokenDonut bucket={scopeBucket!} className="h-44" excludeCache={excludeCache} />
+              )}
+            </QueryBoundary>
           </CardContent>
         </Card>
 
         {besideTokenMix}
       </div>
 
-      {kind !== 'quota' && hasSourceApps ? sourceAppsCard : null}
+      {kind !== 'quota' && (hasSourceApps || loadFailed(sourceApps)) ? sourceAppsCard : null}
     </>
   );
 
@@ -205,6 +216,9 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
           entry={entry}
           forecasts={forecast.data?.forecasts ?? []}
           loading={forecast.isPending}
+          forecastError={
+            loadFailed(forecast) ? <LoadError queries={[forecast]} /> : undefined
+          }
         >
           {(card, siblings) => (
             <WindowSplitCard
@@ -225,29 +239,35 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
             <span className="text-[11px] text-fg-subtle">Recorded usage</span>
           </CardHeader>
           <CardContent>
-            <div className="flex items-baseline gap-3">
-              <span className="font-mono text-2xl font-semibold tabular">
-                {formatTokens(sumTokens(scopeBucket, excludeCache))}
-              </span>
-              <span className="text-xs text-fg-subtle">tokens</span>
-            </div>
-            <TokenBar
-              tokens={{
-                tokens_input: scopeBucket?.tokens_input,
-                tokens_output: scopeBucket?.tokens_output,
-                tokens_cache_read: scopeBucket?.tokens_cache_read,
-                tokens_cache_create: scopeBucket?.tokens_cache_create,
-                tokens_reasoning: scopeBucket?.tokens_reasoning,
-              }}
-              showLegend
-              excludeCache={excludeCache}
-              className="mt-3"
-            />
-            {scopeBucket?.msgs != null ? (
-              <p className="mt-2 text-[11px] text-fg-subtle">
-                {formatNumber(scopeBucket.msgs)} messages · {scopeLabel}
-              </p>
-            ) : null}
+            {loadFailed(cumulative) ? (
+              <LoadError queries={[cumulative]} />
+            ) : (
+              <>
+                <div className="flex items-baseline gap-3">
+                  <span className="font-mono text-2xl font-semibold tabular">
+                    {formatTokens(sumTokens(scopeBucket, excludeCache))}
+                  </span>
+                  <span className="text-xs text-fg-subtle">tokens</span>
+                </div>
+                <TokenBar
+                  tokens={{
+                    tokens_input: scopeBucket?.tokens_input,
+                    tokens_output: scopeBucket?.tokens_output,
+                    tokens_cache_read: scopeBucket?.tokens_cache_read,
+                    tokens_cache_create: scopeBucket?.tokens_cache_create,
+                    tokens_reasoning: scopeBucket?.tokens_reasoning,
+                  }}
+                  showLegend
+                  excludeCache={excludeCache}
+                  className="mt-3"
+                />
+                {scopeBucket?.msgs != null ? (
+                  <p className="mt-2 text-[11px] text-fg-subtle">
+                    {formatNumber(scopeBucket.msgs)} messages · {scopeLabel}
+                  </p>
+                ) : null}
+              </>
+            )}
           </CardContent>
         </Card>
       )}
