@@ -75,9 +75,9 @@ class OpenRouterCollector(BaseCollector):
     async def _key_endpoint_request(
         self, client: httpx.AsyncClient, headers: dict[str, str]
     ) -> httpx.Response | None:
-        """Make best-effort request to key endpoint with 1s timeout."""
+        """Make best-effort request to the key endpoint."""
         try:
-            return await client.get(f"{OPENROUTER_BASE_URL}/key", headers=headers, timeout=1)
+            return await client.get(f"{OPENROUTER_BASE_URL}/key", headers=headers, timeout=10)
         except Exception as e:
             logger.debug(f"OpenRouter key API best-effort fetch failed: {e}")
             return None
@@ -130,6 +130,8 @@ class OpenRouterCollector(BaseCollector):
                         "updated_at": datetime.now(UTC).isoformat(),
                     }
                 )
+            else:
+                self._request_failed = True
         except Exception as e:
             logger.error(f"Failed to collect OpenRouter credits: {e}")
             return []
@@ -165,11 +167,15 @@ class OpenRouterCollector(BaseCollector):
                             "updated_at": datetime.now(UTC).isoformat(),
                         }
                     )
-            elif key_resp:
-                logger.debug(
-                    f"OpenRouter key API non-200 (HTTP {key_resp.status_code}), skipping key card"
-                )
+            else:
+                # The Key Limit card is only missing for this cycle.
+                self._request_failed = True
+                if key_resp:
+                    logger.debug(
+                        f"OpenRouter key API non-200 (HTTP {key_resp.status_code}), skipping key card"
+                    )
         except Exception as e:
+            self._request_failed = True
             logger.debug(f"OpenRouter key API best-effort fetch failed: {e}")
 
         return cards

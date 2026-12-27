@@ -35,7 +35,8 @@ Returns account-level credit balance: `remaining = total_credits - usage`.
 ### Tier 2: api (Key API - best-effort)
 **Endpoint:** `https://openrouter.ai/api/v1/key`
 **Auth:** Bearer token (api)
-**Timeout:** 1 second (best-effort, non-blocking)
+**Timeout:** 10 seconds (best-effort: a failure does not block the credits card, and makes
+the cycle a partial snapshot so the last Key Limit card is kept)
 
 **Response:**
 ```json
