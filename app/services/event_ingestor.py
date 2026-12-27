@@ -25,6 +25,7 @@ from app.services.account_identity import (
     is_redirect_source_provider,
     related_account_provider_ids,
 )
+from app.services.account_merges import resolve_merged_account
 from app.services.cost_calculator import is_aggregate_event_id
 from app.services.credential_tags import CredentialTagRepo, ParkedMapping
 from app.services.maintenance.event_cost import resolve_event_cost
@@ -249,6 +250,59 @@ class EventIngestor:
             cache[key] = {canonical_account_id(row) for row in rows if row != "default"}
         return bool(cache[key] - native)
 
+    def _merged_account(
+        self, provider_id: str, account_id: str, cache: dict[tuple[str, str], str]
+    ) -> str:
+        """The account a claimed id stands for: a merged-away id names its destination.
+
+        ``default`` is no claim of an account, so a recorded merge of it does not
+        take in new unattributed events.
+
+        ``cache`` keeps one lookup per provider and account for the whole batch.
+        """
+        account = canonical_account_id(account_id)
+        if account == "default":
+            return account
+        key = (account_config_provider_id(provider_id), account)
+        if key not in cache:
+            cache[key] = resolve_merged_account(self.session, *key)
+        return cache[key]
+
+    def _redirect_target(
+        self,
+        provider_id: str,
+        sidecar_id: str | None,
+        redirects: dict[str, tuple[str, str] | None],
+        parked: ParkedMapping,
+        merged: dict[tuple[str, str], str],
+    ) -> tuple[str, str] | None:
+        """Where the operator's redirect tag sends this provider's events, if anywhere.
+
+        A parked target account is retired, so nothing is re-homed onto it: the
+        push keeps its own provider and falls through to the identity-less
+        branch, where the parked mapping holds it for assignment instead.
+
+        ``redirects`` keeps one tag lookup per provider for the whole batch.
+        """
+        if provider_id not in redirects:
+            tag = CredentialTagRepo.get_redirect(
+                self.session, provider_id=provider_id, sidecar_id=sidecar_id
+            )
+            # get_redirect only returns tags with a target set.
+            redirects[provider_id] = (
+                (tag.target_provider_id, tag.account_id)
+                if tag is not None and tag.target_provider_id
+                else None
+            )
+        redirect = redirects[provider_id]
+        if redirect is None:
+            return None
+        target_provider_id, target_account = redirect
+        target_account = self._merged_account(target_provider_id, target_account, merged)
+        if parked.is_parked_account(target_provider_id, target_account):
+            return None
+        return target_provider_id, target_account
+
     def _drop_pending_copies(self, push: UsageEventPush) -> None:
         """Remove the pending copies of an event that is now stored.
 
@@ -322,6 +376,8 @@ class EventIngestor:
         parked = ParkedMapping(self.session, [push.provider_id for push in pushes])
         # One native-identity lookup per provider for the whole batch.
         native_accounts: dict[str, set[str]] = {}
+        # One merge-record lookup per provider and account for the whole batch.
+        merged: dict[tuple[str, str], str] = {}
         # One read per batch: the same operator patterns label every event.
         worktree_patterns = get_worktree_patterns(self.session)
         console_cache: dict[str, opencode_console_coverage.Coverage] = {}
@@ -330,33 +386,14 @@ class EventIngestor:
         label_sessions: set[SessionKey] = set()
         try:
             for push in pushes:
-                if self._console_covers(
-                    push, sidecar_id, console_cache, push.account_id, known=None
-                ):
+                claimed = self._merged_account(push.provider_id, push.account_id, merged)
+                if self._console_covers(push, sidecar_id, console_cache, claimed, known=None):
                     result.events_duplicate += 1
                     continue
                 if is_redirect_source_provider(push.provider_id):
-                    if push.provider_id not in redirects:
-                        tag = CredentialTagRepo.get_redirect(
-                            self.session, provider_id=push.provider_id, sidecar_id=sidecar_id
-                        )
-                        # get_redirect only returns tags with a target set.
-                        redirects[push.provider_id] = (
-                            (tag.target_provider_id, tag.account_id)
-                            if tag is not None and tag.target_provider_id
-                            else None
-                        )
-                    redirect = redirects[push.provider_id]
-                    if redirect is not None:
-                        target_provider_id, target_account = redirect
-                        if parked.is_parked_account(target_provider_id, target_account):
-                            # Parked: the target account is retired, so the
-                            # events must not be re-homed onto it. The push
-                            # keeps its own provider and falls through to the
-                            # identity-less branch below, where the parked
-                            # mapping keeps it out of the retired account and
-                            # holds it for assignment instead.
-                            redirect = None
+                    redirect = self._redirect_target(
+                        push.provider_id, sidecar_id, redirects, parked, merged
+                    )
                     if redirect is not None:
                         target_provider_id, target_account = redirect
                         is_default = push.account_source == "default" or (
@@ -366,8 +403,8 @@ class EventIngestor:
                         # 'tag' events for a different account keep their source provider.
                         if is_default or (
                             push.account_source == "tag"
-                            and canonical_account_id(push.account_id)
-                            == canonical_account_id(target_account)
+                            and self._merged_account(target_provider_id, push.account_id, merged)
+                            == target_account
                         ):
                             if (
                                 self.session.exec(
@@ -385,14 +422,14 @@ class EventIngestor:
                                 # history from before the redirect); don't double-count.
                                 result.events_duplicate += 1
                                 continue
-                            push = redirect_push(
-                                push, target_provider_id, canonical_account_id(target_account)
-                            )
+                            push = redirect_push(push, target_provider_id, target_account)
                 ts = parse_iso8601_utc(push.ts)
                 # Same canonical form the card path uses (resolve_account_id),
                 # so a mixed-case email from a sidecar can't split an account
-                # into an events-only twin of its quota card.
-                account_id = canonical_account_id(push.account_id)
+                # into an events-only twin of its quota card. A merged-away id
+                # resolves to its destination, so a machine still claiming it
+                # neither recreates the account nor pulls moved events back.
+                account_id = self._merged_account(push.provider_id, push.account_id, merged)
                 existing: UsageEvent | None = None
 
                 if push.account_source == "default" or (
@@ -412,7 +449,7 @@ class EventIngestor:
                         push, sidecar_id, parked, native_accounts
                     )
                     if identity:
-                        account_id = canonical_account_id(identity[0])
+                        account_id = self._merged_account(push.provider_id, identity[0], merged)
                         push = push.model_copy(
                             update={"account_id": account_id, "account_source": identity[1]}
                         )
