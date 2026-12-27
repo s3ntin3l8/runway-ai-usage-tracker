@@ -257,6 +257,7 @@ def _extract_directory_events(
             datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=bootstrap_days)
         )
         try:
+            watermark.start_scan(provider_id)
             paths = list(dict.fromkeys(path.resolve() for path in logs.glob("**/*.jsonl")))
             events = (
                 poll_anthropic_events(paths, account_id, since, watermark)
@@ -304,6 +305,8 @@ def _make_account_extractor(parser: Any, paths_finder: Any, *, with_watermark: b
         *,
         canonical_hints: dict[str, dict[str, str]] | None = None,  # noqa: ARG001 — accepted for signature parity
     ) -> list:
+        provider_id = __extract_provider_id(parser)
+        watermark.start_scan(provider_id)
         paths = paths_finder()
         if not paths:
             return []
@@ -311,7 +314,7 @@ def _make_account_extractor(parser: Any, paths_finder: Any, *, with_watermark: b
         # ``Path`` at a time made the parser iterate a PosixPath and raise
         # ``TypeError`` (issue #320).
         paths_list = list(paths)
-        since = watermark.last_pushed(__extract_provider_id(parser), account_id) or (
+        since = watermark.last_pushed(provider_id, account_id) or (
             datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=bootstrap_days)
         )
         parser_options = {"watermark": watermark} if with_watermark else {}
