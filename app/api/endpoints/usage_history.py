@@ -108,6 +108,8 @@ def get_history_chart(
     group="provider" collapses token/cost bars to one segment per provider —
     the cross-provider overall view.
     """
+    validate_iso_param("since", since)
+    validate_iso_param("until", until)
     return query_chart(
         session,
         provider_id=provider_id,

@@ -4,6 +4,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request
 from sqlmodel import Session
 
+from app.api.endpoints.shared import validate_iso_param
 from app.core.date_utils import parse_iso8601_utc
 from app.core.db import get_session
 from app.core.rate_limit import limiter
@@ -48,6 +49,8 @@ def get_usage_events(  # noqa: PLR0913, PLR0917 — known-debt: 12 query filters
     raw_json is excluded unless include_raw=true. Use kind=error to retrieve
     only provider failure events.
     """
+    validate_iso_param("since", since)
+    validate_iso_param("until", until)
     since_dt: datetime | None = None
     until_dt: datetime | None = None
     if since:
@@ -169,6 +172,8 @@ def get_usage_heatmap(
     grid reflects local hour-of-day). Invalid or missing `tz` falls back to
     UTC bucketing.
     """
+    validate_iso_param("since", since)
+    validate_iso_param("until", until)
     since_dt = parse_iso8601_utc(since) if since else None
     until_dt = parse_iso8601_utc(until) if until else None
     cells = query_heatmap(

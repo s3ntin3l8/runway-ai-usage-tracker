@@ -5,7 +5,12 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 from sqlmodel import Session, select
 
-from app.api.endpoints.shared import MONTH_KEY_RE, local_period_anchors, month_bounds_utc
+from app.api.endpoints.shared import (
+    MONTH_KEY_RE,
+    local_period_anchors,
+    month_bounds_utc,
+    validate_iso_param,
+)
 from app.core.date_utils import parse_iso8601_utc
 from app.core.db import get_session
 from app.core.rate_limit import limiter
@@ -70,6 +75,8 @@ async def get_cumulative_usage(  # noqa: PLR0915 — known-debt: default/month-l
     largest home-page payload (~850KB raw) and the slowest of the cheap
     endpoints, so keeping it off the event loop matters most here.
     """
+    validate_iso_param("since", since)
+    validate_iso_param("until", until)
     return await asyncio.to_thread(
         _get_cumulative_usage_sync,
         session,

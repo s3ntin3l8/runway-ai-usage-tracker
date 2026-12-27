@@ -42,6 +42,8 @@ def get_usage_sessions(
     a selected past month). Events without a session_id are excluded.
     sort_by='tokens' (default) orders by token total desc; 'recent' orders by ts_end desc.
     """
+    validate_iso_param("since", since)
+    validate_iso_param("until", until)
     since_dt: datetime | None = None
     until_dt: datetime | None = None
     if since:

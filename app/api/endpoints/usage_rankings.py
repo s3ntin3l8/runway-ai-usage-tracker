@@ -11,6 +11,7 @@ from app.api.endpoints.shared import (
     TOP_N_CACHE_TTL,
     normalize_filter,
     resolve_ranking_since,
+    validate_iso_param,
 )
 from app.core.cache import cache_get, cache_set
 from app.core.date_utils import parse_iso8601_utc
@@ -71,6 +72,8 @@ async def get_top_models(
     `fetch_fleet_view` for why) — this is a `GROUP BY` scan over usage_events.
     Response is cached (keyed by every query param) for `TOP_N_CACHE_TTL`.
     """
+    validate_iso_param("since", since)
+    validate_iso_param("until", until)
     # The key carries every filter the total depends on, so a cached entry never mixes counts.
     cache_key = f"top-models:{metric}:{days}:{since}:{until}:{exclude_cache}:{sidecar_id}:{limit}"
     cached = cache_get(cache_key)
@@ -134,6 +137,8 @@ async def get_source_apps(  # noqa: PLR0913, PLR0917 — known-debt: 11 query fi
     `fetch_fleet_view` for why) — this is a `GROUP BY` scan over usage_events.
     Response is cached (keyed by every query param) for `TOP_N_CACHE_TTL`.
     """
+    validate_iso_param("since", since)
+    validate_iso_param("until", until)
     cache_key = (
         f"source-apps:{metric}:{days}:{since}:{until}:{exclude_cache}:"
         f"{provider_id}:{account_id}:{sidecar_id}:{limit}"
@@ -218,6 +223,8 @@ async def get_top_projects(
     `fetch_fleet_view` for why) — this is a `GROUP BY` scan over usage_events.
     Response is cached (keyed by every query param) for `TOP_N_CACHE_TTL`.
     """
+    validate_iso_param("since", since)
+    validate_iso_param("until", until)
     provider_id = normalize_filter(provider_id)
     # The key carries every filter the total depends on, so a cached entry never mixes counts.
     cache_key = f"top-projects:{metric}:{days}:{since}:{until}:{exclude_cache}:{provider_id}:{sidecar_id}:{limit}"
@@ -301,6 +308,8 @@ async def get_top_sessions(
     `fetch_fleet_view` for why) — this is a `GROUP BY` scan over usage_events.
     Response is cached (keyed by every query param) for `TOP_N_CACHE_TTL`.
     """
+    validate_iso_param("since", since)
+    validate_iso_param("until", until)
     provider_id = normalize_filter(provider_id)
     # The key carries every filter the total depends on, so a cached entry never mixes counts.
     cache_key = (
@@ -369,6 +378,8 @@ async def get_top_hosts(
     `fetch_fleet_view` for why) — this is a `GROUP BY` scan over usage_events.
     Response is cached (keyed by every query param) for `TOP_N_CACHE_TTL`.
     """
+    validate_iso_param("since", since)
+    validate_iso_param("until", until)
     provider_id = normalize_filter(provider_id)
     # The key carries every filter the total depends on, so a cached entry never mixes counts.
     cache_key = (
@@ -425,6 +436,8 @@ async def get_top_tools(
     usage_events, inherently unindexable. Response is cached (keyed by every
     query param) for `TOP_N_CACHE_TTL`.
     """
+    validate_iso_param("since", since)
+    validate_iso_param("until", until)
     provider_id = normalize_filter(provider_id)
     # The key carries every filter the total depends on, so a cached entry never mixes counts.
     cache_key = f"top-tools:{days}:{since}:{until}:{provider_id}:{sidecar_id}:{limit}"
@@ -467,6 +480,8 @@ def get_projects(
     session: Session = Depends(get_session),
 ) -> dict[str, Any]:
     """Distinct project labels (for the sessions filter dropdown)."""
+    validate_iso_param("since", since)
+    validate_iso_param("until", until)
     return {
         "projects": query_projects(
             session,

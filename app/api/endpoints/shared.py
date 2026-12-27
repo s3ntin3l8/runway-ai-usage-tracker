@@ -18,7 +18,7 @@ def validate_iso_param(name: str, value: str | None) -> None:
     if value:
         try:
             parse_iso8601_utc(value)
-        except ValueError:
+        except (ValueError, OverflowError):  # overflow: offset past year 1/9999
             raise HTTPException(status_code=422, detail=f"{name} must be a valid ISO-8601 datetime")
 
 
