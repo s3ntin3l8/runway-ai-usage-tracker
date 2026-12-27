@@ -271,6 +271,9 @@ def test_an_interrupted_rebuild_is_finished_by_the_next_run(monkeypatch):
                 apply_reasoning_double_count(session)
         plan = plan_reasoning_double_count(session)
         assert (plan.events, plan.pending_rebuild) == (0, 1)
+        preview = ReasoningDoubleCountCheck().plan(session, "reasoning", {})
+        assert preview.summary.startswith("Rebuild the affected rollups")
+        assert "1 event(s) lowered by an interrupted run" in preview.summary
 
         result = apply_reasoning_double_count(session)
         assert (result.events_updated, result.windows_rebuilt) == (0, 1)

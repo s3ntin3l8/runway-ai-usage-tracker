@@ -77,6 +77,12 @@ class ReasoningDoubleCountCheck(Check):
             f"Remove {plan.tokens} doubly counted output token(s) from {plan.events} event(s), "
             "reprice them and rebuild the affected rollups and closed windows"
         )
+        if plan.pending_rebuild:
+            pending = f"{plan.pending_rebuild} event(s) lowered by an interrupted run"
+            if plan.events:
+                summary += f", also for {pending}"
+            else:
+                summary = f"Rebuild the affected rollups and closed windows for {pending}"
         if plan.unproven:
             summary += (
                 f"; {plan.unproven} event(s) from a build that may already have corrected them "
