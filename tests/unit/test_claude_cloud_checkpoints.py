@@ -49,7 +49,7 @@ def test_checkpoint_is_encrypted_and_survives_store_restart(tmp_path):
     assert b"private-holder" not in path.read_bytes()
 
 
-def test_only_one_thread_or_store_claims_the_same_job(tmp_path):
+def test_only_one_thread_or_store_claims_the_same_job(tmp_path, unhurried_lock):
     from app.services.claude_cloud_checkpoints import CheckpointError
 
     store, state, _, _, _ = setup_store(tmp_path)
