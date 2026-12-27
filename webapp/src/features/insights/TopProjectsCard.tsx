@@ -16,7 +16,7 @@ import { formatAxisCost, formatAxisNumber, formatCost, formatCount, formatTokens
 import { formatRangeLabel, type DateRangeValue } from '@/lib/timeRange';
 import { INSIGHTS_TOP_N, type ProjectMetric, useTopProjects } from './queries';
 import { rankTitle } from './rankTitle';
-import { costSegments, costTotal, tokenSegments } from './rankSegments';
+import { costSegments, costTotal, hasRankData, tokenSegments } from './rankSegments';
 import { CircleAlert } from 'lucide-react';
 
 function projectRow(
@@ -85,7 +85,7 @@ export function TopProjectsCard({
   const [metric, setMetric] = useState<ProjectMetric>('tokens');
   const top = useTopProjects(metric, excludeCache, range, providerId);
   const rows = (top.data?.projects ?? []).map((p) => projectRow(p, metric, excludeCache, t.series));
-  const hasData = rows.some((r) => r.value > 0);
+  const hasData = hasRankData(rows);
   const label = scopeLabel ?? formatRangeLabel(range);
 
   return (

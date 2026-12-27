@@ -22,7 +22,7 @@ import { formatAxisCost, formatAxisNumber, formatCost, formatTokens } from '@/li
 import { formatRangeLabel, type DateRangeValue } from '@/lib/timeRange';
 import { INSIGHTS_TOP_N, type TopMetric, useTopHosts } from './queries';
 import { rankTitle } from './rankTitle';
-import { costSegments, costTotal, tokenSegments, tokenTotal } from './rankSegments';
+import { costSegments, costTotal, hasRankData, tokenSegments, tokenTotal } from './rankSegments';
 import { CircleAlert } from 'lucide-react';
 
 function hostRow(
@@ -77,7 +77,7 @@ export function TopHostsCard({ range }: { range: DateRangeValue }) {
   const sidecars = useSidecars();
   const hostNames = buildSidecarNameMap(sidecars.data?.sidecars ?? []);
   const rows = (top.data?.hosts ?? []).map((h) => hostRow(h, metric, excludeCache, t.series, hostNames));
-  const hasData = rows.some((r) => r.value > 0);
+  const hasData = hasRankData(rows);
 
   return (
     <Card>

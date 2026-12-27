@@ -162,4 +162,14 @@ describe('TopHostsCard', () => {
     renderWithProviders(<TopHostsCard range={{ days: 7 }} />);
     expect(await screen.findByText(/No host-attributed usage in this range/)).toBeInTheDocument();
   });
+
+  it('shows a row whose whole cost is provider-reported', async () => {
+    const reportedOnly = { ...mockHost, cost_usd: 12.5, cost_input: 0, cost_output: 0 };
+    vi.mocked(api.fetchTopHosts).mockResolvedValue(makeResponse([reportedOnly], 'cost'));
+    renderWithProviders(<TopHostsCard range={{ days: 7 }} />);
+    const metricGroup = await screen.findByRole('group', { name: 'Top hosts metric' });
+    await userEvent.click(within(metricGroup).getByRole('radio', { name: 'Cost' }));
+    await waitFor(() => expect(firstRow()).toHaveAttribute('data-value', '0'));
+    expect(screen.queryByText(/-attributed usage in this range/)).not.toBeInTheDocument();
+  });
 });
