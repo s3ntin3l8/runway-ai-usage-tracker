@@ -766,7 +766,8 @@ export function Step3({
   const [labelOverride, setLabelOverride] = useState<string | undefined>();
   const label = labelOverride ?? step2Result.preview.suggested_label ?? '';
   const [workspaceId, setWorkspaceId] = useState('');
-  const [pollInterval, setPollInterval] = useState('');
+  // undefined = never touched.
+  const [pollInterval, setPollInterval] = useState<string | undefined>();
   // How the account bills. `undefined` means "nobody chose" — the operator
   // neither picked a model nor asked for a proof — and then the field is not
   // sent, so the server's own proof decides. A choice (the operator's, or a
@@ -833,7 +834,14 @@ export function Step3({
         // Empty string means "clear" server-side (mirrors the provider account form's
         // behaviour); trimmed value otherwise.
         account_label: label.trim(),
-        poll_interval_seconds: pollInterval.trim() === '' ? null : Number(pollInterval),
+        // 0 clears the override; null leaves it as it is. The PUT can reach an existing
+        // account (an email typed as the label), so an untouched field must not send 0.
+        poll_interval_seconds:
+          pollInterval === undefined
+            ? null
+            : pollInterval.trim() === ''
+              ? 0
+              : Number(pollInterval),
         collection_strategies: strategies.map(({ id, enabled: e }) => ({ id, enabled: e })),
       };
       if (provider.provider_id === 'opencode') body.opencode_workspace_id = workspaceId.trim();
@@ -910,7 +918,7 @@ export function Step3({
             type="number"
             inputMode="numeric"
             min={30}
-            value={pollInterval}
+            value={pollInterval ?? ''}
             onChange={(e) => setPollInterval(e.target.value)}
             placeholder={`default ${provider.effective_poll_interval ?? ''}`}
           />

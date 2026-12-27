@@ -123,7 +123,13 @@ export function ProviderAccountForm({
         // Empty string means "clear" server-side (mirrors the provider account form's
         // behaviour); trimmed value otherwise.
         account_label: label.trim(),
-        poll_interval_seconds: pollInterval.trim() === '' ? null : Number(pollInterval),
+        // 0 clears the override; null leaves it as it is.
+        poll_interval_seconds:
+          pollInterval.trim() !== ''
+            ? Number(pollInterval)
+            : account.poll_interval_seconds != null
+              ? 0
+              : null,
         collection_strategies: strategies.map(({ id, enabled: on }) => ({ id, enabled: on })),
         billing_type: billingType,
       };

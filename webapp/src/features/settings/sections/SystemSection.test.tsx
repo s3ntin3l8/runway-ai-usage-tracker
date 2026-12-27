@@ -73,6 +73,40 @@ describe('SystemSection', () => {
     });
   });
 
+  it.each([
+    [/timezone/i, { user_timezone: '' }],
+    [/default poll interval/i, { default_poll_interval_seconds: 0 }],
+    [/browser preference/i, { browser_preference: '' }],
+  ])('sends the clear value for an emptied %s field', async (label, expected) => {
+    vi.mocked(api.fetchAppConfig).mockResolvedValue(appConfig());
+    vi.mocked(api.putAppConfig).mockResolvedValue({ status: 'ok' });
+    renderWithProviders(<SystemSection />);
+
+    await userEvent.clear(await screen.findByLabelText(label));
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
+
+    expect(vi.mocked(api.putAppConfig).mock.calls[0][0]).toMatchObject(expected);
+  });
+
+  it('does not ask to clear fields that were already empty', async () => {
+    vi.mocked(api.fetchAppConfig).mockResolvedValue(
+      appConfig({
+        user_timezone: null,
+        default_poll_interval_seconds: undefined,
+        browser_preference: undefined,
+      }),
+    );
+    vi.mocked(api.putAppConfig).mockResolvedValue({ status: 'ok' });
+    renderWithProviders(<SystemSection />);
+
+    await userEvent.click(await screen.findByRole('button', { name: /^save$/i }));
+
+    const body = vi.mocked(api.putAppConfig).mock.calls[0][0];
+    expect(body.user_timezone).toBeNull();
+    expect(body.default_poll_interval_seconds).toBeUndefined();
+    expect(body.browser_preference).toBeNull();
+  });
+
   it('turns the Claude Code telemetry default on and saves it', async () => {
     vi.mocked(api.fetchAppConfig).mockResolvedValue(appConfig());
     vi.mocked(api.putAppConfig).mockResolvedValue({ status: 'ok' });

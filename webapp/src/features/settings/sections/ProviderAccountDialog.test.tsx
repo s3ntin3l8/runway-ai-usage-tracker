@@ -338,6 +338,31 @@ describe('ProviderAccountDialog — form fields and save (#286)', () => {
     expect(within(dialog).getByLabelText(/API key/i)).toHaveValue('');
   });
 
+  it.each([
+    ['a stored interval is emptied', 60, 0],
+    ['an empty field is left untouched', null, null],
+  ])('sends the right poll interval when %s', async (_name, stored, sent) => {
+    vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
+    const provider: ProviderConfig = {
+      ...anthropic,
+      accounts: [{ ...anthropic.accounts[0], poll_interval_seconds: stored }],
+    };
+    renderWithProviders(
+      <ProviderAccountDialog provider={provider} accountId="alice@example.com" onClose={() => {}} />,
+    );
+    const dialog = await screen.findByRole('dialog');
+    if (stored != null) await userEvent.clear(within(dialog).getByLabelText(/Poll interval/i));
+    await userEvent.click(within(dialog).getByRole('button', { name: /^save$/i }));
+
+    await waitFor(() =>
+      expect(api.putProviderConfig).toHaveBeenCalledWith(
+        'anthropic',
+        'alice@example.com',
+        expect.objectContaining({ poll_interval_seconds: sent }),
+      ),
+    );
+  });
+
   it('renders the strategy toggles in their enabled/disabled state', async () => {
     renderDialog();
     const dialog = await screen.findByRole('dialog');

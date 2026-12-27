@@ -269,6 +269,32 @@ describe('AddProviderWizard', () => {
     );
   });
 
+  it('sends 0 for a poll interval that was typed and then emptied', async () => {
+    vi.mocked(api.previewAccount).mockResolvedValue({
+      suggested_account_id: 'erin@example.com',
+      suggested_label: 'erin@example.com',
+      label_source: 'email',
+      already_exists: false,
+    });
+    vi.mocked(api.putProviderConfig).mockResolvedValue({ status: 'ok' });
+
+    renderPreScopedWizard();
+    await userEvent.type(screen.getByLabelText(/API key/i), 'sk-erin'); // pragma: allowlist secret
+    await waitFor(() => expect(screen.getByText(/erin@example\.com/)).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: /next/i }));
+
+    const poll = screen.getByLabelText(/Poll interval/i);
+    await userEvent.type(poll, '90');
+    await userEvent.clear(poll);
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
+
+    expect(api.putProviderConfig).toHaveBeenCalledWith(
+      'anthropic',
+      'erin@example.com',
+      expect.objectContaining({ poll_interval_seconds: 0 }),
+    );
+  });
+
   it('never surfaces the raw credential-hash account_id in the preview UI (#294)', async () => {
     const hash = '72ca8b0011223344556677889900aabbccddeeff00112233445566778899a9f5'; // pragma: allowlist secret
     vi.mocked(api.previewAccount).mockResolvedValue({
