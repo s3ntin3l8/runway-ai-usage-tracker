@@ -30,6 +30,7 @@ from app.models.schemas import (
     LimitCard,
     LimitsResponse,
 )
+from app.services import audit_log
 from app.services.collector_manager import manager
 from app.services.event_query import (
     query_window_aggregation,
@@ -508,6 +509,7 @@ async def reset_provider(
     request: Request,
     provider: str,
     account_id: str | None = None,
+    session: Session = Depends(get_session),
     _auth: None = Depends(require_admin_key),
 ) -> dict[str, Any]:
     """Reset terminal failure state for a provider.
@@ -519,6 +521,13 @@ async def reset_provider(
         raise HTTPException(status_code=404, detail=f"Provider '{provider}' not found")
     await manager.reset_collector(provider, account_id)
     cache_clear()  # card status changed — don't serve a stale fleet/forecast cache
+    await asyncio.to_thread(
+        audit_log.record,
+        session,
+        request,
+        action="provider.reset",
+        target_id=f"{provider}/{account_id}" if account_id else provider,
+    )
     return {"status": "reset", "provider": provider, "account_id": account_id}
 
 

@@ -24,6 +24,10 @@ from app.api.endpoints.system_provider_config_apply import (
 from app.api.endpoints.system_provider_config_apply import (
     update_credential_source_preferences as _update_credential_source_preferences,
 )
+from app.api.endpoints.system_provider_config_audit import (
+    audit_snapshot,
+    record_provider_config_write,
+)
 from app.api.endpoints.system_provider_config_claude import (
     bind_proven_claude_organization as _bind_proven_claude_organization,
 )
@@ -753,6 +757,7 @@ async def upsert_provider_config_for_account(  # noqa: PLR0915 — known-debt: p
         if body.billing_type is None and (row is None or row.billing_type_source is None):
             detected_billing_type = claude_proof.billing_type
 
+    before = await asyncio.to_thread(audit_snapshot, session, provider_id, account_id)
     await _apply_provider_config_update(
         session,
         provider_id,
@@ -768,6 +773,9 @@ async def upsert_provider_config_for_account(  # noqa: PLR0915 — known-debt: p
             account_id,
             claude_proof.organization_id,
         )
+    await asyncio.to_thread(
+        record_provider_config_write, session, request, provider_id, account_id, before
+    )
     response_data: dict[str, str] = {
         "status": "saved",
         "provider_id": provider_id,

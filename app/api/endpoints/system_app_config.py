@@ -101,6 +101,21 @@ def get_app_config(request: Request, session: Session = Depends(get_session)) ->
     }
 
 
+def _audit_snapshot(cfg: SystemConfig) -> dict[str, Any]:
+    """The stored settings by API field name, to tell which of them a PUT changed."""
+    return {
+        "browser_preference": cfg.browser_preference,
+        "default_poll_interval_seconds": cfg.default_poll_interval_seconds,
+        "user_timezone": cfg.user_timezone,
+        "sidecar_update_channel": cfg.sidecar_update_channel,
+        "sidecar_auto_update": bool(cfg.sidecar_auto_update),
+        "sidecar_keep_alive_default": bool(cfg.sidecar_keep_alive_default),
+        "sidecar_claude_telemetry_default": bool(cfg.sidecar_claude_telemetry_default),
+        "claude_cloud_collector_enabled": cfg.claude_cloud_collector_enabled,
+        "worktree_patterns": cfg.worktree_patterns_json,
+    }
+
+
 @router.put("/app-config")
 @limiter.limit("10/minute")
 async def upsert_app_config(
@@ -116,6 +131,7 @@ async def upsert_app_config(
         if cfg is None:
             cfg = SystemConfig()
             session.add(cfg)
+        before = _audit_snapshot(cfg)
         if body.browser_preference is not None:
             cfg.browser_preference = body.browser_preference or None
         if body.default_poll_interval_seconds is not None:
@@ -175,7 +191,15 @@ async def upsert_app_config(
                 raise HTTPException(status_code=400, detail=f"Invalid worktree pattern: {e}") from e
             cfg.worktree_patterns_json = json.dumps(patterns) if patterns else None
             patterns_changed = True
+        changed = audit_log.changed_fields(before, _audit_snapshot(cfg))
         session.commit()
+        audit_log.record(
+            session,
+            request,
+            action="app_config.update",
+            target_id="app",
+            payload={"fields": changed},
+        )
         return cloud_changed, patterns_changed
 
     cloud_changed, patterns_changed = await asyncio.to_thread(_save_config)

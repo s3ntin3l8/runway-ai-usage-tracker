@@ -17,6 +17,7 @@ from app.models.db import (
 )
 from app.models.schemas import LimitCard
 from app.models.utc_datetime import iso_utc
+from app.services import audit_log
 
 router = APIRouter()
 
@@ -170,7 +171,16 @@ def create_webhook(
             detail="A webhook with this provider, account, and URL already exists",
         ) from exc
     session.refresh(config)
-    return {"id": config.id}
+    new_id = config.id
+    # Field names only: the URL carries the channel's token.
+    audit_log.record(
+        session,
+        request,
+        action="webhook.create",
+        target_id=str(new_id),
+        payload={"fields": sorted(body.model_fields_set)},
+    )
+    return {"id": new_id}
 
 
 @router.patch("/webhooks/{webhook_id}")
@@ -225,6 +235,7 @@ def update_webhook(
     reactivated = updates.get("active") is True and not config.active
     if account_changed or threshold_changed or url_changed or reactivated:
         config.last_fired_at = None
+    changed = audit_log.changed_fields({k: getattr(config, k) for k in updates}, updates)
     for key, value in updates.items():
         setattr(config, key, value)
     session.add(config)
@@ -236,6 +247,13 @@ def update_webhook(
             status_code=409,
             detail="A webhook with this provider, account, and URL already exists",
         ) from exc
+    audit_log.record(
+        session,
+        request,
+        action="webhook.update",
+        target_id=str(webhook_id),
+        payload={"fields": changed},
+    )
     return {"status": "updated"}
 
 
@@ -257,6 +275,7 @@ def delete_webhook(
         session.delete(alert)
     session.delete(config)
     session.commit()
+    audit_log.record(session, request, action="webhook.delete", target_id=str(webhook_id))
 
 
 @router.post("/webhooks/{webhook_id}/test")
@@ -293,9 +312,12 @@ async def test_webhook(
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
             await fire_webhook(client, config, test_card, config.threshold_pct + 5)
-        return {"status": "sent"}
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Webhook delivery failed: {e}")
+    await asyncio.to_thread(
+        audit_log.record, session, request, action="webhook.test", target_id=str(webhook_id)
+    )
+    return {"status": "sent"}
 
 
 # --- Provider configuration ---

@@ -7,12 +7,15 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
+from sqlmodel import Session
 
 from app.core.config import settings
+from app.core.db import get_session
 from app.core.encryption import EncryptionError, encryption_service
 from app.core.rate_limit import limiter
 from app.core.security import require_admin_key
 from app.core.utils import IdentityExtractor, safe_write_json
+from app.services import audit_log
 from app.services.collector_manager import manager
 
 logger = logging.getLogger(__name__)
@@ -101,6 +104,7 @@ async def init_device_flow(
 async def poll_device_flow(
     request: Request,
     body: DeviceFlowPollRequest,
+    session: Session = Depends(get_session),
     _auth: None = Depends(require_admin_key),
 ) -> dict[str, Any]:
     """Step 2: Poll for the access token.
@@ -163,6 +167,9 @@ async def poll_device_flow(
 
                 # Save the token + user info
                 await save_token({**data, **user_info})
+                await asyncio.to_thread(
+                    audit_log.record, session, request, action="github.login", target_id="github"
+                )
                 return {"status": "success"}
 
             raise HTTPException(status_code=500, detail="Unexpected response from GitHub")
@@ -280,7 +287,11 @@ async def get_status() -> DeviceFlowStatusResponse:
 
 
 @router.post("/logout")
-async def logout(_auth: None = Depends(require_admin_key)) -> dict[str, str]:
+async def logout(
+    request: Request,
+    session: Session = Depends(get_session),
+    _auth: None = Depends(require_admin_key),
+) -> dict[str, str]:
     """Clear the stored GitHub token.
 
     Admin-gated: deletes the stored credential file.
@@ -288,6 +299,9 @@ async def logout(_auth: None = Depends(require_admin_key)) -> dict[str, str]:
     if os.path.exists(settings.GITHUB_OAUTH_PATH):
         try:
             await asyncio.to_thread(os.remove, settings.GITHUB_OAUTH_PATH)
+            await asyncio.to_thread(
+                audit_log.record, session, request, action="github.logout", target_id="github"
+            )
             # Trigger immediate registry update to purge cards from dashboard
             await manager.collect_one("github")
             return {"status": "success"}

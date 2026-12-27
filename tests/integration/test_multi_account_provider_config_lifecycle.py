@@ -656,14 +656,14 @@ def test_delete_provider_config_writes_audit_row(client: TestClient, session: Se
     assert r.status_code == 404
     assert _rows() == pre_404, "failed DELETE must not write an audit row"
 
-    # 200 path: a successful DELETE writes exactly one row.
+    # 200 path: a successful DELETE adds exactly one row (the seeding PUT has its own).
     r = client.delete(
         "/api/v1/system/provider-config/openrouter/alice@example.com",
         headers=_admin_headers(),
     )
     assert r.status_code == 200
 
-    rows = _rows()
+    rows = _rows()[len(pre_404) :]
     assert len(rows) == 1
     assert rows[0].action == "provider_config.delete"
     assert rows[0].target_id == "openrouter/alice@example.com"

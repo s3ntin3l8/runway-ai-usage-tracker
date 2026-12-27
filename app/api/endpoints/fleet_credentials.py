@@ -1172,6 +1172,7 @@ async def get_claude_source_organizations(
 
 @router.post("/credentials/{source_id}/claude-organizations")
 async def select_claude_source_organization(
+    request: Request,
     source_id: str,
     body: ClaudeOrganizationSelection,
     session: Session = Depends(get_session),
@@ -1208,6 +1209,14 @@ async def select_claude_source_organization(
     )
     if not promoted:
         raise HTTPException(status_code=409, detail="Claude source changed; retry")
+    await asyncio.to_thread(
+        audit_log.record,
+        session,
+        request,
+        action="credential.claude_organization_select",
+        target_id=f"{body.provider_id}/{result.account_id}",
+        payload={"source_id": source_id},
+    )
     return {"status": "ok"}
 
 

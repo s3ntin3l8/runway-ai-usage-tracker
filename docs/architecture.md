@@ -142,10 +142,10 @@ The endpoint catalog is the [API reference](api-reference.md). Worth knowing:
   (`reserve_source_writes`). Moving work off the loop lets writers interleave:
   `app/services/identity_lock.py` holds the locks for those that must not. The test guard
   (`tests/fixtures/loop_db_guard.py`) fails on a query on the loop thread.
-- Mutating endpoints go through `require_admin_key`. Not all write an
-  `audit_log` row: `usage/reset`, `usage/collect`, the `/system/` cleanup, wake
-  and force-collect, webhook CRUD and `PUT /system/app-config` do not; fleet and
-  provider-config mutations do.
+- Mutating endpoints go through `require_admin_key`, and each successful one
+  writes an `audit_log` row unless it is exempt (previews, diagnostics, "collect
+  now"). `tests/integration/test_admin_mutation_audit.py` holds the exemption
+  list and fails on a new mutating route that does neither.
 
 ### Admin auth
 

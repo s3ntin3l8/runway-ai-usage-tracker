@@ -119,7 +119,7 @@ Every response carries a strict `Content-Security-Policy` (`default-src 'self'`;
 
 ## Audit log
 
-Every successful admin mutation (sidecar pause/resume/delete, webhook changes, provider-config writes, token-cache actions) is written to `audit_log` with actor, source IP, action, target and a JSON payload. Rows also carry `actor_type` (`localhost`, `proxy`, `session`, `api-key`, `scoped-key`, `none`) and, for the proxy path, the asserted identity, email and groups. Read it through `GET /api/v1/system/audit-log` (admin) or Settings → Audit log. It is a diagnostic trail, not a tamper-evident log: the table is append-only in the application, but anyone with database access can delete rows.
+Every successful admin mutation (sidecar pause/resume/delete, webhook changes, provider-config and app-config writes, GitHub login and logout, database cleanup, token-cache actions) is written to `audit_log` with actor, source IP, action, target and a JSON payload. Webhook and configuration entries name the changed fields only, never a secret value or a webhook URL. Previews, diagnostics and "collect now" requests change no configuration and are not logged. Rows also carry `actor_type` (`localhost`, `proxy`, `session`, `api-key`, `scoped-key`, `none`) and, for the proxy path, the asserted identity, email and groups. Read it through `GET /api/v1/system/audit-log` (admin) or Settings → Audit log. It is a diagnostic trail, not a tamper-evident log: the table is append-only in the application, but anyone with database access can delete rows.
 
 ## Debug captures
 
