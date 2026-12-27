@@ -43,6 +43,7 @@ from app.core.utils import (
     error_card,
     http_request_with_retry,
 )
+from app.services.account_identity import credential_fingerprint
 from app.services.collectors.base import BaseCollector, normalize_account_id
 from app.services.credential_provider import credential_provider
 from app.services.token_cache import token_cache
@@ -70,6 +71,13 @@ class GitHubCollector(BaseCollector):
         super().__init__(account_id=account_id, account_label=account_label)
         self._cached_results = None
         self._last_fetch = None
+        # What /user said about one token, and a fingerprint of that token.
+        self._login: str | None = None
+        self._identity: str | None = None
+        self._token_fingerprint: str | None = None
+        # What this collector took over from that answer, so it can be undone.
+        self._pinned_from: tuple[str | None] | None = None
+        self._learned_label: str | None = None
         self._cache_ttl = 300  # 5 minutes cache for lighter rate limits
 
     async def is_configured(self) -> bool:
@@ -113,6 +121,8 @@ class GitHubCollector(BaseCollector):
                 self.account_id or "default",
             )
             return []
+
+        self._bind_to_token(token)
 
         # Check cache
         now = datetime.now(UTC)
@@ -162,10 +172,10 @@ class GitHubCollector(BaseCollector):
 
             # Identity: the GitHub *login* is the account_id (stable, always
             # returned by /user regardless of token scopes); the email is only a
-            # display label.  Both are cached per collector so /user isn't hit
-            # every cycle.
-            identity = getattr(self, "_identity", None)
-            login: str | None = getattr(self, "_login", None)
+            # display label.  Both are cached for the token that read them, so /user
+            # is asked again only for another token or after a reset.
+            identity = self._identity
+            login = self._login
 
             # A collector spawned for an explicit account already has its
             # account_id; if it also has a label there is nothing left to
@@ -248,11 +258,13 @@ class GitHubCollector(BaseCollector):
                     or leaked_label
                 ):
                     self.account_label = identity
+                    self._learned_label = identity
 
             # The default collector starts with account_id=None so cards land under
             # "default"; pin it to the authenticated login so the card carries a
             # durable identity.  Never pin to an email.
             if (not self.account_id or self.account_id == "default") and login:
+                self._pinned_from = (self.account_id,)
                 self.account_id = normalize_account_id(login)
 
             if self.account_id:
@@ -293,9 +305,37 @@ class GitHubCollector(BaseCollector):
 
     async def reset(self):
         """Reset internal collector state and cache."""
+        self.forget_identity()
+        logger.info("GitHubCollector internal cache cleared.")
+
+    def forget_identity(self) -> None:
+        """Drop everything learned from a token, including the cards it fetched.
+
+        The account id and label taken from it stay until the next fetch
+        (``_bind_to_token``), so a poll that fetches nothing still reports its
+        outcome under the account whose cards are stored.
+        """
         self._cached_results = None
         self._last_fetch = None
-        logger.info("GitHubCollector internal cache cleared.")
+        self._login = None
+        self._identity = None
+        self._token_fingerprint = None
+
+    def _bind_to_token(self, token: str) -> None:
+        """Start over unless what is cached was read with this very token."""
+        fingerprint = credential_fingerprint(token)
+        if fingerprint == self._token_fingerprint:
+            return
+        self.forget_identity()
+        self._token_fingerprint = fingerprint
+        if self._pinned_from is not None:
+            (self.account_id,) = self._pinned_from
+            self._pinned_from = None
+        if self._learned_label is not None:
+            if self.account_label == self._learned_label:
+                self.account_label = None
+            self.account_label_cache = self.account_label
+            self._learned_label = None
 
     async def _get_token(self) -> str | None:
         """Internal helper to get token from multiple sources."""
