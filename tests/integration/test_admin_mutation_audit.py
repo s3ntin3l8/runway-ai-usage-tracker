@@ -181,7 +181,8 @@ def test_webhook_update_names_only_the_changed_fields(client, session):
 def test_webhook_delete_is_audited(client, session):
     webhook_id = _create_webhook(client)
 
-    assert client.delete(f"/api/v1/system/webhooks/{webhook_id}").status_code == 204
+    response = client.delete(f"/api/v1/system/webhooks/{webhook_id}")
+    assert response.status_code == 204, response.text
 
     (row,) = _rows(session, "webhook.delete")
     assert row.target_id == str(webhook_id)
