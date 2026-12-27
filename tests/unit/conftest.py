@@ -33,6 +33,17 @@ def _fresh_alert_locks(monkeypatch):
     monkeypatch.setattr(webhooks_module, "_fire_lock", asyncio.Lock())
 
 
+@pytest.fixture(autouse=True)
+def _own_sidecar_dir(monkeypatch, tmp_path):
+    """Give every test its own sidecar state directory: queue, watermarks, config.
+
+    The tests of a worker otherwise share one, so a cycle flushes the payloads that
+    an earlier test's failed push left in the offline queue (#1815). The directory is
+    not created here; a test that sets RUNWAY_CONFIG_DIR itself overrides this.
+    """
+    monkeypatch.setenv("RUNWAY_CONFIG_DIR", str(tmp_path / ".runway-test-config"))
+
+
 @pytest.fixture
 def unhurried_lock(monkeypatch):
     """Give racing writers a lock budget a loaded test runner cannot exhaust.

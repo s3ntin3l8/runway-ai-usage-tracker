@@ -19,6 +19,7 @@ import pytest
 from tests.fixtures.isolation import worker_paths
 
 ROOT = Path(__file__).resolve().parents[2]
+_WORKER_CONFIG_DIR = os.environ["RUNWAY_CONFIG_DIR"]
 
 
 def test_worker_paths_differ_per_worker(tmp_path):
@@ -88,7 +89,8 @@ def test_a_serial_run_uses_the_shared_root(tmp_path):
     reason="only meaningful in a parallel worker of an isolated run",
 )
 def test_this_worker_is_running_in_its_own_root():
-    """Under xdist, the paths in use are this worker's."""
+    """Under xdist, this worker was started with its own config root and home."""
     worker = os.environ["PYTEST_XDIST_WORKER"]
-    assert os.environ["RUNWAY_CONFIG_DIR"].endswith(f"config-{worker}")
+    # Read at import: each unit test then gets its own (tests/unit/conftest.py).
+    assert _WORKER_CONFIG_DIR.endswith(f"config-{worker}")
     assert os.environ["HOME"].endswith(f"home-{worker}")
