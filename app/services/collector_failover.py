@@ -7,7 +7,7 @@ Publication and identity binding stay on CollectorManager.
 import asyncio
 import logging
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
@@ -16,9 +16,15 @@ from app.services.credential_sources import is_sidecar_source
 from app.services.source_outcome import source_outcome
 from app.services.token_cache import token_cache
 
+if TYPE_CHECKING:
+    from app.services.smart_collector import SmartCollector
+
 logger = logging.getLogger(__name__)
 
 IDENTITY_VERIFIER_SUFFIX = ":identity-pending"
+
+# Shared by every source attempt of one collector in one cycle.
+SOURCE_BUDGET_SECONDS = 25.0
 
 
 def is_verifier_key(key: str) -> bool:
@@ -162,6 +168,48 @@ class CollectorFailover:
         awake = [candidate for candidate in ordered if not resting(candidate)]
         return awake or ordered[:1]
 
+    @staticmethod
+    async def _attempt_source(
+        smart: "SmartCollector",
+        client: httpx.AsyncClient,
+        timeout: float,
+        source: tuple[str, str, str],
+    ) -> list[dict[str, Any]] | None:
+        """One source's collection; ``None`` when it crashed or ran out of time."""
+        try:
+            return await asyncio.wait_for(smart.collect(client), timeout=timeout)
+        except Exception as e:
+            # A timeout cancels SmartCollector.collect before it records a state.
+            smart.set_collection_state(
+                "failed",
+                "collection timed out"
+                if isinstance(e, TimeoutError)
+                else f"collection raised {type(e).__name__}",
+            )
+            logger.exception(
+                "Credential source collection failed for %s/%s (%s)", *map(scrub_log, source)
+            )
+            return None
+
+    async def _settle_unpublished_state(
+        self,
+        smart: "SmartCollector",
+        provider_id: str,
+        renewal_candidate: dict[str, Any] | None,
+    ) -> None:
+        """Keep a cycle that published nothing from reading as a complete snapshot."""
+        if renewal_candidate is not None:
+            # Nothing ran. Say "skipped" so the poller keeps the last good cards, and the
+            # server-credential stamping leaves rows alone.
+            smart.set_collection_state(
+                "skipped",
+                "login expired — "
+                + await self._renewal_wait_reason(provider_id, renewal_candidate),
+            )
+        elif smart.last_collection_state == "complete":
+            # A rejected or unusable attempt proves nothing about which cards still exist.
+            smart.set_collection_state("failed", "no credential source returned usable data")
+
     async def _collect_with_source_failover(
         self,
         key: str,
@@ -204,21 +252,22 @@ class CollectorFailover:
             self.ordered_candidates(provider_id, account_id, candidates),
         )
         if not candidates:
+            if not identity_verification:
+                # The collector still holds the previous poll's state; without this an
+                # empty "complete" result would reconcile the account's cards away.
+                smart.set_collection_state("skipped", "every credential source is disabled")
             return []
 
         successful_result: list[dict[str, Any]] | None = None
         last_kept_failure_result: list[dict[str, Any]] | None = None
-        skipped_for_renewal = False
-        renewal_candidate: dict[str, Any] = {}
+        renewal_candidate: dict[str, Any] | None = None  # set when a source was skipped
         attempted: list[dict[str, Any]] = []
-        deadline = asyncio.get_running_loop().time() + 25.0
+        deadline = asyncio.get_running_loop().time() + SOURCE_BUDGET_SECONDS
         await smart.reset()
         for index, candidate in enumerate(candidates):
             remaining = deadline - asyncio.get_running_loop().time()
             if remaining <= 0:
                 break
-            if index:
-                await smart.reset()
             self.reset_attempt_identity(collector, account_id, default_account_label)
             if self.awaiting_machine_renewal(provider_id, candidate, all_candidates):
                 # An idle CLI let its access token lapse. The machine renews it (the server
@@ -231,28 +280,23 @@ class CollectorFailover:
                     scrub_log(account_id),
                     scrub_log(candidate["source_id"]),
                 )
-                skipped_for_renewal = True
                 renewal_candidate = candidate
                 continue
+            # Only before a real attempt: a source skipped above must not wipe the
+            # state an earlier attempt of this cycle recorded.
+            if attempted:
+                await smart.reset()
             cache_slot = candidate.get("account_slot") or account_id
             attempted.append(candidate)
             async with token_cache.using_source(
                 provider_id, cache_slot, candidate["source_id"]
             ) as attempt:
-                result: list[dict[str, Any]] = []
-                try:
-                    result = await asyncio.wait_for(smart.collect(client), timeout=remaining)
-                except Exception:
-                    logger.exception(
-                        "Credential source collection failed for %s/%s (%s)",
-                        scrub_log(provider_id),
-                        scrub_log(account_id),
-                        scrub_log(candidate["source_id"]),
-                    )
-                    health_updates[candidate["source_id"]] = "unavailable"
-                    # Do not retain a result from a crashed collector; returned
-                    # failure cards are handled below, after collection completes.
-                    continue
+                result = await self._attempt_source(
+                    smart, client, remaining, (provider_id, account_id, candidate["source_id"])
+                )
+            if result is None:
+                health_updates[candidate["source_id"]] = "unavailable"
+                continue
             # A failed fetch may still carry cached or partial usable cards; fail over only
             # when the response has no usable card at all (the on-demand source probe
             # classifies with the same rule).
@@ -287,6 +331,7 @@ class CollectorFailover:
                 # The browser now holds a different account than the one this source is tagged
                 # to: the tag is gone and the source is pending again. Publish nothing from
                 # this poll under the old account.
+                smart.set_collection_state("skipped", "the browser switched accounts")
                 continue
             if outcome == "healthy":
                 health_updates[candidate["source_id"]] = "healthy"
@@ -328,6 +373,7 @@ class CollectorFailover:
                 await self._preview_unresolved_source(provider_id, candidate, result)
                 # Keep going: a source that works but cannot name its account must not
                 # starve the other pending sources of their own verification.
+                smart.set_collection_state("skipped", "account identity is not verified yet")
                 successful_result = []
                 continue
             if not await self._claude_organization_allows_publication(
@@ -342,14 +388,11 @@ class CollectorFailover:
         # Every source tried but not promoted (a promotion deletes its pending row, so
         # noting it is a no-op) is scheduled for a later retry.
         await self._note_unverified(identity_verification, provider_id, attempted)
-        if successful_result is None and last_kept_failure_result is None and skipped_for_renewal:
-            # Nothing ran, so the collector still holds the previous poll's state (often
-            # "complete"). Say "skipped" so the poller keeps the last good cards instead of
-            # reconciling them away, and the server-credential stamping leaves rows alone.
-            smart.set_collection_state(
-                "skipped",
-                "login expired — "
-                + await self._renewal_wait_reason(provider_id, renewal_candidate),
+        if successful_result is None:
+            await self._settle_unpublished_state(
+                smart,
+                provider_id,
+                renewal_candidate if last_kept_failure_result is None else None,
             )
         return (
             successful_result if successful_result is not None else (last_kept_failure_result or [])
