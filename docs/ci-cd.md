@@ -75,9 +75,14 @@ and lockfiles, and the code was already tested on the way to `main`.
   image red. `npm-audit-weekly.yml` keeps low and dev-only findings visible.
 - **`installer-check`**: compiles the NSIS installer with a placeholder exe, so
   a broken `.nsi` or missing installer asset fails on the PR.
-- **`image-changed` and `build-docker`** (push only): `image-changed` compares
-  the push against the Dockerfile's `COPY` sources and skips the rebuild when
-  the image's contents cannot have changed. `build-docker` needs `test-python`,
+- **`image-changed` and `build-docker`** (push only): `image-changed` runs
+  `scripts/image_changed.py`, which compares main's tip with the commit the
+  published `:edge` was built from (its `org.opencontainers.image.revision`
+  label) over the Dockerfile's `COPY` sources, and skips the rebuild when the
+  image's contents cannot differ. The base is not the previous push, so changes
+  from a cancelled or failed run are built by the next push that passes. An
+  unreadable label or an unknown commit counts as changed. The job has
+  `packages: read` to inspect the image. `build-docker` needs `test-python`,
   `test-frontend`, `dependency-audit` and `image-changed`, then calls the
   shared `docker-publish.yml` with `push-edge: true` for the `:edge` tag. The
   workflow passes the checked-out commit as the `COMMIT_SHA` build arg; the
