@@ -60,7 +60,9 @@ function percentData(count: number): HistoryChartResponse {
     series: Array.from({ length: count }, (_, i) => ({
       key: `k${i}`,
       provider_id: 'claude',
+      account_id: 'default',
       window_type: 'weekly',
+      variant: '',
       model_id: `m${i}`,
       label: `series ${i}`,
       points: [{ ts: '2026-06-10T00:00:00Z', pct_used: 10 }],
@@ -79,7 +81,9 @@ describe('HistoryChart', () => {
         {
           key: 'k',
           provider_id: 'claude',
+          account_id: 'default',
           window_type: 'weekly',
+          variant: '',
           model_id: '',
           label: 'Claude weekly',
           points: [

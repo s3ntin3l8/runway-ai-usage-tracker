@@ -521,7 +521,9 @@ export interface ChartSeriesPoint {
 export interface ChartSeries {
   key: string;
   provider_id: string;
+  account_id: string;
   window_type: string;
+  variant: string;
   model_id: string;
   label: string;
   color_hint?: string;
@@ -589,7 +591,7 @@ export interface WindowDetailModelEntry {
 
 export interface WindowDetailResponse {
   fill_series: ChartSeriesPoint[];
-  fill_by_model: { model_id: string; series: ChartSeriesPoint[] }[];
+  fill_by_model: { model_id: string; variant: string; series: ChartSeriesPoint[] }[];
   by_model: WindowDetailModelEntry[];
 }
 
