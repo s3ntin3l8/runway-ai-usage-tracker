@@ -91,6 +91,12 @@ State lives in `hermes_watermark.jsonl` under the sidecar state dir
   `last_seen` time.
 - Writes are flushed and synced before the cycle returns. The emission counter is part of the
   event id, so a lost mark would reuse an id the server already holds and drop usage.
+- A delta is first written as *pending* (event id, timestamp and the counters it reaches), before
+  the push. It is committed once the server accepted its batch or the batch is in the offline
+  queue (`scripts/sidecar_pkg/hermes_attempts.py`). Until then every cycle sends it again with the
+  same id and the same tokens, so the server drops it if the first attempt did arrive; usage added
+  since goes in a second event that does not overlap it. A new delta that cannot be written down is
+  not sent.
 - A torn line is skipped. The log is compacted once it holds more lines than the state.
 - A flat legacy `hermes_watermark.json` is read once and recorded by a
   `hermes_watermark.json.migrated` marker; the legacy file is left on disk.

@@ -5,9 +5,12 @@ from datetime import UTC, datetime
 
 import pytest
 
-from scripts.sidecar_pkg.event_extractors.hermes import parse_hermes_events
 from tests.fixtures.hermes_fixture import make_hermes_db
-from tests.unit._event_extractor_hermes_helpers import _make_db, _watermark_entries
+from tests.unit._event_extractor_hermes_helpers import (
+    _make_db,
+    _parse_and_confirm,
+    _watermark_entries,
+)
 
 
 def test_incremental_deltas_watermark(tmp_path):
@@ -16,7 +19,7 @@ def test_incremental_deltas_watermark(tmp_path):
 
     try:
         # First extraction run
-        first_events = parse_hermes_events(
+        first_events = _parse_and_confirm(
             db_paths=[db_path],
             account_id="default",
             since=datetime(2020, 1, 1, tzinfo=UTC),
@@ -25,7 +28,7 @@ def test_incremental_deltas_watermark(tmp_path):
         assert len(first_events) == 2
 
         # Second run without changes -> should return 0 new events
-        second_events = parse_hermes_events(
+        second_events = _parse_and_confirm(
             db_paths=[db_path],
             account_id="default",
             since=datetime(2020, 1, 1, tzinfo=UTC),
@@ -47,7 +50,7 @@ def test_incremental_deltas_watermark(tmp_path):
         conn.close()
 
         # Third run -> should extract only the delta!
-        third_events = parse_hermes_events(
+        third_events = _parse_and_confirm(
             db_paths=[db_path],
             account_id="default",
             since=datetime(2020, 1, 1, tzinfo=UTC),
@@ -74,7 +77,7 @@ def test_watermark_counters_decrease_resilience(tmp_path):
 
     try:
         # Initial run: Kimi has 50,000 input tokens, 10 calls
-        first_events = parse_hermes_events(
+        first_events = _parse_and_confirm(
             db_paths=[db_path],
             account_id="default",
             since=datetime(2020, 1, 1, tzinfo=UTC),
@@ -94,7 +97,7 @@ def test_watermark_counters_decrease_resilience(tmp_path):
         conn.close()
 
         # Run again: should NOT emit events and should NOT regress watermark
-        second_events = parse_hermes_events(
+        second_events = _parse_and_confirm(
             db_paths=[db_path],
             account_id="default",
             since=datetime(2020, 1, 1, tzinfo=UTC),
@@ -115,7 +118,7 @@ def test_watermark_counters_decrease_resilience(tmp_path):
         conn.close()
 
         # Third run: delta must be computed against the 50,000 baseline (+2000), NOT 40,000 (+12000)
-        third_events = parse_hermes_events(
+        third_events = _parse_and_confirm(
             db_paths=[db_path],
             account_id="default",
             since=datetime(2020, 1, 1, tzinfo=UTC),
@@ -140,7 +143,7 @@ def test_late_cost_correction_emits_distinct_event_id(tmp_path):
 
     try:
         # Initial run: MiniMax has 80,000 input, 5 calls, $0.05 cost
-        first_events = parse_hermes_events(
+        first_events = _parse_and_confirm(
             db_paths=[db_path],
             account_id="default",
             since=datetime(2020, 1, 1, tzinfo=UTC),
@@ -163,7 +166,7 @@ def test_late_cost_correction_emits_distinct_event_id(tmp_path):
         conn.close()
 
         # Second run: should emit only the $0.03 cost delta with distinct event_id
-        second_events = parse_hermes_events(
+        second_events = _parse_and_confirm(
             db_paths=[db_path],
             account_id="default",
             since=datetime(2020, 1, 1, tzinfo=UTC),
@@ -178,7 +181,7 @@ def test_late_cost_correction_emits_distinct_event_id(tmp_path):
         assert mm_ev2.event_id != mm_ev1.event_id
 
         # Third run without changes: 0 events
-        third_events = parse_hermes_events(
+        third_events = _parse_and_confirm(
             db_paths=[db_path],
             account_id="default",
             since=datetime(2020, 1, 1, tzinfo=UTC),
@@ -207,13 +210,13 @@ def test_distinct_db_roots_have_independent_watermarks(tmp_path):
 
     state_file = tmp_path / "hermes_watermark.jsonl"
 
-    events1 = parse_hermes_events(
+    events1 = _parse_and_confirm(
         [target1], "default", datetime(2020, 1, 1, tzinfo=UTC), state_file=state_file
     )
     assert len(events1) == 2
 
     # Second root has identical session IDs, but distinct resolved path, so it must also emit its events
-    events2 = parse_hermes_events(
+    events2 = _parse_and_confirm(
         [target2], "default", datetime(2020, 1, 1, tzinfo=UTC), state_file=state_file
     )
     assert len(events2) == 2
@@ -235,7 +238,7 @@ def test_watermark_mixed_counter_regression_preserves_high_watermark(tmp_path):
 
     try:
         # Run 1: baseline Kimi has 50,000 input, 10 calls
-        first_events = parse_hermes_events(
+        first_events = _parse_and_confirm(
             [db_path], "default", datetime(2020, 1, 1, tzinfo=UTC), state_file=state_file
         )
         assert len(first_events) == 2
@@ -252,7 +255,7 @@ def test_watermark_mixed_counter_regression_preserves_high_watermark(tmp_path):
         conn.commit()
         conn.close()
 
-        second_events = parse_hermes_events(
+        second_events = _parse_and_confirm(
             [db_path], "default", datetime(2020, 1, 1, tzinfo=UTC), state_file=state_file
         )
         assert len(second_events) == 1
@@ -273,13 +276,13 @@ def test_watermark_state_key_scoped_by_account_id(tmp_path):
     db_path, _ = _make_db(tmp_path)
     state_file = tmp_path / "hermes_watermark.jsonl"
 
-    events1 = parse_hermes_events(
+    events1 = _parse_and_confirm(
         [db_path], "account1", datetime(2020, 1, 1, tzinfo=UTC), state_file=state_file
     )
     assert len(events1) == 2
 
     # Second account run against same DB still emits events because its watermark is independent
-    events2 = parse_hermes_events(
+    events2 = _parse_and_confirm(
         [db_path], "account2", datetime(2020, 1, 1, tzinfo=UTC), state_file=state_file
     )
     assert len(events2) == 2
@@ -314,7 +317,7 @@ def test_watermark_state_key_distinguishes_billing_base_url_and_mode(tmp_path):
 
     state_file = tmp_path / "hermes_watermark.jsonl"
     try:
-        events = parse_hermes_events(
+        events = _parse_and_confirm(
             [db_path], "default", datetime(2020, 1, 1, tzinfo=UTC), state_file=state_file
         )
         # 2 original rows + 1 new row = 3 events

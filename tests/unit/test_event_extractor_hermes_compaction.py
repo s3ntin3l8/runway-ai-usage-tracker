@@ -39,7 +39,8 @@ def test_the_database_path_is_stored_once_per_database(tmp_path):
         # _compact_hermes_watermark (sidecar_pkg/hermes_watermark.py) -- so
         # this has to keep matching it.
         stored = json.dumps(str(db_path.resolve()))[1:-1]
-        assert content.count(stored) == 1
+        # Two lines: the pending delta and its commit.
+        assert [line.count(stored) for line in content.splitlines()] == [1, 1]
         # Both slices are still there.
         assert len(_watermark_keys(state_file)) == 2
     finally:
@@ -63,15 +64,16 @@ def test_a_cycle_writes_only_the_slices_that_changed(tmp_path):
         _parse(db_path, state_file)
         assert state_file.stat().st_size == size
 
-        # A cycle that changes one slice appends one line with that slice.
+        # A cycle that changes one slice appends that slice only: one line for
+        # the pending delta and one for its commit.
         _bump_usage(db_path, "api-sess-kimi-01", input_tokens=5000)
         _parse(db_path, state_file)
         lines = state_file.read_text(encoding="utf-8").splitlines()
-        assert len(lines) == 2
-        appended = json.loads(lines[-1])
-        slices = appended["accounts"]["default"]
-        assert len(slices) == 1
-        assert any("api-sess-kimi-01" in key for key in slices)
+        assert len(lines) == 4
+        for line in lines[2:]:
+            slices = json.loads(line)["accounts"]["default"]
+            assert len(slices) == 1
+            assert any("api-sess-kimi-01" in key for key in slices)
     finally:
         db_path.unlink(missing_ok=True)
 
@@ -90,7 +92,7 @@ def test_the_log_is_compacted_when_it_grows_past_the_state(monkeypatch, tmp_path
 
     try:
         _parse([db_one, db_two], state_file)
-        cycles = 4
+        cycles = 6
         for _ in range(cycles):
             _bump_usage(db_one, "api-sess-kimi-01", input_tokens=5000)
             reported = _parse([db_one, db_two], state_file)

@@ -13,6 +13,7 @@ from scripts.sidecar_pkg.event_extractors import hermes as hermes_extractor
 from scripts.sidecar_pkg.event_extractors.hermes import (
     parse_hermes_events,
 )
+from scripts.sidecar_pkg.hermes_attempts import confirm_hermes_events
 from tests.fixtures.hermes_fixture import make_hermes_db
 
 # A Windows path cannot hold a `|`: the character is reserved there, in a
@@ -93,10 +94,17 @@ def _watermark_keys(state_file: Path) -> list[str]:
     return list(_watermark_entries(state_file))
 
 
+def _parse_and_confirm(*args: Any, **kwargs: Any):
+    """``parse_hermes_events`` followed by a push the server accepted."""
+    events = parse_hermes_events(*args, **kwargs)
+    confirm_hermes_events(event.event_id for event in events)
+    return events
+
+
 def _parse(db_path: Path | list[Path], state_file: Path, account_id: str = "default"):
-    """Collect from ``db_path`` against a watermark file."""
+    """Collect from ``db_path`` against a watermark file, with an accepted push."""
     paths = db_path if isinstance(db_path, list) else [db_path]
-    return parse_hermes_events(
+    return _parse_and_confirm(
         db_paths=paths,
         account_id=account_id,
         since=datetime(2020, 1, 1, tzinfo=UTC),
