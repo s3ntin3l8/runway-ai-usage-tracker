@@ -505,6 +505,9 @@ class SmartCollector:
             self.last_error_message = None
             self.last_fetch_time = None
             self.last_result = None  # Clear cache to force fresh fetch
+            # The previous poll's "complete" must not outlive it: a cancelled fetch
+            # records nothing, and only a fresh complete snapshot may remove cards.
+            self.set_collection_state("skipped", "collector was reset")
             self._clear_429()
             await self.collector.reset()
             logger.info(f"SmartCollector {self.collector_name} reset.")
