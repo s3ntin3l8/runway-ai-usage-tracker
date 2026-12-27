@@ -519,7 +519,7 @@ class TestDaemonRunnerRunOnceSuccess:
         watermark = MagicMock()
         monkeypatch.setattr(
             "scripts.sidecar_pkg.event_watermark.EventWatermark",
-            lambda _path: watermark,
+            lambda _path, _url=None: watermark,
         )
         with (
             patch.object(
@@ -556,7 +556,7 @@ class TestDaemonRunnerRunOnceSuccess:
         watermark = MagicMock()
         monkeypatch.setattr(
             "scripts.sidecar_pkg.event_watermark.EventWatermark",
-            lambda _path: watermark,
+            lambda _path, _url=None: watermark,
         )
         post = MagicMock(return_value=(push_ok, {}, 200 if push_ok else 503))
         with (
