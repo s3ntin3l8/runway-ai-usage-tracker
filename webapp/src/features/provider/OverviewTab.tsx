@@ -11,15 +11,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
-import { useUsageSource } from '@/hooks/useUsageSource';
-import { ModelDonut } from '@/components/charts/ModelDonut';
 import { TokenBar } from '@/components/charts/TokenBar';
 import { TokenDonut } from '@/components/charts/TokenDonut';
 import { hasTokenData, sumTokens } from '@/lib/cumulative';
 import { formatNumber, formatTokens } from '@/lib/format';
 import { cardKind } from '@/lib/quota';
 import { sourceAppLabel } from '@/lib/sourceApps';
-import { relabelSidecarSplit, useSidecarNames } from '@/features/fleet/queries';
 import { CostOutlookCard } from './CostOutlookCard';
 import { ProviderErrorBanner } from './ProviderErrorBanner';
 import { ProviderAnomalies } from './ProviderAnomalies';
@@ -27,7 +24,8 @@ import { ProviderKpis } from './ProviderKpis';
 import { ProviderTrendCard } from './ProviderTrendCard';
 import { QuotaCard } from './QuotaCard';
 import { RecentSessions } from './RecentSessions';
-import { getSourceSplitConfig } from './sourceSplitConfig';
+import { SourceSplitCard } from './SourceSplitCard';
+import { WindowSplitCard } from './WindowSplitCard';
 import type { TabScope } from './period';
 import {
   useProviderCumulative,
@@ -43,7 +41,6 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
   // user drop it from the month totals and both token donuts. Shared, persisted
   // pref so the choice carries across tabs and the Home strip.
   const { excludeCache } = useExcludeCache();
-  const [sidecarId] = useUsageSource();
   const forecast = useProviderForecast(entry.provider_id, entry.account_id);
   // Scope-matching bucket source — same 3-way split as ProviderKpis (which
   // shares the React Query cache), so the donuts and KPI tiles agree.
@@ -83,41 +80,6 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
     return bucket && typeof bucket !== 'string' ? bucket : null;
   }, [cumulative.data, entry.provider_id, entry.account_id]);
 
-  // Live split of the longest active quota window. Prefer the per-sidecar split
-  // when more than one machine feeds this provider; otherwise fall back to the
-  // per-model split so single-host setups still get a useful breakdown.
-  // For token/spend providers there is no active quota window, so window_aggregations
-  // is empty — fall back to the cumulative month bucket's by_model instead.
-  const sourceSplit = getSourceSplitConfig({
-    kind,
-    sidecarId,
-    aggregation: entry.window_aggregations?.longest,
-    scopeBucket,
-    scopeLabel,
-  });
-  // The window split is keyed by sidecar id when several machines feed the provider; the
-  // legend should read hostnames, not "device-<hex>".
-  const sidecarNames = useSidecarNames();
-  const sourceSplitData = useMemo(
-    () =>
-      sourceSplit.splitIsSidecar
-        ? relabelSidecarSplit(sourceSplit.split, sidecarNames)
-        : sourceSplit.split,
-    [sourceSplit.splitIsSidecar, sourceSplit.split, sidecarNames],
-  );
-  const sourceSplitCard = (
-    <SourceSplitCard
-      title={sourceSplit.title}
-      split={sourceSplitData}
-      isLoading={cumulative.isPending}
-      useWindowSplit={sourceSplit.useWindowSplit}
-      windowType={sourceSplit.windowType}
-      hasSourceSplit={sourceSplit.hasSourceSplit}
-      scopeLabel={scopeLabel}
-      excludeCache={excludeCache}
-    />
-  );
-
   // Which client app produced the usage. Several apps share one provider
   // (MiniMax Code, OpenCode and a plain API script can all spend the same
   // MiniMax plan), so the provider id alone can't say who spent the quota.
@@ -145,21 +107,31 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
     }
     return out;
   }, [sourceApps.data]);
-  const sourceAppsCard = Object.keys(appSplitByLabel).length > 0 ? (
-    <Card>
-      <CardHeader>
-        <CardTitle>Tokens by app · {scopeLabel}</CardTitle>
-        <span className="text-[11px] text-fg-subtle">Client app</span>
-      </CardHeader>
-      <CardContent>
-        {sourceApps.isPending ? (
-          <Skeleton className="h-44 w-full" />
-        ) : (
-          <ModelDonut byModel={appSplitByLabel} className="h-44" excludeCache={excludeCache} />
-        )}
-      </CardContent>
-    </Card>
-  ) : null;
+  const hasSourceApps = Object.keys(appSplitByLabel).length > 0;
+  const sourceAppsCard = (
+    <SourceSplitCard
+      title={`Tokens by app · ${scopeLabel}`}
+      note="Client app"
+      split={appSplitByLabel}
+      isLoading={sourceApps.isPending}
+      emptyText={
+        sourceApps.isError ? 'Could not load the usage by app.' : `No usage in ${scopeLabel}.`
+      }
+      excludeCache={excludeCache}
+    />
+  );
+
+  // A quota provider splits its usage by source under the quota card instead.
+  // Its app card stays when it is empty, so the row neither jumps nor has a hole.
+  const besideTokenMix = kind === 'quota' ? sourceAppsCard : (
+    <SourceSplitCard
+      title={`Tokens by model · ${scopeLabel}`}
+      split={scopeBucket?.by_model ?? {}}
+      isLoading={cumulative.isPending}
+      emptyText={`No usage in ${scopeLabel}.`}
+      excludeCache={excludeCache}
+    />
+  );
 
   // The detail panels: a phone collapses them into one disclosure, a desktop
   // shows them outright. One definition, two layouts.
@@ -193,10 +165,10 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
           </CardContent>
         </Card>
 
-        {kind !== 'quota' ? sourceSplitCard : null}
+        {besideTokenMix}
       </div>
 
-      {sourceAppsCard}
+      {kind !== 'quota' && hasSourceApps ? sourceAppsCard : null}
     </>
   );
 
@@ -233,10 +205,17 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
           entry={entry}
           forecasts={forecast.data?.forecasts ?? []}
           loading={forecast.isPending}
-        />
+        >
+          {(card, siblings) => (
+            <WindowSplitCard
+              entry={entry}
+              card={card}
+              siblings={siblings}
+              excludeCache={excludeCache}
+            />
+          )}
+        </QuotaCard>
       ) : null}
-
-      {kind === 'quota' ? sourceSplitCard : null}
 
       <h2 className="-mb-2 text-sm font-semibold text-fg">Usage in {scopeLabel}</h2>
       {kind === 'tokens' && (
@@ -305,47 +284,5 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
         label={scopeLabel}
       />
     </div>
-  );
-}
-
-function SourceSplitCard({
-  title,
-  split,
-  isLoading,
-  useWindowSplit,
-  windowType,
-  hasSourceSplit,
-  scopeLabel,
-  excludeCache,
-}: {
-  title: string;
-  split: Record<string, CumulativeModelBucket>;
-  isLoading: boolean;
-  useWindowSplit: boolean;
-  windowType?: string;
-  hasSourceSplit: boolean;
-  scopeLabel: string;
-  excludeCache: boolean;
-}) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        {useWindowSplit && windowType ? (
-          <span className="text-[11px] text-fg-subtle">{windowType} window</span>
-        ) : null}
-      </CardHeader>
-      <CardContent>
-        {!useWindowSplit && isLoading ? (
-          <Skeleton className="h-44 w-full" />
-        ) : hasSourceSplit ? (
-          <ModelDonut byModel={split} className="h-44" excludeCache={excludeCache} />
-        ) : (
-          <p className="py-12 text-center text-xs text-fg-subtle">
-            {useWindowSplit ? 'No activity in the current window.' : `No usage in ${scopeLabel}.`}
-          </p>
-        )}
-      </CardContent>
-    </Card>
   );
 }

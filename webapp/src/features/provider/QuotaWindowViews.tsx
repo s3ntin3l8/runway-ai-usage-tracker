@@ -170,7 +170,7 @@ export function QuotaWindowTile({
     <button
       type="button"
       onClick={onSelect}
-      className="min-w-0 rounded-md border border-edge px-3 py-2.5 text-left transition-colors duration-150 outline-none hover:border-edge-strong hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent"
+      className="flex min-w-0 flex-col rounded-md border border-edge px-3 py-2.5 text-left transition-colors duration-150 outline-none hover:border-edge-strong hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent"
     >
       <span className="flex items-baseline justify-between gap-2">
         <span className="truncate text-[13px] font-medium">{chipLabel(card, siblings)}</span>{' '}
@@ -192,7 +192,7 @@ export function QuotaWindowTile({
           label={quotaUsedLabel(card)}
         />
       </span>
-      <span className="mt-2 flex items-center justify-between gap-2 text-[11px] text-fg-subtle">
+      <span className="mt-2 flex min-h-4 items-center justify-between gap-2 text-[11px] text-fg-subtle">
         <span className="flex items-center gap-2">
           <Countdown
             until={card.reset_at}
