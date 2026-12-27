@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import sys
 from datetime import UTC, datetime, timedelta
@@ -18,6 +19,8 @@ from app.core.source_apps import XAI_CLI  # noqa: E402
 from app.models.schemas import UsageEventPush  # noqa: E402
 
 _MAX_COUNTER = 2**63 - 1
+
+logger = logging.getLogger("runway.sidecar.xai")
 
 
 def _nonnegative_number(value: Any) -> bool:
@@ -181,7 +184,7 @@ def parse_xai_events(
             encoded_cwd = path.parent.parent.name
             cwd = unquote(encoded_cwd) if encoded_cwd else None
             path_session_id = path.parent.name
-            with path.open(encoding="utf-8") as stream:
+            with path.open(encoding="utf-8", errors="replace") as stream:
                 # Tool-result updates can be very large. Only turn/model
                 # notifications need JSON decoding for usage extraction.
                 lines = [line for line in stream if '"sessionUpdate"' in line]
@@ -189,77 +192,86 @@ def parse_xai_events(
             continue
 
         current_model = "unknown"
+        skipped = 0
         for line in lines:
             try:
                 envelope = json.loads(line)
-            except (json.JSONDecodeError, TypeError):
-                continue
-            if not isinstance(envelope, dict):
-                continue
-            params = envelope.get("params")
-            if isinstance(params, dict):
-                update = params.get("update")
-                session_id = str(params.get("sessionId") or path_session_id)
-            else:
-                update = envelope.get("update")
-                session_id = str(envelope.get("sessionId") or path_session_id)
-            if not isinstance(update, dict):
-                continue
+                if not isinstance(envelope, dict):
+                    raise ValueError("not a JSON object")
+                params = envelope.get("params")
+                if isinstance(params, dict):
+                    update = params.get("update")
+                    session_id = str(params.get("sessionId") or path_session_id)
+                else:
+                    update = envelope.get("update")
+                    session_id = str(envelope.get("sessionId") or path_session_id)
+                if not isinstance(update, dict):
+                    continue
 
-            kind = update.get("sessionUpdate")
-            if kind == "model_changed":
-                model_id = update.get("model_id") or update.get("modelId")
-                if isinstance(model_id, str) and model_id.strip():
-                    current_model = model_id.strip()
-                continue
-            if kind != "turn_completed":
-                continue
+                kind = update.get("sessionUpdate")
+                if kind == "model_changed":
+                    model_id = update.get("model_id") or update.get("modelId")
+                    if isinstance(model_id, str) and model_id.strip():
+                        current_model = model_id.strip()
+                    continue
+                if kind != "turn_completed":
+                    continue
 
-            prompt_id = update.get("prompt_id") or update.get("promptId")
-            usage = update.get("usage")
-            if not isinstance(prompt_id, str) or not prompt_id or not isinstance(usage, dict):
-                continue
-            ts = _timestamp(envelope.get("timestamp"), fallback_ts)
-            if ts <= cutoff:
-                continue
-            incomplete = bool(
-                usage.get("usageIsIncomplete", usage.get("usage_is_incomplete", False))
-            )
-            elapsed = update.get("elapsed_ms", update.get("elapsedMs"))
-            elapsed_ms = (
-                int(elapsed) if _nonnegative_number(elapsed) and elapsed <= _MAX_COUNTER else None
-            )
-            model_usage = usage.get("modelUsage", usage.get("model_usage"))
-            turn_events: list[UsageEventPush] = []
-            if isinstance(model_usage, dict) and model_usage:
-                for model, row in model_usage.items():
-                    if isinstance(model, str) and model.strip():
-                        event = _usage_row(
-                            row,
-                            model=model.strip(),
-                            usage_incomplete=incomplete,
-                            session_id=session_id,
-                            prompt_id=prompt_id,
-                            account_id=account_id,
-                            ts=ts,
-                            cwd=cwd,
-                            elapsed_ms=elapsed_ms,
-                        )
-                        if event is not None:
-                            turn_events.append(event)
-            if not turn_events:
-                event = _usage_row(
-                    usage,
-                    model=current_model,
-                    usage_incomplete=incomplete,
-                    session_id=session_id,
-                    prompt_id=prompt_id,
-                    account_id=account_id,
-                    ts=ts,
-                    cwd=cwd,
-                    elapsed_ms=elapsed_ms,
+                prompt_id = update.get("prompt_id") or update.get("promptId")
+                usage = update.get("usage")
+                if not isinstance(prompt_id, str) or not prompt_id or not isinstance(usage, dict):
+                    continue
+                ts = _timestamp(envelope.get("timestamp"), fallback_ts)
+                if ts <= cutoff:
+                    continue
+                incomplete = bool(
+                    usage.get("usageIsIncomplete", usage.get("usage_is_incomplete", False))
                 )
-                if event is not None:
-                    turn_events.append(event)
-            events.extend(turn_events)
+                elapsed = update.get("elapsed_ms", update.get("elapsedMs"))
+                elapsed_ms = (
+                    int(elapsed)
+                    if _nonnegative_number(elapsed) and elapsed <= _MAX_COUNTER
+                    else None
+                )
+                model_usage = usage.get("modelUsage", usage.get("model_usage"))
+                turn_events: list[UsageEventPush] = []
+                if isinstance(model_usage, dict) and model_usage:
+                    for model, row in model_usage.items():
+                        if isinstance(model, str) and model.strip():
+                            event = _usage_row(
+                                row,
+                                model=model.strip(),
+                                usage_incomplete=incomplete,
+                                session_id=session_id,
+                                prompt_id=prompt_id,
+                                account_id=account_id,
+                                ts=ts,
+                                cwd=cwd,
+                                elapsed_ms=elapsed_ms,
+                            )
+                            if event is not None:
+                                turn_events.append(event)
+                if not turn_events:
+                    event = _usage_row(
+                        usage,
+                        model=current_model,
+                        usage_incomplete=incomplete,
+                        session_id=session_id,
+                        prompt_id=prompt_id,
+                        account_id=account_id,
+                        ts=ts,
+                        cwd=cwd,
+                        elapsed_ms=elapsed_ms,
+                    )
+                    if event is not None:
+                        turn_events.append(event)
+                events.extend(turn_events)
+            except Exception:
+                # An unterminated last line is still being written: the next
+                # cycle reads it again, so it is not counted as skipped.
+                skipped += line.endswith("\n")
+        if skipped:
+            logger.warning(
+                "Skipped %d unreadable record(s) in %s/%s", skipped, path_session_id, path.name
+            )
     return events

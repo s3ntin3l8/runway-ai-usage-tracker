@@ -12,7 +12,6 @@ Linux:   XDG autostart .desktop at ~/.config/autostart/runway-sidecar.desktop
 
 import pathlib
 import platform
-import subprocess
 import sys
 
 _SYSTEM = platform.system()
@@ -83,17 +82,18 @@ def _macos_install() -> None:
         executable_path=sys.executable,
         log_dir=str(_MACOS_LOG_DIR),
     )
+    _MACOS_PLIST_PATH.parent.mkdir(parents=True, exist_ok=True)
     _MACOS_PLIST_PATH.write_text(plist_content, encoding="utf-8")
 
 
 def _macos_remove() -> None:
-    """Unload the LaunchAgent and remove the plist file."""
-    if _MACOS_PLIST_PATH.exists():
-        subprocess.run(  # noqa: S603
-            ["launchctl", "unload", str(_MACOS_PLIST_PATH)],  # noqa: S607
-            check=False,
-        )
-        _MACOS_PLIST_PATH.unlink()
+    """Remove the LaunchAgent plist, so it is not loaded at the next login.
+
+    No ``launchctl unload``: when the tray was started by this LaunchAgent,
+    unloading stops the job that is running this code, so the app would exit
+    before the plist is deleted.
+    """
+    _MACOS_PLIST_PATH.unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------------------

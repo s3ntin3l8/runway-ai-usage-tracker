@@ -81,26 +81,72 @@ jobs:
 
   publish:
     needs: [guard, build]
-    # Publish whatever built — a single failed platform leg shouldn't hold back
-    # the rest of the rolling edge channel (sidecar-build's attest job still
-    # runs on a partial set) — but a failed guard must stop the force-tag +
-    # prerelease entirely (without the explicit guard check `!cancelled()`
-    # would still run publish when build was skipped because the guard failed).
-    # A partial build can ship only after attest uploaded a verified set.
-    if: ${{ !cancelled() && needs.guard.result == 'success' && needs.build.outputs.assets-ready == 'true' }}
+    # Publish whatever built: a failed or cancelled platform leg must not hold
+    # back the rest of the rolling channel. So this gate reads nothing from
+    # `build` (a cancelled leg left `assets-ready` unusable and skipped this job);
+    # the first step looks for the signed set itself, which sidecar-build's
+    # attest job uploads only after signing and verifying it.
+    # `!cancelled()` keeps a run cancelled as a whole from publishing, and the
+    # guard check stops the force-tag + prerelease when the guard failed.
+    if: ${{ always() && !cancelled() && needs.guard.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
+      actions: read  # list this run's artifacts
       contents: write
     steps:
+      - name: Look for the signed asset set
+        id: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=sidecar-release-assets" \
+            --jq '[.artifacts[] | select(.expired | not)] | length')
+          if [ "$count" -gt 0 ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No signed asset set in this run; the edge release is left unchanged."
+            echo "Nothing published: this run has no signed \`sidecar-release-assets\` set." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.assets.outputs.found == 'true'
 
       - name: Download signed asset set
+        if: steps.assets.outputs.found == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: sidecar-release-assets
           path: edge-dist
 
+      - name: Name the missing platforms
+        if: steps.assets.outputs.found == 'true'
+        run: |
+          python3 - edge-dist >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          import sys
+          from pathlib import Path
+
+          from scripts.sidecar_pkg import asset_names as names
+
+          dist = Path(sys.argv[1])
+          missing = []
+          for platform in names.PLATFORMS:
+              payload = names.payload_name(platform, names.EDGE_LABEL)
+              wanted = [
+                  payload,
+                  names.build_metadata_name(payload),
+                  names.installer_name(platform, names.EDGE_LABEL),
+              ]
+              if not all((dist / name).is_file() for name in wanted if name):
+                  missing.append(platform)
+          if missing:
+              print(f"Missing platforms: {', '.join(missing)}. Their previous edge assets stay.")
+              print(f"::warning::Partial edge build, missing: {', '.join(missing)}", file=sys.stderr)
+          else:
+              print("All platforms are in this edge build.")
+          EOF
+
       - name: Move rolling edge tag
+        if: steps.assets.outputs.found == 'true'
         # softprops/action-gh-release does not move an existing tag; force it to
         # this commit so the auto-attached source archive matches the binaries.
         run: |
@@ -108,6 +154,7 @@ jobs:
           git push -f origin edge
 
       - name: Publish to rolling edge prerelease
+        if: steps.assets.outputs.found == 'true'
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
           tag_name: edge
