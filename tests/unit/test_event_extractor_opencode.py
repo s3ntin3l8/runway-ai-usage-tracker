@@ -714,8 +714,9 @@ def test_v1_holds_back_in_flight_row_until_it_completes():
         (0, {"error": {"name": "APIError"}}),
         (0, {"finish": "stop"}),
         (3, {}),
+        (0, {"cost": 0.01}),
     ],
-    ids=["completed", "error", "finish", "tokens"],
+    ids=["completed", "error", "finish", "tokens", "cost"],
 )
 def test_v1_recent_row_with_a_settled_signal_is_sent(output, data):
     assert len(_extract([_v1_row("msg_a", _now_ms(), output, **data)])) == 1
