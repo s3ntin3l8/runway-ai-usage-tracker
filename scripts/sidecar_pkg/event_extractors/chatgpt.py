@@ -29,6 +29,8 @@ from app.core.source_apps import CODEX  # noqa: E402
 from app.models.schemas import UsageEventPush  # noqa: E402
 from scripts.sidecar_pkg import session_names  # noqa: E402
 
+logger = logging.getLogger("runway.sidecar.chatgpt")
+
 
 def _normalize_chatgpt_model(model: str) -> str:
     """Normalize a raw Codex model slug to a Runway model_id.
@@ -83,7 +85,9 @@ def parse_chatgpt_events(
 
     Each file is treated as one session. The model is tracked via turn_context
     records and applied to subsequent token_count events. Only token_count events
-    with non-None info (i.e. with actual usage data) are emitted.
+    with non-None info (i.e. with actual usage data) are emitted. Codex sometimes
+    writes a record again unchanged, so one whose cumulative total_token_usage
+    equals the previous record's in the same file is skipped.
 
     Filters to events with ts > since. Deduplicates by (file_stem, line_number)
     because Codex doesn't emit a stable per-message ID.
@@ -92,6 +96,7 @@ def parse_chatgpt_events(
     seen: set[str] = set()
 
     for fp in jsonl_paths:
+        skipped = 0
         try:
             session_id = fp.stem
             current_model = "unknown"
@@ -111,125 +116,143 @@ def parse_chatgpt_events(
             # until a later record changes it (fast mode toggled mid-session). None
             # until the first such record, so old logs without one stay unlabelled.
             current_tier: tuple[str, str] | None = None
+            # Cumulative usage of the last token_count record, including those
+            # older than `since`: a repeat leaves it unchanged.
+            previous_total: dict[str, Any] | None = None
             line_number = 0
-            with open(fp, encoding="utf-8") as f:
+            with open(fp, encoding="utf-8", errors="replace") as f:
                 for line in f:
                     line_number += 1
+                    # An unterminated last line is still being written: the next
+                    # cycle reads it again, so it is not counted as skipped.
+                    complete = line.endswith("\n")
                     line = line.strip()
                     if not line:
                         continue
                     try:
                         record = json.loads(line)
-                    except Exception:
-                        continue
+                        if not isinstance(record, dict):
+                            raise ValueError("not a JSON object")
+                        rec_type = record.get("type")
 
-                    rec_type = record.get("type")
+                        # Working dir + git branch come from the session_meta header.
+                        if rec_type == "session_meta":
+                            payload = record.get("payload", {})
+                            cwd = payload.get("cwd")
+                            if isinstance(cwd, str) and cwd:
+                                current_cwd = cwd
+                            git = payload.get("git") or {}
+                            branch = git.get("branch") if isinstance(git, dict) else None
+                            if isinstance(branch, str) and branch:
+                                current_branch = branch
+                            continue
 
-                    # Working dir + git branch come from the session_meta header.
-                    if rec_type == "session_meta":
+                        # Track current model from turn_context records. Model is
+                        # sticky (a turn_context that omits it inherits the last
+                        # one); effort is assigned unconditionally per turn_context
+                        # — see the current_effort comment above for why.
+                        if rec_type == "turn_context":
+                            payload = record.get("payload", {})
+                            m = payload.get("model") or payload.get("modelId")
+                            if isinstance(m, str) and m:
+                                current_model = m
+                            effort = payload.get("effort")
+                            current_effort = effort if isinstance(effort, str) and effort else None
+                            continue
+
+                        # Only process token_count event_msg records
+                        if rec_type != "event_msg":
+                            continue
                         payload = record.get("payload", {})
-                        current_cwd = payload.get("cwd") or current_cwd
-                        git = payload.get("git") or {}
-                        if isinstance(git, dict) and git.get("branch"):
-                            current_branch = git.get("branch")
-                        continue
+                        if payload.get("type") == "thread_settings_applied":
+                            settings = payload.get("thread_settings")
+                            if isinstance(settings, dict) and "service_tier" in settings:
+                                current_tier = _normalize_service_tier(settings["service_tier"])
+                            continue
+                        if payload.get("type") != "token_count":
+                            continue
 
-                    # Track current model from turn_context records. Model is
-                    # sticky (a turn_context that omits it inherits the last
-                    # one); effort is assigned unconditionally per turn_context
-                    # — see the current_effort comment above for why.
-                    if rec_type == "turn_context":
-                        payload = record.get("payload", {})
-                        m = payload.get("model") or payload.get("modelId")
-                        if m:
-                            current_model = m
-                        current_effort = payload.get("effort") or None
-                        continue
+                        info = payload.get("info")
+                        if not info:
+                            # token_count with null info — rate-limit-only record, skip
+                            continue
 
-                    # Only process token_count event_msg records
-                    if rec_type != "event_msg":
-                        continue
-                    payload = record.get("payload", {})
-                    if payload.get("type") == "thread_settings_applied":
-                        settings = payload.get("thread_settings")
-                        if isinstance(settings, dict) and "service_tier" in settings:
-                            current_tier = _normalize_service_tier(settings["service_tier"])
-                        continue
-                    if payload.get("type") != "token_count":
-                        continue
+                        # Parse timestamp
+                        ts_raw = record.get("timestamp") or record.get("ts")
+                        if not ts_raw:
+                            continue
+                        try:
+                            ts = datetime.fromisoformat(str(ts_raw).replace("Z", "+00:00"))
+                        except ValueError:
+                            continue
+                        total_usage = info.get("total_token_usage")
+                        repeated = total_usage is not None and total_usage == previous_total
+                        previous_total = total_usage
+                        if repeated:
+                            continue
+                        if ts <= since:
+                            continue
 
-                    info = payload.get("info")
-                    if not info:
-                        # token_count with null info — rate-limit-only record, skip
-                        continue
-
-                    # Parse timestamp
-                    ts_raw = record.get("timestamp") or record.get("ts")
-                    if not ts_raw:
-                        continue
-                    try:
-                        ts = datetime.fromisoformat(str(ts_raw).replace("Z", "+00:00"))
-                    except ValueError:
-                        continue
-                    if ts <= since:
-                        continue
-
-                    # Use last_token_usage for per-turn deltas (not cumulative totals).
-                    # OpenAI Responses API: input_tokens is inclusive of both
-                    # cached_input_tokens and cache_write_input_tokens — subtract both
-                    # for fresh-only input, matching Anthropic's column semantics.
-                    # (codex-rs/codex-api/src/sse/responses.rs's
-                    # parses_cache_write_token_usage test confirms this inclusive
-                    # accounting upstream.)
-                    last_usage = info.get("last_token_usage") or {}
-                    raw_input = int(last_usage.get("input_tokens", 0))
-                    tokens_cache_read = int(last_usage.get("cached_input_tokens", 0))
-                    tokens_cache_write = int(last_usage.get("cache_write_input_tokens", 0))
-                    tokens_input = max(0, raw_input - tokens_cache_read - tokens_cache_write)
-                    # reasoning_output_tokens is a subset of output_tokens
-                    # (total_tokens = input + output); the buckets are disjoint and
-                    # the server prices reasoning on top of output.
-                    tokens_reasoning = int(last_usage.get("reasoning_output_tokens", 0))
-                    tokens_output = max(
-                        0, int(last_usage.get("output_tokens", 0)) - tokens_reasoning
-                    )
-
-                    # Synthetic event_id: file stem + line number (stable across replays
-                    # as long as the file is not rewritten; Codex appends only)
-                    event_id = f"{session_id}|line_{line_number}"
-                    if event_id in seen:
-                        continue
-                    seen.add(event_id)
-
-                    events.append(
-                        UsageEventPush(
-                            provider_id="chatgpt",
-                            source_app=CODEX,
-                            account_id=account_id,
-                            event_id=event_id,
-                            ts=ts.isoformat(),
-                            model_id=_normalize_chatgpt_model(current_model),
-                            session_id=session_id,
-                            cwd=current_cwd,
-                            git_branch=current_branch,
-                            tokens_input=tokens_input,
-                            tokens_output=tokens_output,
-                            tokens_cache_read=tokens_cache_read,
-                            # input_tokens includes cache_write_input_tokens (same
-                            # inclusive accounting as cached_input_tokens, subtracted
-                            # above) — gpt-5.6/gpt-6 now have a published cache-write
-                            # rate in pricing_seed.py, so forward it instead of zeroing.
-                            tokens_cache_create=tokens_cache_write,
-                            tokens_reasoning=tokens_reasoning,
-                            stop_reason=None,  # not surfaced in token_count events
-                            tool_calls=0,
-                            effort=current_effort,
-                            service_tier=current_tier[0] if current_tier else None,
-                            speed=current_tier[1] if current_tier else None,
+                        # Use last_token_usage for per-turn deltas (not cumulative totals).
+                        # OpenAI Responses API: input_tokens is inclusive of both
+                        # cached_input_tokens and cache_write_input_tokens — subtract both
+                        # for fresh-only input, matching Anthropic's column semantics.
+                        # (codex-rs/codex-api/src/sse/responses.rs's
+                        # parses_cache_write_token_usage test confirms this inclusive
+                        # accounting upstream.)
+                        last_usage = info.get("last_token_usage") or {}
+                        raw_input = int(last_usage.get("input_tokens") or 0)
+                        tokens_cache_read = int(last_usage.get("cached_input_tokens") or 0)
+                        tokens_cache_write = int(last_usage.get("cache_write_input_tokens") or 0)
+                        tokens_input = max(0, raw_input - tokens_cache_read - tokens_cache_write)
+                        # reasoning_output_tokens is a subset of output_tokens
+                        # (total_tokens = input + output); the buckets are disjoint and
+                        # the server prices reasoning on top of output.
+                        tokens_reasoning = int(last_usage.get("reasoning_output_tokens") or 0)
+                        tokens_output = max(
+                            0, int(last_usage.get("output_tokens") or 0) - tokens_reasoning
                         )
-                    )
+
+                        # Synthetic event_id: file stem + line number (stable across replays
+                        # as long as the file is not rewritten; Codex appends only)
+                        event_id = f"{session_id}|line_{line_number}"
+                        if event_id in seen:
+                            continue
+
+                        events.append(
+                            UsageEventPush(
+                                provider_id="chatgpt",
+                                source_app=CODEX,
+                                account_id=account_id,
+                                event_id=event_id,
+                                ts=ts.isoformat(),
+                                model_id=_normalize_chatgpt_model(current_model),
+                                session_id=session_id,
+                                cwd=current_cwd,
+                                git_branch=current_branch,
+                                tokens_input=tokens_input,
+                                tokens_output=tokens_output,
+                                tokens_cache_read=tokens_cache_read,
+                                # input_tokens includes cache_write_input_tokens (same
+                                # inclusive accounting as cached_input_tokens, subtracted
+                                # above) — gpt-5.6/gpt-6 now have a published cache-write
+                                # rate in pricing_seed.py, so forward it instead of zeroing.
+                                tokens_cache_create=tokens_cache_write,
+                                tokens_reasoning=tokens_reasoning,
+                                stop_reason=None,  # not surfaced in token_count events
+                                tool_calls=0,
+                                effort=current_effort,
+                                service_tier=current_tier[0] if current_tier else None,
+                                speed=current_tier[1] if current_tier else None,
+                            )
+                        )
+                        seen.add(event_id)
+                    except Exception:
+                        skipped += complete
         except Exception:
-            continue
+            pass
+        if skipped:
+            logger.warning("Skipped %d unreadable record(s) in %s", skipped, fp.name)
 
     return events
 

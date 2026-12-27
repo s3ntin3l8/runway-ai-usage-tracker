@@ -85,8 +85,7 @@ export function SessionsBrowser({
   const q = useSessionsPaginated(providerId, accountId, {
     page,
     pageSize: PAGE_SIZE,
-    since: scope.range.since,
-    until: scope.range.until,
+    range: scope.range,
     project: project ?? null,
     model: model ?? null,
     branch: branch ?? null,

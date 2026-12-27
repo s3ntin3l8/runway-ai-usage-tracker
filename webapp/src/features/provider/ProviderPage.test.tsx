@@ -26,6 +26,7 @@ vi.mock('./SessionsBrowser', async () => {
   const { useProjectFilter } = await import('@/hooks/useProjectFilter');
   const { useModelFilter, useBranchFilter, useHideSubagents } = await import('@/hooks/useSessionFilters');
   const { useSessionsPaginated } = await import('./queries');
+  const { fixedRange } = await import('@/lib/timeRange');
   return {
     SessionsBrowser: ({ providerId, accountId }: { providerId: string; accountId: string }) => {
       const [project] = useProjectFilter();
@@ -35,7 +36,7 @@ vi.mock('./SessionsBrowser', async () => {
       useSessionsPaginated(providerId, accountId, {
         page: 0,
         pageSize: 25,
-        since: '2026-01-01',
+        range: fixedRange({ since: '2026-01-01', until: '2026-01-31' }),
         project: project ?? null,
         model: model ?? null,
         branch: branch ?? null,

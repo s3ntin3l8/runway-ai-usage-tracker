@@ -16,6 +16,7 @@ from slowapi.errors import RateLimitExceeded
 from starlette.responses import Response
 
 from app.api.routes import router as api_router
+from app.core.body_limit import MAX_REQUEST_BODY_BYTES
 from app.core.config import settings
 from app.core.db import init_db
 from app.core.encryption import EncryptionError
@@ -223,6 +224,7 @@ app = FastAPI(
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
+    max_body_size=MAX_REQUEST_BODY_BYTES,
 )
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore

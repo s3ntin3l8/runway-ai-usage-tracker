@@ -44,8 +44,7 @@ export function EventsTab({
   const q = useProviderEventsPage(providerId, accountId, {
     page,
     pageSize: PAGE_SIZE,
-    since: scope.range.since,
-    until: scope.range.until,
+    range: scope.range,
     enabled: active,
   });
 
