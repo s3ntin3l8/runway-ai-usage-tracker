@@ -26,8 +26,8 @@ describe('resolveScope', () => {
     expect(s.label).toBe('March 2026');
     expect(s.periodKey).toBe('2026-03');
     expect(s.isLiveMonth).toBe(false);
-    expect(s.range.since).toBe('2026-03-01T00:00:00.000Z');
-    expect(s.range.until).toBe('2026-04-01T00:00:00.000Z');
+    expect(s.range.resolve().since).toBe('2026-03-01T00:00:00.000Z');
+    expect(s.range.resolve().until).toBe('2026-04-01T00:00:00.000Z');
   });
 
   it('marks a span of the live calendar month', () => {
@@ -63,8 +63,8 @@ describe('resolveScope', () => {
     expect(s.label).toBe('Last 30 days');
     expect(s.isLiveMonth).toBe(false);
     expect(s.periodKey).toBeUndefined();
-    expect(s.range.until).toBe('2026-06-14T12:00:00.000Z');
-    expect(s.range.since).toBe('2026-05-15T12:00:00.000Z');
+    expect(s.range.resolve().until).toBe('2026-06-14T12:00:00.000Z');
+    expect(s.range.resolve().since).toBe('2026-05-15T12:00:00.000Z');
   });
 
   it('resolves a custom range without a month periodKey', () => {
@@ -72,8 +72,8 @@ describe('resolveScope', () => {
     expect(s.label).toBe('Jun 1 – Jun 15');
     expect(s.periodKey).toBeUndefined();
     expect(s.isLiveMonth).toBe(false);
-    expect(s.range.since).toBe('2026-06-01T00:00:00.000Z');
-    expect(s.range.until).toBe('2026-06-16T00:00:00.000Z');
+    expect(s.range.resolve().since).toBe('2026-06-01T00:00:00.000Z');
+    expect(s.range.resolve().until).toBe('2026-06-16T00:00:00.000Z');
   });
 
   it('keeps the resolved value so widgets can re-serialize it', () => {
