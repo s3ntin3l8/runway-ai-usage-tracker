@@ -146,6 +146,7 @@ class KimiCodingCollector(BaseCollector):
         if not strategies:
             return await super().collect(client)
 
+        self._request_failed = False
         cards: dict[tuple[str | None, str | None], dict[str, Any]] = {}
         tier: str | None = None
         best_error: dict[str, Any] | None = None
@@ -155,11 +156,15 @@ class KimiCodingCollector(BaseCollector):
                 results = await method(client)
             except Exception as e:
                 logger.warning("Kimi Coding strategy %s failed: %s", s_id, e)
+                self._request_failed = True
                 await asyncio.to_thread(self._record_strategy_error, e)
                 continue
 
             if self._is_error_result(results):
+                # An empty result is a strategy with no credential (request
+                # failures flag themselves); an error card is a failed one.
                 if results:
+                    self._request_failed = True
                     err_card = results[0]
                     prio = self.ERROR_PRIORITY.get(err_card.get("error_type", "unknown"), 0)
                     best_prio = (
@@ -403,6 +408,7 @@ class KimiCodingCollector(BaseCollector):
                 client, "GET", endpoint, headers=headers, timeout=10.0
             )
         except (httpx.RequestError, ValueError):
+            self._request_failed = True
             return []
 
         if resp.status_code == 401 and not is_cli:
@@ -415,11 +421,13 @@ class KimiCodingCollector(BaseCollector):
                 )
             ]
         if resp.status_code != 200:
+            self._request_failed = True
             return []
 
         try:
             data = resp.json()
         except ValueError:
+            self._request_failed = True
             return []
         cards = self._parse_code_api_response(data, input_source)
         me = await self._fetch_code_api_me(client, base, headers)
@@ -619,18 +627,25 @@ class KimiCodingCollector(BaseCollector):
             # Non-fatal: the strategy may still build cards from the other
             # web calls, or degrade to an error card downstream.
             logger.debug("Kimi web GetUsages failed", exc_info=True)
+        if not usage_answered:
+            self._request_failed = True
 
         # Enrichment: subscription stats (accurate 5h/weekly ratios, monthly pool).
         stats_data: dict[str, Any] = {}
+        stats_answered = False
         try:
             resp = await http_request_with_retry(
                 client, "POST", _SUBSCRIPTION_STATS_URL, headers=headers, json={}, timeout=10.0
             )
             if resp.status_code == 200:
                 stats_data = resp.json()
+                stats_answered = True
         except (httpx.RequestError, ValueError, KeyError, TypeError):
             # Enrichment only — GetUsages counts still stand on their own.
             logger.debug("Kimi web GetSubscriptionStats failed", exc_info=True)
+        if not stats_answered:
+            # The monthly pool cards come from this call alone.
+            self._request_failed = True
 
         # Enrichment: subscription (plan title -> tier, goods version -> which
         # windows are active). Never fatal.

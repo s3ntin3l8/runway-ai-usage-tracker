@@ -416,6 +416,16 @@ class OllamaCollector(BaseCollector):
         api_key = await self._get_api_key()
         if not api_key:
             return []  # No API key — base collector falls through to ``web``.
+        cards = await self._fetch_ollama_api(client, api_key)
+        if not cards and not self._no_monthly_cap:
+            # The web fallback cannot report this path's allowance card.
+            self._request_failed = True
+        return cards
+
+    async def _fetch_ollama_api(
+        self, client: httpx.AsyncClient, api_key: str
+    ) -> list[dict[str, Any]]:
+        """The requests behind ``_get_ollama_api``."""
         headers = {
             "Authorization": f"Bearer {api_key}",
             "Accept": "application/json",
@@ -1036,6 +1046,9 @@ class OllamaCollector(BaseCollector):
                 timeout=self.TIMEOUT_SECONDS,
                 follow_redirects=True,
             )
+            if resp.status_code != 200:
+                # The dashboard fallback has no session or weekly meters.
+                self._request_failed = True
             if resp.status_code == 200:
                 cards = self._parse_html(resp.text)
             elif resp.status_code in (401, 403):
@@ -1045,6 +1058,7 @@ class OllamaCollector(BaseCollector):
                 logger.debug(f"Ollama fetch failed with status {resp.status_code} at {resp.url}")
         except Exception as e:
             logger.debug(f"Ollama fetch error: {e}")
+            self._request_failed = True
 
         if not cards:
             # The settings page no longer carries the quota: read it from the dashboard.

@@ -48,7 +48,9 @@ snapshots independently: server collectors reconcile after a fresh complete
 response, and sidecars include `completed_providers` with each ingest cycle.
 Cards omitted from a complete snapshot are removed from that producer's live
 contribution; snapshots from cached, skipped, failed or partial cycles remove
-nothing. A failure marks retained last-good cards stale after an hour. A
+nothing. A server collector also reports a partial snapshot when a request that
+can leave a card out of the result failed, even though other cards were read. A
+failure marks retained last-good cards stale after an hour. A
 per-source contribution table lets one producer reconcile without removing
 another producer's card for the same provider and account. Server-side accounts
 that disappear from the active collector set are treated like skipped

@@ -104,6 +104,9 @@ class BaseCollector(ABC):
     CREDENTIALS_KEYED_BY_ACCOUNT_ID: bool = False
     # Concrete collectors must opt in after verifying they report full snapshots.
     COMPLETE_SNAPSHOT: bool = False
+    # Set when a request whose failure can leave a card out of the result failed
+    # during the current cycle. ``collect`` clears it; overrides must too.
+    _request_failed: bool = False
     # The email the provider itself reported for the credential used by the latest request
     # (``None`` when it did not say). A collector may report it for a second credential it
     # also uses (Ollama: the session cookie behind an API-key card), since what the server
@@ -133,7 +136,7 @@ class BaseCollector(ABC):
         that return full snapshots set ``COMPLETE_SNAPSHOT = True``; override
         this method when completeness depends on the result.
         """
-        return self.COMPLETE_SNAPSHOT
+        return self.COMPLETE_SNAPSHOT and not self._request_failed
 
     # Subclasses may declare their available strategies as an ordered dict:
     # { "strategy_id": ("Human-Readable Label", "_method_name") }
@@ -293,6 +296,7 @@ class BaseCollector(ABC):
         Enrichment: Strategies marked with {"enrich": True} run AFTER primary success
         and merge their data into primary results instead of replacing them.
         """
+        self._request_failed = False
         try:
             dynamic_strategies = self.resolve_strategies()
             best_error_card = None
