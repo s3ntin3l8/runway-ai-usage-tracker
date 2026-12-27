@@ -28,6 +28,7 @@ describe('quotaWindowRange', () => {
     expect(range('session', null)).toBeNull();
     expect(range('session', 'soon')).toBeNull();
     expect(range('weekly_sonnet', '2026-06-08T12:00:00Z')).toBeNull();
+    expect(quotaWindowRange(limitCard({ window_type: undefined }))).toBeNull();
   });
 });
 
