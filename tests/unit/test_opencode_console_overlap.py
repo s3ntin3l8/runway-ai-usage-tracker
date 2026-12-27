@@ -318,7 +318,7 @@ class TestCollectorSwap:
         assert _progress(engine) == (BACKFILL, COVERED)
         with Session(engine) as s:
             state = s.get(OpenCodeConsoleState, ACCOUNT)
-            assert (state.last_outcome, state.hole_start_ms) == ("ok", 0)
+            assert (state.last_outcome, state.holes_json) == ("ok", "[]")
 
     async def test_a_first_read_cut_short_by_the_cap_backfills_the_rest(self, engine, monkeypatch):
         monkeypatch.setattr(console, "MAX_PAGES", 1)

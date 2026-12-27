@@ -42,6 +42,10 @@ def item(request_id="req_1", *, started=NOW_MS - 60_000, finished=None, **overri
     return {**base, **overrides}
 
 
+def holes(state):
+    return console.coverage_mod.holes_of(state)
+
+
 class TestMapping:
     def test_a_finished_go_request_becomes_a_message_event(self):
         event = console.event_from_item(item(), "a@example.com")
@@ -416,7 +420,7 @@ class TestRestartPoint:
             "opencode-console|a",
             "opencode-console|pre-failure",
         }
-        assert (state.hole_start_ms, state.hole_end_ms) == (t0 + 30_000, t0 + 3_600_000)
+        assert holes(state) == ((t0 + 30_000, t0 + 3_600_000),)
         assert since_of(calls)[-1] == t0 - 5000 - console.OVERLAP_MS
         assert state.covered_since_ms == NOW_MS - console.RETENTION_MS
 
@@ -443,8 +447,8 @@ class TestRestartPoint:
             monkeypatch.setattr(console.time, "time", lambda: later)
             await console.collect_account(client, FakeCollector())
         state = stored(engine)[1]
-        assert state.hole_start_ms == t0 + console.coverage_mod.FRESH_SECONDS * 1000
-        assert state.hole_end_ms == int(later * 1000)
+        start = t0 + console.coverage_mod.FRESH_SECONDS * 1000
+        assert holes(state) == ((start, int(later * 1000)),)
 
     async def test_an_unexpected_error_still_ends_coverage(self, engine):
         async with client_for({None: {"items": [item("a", started=NOW_MS - 5000)]}}, []) as client:

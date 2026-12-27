@@ -21,7 +21,7 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import ColumnElement, and_, delete, func, not_, or_
+from sqlalchemy import ColumnElement, and_, case, delete, func, not_, or_
 from sqlmodel import Session, col, select
 
 from app.models.db import CredentialSource, OpenCodeConsoleState, ProviderConfig, UsageEvent
@@ -30,6 +30,7 @@ from app.services.account_identity import canonical_account_id
 
 PROVIDER_ID = coverage_mod.PROVIDER_ID
 RETENTION_MS = 30 * 24 * 3600 * 1000
+_HOLES_PER_CASE = 400
 
 
 @dataclass
@@ -60,19 +61,32 @@ def _dt(ms: int) -> datetime:
     return datetime.fromtimestamp(ms / 1000, tz=UTC)
 
 
+def _in_any_hole(holes: coverage_mod.Holes) -> ColumnElement[bool]:
+    """``ts`` falls inside one of ``holes``."""
+    terms = []
+    for start, end in holes:
+        # ``end == 0`` is a hole that has not recovered: open-ended.
+        after = col(UsageEvent.ts) > _dt(start)
+        terms.append(and_(after, col(UsageEvent.ts) < _dt(end)) if end else after)
+    # A flat chain of a thousand terms is more than SQLite's expression depth allows, and
+    # SQLAlchemy flattens nested ``or_``; a ``CASE`` per chunk keeps each chain short.
+    return or_(
+        *(
+            case((or_(*terms[i : i + _HOLES_PER_CASE]), 1), else_=0) == 1
+            for i in range(0, len(terms), _HOLES_PER_CASE)
+        )
+    )
+
+
 def sidecar_go_where(
-    account_id: str, from_ms: int, to_ms: int, hole: tuple[int, int] = (0, 0)
+    account_id: str, from_ms: int, to_ms: int, holes: coverage_mod.Holes = ()
 ) -> list[ColumnElement[bool]]:
     """The exact rows a backfill replaces: this account's sidecar-reported Go-tier ``opencode``
-    events in ``[from_ms, to_ms)``, bar the account's ``hole`` (a stretch the console skipped on
+    events in ``[from_ms, to_ms)``, bar the account's ``holes`` (stretches the console skipped on
     purpose, whose sidecar rows stay). Never the console's own rows, Zen rows or another account."""
     clauses: list[ColumnElement[bool]] = []
-    if hole[0]:
-        # ``hole_end == 0`` is a hole that has not recovered: open-ended.
-        in_hole = col(UsageEvent.ts) > _dt(hole[0])
-        if hole[1]:
-            in_hole = and_(in_hole, col(UsageEvent.ts) < _dt(hole[1]))
-        clauses.append(not_(in_hole))
+    if holes:
+        clauses.append(not_(_in_any_hole(holes)))
     return clauses + [
         col(UsageEvent.provider_id) == PROVIDER_ID,
         col(UsageEvent.account_id) == account_id,
@@ -119,7 +133,7 @@ def plan_for_state(
     if state.covered_since_ms <= floor:
         return None  # the console already covers the whole retention
     where = sidecar_go_where(
-        state.account_id, floor, state.covered_since_ms, (state.hole_start_ms, state.hole_end_ms)
+        state.account_id, floor, state.covered_since_ms, coverage_mod.holes_of(state)
     )
     events, tokens, cost, oldest = session.execute(
         select(
@@ -183,12 +197,12 @@ def apply_opencode_console_overlap(
 
 
 def replace_sidecar_window(
-    session: Session, account_id: str, from_ms: int, to_ms: int, hole: tuple[int, int] = (0, 0)
+    session: Session, account_id: str, from_ms: int, to_ms: int, holes: coverage_mod.Holes = ()
 ) -> tuple[int, set[tuple[str, str]]]:
     """Delete the account's sidecar Go-tier rows in ``[from_ms, to_ms)``; the caller commits and
     rebuilds rollups. Returns the count and the ``(provider, account)`` pairs touched."""
     result = session.execute(
-        delete(UsageEvent).where(*sidecar_go_where(account_id, from_ms, to_ms, hole))
+        delete(UsageEvent).where(*sidecar_go_where(account_id, from_ms, to_ms, holes))
     )
     deleted = int(getattr(result, "rowcount", 0) or 0)
     return deleted, ({(PROVIDER_ID, account_id)} if deleted else set())

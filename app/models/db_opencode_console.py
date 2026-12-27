@@ -12,8 +12,11 @@ class OpenCodeConsoleState(SQLModel, table=True):  # type: ignore[call-arg]
     # Start (epoch ms) of the window the console log has covered since the first good cycle. The
     # sidecar's own events from before it are not in the console and stay.
     covered_since_ms: int = 0
-    # A stretch (epoch ms) inside that window the console did not read: the sidecar kept its
-    # events while the account was failing or the server was down. 0 means none.
+    # Stretches inside that window the console did not read (the sidecar kept its events while the
+    # account was failing or the server was down): a JSON list of ``[start_ms, end_ms]``, oldest
+    # first, ``end_ms`` 0 while not yet recovered. Read it with ``coverage.holes_of``.
+    holes_json: str | None = None
+    # The single hole of earlier releases; read only while ``holes_json`` is NULL.
     hole_start_ms: int = 0
     hole_end_ms: int = 0
     # Set by the Data Health fixer ``opencode_console_overlap`` (or a first read the page cap cut
