@@ -13,6 +13,7 @@ import struct
 import subprocess
 import sys
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -216,8 +217,19 @@ class TestEmptyLock:
     def test_a_lock_removed_while_being_read_is_claimed(self, lock, monkeypatch):
         """The holder exits between our failed create and our read."""
         lock.pid.touch()
-        monkeypatch.setattr(pid_http.time, "sleep", lambda _: lock.pid.unlink())
+        read_text = Path.read_text
+        removed: list[Path] = []
+
+        def vanish(path, *args, **kwargs):
+            if path == lock.pid and not removed:
+                removed.append(path)
+                path.unlink()
+            return read_text(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "read_text", vanish)
+        monkeypatch.setattr(pid_http.time, "sleep", lambda _: pytest.fail("waited"))
         assert sidecar.write_pid_file() is True
+        assert removed == [lock.pid]
         _assert_ours(lock)
 
 
