@@ -43,7 +43,8 @@ def settings(monkeypatch):
 def send(server, method, path, body=None, origin=True):
     port = server.server_address[1]
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
-    headers = {"Content-Type": "application/json"}
+    cookie = server.auth.session_cookie(port).split(";")[0]
+    headers = {"Content-Type": "application/json", "Cookie": cookie}
     if origin:
         headers["Origin"] = f"http://127.0.0.1:{port}"
     connection.request(

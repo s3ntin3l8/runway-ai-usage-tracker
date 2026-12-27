@@ -1,6 +1,5 @@
 import asyncio
 import logging
-from collections.abc import Sequence
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -20,6 +19,13 @@ from app.services import audit_log, auth_failures, source_controls
 from app.services.account_identity import (
     canonical_account_id,
 )
+from app.services.account_merge_journal import (
+    colliding_ids,
+    collision_keys,
+    delete_by_id,
+    identity_rows,
+    set_account_by_id,
+)
 from app.services.account_merges import (
     MERGE_MODELS,
     MergeJournal,
@@ -28,12 +34,12 @@ from app.services.account_merges import (
     preview_unmerge,
     record_account_merge,
     resolve_merged_account,
-    row_identity_keys,
     unmerge_account,
 )
 from app.services.collector_manager import manager
 from app.services.credential_tags import CredentialTagRepo
 from app.services.identity_lock import manual_config_lock
+from app.services.source_controls_rev import reserve_source_writes
 from app.services.token_cache import token_cache
 
 logger = logging.getLogger(__name__)
@@ -50,29 +56,27 @@ class _AccountMergeRequest(BaseModel):
 
 def _account_merge_rows(
     session: Session, provider_id: str, source_id: str, destination_id: str
-) -> list[tuple[Any, Sequence[Any], list[Any]]]:
-    """Load account scoped records and identify duplicate logical identities."""
-    result: list[tuple[Any, Sequence[Any], list[Any]]] = []
+) -> list[tuple[Any, list[int], list[int]]]:
+    """Per merged table: the source's row ids, and those that duplicate a
+    logical identity the destination already holds."""
+    result: list[tuple[Any, list[int], list[int]]] = []
     for model in MERGE_MODELS:
-        source = session.exec(
-            select(model).where(model.provider_id == provider_id, model.account_id == source_id)
-        ).all()
-        dest = session.exec(
-            select(model).where(
-                model.provider_id == provider_id, model.account_id == destination_id
+        source = identity_rows(
+            session, model, model.provider_id == provider_id, model.account_id == source_id
+        )
+        destination = (
+            identity_rows(
+                session,
+                model,
+                model.provider_id == provider_id,
+                model.account_id == destination_id,
             )
-        ).all()
-        keys = row_identity_keys(model)
-        # A row is colliding if any declared uniqueness identity matches.
-        collisions = []
-        for row in source:
-            if any(
-                tuple(getattr(row, name) for name in key)
-                in {tuple(getattr(candidate, name) for name in key) for candidate in dest}
-                for key in keys
-            ):
-                collisions.append(row)
-        result.append((model, source, collisions))
+            if source and collision_keys(model)
+            else []
+        )
+        result.append(
+            (model, [row.id for row in source], colliding_ids(model, source, destination))
+        )
     return result
 
 
@@ -188,6 +192,9 @@ async def apply_provider_account_merge(
         raise HTTPException(status_code=400, detail="Source and destination must differ")
 
     def _merge_rows() -> Any:
+        # First statement: this transaction reads and then writes, and a commit
+        # by anyone else in between would fail it with "database is locked".
+        reserve_source_writes(session)
         _reject_merged_away_accounts(session, body.provider_id, source_id, destination_id)
         if (
             source_id == "default" or destination_id == "default"
@@ -227,16 +234,11 @@ async def apply_provider_account_merge(
         # are recorded by id: once a row sits under the destination it cannot be
         # told apart from the destination's own row.
         journal = MergeJournal()
-        for model, rows, dupes in tables:
-            duplicate_ids = {row.id for row in dupes}
-            moved_ids: list[int] = []
-            for row in rows:
-                if row.id in duplicate_ids:
-                    session.delete(row)
-                else:
-                    row.account_id = destination_id
-                    if row.id is not None:
-                        moved_ids.append(row.id)
+        for model, source_ids, duplicate_ids in tables:
+            duplicates = set(duplicate_ids)
+            moved_ids = [row_id for row_id in source_ids if row_id not in duplicates]
+            delete_by_id(session, model, duplicate_ids)
+            set_account_by_id(session, model, moved_ids, destination_id)
             journal.rows[model.__tablename__] = moved_ids
         # Rollups are derived from UsageEvent. Rebuild both account views after
         # moving/deduplicating authoritative events instead of editing rollups.
@@ -254,13 +256,13 @@ async def apply_provider_account_merge(
                 row.account_id = destination_id
                 journal.credential_sources.append(row.source_id)
         if source_id != "default":
-            for row in CredentialTagRepo.list_for_account_provider(
+            for tag in CredentialTagRepo.list_for_account_provider(
                 session, provider_id=body.provider_id
             ):
-                if row.account_id == source_id:
-                    row.account_id = destination_id
-                    if row.id is not None:
-                        journal.credential_tags.append(row.id)
+                if tag.account_id == source_id:
+                    tag.account_id = destination_id
+                    if tag.id is not None:
+                        journal.credential_tags.append(tag.id)
         src = session.exec(
             select(ProviderConfig).where(
                 ProviderConfig.provider_id == body.provider_id,

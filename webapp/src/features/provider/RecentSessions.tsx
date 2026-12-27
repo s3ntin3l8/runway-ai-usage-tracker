@@ -11,7 +11,8 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { buildSidecarNameMap, sidecarLabel, useSidecars } from '@/features/fleet/queries';
 import { formatCost, formatCount, formatDuration, formatTokens, timeAgo } from '@/lib/format';
 import { shortSessionId } from '@/lib/sessionId';
-import { useProviderRecentSessions, type DateRange } from './queries';
+import { useProviderRecentSessions } from './queries';
+import type { QueryRange } from '@/lib/timeRange';
 import { sessionCachePct, sessionCost, sessionTokens } from './sessionMetrics';
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -102,7 +103,7 @@ export function RecentSessions({
   providerId: string;
   accountId: string;
   // Follows the shared time-range picker when provided.
-  range?: DateRange;
+  range?: QueryRange;
   // Display label for the selected range (appended to the heading).
   label?: string;
   excludeCache?: boolean;

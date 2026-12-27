@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { useProjectFilter } from '@/hooks/useProjectFilter';
 import { useBranchFilter, useModelFilter } from '@/hooks/useSessionFilters';
-import { useSessionFilterOptions, type DateRange } from '@/features/provider/queries';
+import { useSessionFilterOptions } from '@/features/provider/queries';
+import type { QueryRange } from '@/lib/timeRange';
 import { cn } from '@/lib/cn';
 import { Input } from './Input';
 
@@ -25,7 +26,7 @@ export function SessionOptionFilter({
   kind: 'model' | 'branch';
   providerId: string;
   accountId: string;
-  range?: DateRange;
+  range?: QueryRange;
 }) {
   const copy = COPY[kind];
   // Both hooks run on every render (stable order); `kind` only picks the value.

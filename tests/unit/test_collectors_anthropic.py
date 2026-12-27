@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import json
-from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, MagicMock, mock_open, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
@@ -14,11 +12,19 @@ from app.services.collectors.anthropic import AnthropicCollector
 from tests.fixtures.mock_data import ANTHROPIC_OAUTH_LIMITS_RESPONSE
 
 
+def _web_cookie_only(value: str):
+    """A token cache holding a claude.ai session cookie and nothing else."""
+
+    async def get_token(provider, key, account_id=None):
+        return value if key == "cookie_sessionKey" else None
+
+    return get_token
+
+
 class TestAnthropicCollector:
     """Test suite for Anthropic (Claude) collector."""
 
     @pytest.mark.asyncio
-    @pytest.mark.skip(reason="browser-cookie / local fallback moved to sidecar")
     async def test_collect_oauth_success(self, mock_http_client, mock_anthropic_oauth_response):
         """Test successful OAuth API collection."""
         collector = AnthropicCollector()
@@ -36,10 +42,6 @@ class TestAnthropicCollector:
             ),
         ):
             with (
-                patch(
-                    "app.services.collectors.anthropic_web.get_claude_session_cookie",
-                    return_value=None,
-                ),
                 patch.object(collector, "_get_valid_token", return_value="test_token"),
             ):
                 result = await collector.collect(mock_http_client)
@@ -88,9 +90,8 @@ class TestAnthropicCollector:
         mock_get_token.assert_awaited_once_with("anthropic", "refresh_token", account_id="acc_a")
 
     @pytest.mark.asyncio
-    @pytest.mark.skip(reason="local strategy moved to sidecar")
     async def test_collect_oauth_401_fallback(self, mock_http_client):
-        """Test fallback to local logs when OAuth token is invalid (401)."""
+        """A rejected OAuth token with no other strategy ends in an error card."""
         collector = AnthropicCollector()
 
         # Mock 401 response using request()
@@ -105,15 +106,7 @@ class TestAnthropicCollector:
             ),
         ):
             with (
-                patch(
-                    "app.services.collectors.anthropic_web.get_claude_session_cookie",
-                    return_value=None,
-                ),
                 patch.object(collector, "_get_valid_token", return_value="invalid_token"),
-                patch(
-                    "app.services.collectors.anthropic_local.glob.glob",
-                    return_value=[],
-                ),
             ):
                 result = await collector.collect(mock_http_client)
 
@@ -286,7 +279,6 @@ class TestAnthropicCollector:
         assert any(card.get("data_source") == "api" for card in result)
 
     @pytest.mark.asyncio
-    @pytest.mark.skip(reason="browser-cookie / local fallback moved to sidecar")
     async def test_collect_web_api_fallback(
         self,
         mock_http_client,
@@ -333,8 +325,8 @@ class TestAnthropicCollector:
         ):
             with (
                 patch(
-                    "app.services.collectors.anthropic_web.get_claude_session_cookie",
-                    return_value="sk-ant-session123",
+                    "app.services.collectors.anthropic_web.token_cache.get_token",
+                    AsyncMock(side_effect=_web_cookie_only("sk-ant-session123")),
                 ),
                 patch.object(collector, "_get_valid_token", return_value="invalid_token"),
             ):
@@ -355,237 +347,6 @@ class TestAnthropicCollector:
         assert all(card.get("reset") not in ("—", None) for card in result), (
             "reset human-delta should be non-empty when reset_at is populated"
         )
-
-    @pytest.mark.asyncio
-    @pytest.mark.skip(reason="local strategy moved to sidecar")
-    async def test_collect_enhanced_local_no_fallback(self, mock_http_client):
-        """Enrichment does not act as fallback when OAuth and Web API fail."""
-        collector = AnthropicCollector()
-
-        # Mock OAuth failure - OAuth uses request() not get()
-        oauth_response = MagicMock(spec=httpx.Response)
-        oauth_response.status_code = 401
-        mock_http_client.request.return_value = oauth_response
-
-        # Mock no web cookie
-        with (
-            patch(
-                "app.services.credential_provider.CredentialProvider.get_claude_token",
-                return_value="invalid_token",
-            ),
-        ):
-            with (
-                patch(
-                    "app.services.collectors.anthropic_web.get_claude_session_cookie",
-                    return_value=None,
-                ),
-                patch.object(collector, "_get_valid_token", return_value="invalid_token"),
-            ):
-                # Mock local log data with all token types (correct JSONL field names)
-                log_data = [
-                    json.dumps(
-                        {
-                            "type": "assistant",
-                            "timestamp": datetime.now(UTC).isoformat(),
-                            "message": {
-                                "id": "msg_1",
-                                "requestId": "req_1",
-                                "usage": {
-                                    "input_tokens": 1000,
-                                    "output_tokens": 500,
-                                    "cache_read_input_tokens": 2000,
-                                    "cache_creation_input_tokens": 100,
-                                },
-                            },
-                        }
-                    )
-                    + "\n",
-                    json.dumps(
-                        {
-                            "type": "assistant",
-                            "timestamp": datetime.now(UTC).isoformat(),
-                            "message": {
-                                "id": "msg_2",
-                                "requestId": "req_2",
-                                "usage": {
-                                    "input_tokens": 500,
-                                    "output_tokens": 200,
-                                    "cache_read_input_tokens": 0,
-                                    "cache_creation_input_tokens": 0,
-                                },
-                            },
-                        }
-                    )
-                    + "\n",
-                ]
-
-                with (
-                    patch("builtins.open", mock_open(read_data="".join(log_data))),
-                    patch(
-                        "app.services.collectors.anthropic_local.glob.glob",
-                        return_value=["/fake/path/test.jsonl"],
-                    ),
-                    patch("os.path.isdir", return_value=True),
-                    patch.object(collector, "_strategy_cli_pty", return_value=[]),
-                ):
-                    result = await collector.collect(mock_http_client)
-
-        # Error card remains; enrichment does not promote fallback
-        assert isinstance(result, list)
-        assert len(result) == 1
-        assert result[0]["remaining"] == "ERR"
-
-    @pytest.mark.skip(reason="local strategy moved to sidecar")
-    def test_get_claude_local_enhanced_sync_dedup(self, tmp_path):
-        """Test deduplication of streaming chunks in local logs."""
-        collector = AnthropicCollector()
-
-        # Mock local log data with duplicate messages (streaming chunks)
-        log_data = [
-            json.dumps(
-                {
-                    "type": "assistant",
-                    "timestamp": datetime.now(UTC).isoformat(),
-                    "message": {
-                        "id": "msg_dup",
-                        "requestId": "req_dup",
-                        "usage": {
-                            "input_tokens": 1000,
-                            "output_tokens": 500,
-                            "cache_read_input_tokens": 0,
-                            "cache_creation_input_tokens": 0,
-                        },
-                    },
-                }
-            )
-            + "\n",
-            json.dumps(
-                {
-                    "type": "assistant",
-                    "timestamp": datetime.now(UTC).isoformat(),
-                    "message": {
-                        "id": "msg_dup",  # Same ID - should be deduplicated
-                        "requestId": "req_dup",  # Same requestId
-                        "usage": {
-                            "input_tokens": 1000,
-                            "output_tokens": 500,
-                            "cache_read_input_tokens": 0,
-                            "cache_creation_input_tokens": 0,
-                        },
-                    },
-                }
-            )
-            + "\n",
-        ]
-
-        with (
-            patch("builtins.open", mock_open(read_data="".join(log_data))),
-            patch(
-                "app.services.collectors.anthropic_local.glob.glob",
-                return_value=["/fake/path/test.jsonl"],
-            ),
-            patch("os.path.isdir", return_value=True),
-        ):
-            result = collector._get_claude_local_enhanced_sync()
-
-        # Should deduplicate - only count once
-        assert isinstance(result, list)
-        assert len(result) == 2  # session + weekly
-        by_wt = {r["window_type"]: r for r in result}
-        sess = by_wt["session"]
-        # Should only show 1500 tokens (not 3000 from duplicate)
-        assert sess["msgs"] == 1
-        assert sess["token_usage"]["input"] == 1000
-        assert sess["token_usage"]["output"] == 500
-        week = by_wt["weekly"]
-        assert week["msgs"] == 1
-
-    @pytest.mark.asyncio
-    @pytest.mark.skip(reason="local strategy moved to sidecar")
-    async def test_collect_multi_config_dirs(self, mock_http_client):
-        """Test scanning multiple config directories via CLAUDE_CONFIG_DIR."""
-        collector = AnthropicCollector()
-
-        # Mock OAuth failure - OAuth uses request() not get()
-        oauth_response = MagicMock(spec=httpx.Response)
-        oauth_response.status_code = 401
-        mock_http_client.request.return_value = oauth_response
-
-        with (
-            patch(
-                "app.services.credential_provider.CredentialProvider.get_claude_token",
-                return_value="invalid_token",
-            ),
-        ):
-            with (
-                patch(
-                    "app.services.collectors.anthropic_web.get_claude_session_cookie",
-                    return_value=None,
-                ),
-                patch.object(collector, "_get_valid_token", return_value="invalid_token"),
-                patch.dict("os.environ", {"CLAUDE_CONFIG_DIR": "/path1,/path2"}),
-                patch("os.path.isdir", return_value=True),
-                patch.object(collector, "_strategy_cli_pty", return_value=[]),
-                patch("app.services.collectors.anthropic_local.glob.glob") as mock_glob,
-            ):
-                # Return files from both paths
-                def glob_side_effect(pattern, **kwargs):
-                    if "/path1" in pattern:
-                        return ["/path1/projects/file1.jsonl"]
-                    if "/path2" in pattern:
-                        return ["/path2/projects/file2.jsonl"]
-                    return []
-
-                mock_glob.side_effect = glob_side_effect
-
-                # Mock file contents
-                log_data_1 = (
-                    json.dumps(
-                        {
-                            "type": "assistant",
-                            "timestamp": datetime.now(UTC).isoformat(),
-                            "message": {
-                                "id": "msg_1",
-                                "requestId": "req_1",
-                                "usage": {
-                                    "input_tokens": 1000,
-                                    "output_tokens": 500,
-                                },
-                            },
-                        }
-                    )
-                    + "\n"
-                )
-
-                log_data_2 = (
-                    json.dumps(
-                        {
-                            "type": "assistant",
-                            "timestamp": datetime.now(UTC).isoformat(),
-                            "message": {
-                                "id": "msg_2",
-                                "requestId": "req_2",
-                                "usage": {
-                                    "input_tokens": 500,
-                                    "output_tokens": 200,
-                                },
-                            },
-                        }
-                    )
-                    + "\n"
-                )
-
-                def open_side_effect(path, **kwargs):
-                    if "file1" in path:
-                        return mock_open(read_data=log_data_1)()
-                    return mock_open(read_data=log_data_2)()
-
-                with patch("builtins.open", side_effect=open_side_effect):
-                    result = await collector.collect(mock_http_client)
-
-        # Should aggregate from both directories
-        assert isinstance(result, list)
-        assert len(result) == 1
 
     def test_extract_identity_from_oauth(self):
         """Test identity extraction from OAuth API response."""
@@ -662,7 +423,6 @@ class TestAnthropicCollector:
         )
 
     @pytest.mark.asyncio
-    @pytest.mark.skip(reason="browser-cookie / local fallback moved to sidecar")
     async def test_collect_oauth_with_identity_in_detail(self, mock_http_client):
         """Test that OAuth response includes identity in detail field."""
         collector = AnthropicCollector()
@@ -682,10 +442,6 @@ class TestAnthropicCollector:
             ),
         ):
             with (
-                patch(
-                    "app.services.collectors.anthropic_web.get_claude_session_cookie",
-                    return_value=None,
-                ),
                 patch.object(collector, "_get_valid_token", return_value="test_token"),
             ):
                 result = await collector.collect(mock_http_client)
@@ -699,7 +455,6 @@ class TestAnthropicCollector:
         assert "[OAuth]" in detail
 
     @pytest.mark.asyncio
-    @pytest.mark.skip(reason="browser-cookie / local fallback moved to sidecar")
     async def test_collect_web_api_with_identity(self, mock_http_client):
         """Test that Web API response includes identity in detail field."""
         collector = AnthropicCollector()
@@ -748,8 +503,8 @@ class TestAnthropicCollector:
         ):
             with (
                 patch(
-                    "app.services.collectors.anthropic_web.get_claude_session_cookie",
-                    return_value="session_key",
+                    "app.services.collectors.anthropic_web.token_cache.get_token",
+                    AsyncMock(side_effect=_web_cookie_only("session_key")),
                 ),
                 patch.object(collector, "_get_valid_token", return_value="invalid_token"),
             ):
@@ -921,21 +676,6 @@ class TestAnthropicCollector:
         weekly_card = next(c for c in result if c["window_type"] == "weekly")
         assert weekly_card["used_value"] == 89.0
 
-    @pytest.mark.asyncio
-    @pytest.mark.skip(reason="local strategy moved to sidecar")
-    async def test_get_claude_local_enhanced_uses_to_thread(self):
-        """C5: _get_claude_local_enhanced must delegate sync I/O to asyncio.to_thread."""
-
-        collector = AnthropicCollector()
-
-        with patch("app.services.collectors.anthropic_local.asyncio") as mock_asyncio:
-            mock_asyncio.to_thread = AsyncMock(return_value=None)
-            await collector._get_claude_local_enhanced()
-
-        mock_asyncio.to_thread.assert_called_once()
-        called_fn = mock_asyncio.to_thread.call_args[0][0]
-        assert callable(called_fn), "asyncio.to_thread must be called with a callable"
-
     def test_tier_comes_from_organization_info_then_the_usage_response(self):
         """The plan is inferred from the organization info, then the usage response.
 
@@ -955,292 +695,6 @@ class TestAnthropicCollector:
         # The org info outranks the usage response.
         result = collector.parse_oauth_response(data_with_plan, name_map, {"tier": "Team"})
         assert result[0]["tier"] == "Team"
-
-    @pytest.mark.asyncio
-    @pytest.mark.skip(reason="local strategy moved to sidecar")
-    async def test_collect_via_cli_pty_success(self):
-        """Test successful parsing of 'claude /usage' output including ANSI codes."""
-        collector = AnthropicCollector()
-
-        # Mock ANSI-rich output
-        raw_output = (
-            b"\x1b[1mCurrent session\x1b[0m: \x1b[32m12.5%\x1b[0m used (resets in 2h 30m)\n"
-            b"\x1b[1mCurrent week\x1b[0m: \x1b[32m5.0%\x1b[0m used (resets in 4d 12h)\n"
-        )
-
-        mock_proc = AsyncMock()
-        mock_proc.wait = AsyncMock(return_value=0)
-        mock_proc.returncode = 0
-
-        mock_cli = AsyncMock()
-        mock_cli.communicate = AsyncMock(return_value=(raw_output, b""))
-
-        with (
-            patch("asyncio.create_subprocess_exec") as mock_exec,
-            patch("shutil.which", return_value="/mock/bin/claude"),
-        ):
-            # Second call: claude -> returns output
-            mock_exec.side_effect = [mock_cli]
-
-            result = await collector._collect_via_cli_pty()
-
-        assert len(result) == 2
-        # Check Session card
-        assert result[0]["service_name"] == "Claude"
-        assert result[0].get("window_type") == "session"
-        assert result[0]["used_value"] == 12.5
-        assert result[0]["remaining"] == "87.5%"
-        assert result[0]["data_source"] == "local"
-        assert "[CLI PTY]" in result[0]["detail"]
-
-        # Check Weekly card
-        assert result[1].get("window_type") == "weekly"
-        assert result[1]["used_value"] == 5.0
-        assert result[1]["remaining"] == "95.0%"
-        assert "4d" in result[1]["reset"]
-
-    @pytest.mark.skip(reason="local strategy moved to sidecar")
-    def test_get_claude_local_enhanced_sync_per_window(self, tmp_path):
-        """Local log sync returns per-window enrichment dicts with correct bucketing."""
-        now = datetime.now(UTC)
-        ts_5h = (now - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
-        ts_7d = (now - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
-
-        entry_session = json.dumps(
-            {
-                "type": "assistant",
-                "timestamp": ts_5h,
-                "sessionId": "sess-a",
-                "message": {
-                    "id": "msg-1",
-                    "requestId": "req-1",
-                    "model": "claude-opus-4-7",
-                    "usage": {
-                        "input_tokens": 1000,
-                        "output_tokens": 500,
-                        "cache_read_input_tokens": 3000,
-                        "cache_creation_input_tokens": 200,
-                        "server_tool_use": {"web_search_requests": 2, "web_fetch_requests": 1},
-                    },
-                },
-            }
-        )
-        entry_weekly = json.dumps(
-            {
-                "type": "assistant",
-                "timestamp": ts_7d,
-                "sessionId": "sess-b",
-                "message": {
-                    "id": "msg-2",
-                    "requestId": "req-2",
-                    "model": "claude-sonnet-4-6",
-                    "usage": {
-                        "input_tokens": 500,
-                        "output_tokens": 200,
-                        "cache_read_input_tokens": 1000,
-                        "cache_creation_input_tokens": 100,
-                    },
-                },
-            }
-        )
-
-        proj_dir = tmp_path / "projects" / "my-proj"
-        proj_dir.mkdir(parents=True)
-        (proj_dir / "session1.jsonl").write_text(entry_session + "\n")
-        (proj_dir / "session2.jsonl").write_text(entry_weekly + "\n")
-
-        collector = AnthropicCollector()
-
-        with (
-            patch.object(collector, "_get_config_dirs", return_value=[str(tmp_path / "projects")]),
-        ):
-            result = collector._get_claude_local_enhanced_sync()
-
-        # 4 dicts: session aggregate + weekly aggregate + sonnet weekly + opus weekly
-        assert len(result) == 4
-        by_key = {(r["window_type"], r.get("model_id")): r for r in result}
-
-        # Session aggregate
-        assert ("session", None) in by_key
-        sess = by_key[("session", None)]
-        assert "_enrichment_detail" in sess
-        assert "token_usage" in sess
-        assert "by_model" in sess
-        assert "msgs" in sess
-        assert "opus" in sess["_enrichment_detail"]
-        assert sess["token_usage"]["input"] == 4200
-        assert sess["token_usage"]["output"] == 500
-        assert sess["msgs"] == 1
-        assert "tokens" in sess["by_model"]["opus"]
-        assert sess["by_model"]["opus"]["tokens"]["total"] == 4700
-
-        # Weekly aggregate
-        assert ("weekly", None) in by_key
-        week = by_key[("weekly", None)]
-        assert "_enrichment_detail" in week
-        assert "opus" in week["_enrichment_detail"]
-        assert "sonnet" in week["_enrichment_detail"]
-        assert week["token_usage"]["input"] == 5800
-        assert week["msgs"] == 2
-        assert "tokens" in week["by_model"]["opus"]
-        assert "tokens" in week["by_model"]["sonnet"]
-
-        # Weekly Sonnet-specific
-        assert ("weekly", "sonnet") in by_key
-        week_sonnet = by_key[("weekly", "sonnet")]
-        assert week_sonnet["token_usage"]["input"] == 1600
-        assert week_sonnet["msgs"] == 1
-        assert "sonnet" in week_sonnet["_enrichment_detail"]
-        assert "opus" not in week_sonnet["_enrichment_detail"]
-        assert "tokens" in week_sonnet["by_model"]["sonnet"]
-        assert week_sonnet["by_model"]["sonnet"]["tokens"]["total"] == 1800
-
-        # Weekly Opus-specific
-        assert ("weekly", "opus") in by_key
-        week_opus = by_key[("weekly", "opus")]
-        assert week_opus["token_usage"]["input"] == 4200
-        assert week_opus["msgs"] == 1
-        assert "opus" in week_opus["_enrichment_detail"]
-        assert "sonnet" not in week_opus["_enrichment_detail"]
-        assert "tokens" in week_opus["by_model"]["opus"]
-        assert week_opus["by_model"]["opus"]["tokens"]["total"] == 4700
-
-    @pytest.mark.skip(reason="local strategy moved to sidecar")
-    def test_enrichment_isolation_composite_keys(self, tmp_path):
-        """Enrichment should isolate usage by (window_type, model_id) using composite reset keys."""
-        now = datetime.now(UTC)
-
-        # Message timestamps
-        ts_sonnet = (now - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%S.000Z")  # 3h ago
-        ts_haiku = (now - timedelta(hours=10)).strftime("%Y-%m-%dT%H:%M:%S.000Z")  # 10h ago
-
-        # Scenario:
-        # - Aggregate weekly reset was 12h ago.
-        # - Sonnet specific weekly reset was 2h ago.
-        # Result:
-        # - Sonnet card should be EMPTY (message is 3h ago, reset was 2h ago).
-        # - Aggregate card should include BOTH (resets 12h ago).
-
-        sonnet_msg = json.dumps(
-            {
-                "type": "assistant",
-                "timestamp": ts_sonnet,
-                "sessionId": "s1",
-                "message": {
-                    "id": "m1",
-                    "model": "claude-3-5-sonnet-latest",
-                    "usage": {"input_tokens": 100, "output_tokens": 50},
-                },
-            }
-        )
-        haiku_msg = json.dumps(
-            {
-                "type": "assistant",
-                "timestamp": ts_haiku,
-                "sessionId": "s2",
-                "message": {
-                    "id": "m2",
-                    "model": "claude-3-haiku-20240307",
-                    "usage": {"input_tokens": 200, "output_tokens": 100},
-                },
-            }
-        )
-
-        proj_dir = tmp_path / "projects" / "test-proj"
-        proj_dir.mkdir(parents=True)
-        (proj_dir / "logs.jsonl").write_text(sonnet_msg + "\n" + haiku_msg + "\n")
-
-        collector = AnthropicCollector()
-
-        # Configure reset times (future reset at now + duration)
-        # Window is 7 days. If reset is in 166h, window started now - 2h.
-        sonnet_reset = now + timedelta(hours=166)  # Window started 2h ago
-        aggregate_reset = now + timedelta(hours=156)  # Window started 12h ago
-
-        collector._window_resets = {
-            ("weekly", "sonnet"): sonnet_reset,
-            ("weekly", None): aggregate_reset,
-        }
-
-        with (
-            patch.object(collector, "_get_config_dirs", return_value=[str(tmp_path / "projects")]),
-        ):
-            result = collector._get_claude_local_enhanced_sync()
-
-        by_key = {(r["window_type"], r.get("model_id")): r for r in result}
-
-        # 1. Aggregate Weekly should have both (3h ago and 10h ago are > 12h ago)
-        assert ("weekly", None) in by_key
-        agg = by_key[("weekly", None)]
-        assert agg["token_usage"]["input"] == 300  # 100 + 200
-
-        # 2. Sonnet Weekly should be missing (3h ago is < 2h before reset)
-        assert ("weekly", "sonnet") not in by_key
-
-        # 3. Haiku Weekly should have its message (uses aggregate reset since no specific one set)
-        assert ("weekly", "haiku") in by_key
-        haiku = by_key[("weekly", "haiku")]
-        assert haiku["token_usage"]["input"] == 200
-
-    @pytest.mark.skip(reason="local strategy moved to sidecar")
-    def test_enrichment_respects_primary_reset_at(self, tmp_path):
-        """Enrichment should only count tokens since the primary card's reset_at."""
-        now = datetime.now(UTC)
-        # Two messages: one before reset, one after
-        ts_before = (now - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
-        ts_after = (now - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
-        reset_at = (now - timedelta(days=1)).isoformat()
-
-        entries = [
-            json.dumps(
-                {
-                    "type": "assistant",
-                    "timestamp": ts_before,
-                    "sessionId": "sess-old",
-                    "message": {
-                        "id": "msg-old",
-                        "requestId": "req-old",
-                        "model": "claude-sonnet-4-6",
-                        "usage": {"input_tokens": 5000, "output_tokens": 2000},
-                    },
-                }
-            ),
-            json.dumps(
-                {
-                    "type": "assistant",
-                    "timestamp": ts_after,
-                    "sessionId": "sess-new",
-                    "message": {
-                        "id": "msg-new",
-                        "requestId": "req-new",
-                        "model": "claude-sonnet-4-6",
-                        "usage": {"input_tokens": 100, "output_tokens": 50},
-                    },
-                }
-            ),
-        ]
-
-        proj_dir = tmp_path / "projects" / "my-proj"
-        proj_dir.mkdir(parents=True)
-        (proj_dir / "session.jsonl").write_text("\n".join(entries) + "\n")
-
-        collector = AnthropicCollector()
-        # Simulate primary metadata discovery using composite keys (window_type, model_id)
-        collector._window_resets = {("weekly", None): datetime.fromisoformat(reset_at)}
-
-        with (
-            patch.object(collector, "_get_config_dirs", return_value=[str(tmp_path / "projects")]),
-        ):
-            result = collector._get_claude_local_enhanced_sync()
-
-        weekly = next(
-            (r for r in result if r["window_type"] == "weekly" and r.get("model_id") is None), None
-        )
-        assert weekly is not None
-        # Should only count the post-reset message (100 input + 50 output)
-        assert weekly["token_usage"]["input"] == 100
-        assert weekly["token_usage"]["output"] == 50
-        assert weekly["msgs"] == 1
 
     def test_enrich_results_matches_by_window(self):
         """_enrich_results appends the right suffix to the right primary card."""

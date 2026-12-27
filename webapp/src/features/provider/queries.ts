@@ -22,13 +22,11 @@ import {
 import type { Metric } from '@/features/history/queries';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
 import { useUsageSource } from '@/hooks/useUsageSource';
+import type { QueryRange } from '@/lib/timeRange';
 
-// A closed [since, until) instant range (ISO strings) used to scope a tab to a
-// selected past month. `undefined` means "use the endpoint's rolling default".
-export interface DateRange {
-  since: string;
-  until: string;
-}
+// Range-scoped hooks take a `QueryRange`: its `key` goes in the query key and
+// `resolve()` is called inside the query function, so a rolling window moves
+// with each fetch and not with each render.
 
 export const useProviderForecast = (providerId: string, accountId: string) =>
   useQuery({
@@ -80,18 +78,17 @@ export const useProviderCumulativeMonth = (
 export const useProviderCumulativeRange = (
   providerId: string,
   accountId: string,
-  range: DateRange,
+  range: QueryRange,
   enabled = true,
 ) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'cumulative', providerId, accountId, 'range', range.since, range.until, sidecarId],
+    queryKey: ['usage', 'cumulative', providerId, accountId, 'range', ...range.key, sidecarId],
     queryFn: () =>
       fetchCumulative({
         provider_id: providerId,
         account_id: accountId,
-        since: range.since,
-        until: range.until,
+        ...range.resolve(),
         sidecar_id: sidecarId,
       }),
     enabled,
@@ -113,16 +110,16 @@ export const useProviderHeatmap = (
   providerId: string,
   accountId: string,
   tz: string,
-  range?: DateRange,
+  range?: QueryRange,
 ) => {
   const [sidecarId] = useUsageSource();
   const { excludeCache } = useExcludeCache();
   return useQuery({
-    queryKey: ['usage', 'heatmap', providerId, accountId, tz, range?.since, range?.until, sidecarId, excludeCache],
+    queryKey: ['usage', 'heatmap', providerId, accountId, tz, range?.key, sidecarId, excludeCache],
     queryFn: () =>
       fetchHeatmap(
         range
-          ? { provider_id: providerId, account_id: accountId, since: range.since, until: range.until, tz, sidecar_id: sidecarId, exclude_cache: excludeCache }
+          ? { provider_id: providerId, account_id: accountId, ...range.resolve(), tz, sidecar_id: sidecarId, exclude_cache: excludeCache }
           : { provider_id: providerId, account_id: accountId, days: 14, tz, sidecar_id: sidecarId, exclude_cache: excludeCache },
       ),
     refetchInterval: 300_000,
@@ -141,11 +138,11 @@ export const ACTIVITY_TOP_SESSIONS_N = 10;
 export const useProviderSessions = (
   providerId: string,
   accountId: string,
-  range?: DateRange,
+  range?: QueryRange,
 ) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'sessions', providerId, accountId, range?.since, range?.until, sidecarId],
+    queryKey: ['usage', 'sessions', providerId, accountId, range?.key, sidecarId],
     queryFn: () =>
       fetchSessions({
         provider_id: providerId,
@@ -153,7 +150,7 @@ export const useProviderSessions = (
         limit: ACTIVITY_TOP_SESSIONS_N,
         sort_by: 'tokens',
         sidecar_id: sidecarId,
-        ...(range ? { since: range.since, until: range.until } : {}),
+        ...range?.resolve(),
       }),
     refetchInterval: 120_000,
   });
@@ -163,7 +160,7 @@ export const useProviderSessions = (
 export const useProviderRecentSessions = (
   providerId: string,
   accountId: string,
-  range?: DateRange,
+  range?: QueryRange,
 ) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
@@ -173,8 +170,7 @@ export const useProviderRecentSessions = (
       'recent',
       providerId,
       accountId,
-      range?.since ?? null,
-      range?.until ?? null,
+      range?.key ?? null,
       sidecarId ?? null,
     ],
     queryFn: () =>
@@ -184,7 +180,7 @@ export const useProviderRecentSessions = (
         limit: 3,
         sort_by: 'recent',
         sidecar_id: sidecarId,
-        ...(range ? { since: range.since, until: range.until } : {}),
+        ...range?.resolve(),
       }),
     refetchInterval: 120_000,
   });
@@ -199,20 +195,18 @@ export const useProviderEventsPage = (
   {
     page,
     pageSize,
-    since,
-    until,
+    range,
     enabled,
-  }: { page: number; pageSize: number; since: string; until?: string; enabled: boolean },
+  }: { page: number; pageSize: number; range: QueryRange; enabled: boolean },
 ) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'events', providerId, accountId, since, until, sidecarId, page, pageSize],
+    queryKey: ['usage', 'events', providerId, accountId, ...range.key, sidecarId, page, pageSize],
     queryFn: () =>
       fetchEvents({
         provider_id: providerId,
         account_id: accountId,
-        since,
-        ...(until ? { until } : {}),
+        ...range.resolve(),
         sidecar_id: sidecarId,
         limit: pageSize,
         offset: page * pageSize,
@@ -231,8 +225,7 @@ export const useSessionsPaginated = (
   {
     page,
     pageSize,
-    since,
-    until,
+    range,
     project,
     model,
     branch,
@@ -243,8 +236,7 @@ export const useSessionsPaginated = (
   }: {
     page: number;
     pageSize: number;
-    since: string;
-    until?: string;
+    range: QueryRange;
     project?: string | null;
     model?: string | null;
     branch?: string | null;
@@ -261,8 +253,7 @@ export const useSessionsPaginated = (
       'sessions-page',
       providerId,
       accountId,
-      since,
-      until,
+      ...range.key,
       project,
       model,
       branch,
@@ -277,8 +268,7 @@ export const useSessionsPaginated = (
       fetchSessionsPaginated({
         provider_id: providerId,
         account_id: accountId,
-        since,
-        ...(until ? { until } : {}),
+        ...range.resolve(),
         ...(project ? { project } : {}),
         ...(model ? { model } : {}),
         ...(branch ? { branch } : {}),
@@ -297,15 +287,15 @@ export const useSessionsPaginated = (
 
 // Distinct project labels for this provider in the selected window — feeds the
 // Sessions tab filter dropdown.
-export const useProjects = (providerId: string, range?: DateRange) => {
+export const useProjects = (providerId: string, range?: QueryRange) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'projects', providerId, range?.since, range?.until, sidecarId],
+    queryKey: ['usage', 'projects', providerId, range?.key, sidecarId],
     queryFn: () =>
       fetchProjects({
         provider_id: providerId,
         sidecar_id: sidecarId,
-        ...(range ? { since: range.since, until: range.until } : {}),
+        ...range?.resolve(),
       }),
     staleTime: 120_000,
   });
@@ -318,20 +308,20 @@ export const useSessionFilterOptions = (
   kind: 'model' | 'branch',
   providerId: string,
   accountId: string,
-  range: DateRange | undefined,
+  range: QueryRange | undefined,
   search: string,
   project?: string,
 ) => {
   const [sidecarId] = useUsageSource();
   const fetcher = kind === 'model' ? fetchSessionModels : fetchSessionBranches;
   return useQuery({
-    queryKey: ['usage', 'session-options', kind, providerId, accountId, range?.since, range?.until, sidecarId, search, project],
+    queryKey: ['usage', 'session-options', kind, providerId, accountId, range?.key, sidecarId, search, project],
     queryFn: async () => {
       const res = await fetcher({
         provider_id: providerId,
         account_id: accountId,
         sidecar_id: sidecarId,
-        ...(range ? { since: range.since, until: range.until } : {}),
+        ...range?.resolve(),
         ...(project ? { project } : {}),
         ...(search ? { q: search } : {}),
       });
@@ -381,11 +371,11 @@ export const useProviderHistoryChart = (
   accountId: string,
   days: number,
   metric: Metric,
-  range?: DateRange,
+  range?: QueryRange,
 ) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'history-chart', providerId, accountId, days, metric, range?.since, range?.until, sidecarId],
+    queryKey: ['usage', 'history-chart', providerId, accountId, days, metric, range?.key, sidecarId],
     queryFn: () =>
       fetchHistoryChart({
         provider_id: providerId,
@@ -393,7 +383,7 @@ export const useProviderHistoryChart = (
         days,
         metric,
         sidecar_id: sidecarId,
-        ...(range ? { since: range.since, until: range.until } : {}),
+        ...range?.resolve(),
       }),
     refetchInterval: 120_000,
   });
@@ -406,7 +396,7 @@ export const useProviderHistoryChart = (
 export const useProviderSourceApps = (
   providerId: string,
   accountId: string,
-  range?: DateRange,
+  range?: QueryRange,
 ) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
@@ -415,8 +405,7 @@ export const useProviderSourceApps = (
       'source-apps',
       providerId,
       accountId,
-      range?.since ?? null,
-      range?.until ?? null,
+      range?.key ?? null,
       sidecarId ?? null,
     ],
     queryFn: () =>
@@ -424,7 +413,7 @@ export const useProviderSourceApps = (
         provider_id: providerId,
         account_id: accountId,
         sidecar_id: sidecarId,
-        ...(range ? { since: range.since, until: range.until } : {}),
+        ...range?.resolve(),
       }),
     refetchInterval: 120_000,
   });

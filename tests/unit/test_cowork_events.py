@@ -566,7 +566,9 @@ def test_streamed_usage_reaches_ingestion_across_sidecar_cycles(tmp_path, monkey
                         assert r.cost_usd == pytest.approx(0)
 
             assert_final("alice@example.com")
-            retag = partial.model_copy(update={"account_id": "retagged@example.com"})
+            retag = partial.model_copy(
+                update={"account_id": "retagged@example.com", "account_source": "tag"}
+            )
             assert ingestor.ingest([retag], sidecar_id="same-host").events_reattributed == 1
             assert_final("retagged@example.com")
     finally:

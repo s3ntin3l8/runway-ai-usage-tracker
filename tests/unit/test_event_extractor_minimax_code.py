@@ -1097,6 +1097,8 @@ def _run_cycle(tmp_path, *, reply):
         patch.object(sidecar, "run_collection", side_effect=fake_collection),
         patch.object(sidecar, "http_post_signed_with_retry", return_value=reply),
         patch.object(sidecar, "queue_flush"),
+        # A failed push queues its events; keep them out of the worker's queue.
+        patch.dict(os.environ, {"RUNWAY_CONFIG_DIR": str(tmp_path / "config")}),
     ):
         runner.run_once()
     return state_file

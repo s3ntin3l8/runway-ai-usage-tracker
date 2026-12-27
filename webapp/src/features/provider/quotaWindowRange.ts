@@ -1,5 +1,9 @@
 import type { LimitCard } from '@/api/types';
-import type { DateRange } from './queries';
+
+interface DateRange {
+  since: string;
+  until: string;
+}
 
 const HOUR = 3_600_000;
 const MINUTE = 60_000;

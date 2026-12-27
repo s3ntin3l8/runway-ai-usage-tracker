@@ -13,6 +13,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
+from sqlalchemy import delete, update
+from sqlalchemy import select as sa_select
 from sqlmodel import Session, select
 
 from app.models.db import (
@@ -144,6 +146,65 @@ def row_identity_keys(model: Any) -> list[tuple[str, ...]]:
         for names in unique_sets
     ]
     return [key for key in keys if key]
+
+
+def collision_keys(model: Any) -> list[tuple[str, ...]]:
+    """The identities that can collide when rows change account.
+
+    None for usage events: ``(provider_id, event_id)`` is unique whatever the
+    account, so two accounts cannot hold the same event.
+    """
+    return [] if model is UsageEvent else row_identity_keys(model)
+
+
+def identity_rows(session: Session, model: Any, *where: Any) -> list[Any]:
+    """The id and identity columns of the matching rows — never the payload.
+
+    A merge reads the whole history of two accounts while it holds SQLite's
+    writer; hydrating the rows, ``raw_json`` included, would multiply that.
+    """
+    names = dict.fromkeys(name for key in collision_keys(model) for name in key)
+    columns = [model.id, *(getattr(model, name) for name in names)]
+    return list(session.execute(sa_select(*columns).where(*where)).all())
+
+
+def identity_rows_by_id(session: Session, model: Any, ids: list[int]) -> list[Any]:
+    """:func:`identity_rows` for rows named by id."""
+    rows: list[Any] = []
+    for start in range(0, len(ids), _ID_CHUNK):
+        rows += identity_rows(session, model, model.id.in_(ids[start : start + _ID_CHUNK]))
+    return rows
+
+
+def row_identity(row: Any, key: tuple[str, ...]) -> tuple[Any, ...]:
+    return tuple(getattr(row, name) for name in key)
+
+
+def colliding_ids(model: Any, rows: list[Any], others: list[Any]) -> list[int]:
+    """The ids of the ``rows`` that share an identity with any of ``others``.
+
+    One set per identity, so the work grows with the number of rows and not
+    with the product of the two accounts.
+    """
+    taken = [(key, {row_identity(row, key) for row in others}) for key in collision_keys(model)]
+    return [row.id for row in rows if any(row_identity(row, key) in seen for key, seen in taken)]
+
+
+#: Ids per statement: well inside SQLite's limit on bound parameters.
+_ID_CHUNK = 500
+
+
+def set_account_by_id(session: Session, model: Any, ids: list[int], account_id: str) -> None:
+    """Re-file rows under ``account_id``. Caller owns the transaction."""
+    for start in range(0, len(ids), _ID_CHUNK):
+        chunk = ids[start : start + _ID_CHUNK]
+        session.execute(update(model).where(model.id.in_(chunk)).values(account_id=account_id))
+
+
+def delete_by_id(session: Session, model: Any, ids: list[int]) -> None:
+    """Delete rows by id. Caller owns the transaction."""
+    for start in range(0, len(ids), _ID_CHUNK):
+        session.execute(delete(model).where(model.id.in_(ids[start : start + _ID_CHUNK])))
 
 
 def resolve_merged_account(session: Session, provider_id: str, account_id: str) -> str:

@@ -21,6 +21,7 @@ from sqlmodel import Session, col, select, text
 from app.models.db import LatestUsage, LatestUsageContribution, QuotaSnapshot
 from app.services.accumulator import merge_card_json
 from app.services.maintenance.chunked_sql import chunked_delete
+from app.services.source_controls_rev import reserve_source_writes
 
 # Identity fields carried inside card_json that must NOT leak from the
 # source card into the target card during a quota merge.
@@ -125,7 +126,11 @@ def merge_gauge_series(
     colliding grain, the source card is retagged onto `target` in place.
     quota_snapshots are bulk-retagged, dropping any exact grain+ts
     collision (the unique constraint's key).
+
+    Reserves the writer before it reads, so the session must not have read
+    anything yet in its current transaction.
     """
+    reserve_source_writes(session)
     result = MergePlan()
     rows = session.exec(select(LatestUsage).where(LatestUsage.provider_id == provider_id)).all()
     by_account_grain: dict[str, dict[tuple, LatestUsage]] = {}
@@ -230,6 +235,7 @@ def _chunked_retag_snapshots(
     collided = 0
     cursor = 0
     while True:
+        reserve_source_writes(session)  # each batch reads its ids, then writes
         ids = [
             row[0]
             for row in session.execute(
@@ -241,6 +247,7 @@ def _chunked_retag_snapshots(
             )
         ]
         if not ids:
+            session.commit()  # release the writer
             break
         placeholders = ", ".join(f":id{i}" for i in range(len(ids)))
         id_params = {f"id{i}": v for i, v in enumerate(ids)}

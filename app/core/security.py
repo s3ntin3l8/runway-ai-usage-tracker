@@ -31,6 +31,7 @@ from typing import cast
 from fastapi import Cookie, Depends, Header, HTTPException, Request
 from sqlmodel import Session
 
+from app.core.body_limit import MAX_REQUEST_BODY_BYTES
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.net import LOOPBACK_HOSTS
@@ -484,7 +485,7 @@ async def validate_ingest_auth(
         )
 
     # Enforce the cap while receiving, including chunked / dishonest lengths.
-    limit = 8 * 1024 * 1024
+    limit = MAX_REQUEST_BODY_BYTES
     content_length = request.headers.get("content-length")
     if content_length is not None:
         try:

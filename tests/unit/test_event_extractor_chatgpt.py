@@ -362,3 +362,60 @@ def test_service_tier_unlabelled_without_a_settings_record(tmp_path):
     """Logs from before Codex wrote thread_settings_applied stay None, not 'standard'."""
     evts = _tier_log(tmp_path, [_count("2026-12-15T10:00:01Z", 10)])
     assert evts[0].service_tier is None and evts[0].speed is None
+
+
+# ---------------------------------------------------------------------------
+# Repeated token_count records
+# ---------------------------------------------------------------------------
+
+
+def _cumulative(ts, turn, total):
+    record = _count(ts, turn)
+    record["payload"]["info"]["total_token_usage"] = {"input_tokens": total}
+    return record
+
+
+def test_repeated_cumulative_total_is_counted_once(tmp_path):
+    """A rate-limit-only record between the two copies does not reset the comparison."""
+    rate_limits_only = {
+        "timestamp": "2026-12-15T10:00:02Z",
+        "type": "event_msg",
+        "payload": {"type": "token_count", "info": None},
+    }
+    evts = _tier_log(
+        tmp_path,
+        [
+            _cumulative("2026-12-15T10:00:01Z", 1000, 1000),
+            rate_limits_only,
+            _cumulative("2026-12-15T10:00:03Z", 1000, 1000),
+            _cumulative("2026-12-15T10:00:04Z", 2000, 3000),
+        ],
+    )
+    assert [e.tokens_input for e in evts] == [1000, 2000]
+    assert [e.event_id for e in evts] == ["tier-sample|line_1", "tier-sample|line_4"]
+
+
+def test_turns_with_equal_usage_are_both_counted(tmp_path):
+    evts = _tier_log(
+        tmp_path,
+        [
+            _cumulative("2026-12-15T10:00:01Z", 1000, 1000),
+            _cumulative("2026-12-15T10:00:02Z", 1000, 2000),
+        ],
+    )
+    assert [e.tokens_input for e in evts] == [1000, 1000]
+
+
+def test_repeat_of_a_record_older_than_since_is_skipped(tmp_path):
+    fixture = tmp_path / "since-sample.jsonl"
+    records = [
+        _cumulative("2026-12-15T10:00:01Z", 1000, 1000),
+        _cumulative("2026-12-15T10:00:03Z", 1000, 1000),
+        _cumulative("2026-12-15T10:00:04Z", 2000, 3000),
+    ]
+    fixture.write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
+
+    evts = parse_chatgpt_events(
+        [fixture], account_id="codex-test", since=datetime(2026, 12, 15, 10, 0, 2, tzinfo=UTC)
+    )
+    assert [e.event_id for e in evts] == ["since-sample|line_3"]

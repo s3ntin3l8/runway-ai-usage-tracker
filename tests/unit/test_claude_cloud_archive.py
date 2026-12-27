@@ -12,21 +12,6 @@ from tests.unit.test_claude_cloud_checkpoints import setup_store
 source_environment = source_fixtures.source_environment
 
 
-@pytest.fixture
-def unhurried_lock(monkeypatch):
-    """Give racing writers a lock budget a loaded test runner cannot exhaust.
-
-    A write or read waits at most LOCK_WAIT_SECONDS (250 ms) for SQLite's lock, and the
-    archive holds it across two decryptions and a read-back. On a busy CI runner that
-    takes longer, so the losing writer was refused with checkpoint_unavailable
-    instead of seeing the winner's result (#1415). The race tests check which
-    outcomes are possible, not the bound; the bound has its own tests below.
-    """
-    from app.services import claude_cloud_checkpoints as checkpoints
-
-    monkeypatch.setattr(checkpoints, "LOCK_WAIT_SECONDS", 10.0)
-
-
 def terminal(tmp_path):
     store, state, path, crypto, clock = setup_store(tmp_path)
     state.phase = "stopped"
