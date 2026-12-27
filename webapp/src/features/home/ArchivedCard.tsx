@@ -17,6 +17,7 @@ export function ArchivedCard({
 }) {
   const navigate = useNavigate();
   const life = item.lifetime;
+  const href = `/provider/${encodeURIComponent(item.provider_id)}?account=${encodeURIComponent(item.account_id)}`;
 
   const tokensTotal = life
     ? (life.tokens_input ?? 0) + (life.tokens_output ?? 0) + (life.tokens_cache_read ?? 0) + (life.tokens_cache_create ?? 0) + (life.tokens_reasoning ?? 0)
@@ -26,11 +27,11 @@ export function ArchivedCard({
     <Card
       role="button"
       tabIndex={0}
-      onClick={() => void navigate(`/provider/${item.provider_id}?account=${item.account_id}`)}
+      onClick={() => void navigate(href)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          void navigate(`/provider/${item.provider_id}?account=${item.account_id}`);
+          void navigate(href);
         }
       }}
       className="flex min-h-36 cursor-pointer flex-col p-3.5 transition-colors duration-150 hover:border-edge-strong opacity-70 hover:opacity-100"
