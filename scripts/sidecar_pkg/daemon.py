@@ -421,7 +421,10 @@ class DaemonRunner:
                     )
                 if not events_failed:
                     try:
-                        from scripts.sidecar_pkg.event_watermark import EventWatermark
+                        from scripts.sidecar_pkg.event_watermark import (
+                            EventWatermark,
+                            is_foreign_event,
+                        )
                         from scripts.sidecar_pkg.otel_receiver import (
                             EVENT_ID_PREFIX as OTEL_EVENT_ID_PREFIX,
                         )
@@ -443,9 +446,12 @@ class DaemonRunner:
                                     ts = datetime.datetime.fromisoformat(
                                         ts_str.replace("Z", "+00:00")
                                     )
-                                    wm.advance(
-                                        ev["provider_id"], ev["account_id"], ts, persist=False
-                                    )
+                                    if not is_foreign_event(
+                                        ev["provider_id"], ev.get("source_app")
+                                    ):
+                                        wm.advance(
+                                            ev["provider_id"], ev["account_id"], ts, persist=False
+                                        )
                                     alias = _sidecar_attr("_EVENT_WATERMARK_ALIASES").get(
                                         (ev["provider_id"], ev.get("event_id", ""))
                                     )

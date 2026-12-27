@@ -4,11 +4,19 @@ import hashlib
 import json
 import os
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from app.core.source_apps import CODEX, GEMINI_CLI
 from scripts.sidecar_pkg.identity import canonical_account_id
+
+# Readers that filter by this watermark and read their logs one file after another.
+# A turn appended to an already-read file is older than what a later file yields,
+# so their watermark stays this far behind the start of the scan. The server
+# deduplicates the re-sent overlap by event id.
+_SCAN_SOURCE_APPS = {"chatgpt": CODEX, "gemini": GEMINI_CLI}
+_SCAN_MARGIN = timedelta(seconds=60)
 
 
 def _key(provider_id: str, account_id: str) -> str:
@@ -27,6 +35,7 @@ class EventWatermark:
         self._transcripts: dict[str, dict[str, Any]] = {}
         self._pending_transcripts: dict[str, dict[str, Any]] = {}
         self._dirty = False
+        self._caps: dict[str, datetime] = {}
         self._load()
 
     def _load(self) -> None:
@@ -93,10 +102,24 @@ class EventWatermark:
         except ValueError:
             return None
 
+    def start_scan(self, provider_id: str) -> None:
+        """Call before reading a provider's logs; limits how far :meth:`advance` can go.
+
+        Does nothing for providers whose reader is not listed in ``_SCAN_SOURCE_APPS``.
+        """
+        if provider_id in _SCAN_SOURCE_APPS:
+            self._caps.setdefault(provider_id, datetime.now(UTC) - _SCAN_MARGIN)
+
     def advance(
         self, provider_id: str, account_id: str, ts: datetime, *, persist: bool = True
     ) -> None:
-        """Move the watermark forward to ts (no-op if ts is not later than current)."""
+        """Move the watermark forward to ts (no-op if ts is not later than current).
+
+        After :meth:`start_scan`, ts is limited to that scan's cap.
+        """
+        cap = self._caps.get(provider_id)
+        if cap is not None:
+            ts = min(ts, cap)
         key = _key(provider_id, account_id)
         cur = self.last_pushed(provider_id, account_id)
         if cur is None or ts > cur:
@@ -105,6 +128,16 @@ class EventWatermark:
         if persist and self._dirty:
             self._save()
             self._dirty = False
+
+
+def is_foreign_event(provider_id: str, source_app: str | None) -> bool:
+    """True for another client's usage billed to a scanned provider (Hermes on Gemini).
+
+    Such an event must not move that provider's watermark: its own reader may
+    not have run this cycle.
+    """
+    native = _SCAN_SOURCE_APPS.get(provider_id)
+    return native is not None and source_app not in (None, native)
 
 
 def _parse(ts: str) -> datetime:
