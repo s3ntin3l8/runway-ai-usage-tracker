@@ -69,6 +69,10 @@ export const forecastEntry = (o: Partial<ForecastEntry> = {}): ForecastEntry => 
   confidence: 0.8,
   samples_used: 24,
   glide_pct: 50,
+  series: [
+    { ts: '2026-06-02T00:00:00Z', pct: 20 },
+    { ts: '2026-06-04T00:00:00Z', pct: 42 },
+  ],
   ...o,
 });
 
