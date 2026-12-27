@@ -41,6 +41,8 @@ sidecar = SettingsServer(
     open_config=lambda: None,
     port=18767,
 )
+# The tray hands the browser a per-run token; the specs need to know it.
+sidecar.auth.launch_token = "synthetic-launch-token"  # pragma: allowlist secret
 assert sidecar.start() == 18767
 
 

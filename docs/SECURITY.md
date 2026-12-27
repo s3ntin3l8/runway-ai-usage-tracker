@@ -35,7 +35,7 @@ Sidecars send metrics, tokens and per-message events to `POST /api/v1/fleet/inge
 - `GET /api/v1/fleet/config` needs no key, but only a request signed with the same HMAC (which binds `sidecar_id`) receives account ids, tag hints and per-account credential tokens. Unsigned callers on a non-loopback bind get the enabled/strategies view; an invalid signature is rejected with 401.
 - 400 responses report field paths and error types only, never the submitted value.
 - Session names are free text and may be sensitive. The server cleans them and never logs or raises a name: logs carry counts only. Keep this rule in new code on both sides.
-- Sidecar server URLs reject embedded credentials, fragments and redirects. Plain HTTP is allowed only for loopback hosts; `RUNWAY_INSECURE` / `tls_insecure` disables certificate verification (not remote HTTP) and should give way to a configured CA. The sidecar's settings server validates Host and exact Origin and never embeds the saved ingest key in HTML.
+- Sidecar server URLs reject embedded credentials, fragments and redirects. Plain HTTP is allowed only for loopback hosts; `RUNWAY_INSECURE` / `tls_insecure` disables certificate verification (not remote HTTP) and should give way to a configured CA. The sidecar's settings server never embeds the saved ingest key in HTML; who may use it is described under [Sidecar settings server](#sidecar-settings-server).
 
 ### Unidentified credentials
 
@@ -47,12 +47,23 @@ For providers whose collector can ask the upstream API who owns a credential (An
 - Retries back off exponentially (15 minutes up to 6 hours), at most five pending sources per provider per cycle.
 - Identity is not authenticated beyond the shared key: whoever holds `INGEST_API_KEY` can claim any `sidecar_id` or account. Treat a sidecar host that can reach the key as trusted for every account it could pair with.
 
+## Sidecar settings server
+
+The tray serves its settings page on 127.0.0.1. Every local user can reach that port and send any `Host` and `Origin`, so the boundary is the OS user running the tray:
+
+- The page, `/pair`, `/sources`, `/status`, `/logs`, `/save` and `/action/*` all need a session cookie (`HttpOnly`, `SameSite=Strict`). Without it they return `403` and reveal nothing.
+- The tray opens a URL with a random per-run token. The server swaps it for a cookie holding a second token and redirects to the URL without it. The URL token is not accepted as a cookie, and both die with the tray.
+- Linux shows the browser's command line, URL token included, to every user. There the swap also requires the connecting socket to belong to the tray's user (`/proc/net/tcp`). If that table cannot be read, the token alone decides.
+- The Host check (DNS rebinding) and the exact-Origin check on POSTs (CSRF) still apply. `/pair-request`, the hand-off from a second process, uses its own token from an owner-only file.
+
+Not covered: other processes of the tray's user, which can edit `config.json` anyway, and root. Cookies are not scoped by port, so a browser that visits another loopback server while the tray runs sends it the session cookie; do not open `127.0.0.1` pages run by users you do not trust.
+
 ## Sidecar pairing
 
 A sidecar can be set up from the dashboard (Fleet → Add sidecar → Generate pairing link) instead of pasting the server URL and key.
 
 1. **Mint (admin).** `POST /api/v1/fleet/pairing-codes` (10/min, audited) creates a random 10-character Crockford-base32 code; only its SHA-256 is stored. It expires after `PAIRING_CODE_TTL_SECONDS` (default 10 minutes). The link is `runway-sidecar://pair?server=<url>&code=<code>`, where the server URL is `PUBLIC_URL`, else the admin's browser origin, else the request base URL.
-2. **Confirm.** Any web page can open a `runway-sidecar://` link and pairing re-points where the machine ships credentials, so the sidecar never pairs silently: the link opens a local confirmation page on the tray's loopback settings server (Origin-checked), which names the target server, warns if it replaces the current one, and waits for an explicit click.
+2. **Confirm.** Any web page can open a `runway-sidecar://` link and pairing re-points where the machine ships credentials, so the sidecar never pairs silently: the link opens a local confirmation page on the tray's loopback settings server (session and Origin checked), which names the target server, warns if it replaces the current one, and waits for an explicit click.
 3. **Redeem.** The sidecar calls `POST /api/v1/fleet/pair` with the code, over HTTPS for non-loopback servers. A conditional update makes the code single-use even under races; unknown, expired and reused codes get one identical 400. Redeem is limited to 10/min/IP and every outcome is audited. The response is `{api_url, api_key}`.
 
 When the OS launches a second sidecar process for the link, it forwards it to the running tray with a per-run random token held in an owner-only control file, which a browser cannot read or forge. Pairing delivers the same shared key as manual setup; it changes delivery, not the trust model.
