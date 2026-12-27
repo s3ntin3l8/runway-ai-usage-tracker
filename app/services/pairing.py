@@ -59,7 +59,10 @@ def hash_code(code: str) -> str:
 
 def valid_server_url(url: str) -> str | None:
     """``scheme://host[:port][/path]`` without query/fragment, or None."""
-    parts = urlsplit((url or "").strip())
+    try:
+        parts = urlsplit((url or "").strip())
+    except ValueError:
+        return None
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return None
     if parts.username or parts.password or parts.query or parts.fragment:

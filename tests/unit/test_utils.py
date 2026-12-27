@@ -479,6 +479,25 @@ class TestHttpRequestWithRetry:
         assert requests[0].headers["cookie"] == "session=fixture"
         assert "cookie" not in requests[1].headers
 
+    async def test_redirect_urlsplit_cannot_parse_drops_cookie(self):
+        requests: list[httpx.Request] = []
+
+        def upstream(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            if len(requests) == 1:
+                return httpx.Response(302, headers={"Location": "https://x]"})
+            return httpx.Response(200)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(upstream)) as client:
+            await http_request_with_retry(
+                client,
+                "GET",
+                "https://origin.test/",
+                headers={"Cookie": "session=fixture"},
+                follow_redirects=True,
+            )
+        assert [r.headers.get("cookie") for r in requests] == ["session=fixture", None]
+
     @pytest.mark.parametrize(
         "location,expected_cookie",
         [
