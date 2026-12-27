@@ -37,6 +37,7 @@ def scrub_pii(value: object) -> object:
 # --- Credential redaction for debug captures --------------------------------
 
 _SECRET_REPLACEMENT = "[REDACTED]"
+_UNPARSEABLE_URL_REPLACEMENT = "[REDACTED_URL]"
 
 # Token-shaped substrings that can appear inside any string value.
 _SECRET_STRING_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -111,16 +112,20 @@ def _strip_url_secrets(url: str) -> str:
     call from both `redact_url` and `_redact_string` without recursing into
     each other.
     """
-    parts = urlsplit(url)
-    netloc = parts.netloc.rsplit("@", 1)[-1] if "@" in parts.netloc else parts.netloc
-    query = parts.query
-    if query:
-        pairs = [
-            (k, _SECRET_REPLACEMENT if k.lower() in _SENSITIVE_QUERY_PARAMS else v)
-            for k, v in parse_qsl(query, keep_blank_values=True)
-        ]
-        query = urlencode(pairs, safe="[]")
-    return urlunsplit(parts._replace(netloc=netloc, query=query))
+    try:
+        parts = urlsplit(url)
+        netloc = parts.netloc.rsplit("@", 1)[-1] if "@" in parts.netloc else parts.netloc
+        query = parts.query
+        if query:
+            pairs = [
+                (k, _SECRET_REPLACEMENT if k.lower() in _SENSITIVE_QUERY_PARAMS else v)
+                for k, v in parse_qsl(query, keep_blank_values=True)
+            ]
+            query = urlencode(pairs, safe="[]")
+        return urlunsplit(parts._replace(netloc=netloc, query=query))
+    except ValueError:
+        # Nothing can be picked out of a URL that does not parse, so none of it is kept.
+        return _UNPARSEABLE_URL_REPLACEMENT
 
 
 def _redact_urls_in_text(text: str) -> str:

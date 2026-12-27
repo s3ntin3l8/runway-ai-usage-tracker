@@ -229,6 +229,32 @@ class TestIngestEndpoint:
         assert response.status_code in [200, 202]
         assert response.json()["metrics_stored"] == 1
 
+    async def test_ingest_unparseable_url_in_log_line_keeps_sidecar(self, _empty_db_session):
+        """A log line `urlsplit` rejects must not cost the sidecar its fleet update."""
+        from tests.fixtures.test_client import TestClient
+
+        test_client = TestClient(app)
+        test_key = "test-secret-key-for-ingest-tests"
+        body = json.dumps(
+            {
+                "provider": "claude",
+                "sidecar_id": "broken-url-host",
+                "metrics": [],
+                "last_log_lines": ["GET http://[broken failed"],
+            }
+        )
+        headers = self._get_hmac_headers(body, api_key=test_key)
+
+        with patch("app.core.config.settings") as mock_settings:
+            mock_settings.INGEST_API_KEY = test_key
+            mock_settings.INGEST_API_KEY_IS_INSECURE_DEFAULT = False
+            response = test_client.post("/api/v1/fleet/ingest", content=body, headers=headers)
+
+        assert response.status_code == 200
+        listed = test_client.get("/api/v1/fleet/sidecars").json()["sidecars"]
+        sidecar = next(s for s in listed if s["sidecar_id"] == "broken-url-host")
+        assert sidecar["recent_logs"] == ["GET [REDACTED_URL] failed"]
+
     async def test_ingest_invalid_signature(self):
         """Test that invalid signatures are rejected."""
         from tests.fixtures.test_client import TestClient

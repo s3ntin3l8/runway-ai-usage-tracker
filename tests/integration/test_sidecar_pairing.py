@@ -83,7 +83,14 @@ class TestMint:
         assert r.json()["server_url"] == "http://testserver"
 
     @pytest.mark.parametrize(
-        "bad", ["javascript:alert(1)", "ftp://x", "https://user:pw@x", "https://x/?a=b"]
+        "bad",
+        [
+            "javascript:alert(1)",
+            "ftp://x",
+            "https://user:pw@x",  # pragma: allowlist secret
+            "https://x/?a=b",
+            "https://[broken",
+        ],
     )
     def test_rejects_unsafe_server_url_and_falls_back(self, client, bad):
         assert _mint(client, bad)["server_url"] == "http://testserver"

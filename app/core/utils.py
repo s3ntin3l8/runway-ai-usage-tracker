@@ -535,8 +535,9 @@ async def http_request_with_retry(
             )
         next_request = response.next_request
         current = original
-        target = urlsplit(urljoin(str(response.request.url), response.headers["location"]))
         try:
+            # httpx accepts some Location values that urlsplit rejects (``https://x]``).
+            target = urlsplit(urljoin(str(response.request.url), response.headers["location"]))
             current_host = current.hostname or ""
             target_host = target.hostname or ""
             same_site = (

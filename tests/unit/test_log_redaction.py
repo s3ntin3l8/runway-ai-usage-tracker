@@ -39,6 +39,7 @@ def test_handles_non_string_input_gracefully():
 # --- redact_secrets / redact_url (debug/raw captures) ------------------------
 
 import httpx  # noqa: E402
+import pytest  # noqa: E402
 
 from app.core.log_redaction import redact_secrets, redact_url  # noqa: E402
 
@@ -159,3 +160,16 @@ def test_capture_response_entry_redacts_non_json_body():
     req = httpx.Request("GET", "https://api.example.com/x")
     resp = httpx.Response(401, text=f"bad token {_JWT}", request=req)
     assert _JWT not in _capture_response_entry(resp)["body"]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://[broken",
+        "https://[redacted].example.com/hook?token=hunter2",
+        "https://user:hunter2@[broken/path",  # pragma: allowlist secret
+    ],
+)
+def test_unparseable_url_is_masked_whole(url):
+    assert redact_url(url) == "[REDACTED_URL]"
+    assert redact_secrets(f"GET {url} failed") == "GET [REDACTED_URL] failed"
