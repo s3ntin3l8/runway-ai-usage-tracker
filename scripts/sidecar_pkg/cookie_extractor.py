@@ -77,40 +77,74 @@ def decrypt_chromium_cookie(encrypted_value, browser_name="Chrome", host=None, s
 
     # Linux decryption
     try:
-        try:
-            return encrypted_value.decode("utf-8")
-        except Exception:
-            logging.debug("Direct UTF-8 decode of Linux cookie failed, trying secretstorage")
-        import hashlib
-
-        # Try secretstorage for Chrome/Edge keys
-        import secretstorage
-        from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-
-        conn = secretstorage.dbus_init()
-        collection = secretstorage.get_default_collection(conn)
-        password = None
-        for item in collection.get_all_items():
-            if item.get_label() in [
-                "Chrome Safe Storage",
-                "Chromium Safe Storage",
-                "Microsoft Edge Safe Storage",
-            ]:
-                password = item.get_secret()
-                break
-        if password and (encrypted_value.startswith(b"v10") or encrypted_value.startswith(b"v11")):
-            salt = b"saltysalt"
-            key = hashlib.pbkdf2_hmac("sha1", password, salt, 1003, 16)
-            iv = b" " * 16
-            raw_ciphertext = encrypted_value[3:]
-            cipher = Cipher(algorithms.AES(key), modes.CBC(iv))
-            decryptor = cipher.decryptor()
-            decrypted = decryptor.update(raw_ciphertext) + decryptor.finalize()
-            pad_len = decrypted[-1]
-            if 1 <= pad_len <= 16:
-                return decrypted[:-pad_len].decode("utf-8")
+        return _decrypt_linux_cookie(encrypted_value, browser_name, host, schema_version)
     except Exception:
         logging.debug("Linux cookie decryption failed", exc_info=True)
+    return None
+
+
+def _linux_keyring_secrets(browser_name: str) -> list[bytes]:
+    """The Safe Storage secrets in the keyring, the browser's own one first."""
+    import secretstorage
+
+    own = "Chromium"
+    if "Edge" in browser_name:
+        own = "Microsoft Edge"
+    elif browser_name.startswith("Chrome"):
+        own = "Chrome"
+    labels = [f"{name} Safe Storage" for name in ("Chrome", "Chromium", "Microsoft Edge")]
+    labels.sort(key=lambda label: label != f"{own} Safe Storage")
+    with closing(secretstorage.dbus_init()) as conn:
+        found = {}
+        for item in secretstorage.get_default_collection(conn).get_all_items():
+            label = item.get_label()
+            if label in labels:
+                found[label] = item.get_secret()
+    return [found[label] for label in labels if found.get(label)]
+
+
+def _decrypt_linux_cookie(
+    blob: bytes, browser_name: str, host: str | None, schema_version: int
+) -> str | None:
+    """Decrypt one value of a Chromium cookie store on Linux.
+
+    The parameters are those of Chromium's ``components/os_crypt/sync/os_crypt_linux.cc``:
+    PBKDF2-HMAC-SHA1 with salt ``saltysalt`` and one iteration, AES-128-CBC with an IV
+    of 16 spaces, the fixed password ``peanuts`` for ``v10`` and the keyring secret for
+    ``v11``. From cookie schema 24 the plaintext starts with the SHA-256 of ``host_key``
+    (``net/extras/sqlite/sqlite_persistent_cookie_store.cc``).
+    """
+    prefix = blob[:3]
+    if prefix not in (b"v10", b"v11"):
+        # Old stores hold clear text. Another version prefix is ciphertext we cannot read.
+        if prefix[:1] == b"v" and prefix[1:].isdigit():
+            return None
+        return blob.decode("utf-8")
+
+    import hashlib
+    import hmac
+
+    from cryptography.hazmat.primitives import padding
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+    passwords = [b"peanuts"] if prefix == b"v10" else _linux_keyring_secrets(browser_name)
+    for password in passwords:
+        key = hashlib.pbkdf2_hmac("sha1", password, b"saltysalt", 1, 16)
+        try:
+            decryptor = Cipher(algorithms.AES(key), modes.CBC(b" " * 16)).decryptor()
+            unpadder = padding.PKCS7(128).unpadder()
+            raw = unpadder.update(decryptor.update(blob[3:]) + decryptor.finalize())
+            raw += unpadder.finalize()
+            if schema_version >= 24:
+                digest = hashlib.sha256(str(host).encode()).digest()
+                if not host or not hmac.compare_digest(raw[:32], digest):
+                    continue
+                raw = raw[32:]
+            value = raw.decode("utf-8")
+        except ValueError:  # wrong key: bad padding or not text
+            continue
+        if value and not any(ord(char) < 32 or ord(char) == 127 for char in value):
+            return value
     return None
 
 
@@ -311,6 +345,16 @@ def _claude_desktop_candidates(provider: str, scan_outcomes: list) -> list[tuple
         (value, keyed_credential_origin(base_origin, credential_fingerprint(value)))
         for value in scanned.values
     ]
+
+
+def _cookie_schema_version(cursor: sqlite3.Cursor) -> int:
+    """The store's schema version, or 0 when the store does not say."""
+    try:
+        cursor.execute("SELECT value FROM meta WHERE key = 'version'")
+        row = cursor.fetchone()
+        return int(row[0]) if row else 0
+    except (sqlite3.OperationalError, ValueError, TypeError):
+        return 0
 
 
 class BrowserCookieExtractor:
@@ -693,8 +737,9 @@ class BrowserCookieExtractor:
                 with closing(conn):
                     cursor = conn.cursor()
                     if target["type"] == "chromium":
+                        schema_version = _cookie_schema_version(cursor)
                         cursor.execute(
-                            "SELECT encrypted_value FROM cookies "
+                            "SELECT encrypted_value, host_key FROM cookies "
                             "WHERE name = ? "
                             "AND (host_key = ? OR host_key = ? OR host_key LIKE ?)",
                             (name, bare, dotted, like_subdomain),
@@ -702,7 +747,7 @@ class BrowserCookieExtractor:
                         row = cursor.fetchone()
                         if row:
                             val = _sidecar_attr("decrypt_chromium_cookie")(
-                                row[0], target["browser"]
+                                row[0], target["browser"], row[1], schema_version
                             )
                             if val:
                                 logging.info(
