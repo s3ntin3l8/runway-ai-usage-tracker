@@ -17,10 +17,8 @@ vi.mock('@/api/endpoints');
 vi.mock('@/features/history/HistoryChart', () => ({
   HistoryChart: () => <div data-testid="history-chart" />,
 }));
-// CostDonut renders ECharts (no canvas in jsdom): stub the component to a marker
-// but keep the real modelCost helper (SplitTable depends on it).
-vi.mock('@/components/charts/CostDonut', async (importActual) => ({
-  ...(await importActual<typeof import('@/components/charts/CostDonut')>()),
+// CostDonut renders ECharts (no canvas in jsdom): stub the component to a marker.
+vi.mock('@/components/charts/CostDonut', () => ({
   // Print the keys it was given so a test can see what the legend would say.
   CostDonut: ({ data }: { data: Record<string, unknown> }) => (
     <div data-testid="cost-donut" data-keys={Object.keys(data).join('|')} />

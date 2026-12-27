@@ -6,7 +6,7 @@
 import { useId, useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import type { CumulativeBucket, CumulativeModelBucket } from '@/api/types';
-import { CostDonut, modelCost } from '@/components/charts/CostDonut';
+import { CostDonut } from '@/components/charts/CostDonut';
 import { buttonVariants } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -16,6 +16,7 @@ import { useExcludeCache } from '@/hooks/useExcludeCache';
 import { cn } from '@/lib/cn';
 import { moneyLabel as moneyLabelFor } from '@/lib/billingType';
 import { relabelSidecarSplit, useSidecarNames } from '@/features/fleet/queries';
+import { bucketCost } from '@/lib/cost';
 import { formatCost, formatTokens } from '@/lib/format';
 import { DetailSection, Stat } from './detailPrimitives';
 import type { TabScope } from './period';
@@ -91,15 +92,7 @@ export function CostTab({
   }, [liveCumulative.data, providerId, accountId]);
 
   const recordedCost = (bucket: CumulativeBucket | null): number | null =>
-    bucket?.cost_usd == null
-      ? null
-      : Math.max(
-          0,
-          bucket.cost_usd -
-            (excludeCache
-              ? bucket.cost_cache ?? (bucket.cost_cache_read ?? 0) + (bucket.cost_cache_create ?? 0)
-              : 0),
-        );
+    bucket?.cost_usd == null ? null : bucketCost(bucket, excludeCache);
 
   const stats = isLiveMonth
     ? [
@@ -196,7 +189,7 @@ function SplitTable({
 }) {
   const { excludeCache } = useExcludeCache();
   const rows = Object.entries(split ?? {}).sort(
-    ([, a], [, b]) => modelCost(b, excludeCache) - modelCost(a, excludeCache),
+    ([, a], [, b]) => bucketCost(b, excludeCache) - bucketCost(a, excludeCache),
   );
   // Reasoning is rarely populated — only show its column when some row has it.
   const hasReasoning = rows.some(([, b]) => (b.tokens_reasoning ?? 0) > 0);
@@ -344,7 +337,7 @@ function SplitRow({
             {formatTokens(b.tokens_reasoning ?? 0)}
           </TD>
         ) : null}
-        <TD className="text-right font-mono tabular">{formatCost(modelCost(b, excludeCache))}</TD>
+        <TD className="text-right font-mono tabular">{formatCost(bucketCost(b, excludeCache))}</TD>
       </TR>
       {open ? (
         <TR className="hover:bg-transparent">
@@ -360,7 +353,7 @@ function SplitRow({
                       <Stat label="Cache write $" value={formatCost(b.cost_cache_create ?? 0)} />
                     </>
                   )}
-                  <Stat label="Total $" value={formatCost(modelCost(b, excludeCache))} />
+                  <Stat label="Total $" value={formatCost(bucketCost(b, excludeCache))} />
                 </div>
               </DetailSection>
             </div>
