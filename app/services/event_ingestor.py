@@ -516,13 +516,7 @@ class EventIngestor:
                 # falls back to the reported cost rather than billing
                 # $0.00 for an unseeded model — see resolve_event_cost.
                 # Components stay pricing-derived either way.
-                config = self.session.exec(
-                    select(ProviderConfig).where(
-                        ProviderConfig.provider_id == push.provider_id,
-                        ProviderConfig.account_id == account_id,
-                    )
-                ).first()
-                billing_type = config.billing_type if config else "unknown"
+                billing_type = self._billing_type(push.provider_id, account_id)
                 ev = UsageEvent(
                     provider_id=push.provider_id,
                     account_id=account_id,
@@ -608,6 +602,15 @@ class EventIngestor:
 
         self.session.commit()
         return result
+
+    def _billing_type(self, provider_id: str, account_id: str) -> str:
+        config = self.session.exec(
+            select(ProviderConfig).where(
+                ProviderConfig.provider_id == provider_id,
+                ProviderConfig.account_id == account_id,
+            )
+        ).first()
+        return config.billing_type if config else "unknown"
 
     def _price_event(self, ev: UsageEvent, billing_type: str) -> None:
         resolved = resolve_event_cost(
@@ -715,6 +718,7 @@ class EventIngestor:
             # The host signed in to another account and re-read old logs. The
             # row stays; a streamed turn may still grow on its own account.
             incoming.account_id = existing.account_id
+            billing_type = self._billing_type(existing.provider_id, existing.account_id)
             moved = False
         streamed = (
             streamed

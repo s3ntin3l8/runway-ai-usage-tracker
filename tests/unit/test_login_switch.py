@@ -11,7 +11,7 @@ import pytest
 from sqlmodel import Session, SQLModel, create_engine, select
 from sqlmodel.pool import StaticPool
 
-from app.models.db import UsageEvent
+from app.models.db import ProviderConfig, UsageEvent
 from app.models.schemas import UsageEventPush
 from app.services.event_ingestor import EventIngestor
 from scripts.sidecar_pkg.event_watermark import EventWatermark
@@ -154,3 +154,67 @@ def test_streamed_turn_still_grows_on_its_own_account_after_a_switch(session):
         EventIngestor(session).ingest([push], sidecar_id="laptop")
     row = session.exec(select(UsageEvent)).one()
     assert (row.account_id, row.tokens_output) == (A, 50)
+
+
+def test_streamed_turn_is_priced_as_its_own_account_after_a_switch(session, monkeypatch):
+    for account, billing_type in ((A, "subscription"), (B, "payg")):
+        session.add(
+            ProviderConfig(provider_id="anthropic", account_id=account, billing_type=billing_type)
+        )
+    priced: list[str] = []
+    price = EventIngestor._price_event
+
+    def record(self, ev, billing_type):
+        priced.append(billing_type)
+        price(self, ev, billing_type)
+
+    monkeypatch.setattr(EventIngestor, "_price_event", record)
+    for account, tokens in ((A, 10), (B, 50)):
+        push = _push(account, "local", tokens, source_app="claude_code", streamed_usage=True)
+        EventIngestor(session).ingest([push], sidecar_id="laptop")
+    # The last call prices B's replay of the row that stays with A.
+    assert priced[-1] == "subscription"
+
+
+def _claude_turn(home: Path, name: str, age: timedelta) -> None:
+    log = home / ".claude" / "projects" / "repo" / f"{name}.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    record = {
+        "type": "assistant",
+        "timestamp": (datetime.now(UTC) - age).isoformat(),
+        "message": {"id": name, "usage": {"input_tokens": 10, "output_tokens": 1}},
+    }
+    log.write_text(json.dumps(record) + "\n")
+
+
+def test_claude_directory_login_switch_starts_at_the_switch(
+    tmp_path,
+    monkeypatch,
+    isolate_host_credentials,  # noqa: F811
+):
+    import scripts.sidecar as sidecar
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    path = tmp_path / "wm.json"
+
+    def cycle(email: str) -> dict[str, str]:
+        login = {"oauthAccount": {"emailAddress": email}}
+        (tmp_path / ".claude.json").write_text(json.dumps(login))
+        wm = EventWatermark(path)
+        events: list[dict] = []
+        sidecar._extract_directory_events("anthropic", wm, 90, {}, events, [])
+        for event in events:
+            ts = datetime.fromisoformat(event["ts"])
+            wm.advance("anthropic", event["account_id"], ts, persist=False)
+        wm.commit()
+        return {e["event_id"]: e["account_id"] for e in events}
+
+    _claude_turn(tmp_path, "old", timedelta(days=10))
+    _claude_turn(tmp_path, "recent", timedelta(hours=2))
+    assert cycle(A) == {"old": A, "recent": A}
+
+    _claude_turn(tmp_path, "between", timedelta(hours=1))
+    # B has no cursor for A's transcripts, so only the switch boundary holds them back.
+    assert cycle(B) == {"between": B}
