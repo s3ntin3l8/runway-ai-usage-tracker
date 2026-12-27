@@ -44,8 +44,12 @@ def test_settings_servers_have_distinct_ports_and_responses():
         second_port = second.start()
         assert first_port != second_port
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        for port, owner in ((first_port, "first"), (second_port, "second")):
-            with opener.open(f"http://127.0.0.1:{port}/status", timeout=2) as response:
+        for server, port, owner in ((first, first_port, "first"), (second, second_port, "second")):
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{port}/status",
+                headers={"Cookie": server.auth.session_cookie(port).split(";")[0]},
+            )
+            with opener.open(request, timeout=2) as response:
                 assert json.load(response)["owner"] == owner
     finally:
         if second is not None:

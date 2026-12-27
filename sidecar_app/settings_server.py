@@ -3,9 +3,10 @@
 Binds to 127.0.0.1 on port 17653 (tries up to 17672 if busy).
 Serves a self-contained dark-themed settings form; saves changes to
 config.json and hot-reloads the daemon without a restart.
+
+Every request but /pair-request needs the session cookie (see settings_auth).
 """
 
-import hmac
 import json
 import logging
 import os
@@ -20,8 +21,9 @@ import webbrowser
 from collections import deque
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse
 
+from sidecar_app.settings_auth import LAUNCH_PARAM, SettingsAuth, matches, peer_is_own_user
 from sidecar_app.settings_page import _CSS, _HTML, _PAIR_HTML
 
 logger = logging.getLogger(__name__)
@@ -34,6 +36,12 @@ def _open_full_disk_access() -> None:
     """Open macOS System Settings -> Privacy & Security -> Full Disk Access."""
     if sys.platform == "darwin":
         subprocess.Popen(["/usr/bin/open", _FULL_DISK_ACCESS_URL])
+
+
+_LOCKED_HTML = (
+    '<!DOCTYPE html><meta charset="utf-8"><title>Runway Sidecar</title>'
+    "<p>Open this page from the Runway Sidecar tray icon.</p>"
+)
 
 
 # ---------------------------------------------------------------------------
@@ -54,10 +62,45 @@ class _Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _has_session(self) -> bool:
+        return self.server.auth.has_session(
+            self.headers.get("Cookie", ""), self.server.server_address[1]
+        )
+
+    def _start_session(self, path: str, query: list[tuple[str, str]]) -> None:
+        """Swap the launch token in the URL for the session cookie."""
+        given = next(value for key, value in query if key == LAUNCH_PARAM)
+        if not matches(given, self.server.auth.launch_token) or not peer_is_own_user(
+            self.client_address[:2], self.server.server_address[:2]
+        ):
+            self.send_error(403, "Forbidden")
+            return
+        rest = urlencode([(k, v) for k, v in query if k != LAUNCH_PARAM])
+        self.send_response(303)
+        # *path* is one of the two literals do_GET allows, never request text.
+        self.send_header("Location", f"{path}?{rest}" if rest else path)
+        self.send_header(
+            "Set-Cookie", self.server.auth.session_cookie(self.server.server_address[1])
+        )
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
     def do_GET(self) -> None:
         if not self._valid_host():
             return
-        path = urlparse(self.path).path
+        parsed = urlparse(self.path)
+        path = parsed.path
+        query = parse_qsl(parsed.query, keep_blank_values=True)
+        if path in ("/", "/pair") and any(key == LAUNCH_PARAM for key, _ in query):
+            self._start_session("/" if path == "/" else "/pair", query)
+            return
+        if not self._has_session():
+            if path == "/":
+                self._send_html(_LOCKED_HTML, 403)
+            else:
+                self.send_error(403, "Forbidden")
+            return
         if path == "/":
             self._serve_settings_page()
         elif path == "/pair":
@@ -97,7 +140,7 @@ class _Handler(BaseHTTPRequestHandler):
         # historical loophole some non-browser clients exploited.
         origin = self.headers.get("Origin", "")
         allowed = f"http://127.0.0.1:{self.server.server_address[1]}"
-        if origin != allowed:
+        if origin != allowed or not self._has_session():
             self.send_error(403, "Forbidden")
             return
 
@@ -296,9 +339,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _handle_pair_request(self) -> None:
         token = self.headers.get("X-Runway-Control", "")
-        if not self.server.control_token or not hmac.compare_digest(
-            token, self.server.control_token
-        ):
+        if not matches(token, self.server.control_token):
             self.send_error(403, "Forbidden")
             return
         try:
@@ -338,9 +379,9 @@ class _Handler(BaseHTTPRequestHandler):
     # Response helpers
     # ------------------------------------------------------------------
 
-    def _send_html(self, html: str) -> None:
+    def _send_html(self, html: str, code: int = 200) -> None:
         body = html.encode("utf-8")
-        self.send_response(200)
+        self.send_response(code)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
@@ -397,6 +438,7 @@ class _SettingsServer(socketserver.TCPServer):
     ) -> None:
         super().__init__((host, port), _Handler)
         self.control_token = ""
+        self.auth = SettingsAuth()
         self.on_pair_url: Callable[[str], None] | None = None
         self.get_config = get_config
         self.get_status = get_status
@@ -439,6 +481,7 @@ class SettingsServer:
         # Authenticates /pair-request hand-offs from a second process; shared
         # with it through the owner-only control file (see write_control_file).
         self.control_token = secrets.token_urlsafe(32)
+        self.auth = SettingsAuth()
         # Called with a user-facing message when a pairing link is unusable.
         self.notify: Callable[[str], None] = lambda msg: logger.warning(msg)
 
@@ -466,6 +509,7 @@ class SettingsServer:
 
         self._port = self._server.server_address[1]  # the bound port (port=0 → OS-assigned)
         self._server.control_token = self.control_token
+        self._server.auth = self.auth
         self._server.on_pair_url = self.open_pair
         self._thread = threading.Thread(
             target=self._server.serve_forever,
@@ -480,9 +524,13 @@ class SettingsServer:
     def port(self) -> int:
         return self._port
 
+    def _url(self, path: str, **query: str) -> str:
+        query[LAUNCH_PARAM] = self.auth.launch_token
+        return f"http://127.0.0.1:{self._port}{path}?{urlencode(query)}"
+
     def open(self) -> None:
         """Open the settings page in the default browser."""
-        webbrowser.open(f"http://127.0.0.1:{self._port}/")
+        webbrowser.open(self._url("/"))
 
     def open_pair(self, url: str | None = None) -> None:
         """Show the pairing confirmation page for a runway-sidecar:// *url*.
@@ -493,15 +541,15 @@ class SettingsServer:
         """
         from scripts.sidecar_pkg import pairing
 
-        query = ""
+        query: dict[str, str] = {}
         if url:
             try:
                 target = pairing.parse_pair_url(url)
             except pairing.PairingError as exc:
                 self.notify(f"Couldn't use that pairing link: {exc}")
                 return
-            query = "?" + urlencode({"server": target.server, "code": target.code})
-        webbrowser.open(f"http://127.0.0.1:{self._port}/pair{query}")
+            query = {"server": target.server, "code": target.code}
+        webbrowser.open(self._url("/pair", **query))
 
     def write_control_file(self, path: pathlib.Path) -> None:
         """Publish ``{port, token, pid}`` so a second process can hand off a link.

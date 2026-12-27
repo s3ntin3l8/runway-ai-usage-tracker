@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 const local = 'http://127.0.0.1:18765';
 const network = 'http://127.0.0.1:18766';
 const sidecar = 'http://127.0.0.1:18767';
+const trayUrl = `${sidecar}/?token=synthetic-launch-token`;
 const attacker = 'http://127.0.0.1:18768';
 const admin = { 'X-Admin-Key': 'synthetic-browser-admin' };
 
@@ -19,7 +20,10 @@ test('hostile browser origin cannot mutate local dashboard state', async ({ page
 });
 
 test('sidecar settings omit the key and reject hostile simple POSTs', async ({ page, request }) => {
-  await page.goto(sidecar);
+  // Without the tray's token there is no page and no session.
+  expect((await request.get(sidecar)).status()).toBe(403);
+  await page.goto(trayUrl);
+  expect(page.url()).toBe(`${sidecar}/`);
   expect(await page.content()).not.toContain('synthetic-fleet-key');
   const before = await (await request.get(`${attacker}/state`)).json();
   await page.goto(attacker);
