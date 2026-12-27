@@ -200,3 +200,13 @@ def test_a_changed_url_is_saved_only_after_a_push(default_dirs):
     changed.commit()
     assert open_event_watermark(URL_B).anthropic_transcript(Path("/t.jsonl"), "a") == {}
     assert open_event_watermark(URL_A).last_pushed("anthropic", "a") is None
+
+
+def test_a_login_switch_does_not_save_a_changed_url_early(default_dirs):
+    first = open_event_watermark(URL_A)
+    first.note_login("anthropic", "anthropic", "a")
+    changed = open_event_watermark(URL_B)
+
+    changed.note_login("anthropic", "anthropic", "b")
+
+    assert open_event_watermark(URL_A).last_pushed("anthropic", "a") is not None

@@ -43,9 +43,11 @@ class EventWatermark:
         self.path = Path(path)
         self._server_url = (server_url or "").rstrip("/") or None
         self._data: dict[str, str] = {}
+        self._logins: dict[str, str] = {}
         self._transcripts: dict[str, dict[str, Any]] = {}
         self._pending_transcripts: dict[str, dict[str, Any]] = {}
         self._dirty = False
+        self._server_changed = False
         self._caps: dict[str, datetime] = {}
         self._load()
 
@@ -61,6 +63,9 @@ class EventWatermark:
             transcripts = data.get("anthropic_transcripts")
             if isinstance(transcripts, dict):
                 self._transcripts = transcripts
+            logins = data.get("logins")
+            if isinstance(logins, dict):
+                self._logins = {k: v for k, v in logins.items() if isinstance(v, str)}
         except (FileNotFoundError, json.JSONDecodeError, AttributeError):
             raw = {}
         # Fold keys written before account ids were canonicalized (e.g.
@@ -83,6 +88,7 @@ class EventWatermark:
             self._data = {}
             self._transcripts = {}
             # Saved by the next commit, i.e. once the new server accepted a push.
+            self._server_changed = True
             self._dirty = True
         elif loaded and not stored_url:
             # A file from before the URL was recorded: adopt it now, so a later
@@ -103,6 +109,7 @@ class EventWatermark:
                 state: dict[str, Any] = {
                     "last_pushed_ts": self._data,
                     "anthropic_transcripts": self._transcripts,
+                    "logins": self._logins,
                 }
                 if self._server_url:
                     state["server_url"] = self._server_url
@@ -126,6 +133,7 @@ class EventWatermark:
         if self._dirty:
             self._save()
             self._dirty = False
+            self._server_changed = False
             self._pending_transcripts.clear()
 
     def last_pushed(self, provider_id: str, account_id: str) -> datetime | None:
@@ -137,6 +145,27 @@ class EventWatermark:
             return datetime.fromisoformat(v.replace("Z", "+00:00"))
         except ValueError:
             return None
+
+    def note_login(self, slot: str, provider_id: str, account_id: str) -> None:
+        """Record the account a CLI login (``slot``) is signed in to right now.
+
+        When it changes from one account to another, the new account's watermark
+        moves up to the previous one's: what is older was made under that login.
+        What is newer was never pushed, so it goes to the new account instead
+        of being lost. ``default`` is not a login and leaves the record alone.
+        """
+        account = canonical_account_id(account_id)
+        previous = self._logins.get(slot)
+        if account == "default" or previous == account:
+            return
+        self._logins[slot] = account
+        if previous and (boundary := self.last_pushed(provider_id, previous)):
+            self.advance(provider_id, account, boundary, persist=False)
+        # Saved at once: a failed push must not make the next cycle forget the switch.
+        # Not while a server change waits for its first push: saving would drop the
+        # old server's positions, and the next cycle detects the switch again.
+        if not self._server_changed:
+            self._save()
 
     def start_scan(self, provider_id: str) -> None:
         """Call before reading a provider's logs; limits how far :meth:`advance` can go.

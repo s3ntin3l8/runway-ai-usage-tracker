@@ -110,6 +110,17 @@ def _is_streamed_transcript(push: UsageEventPush) -> bool:
     )
 
 
+def _is_login_switch(existing: UsageEvent, incoming: UsageEvent) -> bool:
+    """Both accounts were read from the host's own login, so neither corrects the other.
+
+    An operator tag, and ``default`` becoming a real identity, still move the row.
+    """
+    return (
+        existing.attribution_source == incoming.attribution_source == "local"
+        and "default" not in (existing.account_id, incoming.account_id)
+    )
+
+
 def _is_hermes_event(push: UsageEventPush) -> bool:
     return push.event_id.startswith("hermes|")
 
@@ -700,6 +711,11 @@ class EventIngestor:
             return
 
         moved = existing.account_id != incoming.account_id
+        if moved and _is_login_switch(existing, incoming):
+            # The host signed in to another account and re-read old logs. The
+            # row stays; a streamed turn may still grow on its own account.
+            incoming.account_id = existing.account_id
+            moved = False
         streamed = (
             streamed
             and existing.kind == "message"
