@@ -59,6 +59,7 @@ from app.services.maintenance.account_merge import (
     merge_gauge_series,
     plan_merge_gauge_series,
 )
+from app.services.source_controls_rev import reserve_source_writes
 
 _KEY_SEP = "::"
 
@@ -435,6 +436,7 @@ class MisidentifiedGaugeSeriesCheck(Check):
         self, session: Session, group_key: str, params: dict[str, Any]
     ) -> tuple[FixResult, list[AsyncHook]]:
         provider_id, account_id = _parse_key(group_key)
+        reserve_source_writes(session)  # before the guard reads: see merge_gauge_series
         evidence_pairs = _fetch_evidence_pairs(session)
         if _has_evidence(session, provider_id, account_id, evidence_pairs=evidence_pairs):
             raise ValueError(

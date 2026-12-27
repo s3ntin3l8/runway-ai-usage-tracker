@@ -183,6 +183,7 @@ class LoneDefaultEventsCheck(Check):
         result = apply_reassign_default(
             session, provider_id=provider_id, source="default", target=target
         )
+        session.commit()  # end the reassign's last read, so the merge can reserve the writer
         gauge_result = merge_gauge_series(
             session, provider_id=provider_id, source="default", target=target
         )
