@@ -33,11 +33,14 @@ export function QuotaCard({
   entry,
   forecasts,
   loading,
+  forecastError,
   children,
 }: {
   entry: FleetEntry;
   forecasts: ForecastEntry[];
   loading: boolean;
+  // Takes the chart's place when the forecast could not be loaded.
+  forecastError?: ReactNode;
   // What belongs to the selected window, shown under the card. The window is
   // null until it is clear which one comes first.
   children?: (selected: LimitCard | null, siblings: LimitCard[]) => ReactNode;
@@ -81,6 +84,8 @@ export function QuotaCard({
                 <div className="min-h-[11rem] min-w-0">
                   {loading ? (
                     <Skeleton className="h-full min-h-[11rem] w-full" />
+                  ) : forecastError ? (
+                    forecastError
                   ) : selected.forecast?.series?.length ? (
                     <TrajectoryChart
                       forecast={selected.forecast}

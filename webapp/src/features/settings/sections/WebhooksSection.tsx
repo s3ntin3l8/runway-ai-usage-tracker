@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input, Label } from '@/components/ui/Input';
+import { QueryBoundary } from '@/components/ui/QueryBoundary';
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog';
 import {
   Select,
@@ -51,24 +52,29 @@ export function WebhooksSection() {
         </Button>
       </div>
 
-      {webhooks.isPending ? (
-        <Skeleton className="h-24" />
-      ) : (webhooks.data?.webhooks.length ?? 0) === 0 ? (
-        <EmptyState
-          icon={BellRing}
-          title="No alerts configured"
-          description="Get a Discord or Slack message when a provider crosses a usage threshold."
-        />
-      ) : (
-        webhooks.data!.webhooks.map((w) => (
-          <WebhookRow
-            key={w.id}
-            webhook={w}
-            onChanged={() => void invalidate()}
-            providers={providers.data?.providers ?? []}
+      <QueryBoundary
+        query={webhooks}
+        loading={<Skeleton className="h-24" />}
+        isEmpty={(data) => data.webhooks.length === 0}
+        empty={
+          <EmptyState
+            icon={BellRing}
+            title="No alerts configured"
+            description="Get a Discord or Slack message when a provider crosses a usage threshold."
           />
-        ))
-      )}
+        }
+      >
+        {(data) =>
+          data.webhooks.map((w) => (
+            <WebhookRow
+              key={w.id}
+              webhook={w}
+              onChanged={() => void invalidate()}
+              providers={providers.data?.providers ?? []}
+            />
+          ))
+        }
+      </QueryBoundary>
 
       <ResponsiveDialog
         open={creating}

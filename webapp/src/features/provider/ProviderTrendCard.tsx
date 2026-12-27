@@ -4,6 +4,7 @@
 // page's chart option-building (HistoryChart).
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { QueryBoundary } from '@/components/ui/QueryBoundary';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { HistoryChart } from '@/features/history/HistoryChart';
 import { useProviderHistoryChart, type DateRange } from './queries';
@@ -38,20 +39,25 @@ export function ProviderTrendCard({
         <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent>
-        {chart.isPending ? (
-          <Skeleton className={compact ? 'h-44 w-full' : 'h-72 w-full'} />
-        ) : !hasData ? (
-          <p className={`${compact ? 'py-10' : 'py-16'} text-center text-xs text-fg-subtle`}>
-            No data in this range.
-          </p>
-        ) : (
-          <HistoryChart
-            data={chart.data!}
-            metric={metric}
-            className={compact ? 'h-44' : 'h-72'}
-            excludeCache={excludeCache}
-          />
-        )}
+        <QueryBoundary
+          query={chart}
+          loading={<Skeleton className={compact ? 'h-44 w-full' : 'h-72 w-full'} />}
+          isEmpty={() => !hasData}
+          empty={
+            <p className={`${compact ? 'py-10' : 'py-16'} text-center text-xs text-fg-subtle`}>
+              No data in this range.
+            </p>
+          }
+        >
+          {(data) => (
+            <HistoryChart
+              data={data}
+              metric={metric}
+              className={compact ? 'h-44' : 'h-72'}
+              excludeCache={excludeCache}
+            />
+          )}
+        </QueryBoundary>
       </CardContent>
     </Card>
   );

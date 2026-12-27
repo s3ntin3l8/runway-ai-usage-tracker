@@ -40,6 +40,9 @@ import type {
 } from '@/api/types';
 import { Button } from '@/components/ui/Button';
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog';
+import { LoadError, QueryBoundary } from '@/components/ui/QueryBoundary';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { loadFailed } from '@/components/ui/queryState';
 import { useInvalidateCredentialViews } from '@/hooks/useInvalidateCredentialViews';
 import { maskAccountId } from '@/lib/accountDisplay';
 import { buildSidecarNameMap, sidecarLabel, useSidecars } from './queries';
@@ -221,32 +224,43 @@ export function UntaggedCredentialsDialog({
             : "Choose an account for each credential the sidecar couldn't identify."
       }
     >
-      {visibleEntries.length === 0 ? (
-        <p className="text-sm text-fg-muted">
-          No credentials waiting for a tag. Sidecars that ship with no unresolved origin drop off this list on their next
-          heartbeat.
-        </p>
+      {loadFailed(untagged) || loadFailed(providerConfigs) ? (
+        <LoadError queries={[untagged, providerConfigs]} />
       ) : (
-        <div className="flex flex-col gap-3">
-          {visibleEntries.map((entry) => (
-            <UntaggedRow
-              key={`${entry.sidecar_id}/${entry.provider_id}/${entry.source_id ?? entry.credential_origin}`}
-              entry={entry}
-              machineName={machineNames.get(entry.sidecar_id)}
-              accounts={accountsByProvider[entry.provider_id] ?? []}
-              currentSelection={state}
-              onSelect={(accountId) => stage(entry, { accountId })}
-              onScope={(allMachines) => stage(entry, { allMachines })}
-              onSave={() => {
-                const body = stageToBody(entry, state);
-                if (body) save.mutate(body);
-              }}
-              saving={save.isPending}
-              onOrganizationComplete={() => { invalidateCredentialViews(); if (singleEntry) onClose(); }}
-              onNavigate={onClose}
-            />
-          ))}
-        </div>
+        <QueryBoundary
+          query={untagged}
+          loading={<Skeleton className="h-24 w-full" />}
+          isEmpty={() => visibleEntries.length === 0}
+          empty={
+            <p className="text-sm text-fg-muted">
+              No credentials waiting for a tag. Sidecars that ship with no unresolved origin drop off this list on their
+              next heartbeat.
+            </p>
+          }
+        >
+          {() => (
+          <div className="flex flex-col gap-3">
+            {visibleEntries.map((entry) => (
+              <UntaggedRow
+                key={`${entry.sidecar_id}/${entry.provider_id}/${entry.source_id ?? entry.credential_origin}`}
+                entry={entry}
+                machineName={machineNames.get(entry.sidecar_id)}
+                accounts={accountsByProvider[entry.provider_id] ?? []}
+                currentSelection={state}
+                onSelect={(accountId) => stage(entry, { accountId })}
+                onScope={(allMachines) => stage(entry, { allMachines })}
+                onSave={() => {
+                  const body = stageToBody(entry, state);
+                  if (body) save.mutate(body);
+                }}
+                saving={save.isPending}
+                onOrganizationComplete={() => { invalidateCredentialViews(); if (singleEntry) onClose(); }}
+                onNavigate={onClose}
+              />
+            ))}
+          </div>
+          )}
+        </QueryBoundary>
       )}
 
       <p className="mt-3 text-[11px] text-fg-subtle">

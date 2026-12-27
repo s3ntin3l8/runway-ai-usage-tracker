@@ -5,6 +5,7 @@
 import { useMemo } from 'react';
 import type { CumulativeBucket } from '@/api/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { QueryBoundary } from '@/components/ui/QueryBoundary';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ModelDonut } from '@/components/charts/ModelDonut';
 import { TokenDonut } from '@/components/charts/TokenDonut';
@@ -88,15 +89,18 @@ export function ActivityTab({
             <CardTitle>Token composition · {scopeLabel}</CardTitle>
           </CardHeader>
           <CardContent>
-            {cumulative.isPending ? (
-              <Skeleton className="h-56 w-full" />
-            ) : hasTokenData(monthBucket, excludeCache) ? (
-              <TokenDonut bucket={monthBucket} excludeCache={excludeCache} />
-            ) : (
-              <p className="py-8 text-center text-xs text-fg-subtle">
-                No usage recorded in {scopeLabel}.
-              </p>
-            )}
+            <QueryBoundary
+              query={cumulative}
+              loading={<Skeleton className="h-56 w-full" />}
+              isEmpty={() => !hasTokenData(monthBucket, excludeCache)}
+              empty={
+                <p className="py-8 text-center text-xs text-fg-subtle">
+                  No usage recorded in {scopeLabel}.
+                </p>
+              }
+            >
+              {() => <TokenDonut bucket={monthBucket!} excludeCache={excludeCache} />}
+            </QueryBoundary>
           </CardContent>
         </Card>
 
@@ -105,15 +109,18 @@ export function ActivityTab({
             <CardTitle>Tokens by model · {scopeLabel}</CardTitle>
           </CardHeader>
           <CardContent>
-            {cumulative.isPending ? (
-              <Skeleton className="h-56 w-full" />
-            ) : monthBucket?.by_model && Object.keys(monthBucket.by_model).length > 0 ? (
-              <ModelDonut byModel={monthBucket.by_model} excludeCache={excludeCache} />
-            ) : (
-              <p className="py-8 text-center text-xs text-fg-subtle">
-                No per-model usage in {scopeLabel}.
-              </p>
-            )}
+            <QueryBoundary
+              query={cumulative}
+              loading={<Skeleton className="h-56 w-full" />}
+              isEmpty={() => Object.keys(monthBucket?.by_model ?? {}).length === 0}
+              empty={
+                <p className="py-8 text-center text-xs text-fg-subtle">
+                  No per-model usage in {scopeLabel}.
+                </p>
+              }
+            >
+              {() => <ModelDonut byModel={monthBucket!.by_model!} excludeCache={excludeCache} />}
+            </QueryBoundary>
           </CardContent>
         </Card>
       </div>
@@ -126,15 +133,18 @@ export function ActivityTab({
           ) : null}
         </CardHeader>
         <CardContent>
-          {heatmap.isPending ? (
-            <Skeleton className="h-56 w-full" />
-          ) : heatmap.data && heatmap.data.cells.some((c) => c.tokens > 0) ? (
-            <UsageHeatmap cells={heatmap.data.cells} />
-          ) : (
-            <p className="py-8 text-center text-xs text-fg-subtle">
-              {`No event activity in ${scopeLabel}.`}
-            </p>
-          )}
+          <QueryBoundary
+            query={heatmap}
+            loading={<Skeleton className="h-56 w-full" />}
+            isEmpty={(data) => !data.cells.some((c) => c.tokens > 0)}
+            empty={
+              <p className="py-8 text-center text-xs text-fg-subtle">
+                {`No event activity in ${scopeLabel}.`}
+              </p>
+            }
+          >
+            {(data) => <UsageHeatmap cells={data.cells} />}
+          </QueryBoundary>
         </CardContent>
       </Card>
 
@@ -162,19 +172,24 @@ export function ActivityTab({
             · {scopeLabel}
           </CardTitle>
         </CardHeader>
-        {sessions.isPending ? (
-          <CardContent>
-            <Skeleton className="h-24 w-full" />
-          </CardContent>
-        ) : (sessions.data?.sessions.length ?? 0) === 0 ? (
-          <CardContent>
-            <p className="py-4 text-center text-xs text-fg-subtle">
-              No sessions recorded — session data needs a sidecar feeding events.
-            </p>
-          </CardContent>
-        ) : (
-          <SessionsTable sessions={sessions.data!.sessions} excludeCache={excludeCache} />
-        )}
+        <QueryBoundary
+          query={sessions}
+          loading={
+            <CardContent>
+              <Skeleton className="h-24 w-full" />
+            </CardContent>
+          }
+          isEmpty={(data) => data.sessions.length === 0}
+          empty={
+            <CardContent>
+              <p className="py-4 text-center text-xs text-fg-subtle">
+                No sessions recorded — session data needs a sidecar feeding events.
+              </p>
+            </CardContent>
+          }
+        >
+          {(data) => <SessionsTable sessions={data.sessions} excludeCache={excludeCache} />}
+        </QueryBoundary>
       </Card>
     </div>
   );

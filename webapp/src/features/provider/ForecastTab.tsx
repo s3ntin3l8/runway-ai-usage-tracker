@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import type { FleetEntry, ForecastEntry } from '@/api/types';
 import { Badge } from '@/components/ui/Badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { QueryBoundary } from '@/components/ui/QueryBoundary';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
@@ -103,6 +104,12 @@ export function ForecastTab({
     });
   }, [history.data]);
 
+  const noWindows = (
+    <CardContent>
+      <p className="py-4 text-center text-xs text-fg-subtle">No closed windows archived yet.</p>
+    </CardContent>
+  );
+
   // --- Token providers: token-burn trend ---
   if (kind === 'tokens') {
     return (
@@ -152,45 +159,50 @@ export function ForecastTab({
           ) : null}
         </CardHeader>
         <CardContent>
-          {forecast.isPending ? (
-            <Skeleton className="h-56 w-full" />
-          ) : !selected ? (
-            <p className="py-8 text-center text-xs text-fg-subtle">No forecast available yet.</p>
-          ) : (
-            <>
-              <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-muted">
-                <Badge variant={STATUS_VARIANT[selected.status] ?? 'neutral'}>
-                  {selected.status.replace('_', ' ')}
-                </Badge>
-                <span>
-                  now <strong className="font-mono tabular">{formatPct(selected.now_pct)}</strong>
-                </span>
-                <span>
-                  projected at reset{' '}
-                  <strong className="font-mono tabular">{formatPct(selected.projected_pct)}</strong>
-                </span>
-                {selected.projected_limit_hit_at ? (
-                  <span className="text-critical">
-                    limit hit in {timeUntil(selected.projected_limit_hit_at)} (
-                    {formatLocalDateTime(selected.projected_limit_hit_at, {
-                      weekday: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                    )
+          <QueryBoundary
+            query={forecast}
+            loading={<Skeleton className="h-56 w-full" />}
+            isEmpty={() => !selected}
+            empty={
+              <p className="py-8 text-center text-xs text-fg-subtle">No forecast available yet.</p>
+            }
+          >
+            {() => selected && (
+              <>
+                <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-muted">
+                  <Badge variant={STATUS_VARIANT[selected.status] ?? 'neutral'}>
+                    {selected.status.replace('_', ' ')}
+                  </Badge>
+                  <span>
+                    now <strong className="font-mono tabular">{formatPct(selected.now_pct)}</strong>
                   </span>
-                ) : null}
-                <span>
-                  confidence{' '}
-                  <strong className="font-mono tabular">
-                    {selected.confidence != null ? `${Math.round(selected.confidence * 100)}%` : '—'}
-                  </strong>{' '}
-                  ({selected.samples_used ?? 0} samples)
-                </span>
-              </div>
-              <TrajectoryChart forecast={selected} />
-            </>
-          )}
+                  <span>
+                    projected at reset{' '}
+                    <strong className="font-mono tabular">{formatPct(selected.projected_pct)}</strong>
+                  </span>
+                  {selected.projected_limit_hit_at ? (
+                    <span className="text-critical">
+                      limit hit in {timeUntil(selected.projected_limit_hit_at)} (
+                      {formatLocalDateTime(selected.projected_limit_hit_at, {
+                        weekday: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                      )
+                    </span>
+                  ) : null}
+                  <span>
+                    confidence{' '}
+                    <strong className="font-mono tabular">
+                      {selected.confidence != null ? `${Math.round(selected.confidence * 100)}%` : '—'}
+                    </strong>{' '}
+                    ({selected.samples_used ?? 0} samples)
+                  </span>
+                </div>
+                <TrajectoryChart forecast={selected} />
+              </>
+            )}
+          </QueryBoundary>
         </CardContent>
       </Card>
 
@@ -203,52 +215,58 @@ export function ForecastTab({
             <span className="text-[11px] text-fg-subtle">{forecastTitle(selected)}</span>
           ) : null}
         </CardHeader>
-        {history.isPending && history.isFetching ? (
-          <CardContent>
-            <Skeleton className="h-24 w-full" />
-          </CardContent>
-        ) : windows.length === 0 ? (
-          <CardContent>
-            <p className="py-4 text-center text-xs text-fg-subtle">
-              No closed windows archived yet.
-            </p>
-          </CardContent>
-        ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>Window</TH>
-                <TH className="text-right">Messages</TH>
-                <TH className="text-right">Tokens</TH>
-                <TH className="text-right">Cost</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {windows.map((w, i) => {
-                const tot = w.totals ?? {};
-                const tokens =
-                  (tot.tokens_input ?? 0) +
-                  (tot.tokens_output ?? 0) +
-                  (tot.tokens_cache_read ?? 0) +
-                  (tot.tokens_cache_create ?? 0) +
-                  (tot.tokens_reasoning ?? 0);
-                return (
-                  <TR key={`${w.window_start}-${i}`}>
-                    <TD className="font-mono text-xs tabular">
-                      {formatLocalDate(w.window_start)} – {formatLocalDate(w.window_end)}
-                      {!w.series_variant ? (
-                        <Badge variant="neutral" className="ml-2 font-sans">unscoped</Badge>
-                      ) : null}
-                    </TD>
-                    <TD className="text-right font-mono tabular">{tot.msgs ?? '—'}</TD>
-                    <TD className="text-right font-mono tabular">{formatTokens(tokens)}</TD>
-                    <TD className="text-right font-mono tabular">{formatCost(tot.cost_usd)}</TD>
-                  </TR>
-                );
-              })}
-            </TBody>
-          </Table>
-        )}
+        {/* Without a window type the query is off: there is nothing to wait for. */}
+        <QueryBoundary
+          query={history}
+          loading={
+            windowType === 'unknown' || windowType === '' ? (
+              noWindows
+            ) : (
+              <CardContent>
+                <Skeleton className="h-24 w-full" />
+              </CardContent>
+            )
+          }
+          isEmpty={() => windows.length === 0}
+          empty={noWindows}
+        >
+          {() => (
+            <Table>
+              <THead>
+                <TR>
+                  <TH>Window</TH>
+                  <TH className="text-right">Messages</TH>
+                  <TH className="text-right">Tokens</TH>
+                  <TH className="text-right">Cost</TH>
+                </TR>
+              </THead>
+              <TBody>
+                {windows.map((w, i) => {
+                  const tot = w.totals ?? {};
+                  const tokens =
+                    (tot.tokens_input ?? 0) +
+                    (tot.tokens_output ?? 0) +
+                    (tot.tokens_cache_read ?? 0) +
+                    (tot.tokens_cache_create ?? 0) +
+                    (tot.tokens_reasoning ?? 0);
+                  return (
+                    <TR key={`${w.window_start}-${i}`}>
+                      <TD className="font-mono text-xs tabular">
+                        {formatLocalDate(w.window_start)} – {formatLocalDate(w.window_end)}
+                        {!w.series_variant ? (
+                          <Badge variant="neutral" className="ml-2 font-sans">unscoped</Badge>
+                        ) : null}
+                      </TD>
+                      <TD className="text-right font-mono tabular">{tot.msgs ?? '—'}</TD>
+                      <TD className="text-right font-mono tabular">{formatTokens(tokens)}</TD>
+                      <TD className="text-right font-mono tabular">{formatCost(tot.cost_usd)}</TD>
+                    </TR>
+                  );
+                })}
+              </TBody>
+            </Table>
+          )}
+        </QueryBoundary>
       </Card>
     </div>
   );

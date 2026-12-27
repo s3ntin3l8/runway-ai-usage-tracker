@@ -1,4 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { LoadError } from '@/components/ui/QueryBoundary';
+import { loadFailed } from '@/components/ui/queryState';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
 import { formatTokens } from '@/lib/format';
 import { useUsageSource } from '@/hooks/useUsageSource';
@@ -21,6 +23,17 @@ export function ProviderAnomalies({
     sidecarId !== 'local' &&
     sidecars.isSuccess &&
     !sidecars.data.sidecars.some((sidecar) => sidecar.sidecar_id === sidecarId);
+
+  if (loadFailed(anomalies)) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Usage anomalies</CardTitle>
+        </CardHeader>
+        <LoadError queries={[anomalies]} />
+      </Card>
+    );
+  }
 
   // No spike is no news. A removed source is, because it hides the spikes.
   if (spikes.length === 0 && !selectedSourceWasRemoved) return null;

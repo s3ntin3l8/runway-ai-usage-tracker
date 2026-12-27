@@ -9,6 +9,8 @@ import type { CumulativeBucket, CumulativeModelBucket } from '@/api/types';
 import { CostDonut, modelCost } from '@/components/charts/CostDonut';
 import { buttonVariants } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { LoadError, QueryBoundary } from '@/components/ui/QueryBoundary';
+import { loadFailed } from '@/components/ui/queryState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StatTile } from '@/components/ui/StatTile';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
@@ -136,19 +138,27 @@ export function CostTab({
     ? cost.isPending || cumulative.isPending
     : cumulative.isPending || liveCumulative.isPending;
 
+  const statsQueries = isLiveMonth ? [cost, cumulative] : [cumulative, liveCumulative];
+
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats.map((stat) => (
-          <StatTile
-            key={stat.label}
-            label={stat.label}
-            value={stat.value}
-            hint={stat.hint}
-            loading={statsLoading}
-          />
-        ))}
-      </div>
+      {statsQueries.some(loadFailed) ? (
+        <Card>
+          <LoadError queries={statsQueries} title="Could not load the totals" />
+        </Card>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {stats.map((stat) => (
+            <StatTile
+              key={stat.label}
+              label={stat.label}
+              value={stat.value}
+              hint={stat.hint}
+              loading={statsLoading}
+            />
+          ))}
+        </div>
+      )}
 
       <ProviderTrendCard
         providerId={providerId}
@@ -162,7 +172,7 @@ export function CostTab({
       <SplitTable
         title={`${moneyLabel} by model · ${scopeLabel}`}
         split={monthBucket?.by_model}
-        loading={cumulative.isPending}
+        query={cumulative}
         nameHeader="Model"
         scopeLabel={scopeLabel}
         valueLabel={moneyLabel}
@@ -170,7 +180,7 @@ export function CostTab({
       <SplitTable
         title={`${moneyLabel} by sidecar · ${scopeLabel}`}
         split={bySidecar}
-        loading={cumulative.isPending}
+        query={cumulative}
         nameHeader="Sidecar"
         scopeLabel={scopeLabel}
         valueLabel={moneyLabel}
@@ -182,14 +192,14 @@ export function CostTab({
 function SplitTable({
   title,
   split,
-  loading,
+  query,
   nameHeader,
   scopeLabel,
   valueLabel,
 }: {
   title: string;
   split: CumulativeBucket['by_model'] | undefined | null;
-  loading: boolean;
+  query: ReturnType<typeof useProviderCumulative>;
   nameHeader: string;
   scopeLabel: string;
   valueLabel: string;
@@ -208,60 +218,67 @@ function SplitTable({
       <CardHeader>
         <CardTitle>{title}</CardTitle>
       </CardHeader>
-      {loading ? (
-        <CardContent>
-          <Skeleton className="h-24 w-full" />
-        </CardContent>
-      ) : rows.length === 0 ? (
-        <CardContent>
-          <p className="py-4 text-center text-xs text-fg-subtle">No cost data in {scopeLabel}.</p>
-        </CardContent>
-      ) : (
-        <>
+      <QueryBoundary
+        query={query}
+        loading={
           <CardContent>
-            <CostDonut data={split ?? {}} className="h-44" excludeCache={excludeCache} />
+            <Skeleton className="h-24 w-full" />
           </CardContent>
-          <div className="overflow-x-auto">
-            <Table>
-              <THead>
-                <TR>
-                  <TH className="w-8">
-                    {/* The chevron column carries no data, but an unnamed
-                        column header is still a header — name it for what it
-                        does. */}
-                    <span className="sr-only">Details</span>
-                  </TH>
-                  <TH>{nameHeader}</TH>
-                  <TH className="text-right">Messages</TH>
-                  <TH className="text-right">Input</TH>
-                  <TH className="text-right">Output</TH>
-                  {excludeCache ? null : (
-                    <>
-                      <TH className="text-right">Cache read</TH>
-                      <TH className="text-right">Cache write</TH>
-                    </>
-                  )}
-                  {hasReasoning ? <TH className="text-right">Reasoning</TH> : null}
-                  <TH className="text-right">{valueLabel}</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {rows.map(([name, b]) => (
-                  <SplitRow
-                    key={name}
-                    name={name}
-                    b={b}
-                    excludeCache={excludeCache}
-                    hasReasoning={hasReasoning}
-                    colSpan={colSpan}
-                    valueLabel={valueLabel}
-                  />
-                ))}
-              </TBody>
-            </Table>
-          </div>
-        </>
-      )}
+        }
+        isEmpty={() => rows.length === 0}
+        empty={
+          <CardContent>
+            <p className="py-4 text-center text-xs text-fg-subtle">No cost data in {scopeLabel}.</p>
+          </CardContent>
+        }
+      >
+        {() => (
+          <>
+            <CardContent>
+              <CostDonut data={split ?? {}} className="h-44" excludeCache={excludeCache} />
+            </CardContent>
+            <div className="overflow-x-auto">
+              <Table>
+                <THead>
+                  <TR>
+                    <TH className="w-8">
+                      {/* The chevron column carries no data, but an unnamed
+                          column header is still a header — name it for what it
+                          does. */}
+                      <span className="sr-only">Details</span>
+                    </TH>
+                    <TH>{nameHeader}</TH>
+                    <TH className="text-right">Messages</TH>
+                    <TH className="text-right">Input</TH>
+                    <TH className="text-right">Output</TH>
+                    {excludeCache ? null : (
+                      <>
+                        <TH className="text-right">Cache read</TH>
+                        <TH className="text-right">Cache write</TH>
+                      </>
+                    )}
+                    {hasReasoning ? <TH className="text-right">Reasoning</TH> : null}
+                    <TH className="text-right">{valueLabel}</TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {rows.map(([name, b]) => (
+                    <SplitRow
+                      key={name}
+                      name={name}
+                      b={b}
+                      excludeCache={excludeCache}
+                      hasReasoning={hasReasoning}
+                      colSpan={colSpan}
+                      valueLabel={valueLabel}
+                    />
+                  ))}
+                </TBody>
+              </Table>
+            </div>
+          </>
+        )}
+      </QueryBoundary>
     </Card>
   );
 }

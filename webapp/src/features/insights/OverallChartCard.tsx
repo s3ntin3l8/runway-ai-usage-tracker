@@ -4,8 +4,8 @@
 
 import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
-import { EmptyState } from '@/components/ui/EmptyState';
+import { LoadError, QueryBoundary } from '@/components/ui/QueryBoundary';
+import { loadFailed } from '@/components/ui/queryState';
 import { Skeleton, SkeletonRegion } from '@/components/ui/Skeleton';
 import { StatTile } from '@/components/ui/StatTile';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
@@ -15,7 +15,6 @@ import { useExcludeCache } from '@/hooks/useExcludeCache';
 import { formatCost, formatTokens } from '@/lib/format';
 import { formatRangeLabel, type DateRangeValue } from '@/lib/timeRange';
 import { useOverallChart, type OverallMetric } from './queries';
-import { CircleAlert } from 'lucide-react';
 
 export function OverallChartCard({ range }: { range: DateRangeValue }) {
   const { excludeCache } = useExcludeCache();
@@ -48,35 +47,34 @@ export function OverallChartCard({ range }: { range: DateRangeValue }) {
         />
       </CardHeader>
       <CardContent className="flex flex-col gap-3 pt-2">
-        <div className="grid grid-cols-2 gap-3">
-          <StatTile
-            label={`Tokens (${rangeLabel})`}
-            value={formatTokens(rangeTokens)}
-            loading={deltas.isPending}
-          />
-          <StatTile
-            label={`Cost (${rangeLabel})`}
-            value={formatCost(rangeCost)}
-            loading={deltas.isPending}
-          />
-        </div>
-        {chart.isPending ? (
-          <SkeletonRegion>
-            <Skeleton className="h-72 w-full" />
-          </SkeletonRegion>
-        ) : chart.isError ? (
-          <EmptyState
-            headingLevel="h3"
-            icon={CircleAlert}
-            title="Could not load this data"
-            description={chart.error.message}
-            action={<Button size="sm" onClick={() => void chart.refetch()}>Retry</Button>}
-          />
-        ) : !hasData ? (
-          <p className="py-16 text-center text-xs text-fg-subtle">No usage in this range.</p>
+        {loadFailed(deltas) ? (
+          <LoadError queries={[deltas]} title="Could not load the totals" />
         ) : (
-          <HistoryChart data={chart.data} metric={metric} excludeCache={excludeCache} />
+          <div className="grid grid-cols-2 gap-3">
+            <StatTile
+              label={`Tokens (${rangeLabel})`}
+              value={formatTokens(rangeTokens)}
+              loading={deltas.isPending}
+            />
+            <StatTile
+              label={`Cost (${rangeLabel})`}
+              value={formatCost(rangeCost)}
+              loading={deltas.isPending}
+            />
+          </div>
         )}
+        <QueryBoundary
+          query={chart}
+          loading={
+            <SkeletonRegion>
+              <Skeleton className="h-72 w-full" />
+            </SkeletonRegion>
+          }
+          isEmpty={() => !hasData}
+          empty={<p className="py-16 text-center text-xs text-fg-subtle">No usage in this range.</p>}
+        >
+          {(data) => <HistoryChart data={data} metric={metric} excludeCache={excludeCache} />}
+        </QueryBoundary>
       </CardContent>
     </Card>
   );
