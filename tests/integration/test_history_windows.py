@@ -1,14 +1,16 @@
 """Integration tests for window-first history endpoints."""
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 
+from app.core.date_utils import parse_iso8601_utc
 from app.core.db import get_session
 from app.main import app
-from app.models.db import QuotaSnapshot, UsageWindow
+from app.models.db import LatestUsage, QuotaSnapshot, UsageWindow
 from app.services.pricing_seed import seed_pricing_table
 from tests.fixtures.test_client import TestClient
 
@@ -691,6 +693,48 @@ def test_chart_endpoint_percent_returns_200(session):
     r = _client().get("/api/v1/usage/history/chart?metric=percent&days=7")
     assert r.status_code == 200
     assert "series" in r.json()
+
+
+def test_chart_endpoint_percent_stops_at_until(session):
+    now = datetime.now(UTC).replace(microsecond=0)
+    since = now - timedelta(days=40)
+    until = now - timedelta(days=10)
+    inside = until - timedelta(days=1)
+    for ts in (inside, until, now - timedelta(days=1)):
+        session.add(
+            QuotaSnapshot(
+                provider_id="anthropic",
+                account_id="user@example.com",
+                window_type="weekly",
+                model_id="",
+                ts=ts,
+                pct_used=30.0,
+            )
+        )
+    # A live card without snapshots, which would otherwise be seeded at "now".
+    session.add(
+        LatestUsage(
+            provider_id="chatgpt",
+            account_id="user@example.com",
+            window_type="weekly",
+            model_id="",
+            card_json=json.dumps({"used_value": 50.0, "limit_value": 100.0}),
+        )
+    )
+    session.commit()
+
+    def fetch(**params):
+        r = _client().get("/api/v1/usage/history/chart", params={"metric": "percent", **params})
+        assert r.status_code == 200
+        return {s["provider_id"]: s["points"] for s in r.json()["series"]}
+
+    closed = fetch(since=since.isoformat(), until=until.isoformat())
+    assert list(closed) == ["anthropic"]
+    assert [parse_iso8601_utc(p["ts"]) for p in closed["anthropic"]] == [inside]
+
+    # A range that is still running keeps the live card's point.
+    running = fetch(since=since.isoformat(), until=(now + timedelta(days=1)).isoformat())
+    assert len(running["chatgpt"]) == 1
 
 
 def test_window_detail_endpoint_returns_200(session):

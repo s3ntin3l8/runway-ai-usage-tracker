@@ -662,6 +662,7 @@ def query_chart(
             account_id=account_id,
             days=days,
             since=since,
+            until=until,
         )
     return query_chart_bars(
         session,
