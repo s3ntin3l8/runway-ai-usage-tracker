@@ -7,14 +7,15 @@ that changes which events fall in a window (a reassign, a merge) or their
 cost (a recost) has to delete the stale rows and replay `close_window` to
 get correct totals — but the window's own scrape-time metadata
 (`limit_value`, `pct_used`) isn't recoverable from `usage_events`, so it must
-be captured before the delete and threaded back in.
+be captured before the delete and threaded back in, and the delete and the
+replay of one window must commit together.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
 
-from sqlmodel import Session, delete, select
+from sqlmodel import Session, col, delete, select
 
 from app.models.db import UsageWindow
 from app.services.maintenance.retry import INITIAL_BACKOFF, MAX_RETRIES, retry_on_lock
@@ -52,9 +53,29 @@ def _replay(
     max_retries: int = MAX_RETRIES,
     initial_backoff: float = INITIAL_BACKOFF,
 ) -> None:
+    """Delete and recreate each window identity in its own transaction.
+
+    A window's `limit_value`/`pct_used` exist nowhere but in its rows, so the
+    delete must never be committed without the replacement: whatever stops the
+    run, every window is either rebuilt or still as it was. The writer lock is
+    released between identities, so ingest is not held up for the whole run.
+    """
     for (pid, aid, wtype, start, end, series_model_id, series_variant), (lv, pu) in index.items():
 
-        def _close_single() -> None:
+        def _rebuild_single() -> None:
+            # The delete comes first so the transaction takes the write lock
+            # before close_window's SELECT (no read->write escalation).
+            session.exec(
+                delete(UsageWindow).where(
+                    col(UsageWindow.provider_id) == pid,
+                    col(UsageWindow.account_id) == aid,
+                    col(UsageWindow.window_type) == wtype,
+                    col(UsageWindow.window_start) == start,
+                    col(UsageWindow.window_end) == end,
+                    col(UsageWindow.series_model_id) == series_model_id,
+                    col(UsageWindow.series_variant) == series_variant,
+                )
+            )
             close_window(
                 session,
                 provider_id=pid,
@@ -66,18 +87,22 @@ def _replay(
                 series_variant=series_variant,
                 limit_value=lv,
                 pct_used=pu,
-                commit_read=True,
             )
             session.commit()
             session.expunge_all()
 
-        retry_on_lock(
-            _close_single,
-            session=session,
-            action_desc=f"rebuild window {pid}/{aid} {wtype} {start}",
-            max_retries=max_retries,
-            initial_backoff=initial_backoff,
-        )
+        try:
+            retry_on_lock(
+                _rebuild_single,
+                session=session,
+                action_desc=f"rebuild window {pid}/{aid} {wtype} {start}",
+                max_retries=max_retries,
+                initial_backoff=initial_backoff,
+            )
+        except BaseException:
+            # Undo the uncommitted delete, so no caller can commit it.
+            session.rollback()
+            raise
 
 
 def count_windows_for_providers(session: Session, providers: list[str] | None) -> int:
@@ -99,30 +124,16 @@ def rebuild_windows_for_providers(
 ) -> int:
     """Rebuild every closed window for the given providers (`None` = all).
 
-    Deletes and replays every `UsageWindow` row in scope. Caller commits
-    beforehand if needed; this function commits internally as it batches.
-    Returns the number of distinct window identities rebuilt.
+    Replaces each window identity in scope in its own transaction (see
+    `_replay`). Caller commits beforehand if needed; this function commits
+    internally. Returns the number of distinct window identities rebuilt.
     """
     stmt = select(UsageWindow)
-    del_stmt = delete(UsageWindow)
     if providers:
-        stmt = stmt.where(UsageWindow.provider_id.in_(providers))  # type: ignore[attr-defined]
-        del_stmt = del_stmt.where(UsageWindow.provider_id.in_(providers))  # type: ignore[attr-defined]
+        stmt = stmt.where(col(UsageWindow.provider_id).in_(providers))
     index = _index_by_identity(list(session.exec(stmt).all()))
     session.commit()
     session.expunge_all()  # drop identity-mapped rows the SELECT above loaded
-
-    def _delete() -> None:
-        session.exec(del_stmt)  # type: ignore[call-overload]
-        session.commit()
-
-    retry_on_lock(
-        _delete,
-        session=session,
-        action_desc="delete provider windows for rebuild",
-        max_retries=max_retries,
-        initial_backoff=initial_backoff,
-    )
 
     _replay(session, index, max_retries=max_retries, initial_backoff=initial_backoff)
     return len(index)
@@ -144,29 +155,15 @@ def rebuild_windows_overlapping(
     only a bounded slice of history moved. Returns the number of window
     identities rebuilt.
     """
-    where = (
-        UsageWindow.provider_id == provider_id,
-        UsageWindow.account_id.in_(account_ids),  # type: ignore[attr-defined]
-        UsageWindow.window_start <= ts_max,
-        UsageWindow.window_end > ts_min,
+    stmt = select(UsageWindow).where(
+        col(UsageWindow.provider_id) == provider_id,
+        col(UsageWindow.account_id).in_(account_ids),
+        col(UsageWindow.window_start) <= ts_max,
+        col(UsageWindow.window_end) > ts_min,
     )
-    del_stmt = delete(UsageWindow).where(*where)  # type: ignore[arg-type]
-    rows = list(session.exec(select(UsageWindow).where(*where)).all())
-    index = _index_by_identity(rows)
+    index = _index_by_identity(list(session.exec(stmt).all()))
     session.commit()
     session.expunge_all()
-
-    def _delete() -> None:
-        session.exec(del_stmt)  # type: ignore[call-overload]
-        session.commit()
-
-    retry_on_lock(
-        _delete,
-        session=session,
-        action_desc="delete overlapping windows for rebuild",
-        max_retries=max_retries,
-        initial_backoff=initial_backoff,
-    )
 
     _replay(session, index, max_retries=max_retries, initial_backoff=initial_backoff)
     return len(index)

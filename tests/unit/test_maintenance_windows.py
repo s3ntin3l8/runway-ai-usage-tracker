@@ -18,6 +18,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
+import pytest
 from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, SQLModel, create_engine, select
 from sqlmodel.pool import StaticPool
@@ -29,6 +30,7 @@ from app.services.maintenance.windows import (
     rebuild_windows_for_providers,
     rebuild_windows_overlapping,
 )
+from app.services.window_closer import close_window
 
 
 def _session() -> Session:
@@ -256,7 +258,7 @@ def test_rebuild_windows_replays_multiple_windows_without_loss():
 
 
 def test_rebuild_windows_overlapping_retries_on_lock_contention_during_delete():
-    """Simulates transient SQLite lock contention during the bulk DELETE phase of rebuild_windows_overlapping."""
+    """Simulates transient SQLite lock contention during the DELETE of rebuild_windows_overlapping."""
     session = _session()
     _event(session, event_id="1", ts=datetime(2026, 8, 28, tzinfo=UTC))
     _window(session)
@@ -391,8 +393,8 @@ def test_rebuild_windows_overlapping_waits_for_competing_writer():
     assert duration >= 0.9, f"Should have waited on busy_timeout, completed in {duration:.2f}s"
 
 
-def test_replay_with_commit_read_waits_for_competing_writer():
-    """Verify that _replay with commit_read=True honors SQLite busy_timeout against a 1.0s writer."""
+def test_replay_waits_for_competing_writer():
+    """Verify that _replay honors SQLite busy_timeout against a 1.0s writer."""
     with tempfile.NamedTemporaryFile(suffix=".db") as f:
         db_path = f.name
 
@@ -452,3 +454,62 @@ def test_replay_with_commit_read_waits_for_competing_writer():
     with Session(engine) as s:
         rows = list(s.exec(select(UsageWindow)))
         assert len(rows) > 0
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        RuntimeError("interrupted"),
+        KeyboardInterrupt(),
+        OperationalError("INSERT ...", {}, Exception("database is locked")),
+    ],
+    ids=["crash", "interrupt", "lock-exhausted"],
+)
+def test_interrupted_rebuild_loses_no_window_and_a_rerun_completes(tmp_path, error):
+    engine = create_engine(f"sqlite:///{tmp_path / 'windows.db'}")
+    configure_sqlite_engine(engine)
+    SQLModel.metadata.create_all(engine)
+    base_ts = datetime(2026, 8, 1, tzinfo=UTC)
+    with Session(engine) as session:
+        for i in range(5):
+            ts = base_ts + timedelta(days=i * 7)
+            _event(session, event_id=str(i), ts=ts)
+            _window(
+                session,
+                window_start=ts,
+                window_end=ts + timedelta(days=7),
+                limit_value=100.0 + i,
+                pct_used=10.0 + i,
+            )
+
+    calls = 0
+
+    def failing_close_window(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 3:
+            raise error
+        return close_window(*args, **kwargs)
+
+    def stored(session: Session) -> list[tuple[float | None, float | None]]:
+        rows = session.exec(
+            select(UsageWindow)
+            .where(UsageWindow.model_id == "", UsageWindow.sidecar_id == "")
+            .order_by(UsageWindow.window_end)
+        )
+        return [(w.limit_value, w.pct_used) for w in rows]
+
+    expected = [(100.0 + i, 10.0 + i) for i in range(5)]
+    with Session(engine) as session:
+        with (
+            patch("app.services.maintenance.windows.close_window", failing_close_window),
+            pytest.raises(type(error)),
+        ):
+            rebuild_windows_for_providers(session, ["minimax"], max_retries=1)
+        # A caller committing after the failure must not commit a pending delete.
+        session.commit()
+        assert stored(session) == expected
+
+    with Session(engine) as session:
+        assert rebuild_windows_for_providers(session, ["minimax"]) == 5
+        assert stored(session) == expected
