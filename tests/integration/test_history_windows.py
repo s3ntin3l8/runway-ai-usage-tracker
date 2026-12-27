@@ -48,6 +48,8 @@ def _window(
     pct_used=15.0,
     model_id="",
     sidecar_id="",
+    series_model_id="",
+    series_variant="",
 ) -> UsageWindow:
     return UsageWindow(
         provider_id=provider_id,
@@ -57,6 +59,8 @@ def _window(
         window_end=window_end,
         model_id=model_id,
         sidecar_id=sidecar_id,
+        series_model_id=series_model_id,
+        series_variant=series_variant,
         msgs=msgs,
         tokens_input=tokens_input,
         tokens_output=tokens_output,
@@ -586,6 +590,88 @@ def test_windows_endpoint_returns_200(session):
     data = r.json()
     assert "windows" in data
     assert data["total"] >= 1
+
+
+def _closed_rows(session, *windows) -> dict:
+    for w in windows:
+        session.add(w)
+    session.commit()
+    r = _client().get("/api/v1/usage/history/windows?days=30")
+    assert r.status_code == 200
+    return r.json()
+
+
+def _session_window(end, **kwargs) -> UsageWindow:
+    return _window(
+        window_type="session",
+        window_start=end - timedelta(hours=5),
+        window_end=end,
+        **kwargs,
+    )
+
+
+def test_windows_endpoint_keeps_every_session_window_of_a_day(session):
+    midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    day = midnight - timedelta(days=2)
+    data = _closed_rows(
+        session,
+        *[_session_window(day + timedelta(hours=h), tokens_input=h) for h in (4, 9, 14, 19)],
+    )
+
+    assert len(data["windows"]) == 4
+    assert data["total"] == 4
+
+
+def test_windows_endpoint_keeps_pools_that_end_together(session):
+    end = datetime.now(UTC) - timedelta(days=1)
+    pools = [("gemini", "default", 95.0), ("claude", "default", 10.0)]
+    data = _closed_rows(
+        session,
+        *[
+            _session_window(end, series_model_id=m, series_variant=v, pct_used=p)
+            for m, v, p in pools
+        ],
+    )
+
+    assert sorted(r["pct_used"] for r in data["windows"]) == [10.0, 95.0]
+    assert data["total"] == 2
+
+
+def test_windows_endpoint_keeps_variants_that_end_together(session):
+    end = datetime.now(UTC) - timedelta(days=1)
+    data = _closed_rows(
+        session,
+        _session_window(end, series_variant="total"),
+        _session_window(end, series_variant="code"),
+    )
+
+    assert data["total"] == 2
+
+
+def test_windows_endpoint_merges_reset_jitter(session):
+    # Straddles midnight: the merge must not depend on the calendar date.
+    midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    end = midnight - timedelta(days=1, seconds=1)
+    data = _closed_rows(
+        session,
+        _session_window(end, tokens_input=10, pct_used=1.0),
+        _session_window(end + timedelta(seconds=2), tokens_input=20, pct_used=2.0),
+    )
+
+    assert [r["pct_used"] for r in data["windows"]] == [2.0]
+    assert data["total"] == 1
+
+
+def test_windows_endpoint_jitter_merge_does_not_chain(session):
+    """Rows 2 h apart are within half a window of their neighbour, but the
+    first and last are not, so they must not all collapse into one."""
+    end = datetime.now(UTC) - timedelta(days=1)
+    data = _closed_rows(
+        session,
+        *[_session_window(end + timedelta(hours=h)) for h in (0, 2, 4)],
+    )
+
+    assert data["total"] == 2
 
 
 def test_chart_endpoint_percent_returns_200(session):
