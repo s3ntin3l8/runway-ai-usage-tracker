@@ -496,7 +496,8 @@ class BaseCollector(ABC):
                 if field in match and match[field] is not None:
                     card[field] = match[field]
 
-            # Derive pct_used from the primary card's own quota data
+            # Derive pct_used from the primary card's own quota data. Not
+            # `quota_pct.percent_used`, which would keep an existing pct_used.
             used = card.get("used_value")
             limit = card.get("limit_value")
             if used is not None and limit and limit > 0:

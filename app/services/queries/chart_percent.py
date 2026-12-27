@@ -12,6 +12,7 @@ from sqlmodel import Session, select
 
 from app.models.utc_datetime import iso_utc
 from app.services.queries.time_buckets import bucket_seconds_for, parse_sqlite_dt
+from app.services.quota_pct import percent_used
 
 _CHART_PERCENT_SQL = text(
     # Bucket aggregate is MAX(pct_used), not the latest sample in the bucket.
@@ -92,17 +93,7 @@ def query_chart_percent(
             card = _json.loads(lu.card_json)
         except Exception:
             continue
-        # Derive pct_used (same logic as accumulator)
-        pct: float | None = card.get("pct_used")
-        if pct is None:
-            used = card.get("used_value")
-            if used is not None:
-                if card.get("unit_type") == "percent":
-                    pct = float(used)
-                else:
-                    lim = card.get("limit_value")
-                    if lim and lim > 0:
-                        pct = (used / lim) * 100.0
+        pct = percent_used(card)
         if pct is None:
             continue
         wt = lu.window_type

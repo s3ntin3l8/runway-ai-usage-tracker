@@ -41,7 +41,11 @@ def _number(value: Any) -> float | None:
 
 
 def card_pct(card: Mapping[str, Any]) -> float | None:
-    """The percentage a card reports, mirroring the dashboard's ``cardPct()``."""
+    """The percentage a card reports, mirroring the dashboard's ``cardPct()``.
+
+    Not ``quota_pct.percent_used``: a percent-unit ``used_value`` with no limit
+    does not count here, so it never turns an account into a subscription.
+    """
     pct = _number(card.get("pct_used"))
     if pct is not None:
         return pct

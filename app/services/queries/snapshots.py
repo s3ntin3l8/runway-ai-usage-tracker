@@ -18,6 +18,7 @@ from app.models.utc_datetime import iso_utc
 from app.services.queries.chart_percent import query_chart_percent
 from app.services.queries.time_buckets import bucket_seconds_for, parse_sqlite_dt
 from app.services.queries.windows import query_window_aggregation
+from app.services.quota_pct import percent_used
 from app.services.window_closer import WINDOW_DURATION
 
 
@@ -189,21 +190,6 @@ def query_windows(
     if window_type and window_type != "all":
         stmt = stmt.where(UsageWindow.window_type == window_type)
 
-    def _derive_pct(card_dict: dict) -> float | None:
-        """Derive a pct_used value from a card dict (used_value + unit_type fallback)."""
-        pct = card_dict.get("pct_used")
-        if pct is not None:
-            return pct
-        used = card_dict.get("used_value")
-        if used is None:
-            return None
-        if card_dict.get("unit_type") == "percent":
-            return float(used)
-        lim = card_dict.get("limit_value")
-        if lim and lim > 0:
-            return (used / lim) * 100.0
-        return None
-
     rows: list[dict] = []
     for w in _dedup_closed_windows(session.exec(stmt).all()):
         rows.append(
@@ -287,7 +273,7 @@ def query_windows(
                 "window_start": None,
                 "window_end": reset_at,
                 "is_open": True,
-                "pct_used": _derive_pct(card),
+                "pct_used": percent_used(card),
                 "limit_value": card.get("limit_value"),
                 "unit_type": card.get("unit_type", "tokens"),
                 "tokens_total": tokens_total,

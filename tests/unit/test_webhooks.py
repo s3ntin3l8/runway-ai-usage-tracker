@@ -672,3 +672,25 @@ def test_scope_matches_account_scoped_config():
     assert scope_matches(scoped_cfg, "anthropic", "alice@example.com", None)
     assert not scope_matches(scoped_cfg, "anthropic", "bob@example.com", None)
     assert not scope_matches(scoped_cfg, "openai", "alice@example.com", None)
+
+
+@pytest.mark.asyncio
+async def test_card_without_usable_value_does_not_rearm(session):
+    """An empty card neither fires nor clears an active breach."""
+    from app.services.webhooks import check_and_fire
+
+    fired_at = datetime(2026, 1, 1, tzinfo=UTC)
+    cfg = _config(session, last_fired=fired_at)
+    empty = _card().model_copy(update={"used_value": None, "limit_value": None})
+
+    with patch("app.services.webhooks.httpx.AsyncClient") as mock_cls:
+        mock_client = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+        mock_cls.return_value = mock_client
+
+        await check_and_fire([empty], session)
+
+        assert not mock_client.post.called
+    session.refresh(cfg)
+    assert cfg.last_fired_at is not None

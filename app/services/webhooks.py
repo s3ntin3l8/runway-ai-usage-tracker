@@ -10,6 +10,7 @@ from sqlmodel import Session, col, select, update
 from app.models.db import ProviderConfig, WebhookConfig
 from app.models.schemas import LimitCard
 from app.services.account_identity import resolve_account_id
+from app.services.quota_pct import percent_used
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,7 @@ async def check_and_fire(cards: list[LimitCard], session: Session) -> None:
     - Fire when ANY matched card has used_pct >= threshold and last_fired_at is None.
     - Reset last_fired_at only when at least one matched card yielded a usable
       pct AND all of them are below threshold * _HYSTERESIS. An empty `matched`
-      (no cards for the scoped account, or only error cards with used_value=None)
+      (no cards for the scoped account, or only cards with no usable percentage)
       holds state — clearing would re-arm the alert and double-fire on the
       next breach.
     - Cards in the dead zone (hysteresis ≤ used_pct < threshold) neither fire nor reset.
@@ -144,11 +145,11 @@ async def check_and_fire(cards: list[LimitCard], session: Session) -> None:
                 saw_usable = False  # true once any matched card yielded a usable pct
 
                 for card in matched:
-                    if card.used_value is None or card.limit_value is None or card.limit_value == 0:
+                    used_pct = percent_used(card)
+                    if used_pct is None:
                         continue
 
                     saw_usable = True
-                    used_pct = (card.used_value / card.limit_value) * 100.0
 
                     if used_pct >= config.threshold_pct:
                         breaching.append((card, used_pct))
