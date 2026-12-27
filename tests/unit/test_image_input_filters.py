@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from scripts.image_changed import IMAGE_FILES, is_image_input
+
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 NON_IMAGE_SCRIPTS = (
@@ -32,13 +34,6 @@ def _pr_path_globs(name: str) -> list[str]:
     return re.findall(r"^\s*-\s*'([^']+)'", block, re.M)
 
 
-def _publish_detector() -> re.Pattern[str]:
-    text = (WORKFLOWS / "ci-cd.yml").read_text()
-    match = re.search(r"grep -qE '([^']+)'; then", text)
-    assert match, "image-changed grep not found"
-    return re.compile(match.group(1))
-
-
 def test_dockerfile_declares_script_inputs():
     inputs = _copied_script_inputs()
     assert "scripts/audit_claude_usage.py" in inputs
@@ -48,12 +43,17 @@ def test_dockerfile_declares_script_inputs():
 
 @pytest.mark.parametrize("source", _copied_script_inputs())
 def test_publish_detector_matches_copied_script(source):
-    assert _publish_detector().search(source)
+    assert is_image_input(source)
+
+
+def test_publish_detector_lists_no_script_the_image_does_not_copy():
+    listed = {path for path in IMAGE_FILES if path.startswith("scripts/")}
+    assert listed == set(_copied_script_inputs())
 
 
 @pytest.mark.parametrize("source", NON_IMAGE_SCRIPTS)
 def test_publish_detector_ignores_non_image_scripts(source):
-    assert not _publish_detector().search(source)
+    assert not is_image_input(source)
 
 
 @pytest.mark.parametrize("name", ["image-security.yml", "image-security-arm64.yml"])
