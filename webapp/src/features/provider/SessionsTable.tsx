@@ -13,10 +13,11 @@ import { buttonVariants } from '@/components/ui/Button';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
 import { buildSidecarNameMap, sidecarLabel, useSidecars } from '@/features/fleet/queries';
 import { cn } from '@/lib/cn';
+import { bucketCost } from '@/lib/cost';
 import { formatCost, formatCount, formatDuration, formatTokens } from '@/lib/format';
 import { shortSessionId } from '@/lib/sessionId';
 import { DetailSection, Stat } from './detailPrimitives';
-import { bucketCost, sessionCachePct, sessionCost, sessionTokens } from './sessionMetrics';
+import { sessionCachePct, sessionCost, sessionTokens } from './sessionMetrics';
 
 // Column visibility follows the app's responsive-table idiom (see
 // HistoryPage's quota-windows table): a column that is dropped on a narrow

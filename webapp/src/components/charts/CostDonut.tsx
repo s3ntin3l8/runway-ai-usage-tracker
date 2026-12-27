@@ -4,19 +4,11 @@
 import { useMemo, useState } from 'react';
 import { format } from 'echarts/core';
 import type { CumulativeModelBucket } from '@/api/types';
+import { bucketCost } from '@/lib/cost';
 import { formatCost } from '@/lib/format';
 import { EChart } from './EChart';
 import { AccessibleSummary } from './accessibleSummary';
 import { baseTooltip, capChartSlices, useChartTokens } from './theme';
-
-// Cost for one bucket. Excluding cache uses the token-priced non-cache
-// components; this remains meaningful when the displayed total is a source
-// reported amount with a separate best-effort token breakdown.
-export function modelCost(b: CumulativeModelBucket, excludeCache: boolean): number {
-  return excludeCache
-    ? (b.cost_input ?? 0) + (b.cost_output ?? 0)
-    : b.cost_usd ?? 0;
-}
 
 export function CostDonut({
   data,
@@ -34,7 +26,7 @@ export function CostDonut({
   const slices = useMemo(
     () =>
       Object.entries(data)
-        .map(([name, b]) => ({ name, value: modelCost(b, excludeCache) }))
+        .map(([name, b]) => ({ name, value: bucketCost(b, excludeCache) }))
         .filter((d) => d.value > 0)
         .sort((a, b) => b.value - a.value),
     [data, excludeCache],

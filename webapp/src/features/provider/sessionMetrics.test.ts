@@ -1,5 +1,5 @@
 import type { SessionEntry } from '@/api/types';
-import { bucketCost, sessionCachePct, sessionCost, sessionTokens } from './sessionMetrics';
+import { sessionCachePct, sessionCost, sessionTokens } from './sessionMetrics';
 
 // Minimal session shape; spread overrides per case.
 const s = (o: Partial<SessionEntry> = {}): SessionEntry => ({ session_id: 'abc', ...o });
@@ -93,27 +93,6 @@ describe('sessionCost', () => {
     });
     // total = 0.6 (second model has no cost_usd) − cache 0.2 = 0.4
     expect(sessionCost(sess, true)).toBeCloseTo(0.4);
-  });
-});
-
-describe('bucketCost', () => {
-  it('returns cost_usd when not excluding cache', () => {
-    expect(bucketCost({ cost_usd: 0.5 })).toBe(0.5);
-  });
-
-  it('drops the cache portion (clamped) when excluding cache', () => {
-    expect(bucketCost({ cost_usd: 0.5, cost_cache_read: 0.2, cost_cache_create: 0.1 }, true)).toBeCloseTo(
-      0.2,
-    );
-    expect(bucketCost({ cost_usd: 0.1, cost_cache_read: 0.5 }, true)).toBe(0);
-  });
-
-  it('treats a missing total or cache half as zero', () => {
-    // No cost_usd and no cache → 0 either way.
-    expect(bucketCost({}, true)).toBe(0);
-    expect(bucketCost({})).toBe(0);
-    // Only cost_cache_create present (read absent) still subtracts cleanly.
-    expect(bucketCost({ cost_usd: 0.4, cost_cache_create: 0.1 }, true)).toBeCloseTo(0.3);
   });
 });
 

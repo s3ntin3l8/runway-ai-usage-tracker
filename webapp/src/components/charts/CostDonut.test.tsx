@@ -27,7 +27,7 @@ vi.mock('./EChart', () => ({
   },
 }));
 
-import { CostDonut, modelCost } from './CostDonut';
+import { CostDonut } from './CostDonut';
 
 function wrapper({ children }: { children: ReactNode }) {
   return <ThemeProvider>{children}</ThemeProvider>;
@@ -64,7 +64,7 @@ describe('CostDonut', () => {
     };
     render(<CostDonut data={data} excludeCache />, { wrapper });
     const series = captured.option!.series as Series;
-    // Component estimates remain usable even when the total is reported.
+    // 10 - 7 and 4 - 1: the total less the priced cache cost.
     expect(series[0].data).toEqual([
       { name: 'opus', value: 3 },
       { name: 'sonnet', value: 3 },
@@ -127,20 +127,6 @@ describe('CostDonut series cap', () => {
     expect(getByText(`Other (2): ${formatCost(3)}`)).toBeInTheDocument();
     expect(queryByText(`m7: ${formatCost(2)}`)).not.toBeInTheDocument();
     expect(queryByText(`m8: ${formatCost(1)}`)).not.toBeInTheDocument();
-  });
-});
-
-describe('modelCost', () => {
-  it('returns the full cost when not excluding cache', () => {
-    expect(modelCost({ cost_usd: 5, cost_cache: 2 }, false)).toBe(5);
-  });
-
-  it('uses token-priced non-cache components when excluding', () => {
-    expect(modelCost({ cost_usd: 5, cost_input: 2, cost_output: 1, cost_cache: 2 }, true)).toBe(3);
-  });
-
-  it('returns zero when no non-cache components have been priced', () => {
-    expect(modelCost({ cost_usd: 1, cost_cache: 4 }, true)).toBe(0);
   });
 });
 
