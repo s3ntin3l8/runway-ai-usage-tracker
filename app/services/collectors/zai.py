@@ -24,11 +24,15 @@ from typing import Any
 import httpx
 
 from app.core.config import settings
-from app.core.utils import HealthCalculator, human_delta
+from app.core.utils import HealthCalculator, error_card, human_delta
 from app.services.collectors.base import BaseCollector
 from app.services.credential_provider import credential_provider
 
 logger = logging.getLogger(__name__)
+
+
+class _KeyRejectedError(Exception):
+    """An endpoint answered and refused the API key."""
 
 
 class ZaiCollector(BaseCollector):
@@ -46,6 +50,11 @@ class ZaiCollector(BaseCollector):
         "https://api.z.ai/api/monitor/usage/quota/limit",
         "https://open.bigmodel.cn/api/monitor/usage/quota/limit",
     ]
+
+    def __init__(self, account_id: str | None = None, account_label: str | None = None):
+        super().__init__(account_id=account_id, account_label=account_label)
+        # True when every endpoint of the last fetch refused the key.
+        self._key_rejected = False
 
     async def _get_api_key(self) -> str | None:
         """DB (UI-set via provider_id='zai') → env var."""
@@ -113,8 +122,10 @@ class ZaiCollector(BaseCollector):
         """Return error card when all collection fails."""
         key = await self._get_current_key()
         if not key or key.lower() == "zai":
-            return [self._info_card("No API key configured", "Missing/Invalid Key")]
-        return [self._info_card("API unavailable", "Check network or quota")]
+            return [error_card("zAI", "🌐", "No API key configured", error_type="missing_config")]
+        if self._key_rejected:
+            return [error_card("zAI", "🌐", "API key rejected", error_type="auth_failed")]
+        return [error_card("zAI", "🌐", "API unavailable", error_type="api_error")]
 
     def _info_card(self, remaining: str, detail: str) -> dict[str, Any]:
         """Build an info card when no quota data is available."""
@@ -137,14 +148,21 @@ class ZaiCollector(BaseCollector):
         self, client: httpx.AsyncClient, key: str, endpoints: list[str]
     ) -> list[dict[str, Any]] | None:
         """Fetch quota limits trying multiple endpoints."""
+        self._key_rejected = False
+        rejections = 0
         for endpoint in endpoints:
             try:
                 result = await self._fetch_quota_from_endpoint(client, key, endpoint)
                 if result:
                     return result
+            except _KeyRejectedError:
+                rejections += 1
             except Exception as e:
                 logger.debug(f"zAI quota endpoint {endpoint} failed: {e}")
                 continue
+        # A key belongs to one region, so the other one refusing it during an
+        # outage says nothing about the key: all endpoints must have refused.
+        self._key_rejected = bool(endpoints) and rejections == len(endpoints)
         return None
 
     async def _fetch_quota_from_endpoint(
@@ -157,6 +175,8 @@ class ZaiCollector(BaseCollector):
             timeout=10.0,
         )
 
+        if resp.status_code in (401, 403):
+            raise _KeyRejectedError
         if resp.status_code != 200:
             logger.debug(f"zAI quota fetch failed at {endpoint}: HTTP {resp.status_code}")
             return None
@@ -165,6 +185,8 @@ class ZaiCollector(BaseCollector):
 
         code = data.get("code", 0)
         success = data.get("success", False)
+        if code in (401, 403):
+            raise _KeyRejectedError
         if not (success and code == 200):
             logger.debug(
                 f"zAI quota response invalid at {endpoint}: code={code}, success={success}"

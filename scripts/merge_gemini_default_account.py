@@ -94,6 +94,7 @@ def migrate(provider_id: str, source: str, target: str | None, apply: bool) -> i
             print("\nDry run — no changes written. Re-run with --apply to execute.")
             return 0
 
+        session.rollback()  # the merge reserves the writer before it reads
         result = merge_gauge_series(
             session, provider_id=provider_id, source=source, target=resolved
         )

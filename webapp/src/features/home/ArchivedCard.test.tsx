@@ -82,7 +82,7 @@ describe('ArchivedCard', () => {
     const user = userEvent.setup();
     renderWithProviders(<ArchivedCard item={makeItem()} providerName="Claude" />);
     await user.click(screen.getByRole('button'));
-    expect(mockNavigate).toHaveBeenCalledWith('/provider/anthropic?account=u@example.com');
+    expect(mockNavigate).toHaveBeenCalledWith('/provider/anthropic?account=u%40example.com');
   });
 
   it('navigates on Enter key', async () => {
@@ -90,7 +90,7 @@ describe('ArchivedCard', () => {
     renderWithProviders(<ArchivedCard item={makeItem()} providerName="Claude" />);
     await user.tab();
     await user.keyboard('{Enter}');
-    expect(mockNavigate).toHaveBeenCalledWith('/provider/anthropic?account=u@example.com');
+    expect(mockNavigate).toHaveBeenCalledWith('/provider/anthropic?account=u%40example.com');
   });
 
   it('navigates on Space key', async () => {
@@ -98,6 +98,15 @@ describe('ArchivedCard', () => {
     renderWithProviders(<ArchivedCard item={makeItem()} providerName="Claude" />);
     await user.tab();
     await user.keyboard(' ');
-    expect(mockNavigate).toHaveBeenCalledWith('/provider/anthropic?account=u@example.com');
+    expect(mockNavigate).toHaveBeenCalledWith('/provider/anthropic?account=u%40example.com');
+  });
+
+  it('keeps an account id with + and & intact through the URL', async () => {
+    const user = userEvent.setup();
+    const accountId = 'me+work&home@example.com';
+    renderWithProviders(<ArchivedCard item={makeItem({ account_id: accountId })} providerName="Claude" />);
+    await user.click(screen.getByRole('button'));
+    const url = new URL(mockNavigate.mock.calls[0][0], 'http://localhost');
+    expect(url.searchParams.get('account')).toBe(accountId);
   });
 });

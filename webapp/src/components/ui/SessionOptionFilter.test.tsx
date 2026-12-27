@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router';
 import { renderWithProviders } from '@/test/utils';
+import { fixedRange } from '@/lib/timeRange';
 import { SessionOptionFilter } from './SessionOptionFilter';
 import * as api from '@/api/endpoints';
 
@@ -14,7 +15,7 @@ function Search() {
 const renderFilter = (kind: 'model' | 'branch', route = '/') =>
   renderWithProviders(
     <>
-      <SessionOptionFilter kind={kind} providerId="anthropic" accountId="me" range={{ since: '2026-01-01T00:00:00Z', until: '2026-02-01T00:00:00Z' }} />
+      <SessionOptionFilter kind={kind} providerId="anthropic" accountId="me" range={fixedRange({ since: '2026-01-01T00:00:00Z', until: '2026-02-01T00:00:00Z' })} />
       <Search />
     </>,
     { route },

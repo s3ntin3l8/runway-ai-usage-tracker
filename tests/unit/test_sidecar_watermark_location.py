@@ -151,7 +151,8 @@ def default_dirs(tmp_path, monkeypatch):
         json.dumps(
             {
                 "last_pushed_ts": {"anthropic|a": "2026-01-02T00:00:00+00:00"},
-                "anthropic_transcripts": {"/t.jsonl": {"account": "a", "offset": 42}},
+                # The key is str(path), which has a backslash on Windows.
+                "anthropic_transcripts": {str(Path("/t.jsonl")): {"account": "a", "offset": 42}},
             }
         )
     )
@@ -199,3 +200,13 @@ def test_a_changed_url_is_saved_only_after_a_push(default_dirs):
     changed.commit()
     assert open_event_watermark(URL_B).anthropic_transcript(Path("/t.jsonl"), "a") == {}
     assert open_event_watermark(URL_A).last_pushed("anthropic", "a") is None
+
+
+def test_a_login_switch_does_not_save_a_changed_url_early(default_dirs):
+    first = open_event_watermark(URL_A)
+    first.note_login("anthropic", "anthropic", "a")
+    changed = open_event_watermark(URL_B)
+
+    changed.note_login("anthropic", "anthropic", "b")
+
+    assert open_event_watermark(URL_A).last_pushed("anthropic", "a") is not None

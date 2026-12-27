@@ -12,6 +12,7 @@ from sqlalchemy import or_
 from sqlmodel import Session, col, select
 
 from app.api.endpoints.fleet_shared import account_tag_hints_for_providers, validation_summary
+from app.core.body_limit import SELF_CAPPED_BODY
 from app.core.db import get_session
 from app.core.rate_limit import limiter
 from app.core.security import require_admin_key, validate_ingest_auth
@@ -591,7 +592,7 @@ def _resolve_manifest_hints(
     return resolved
 
 
-@router.post("/credentials/manifest")
+@router.post("/credentials/manifest", max_body_size=SELF_CAPPED_BODY)
 @limiter.limit("60/minute")
 async def post_credential_manifest(
     request: Request,

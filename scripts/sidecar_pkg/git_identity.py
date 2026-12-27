@@ -158,8 +158,9 @@ def resolve_repo_name(cwd: str | None) -> str | None:
     """The repository name for a working directory, or None.
 
     The answer is cached per directory: a collection cycle touches the same
-    directories over and over, and one `git` call per directory per cycle is
-    enough.
+    directories over and over, and one lookup per directory is enough. A name
+    is kept for the life of the process; a None only until the next
+    `annotate_project_refs` call.
     """
     if not cwd:
         return None
@@ -347,7 +348,13 @@ def annotate_project_refs(events: list[dict[str, Any]]) -> int:
 
     Events without a working directory, and those whose directory belongs to no
     repository, are left alone — the server labels them with the folder's name.
+
+    One call is one collection cycle: a lookup that failed in an earlier one is
+    tried again, since git may have timed out or the directory may have become
+    a repository since.
     """
+    for key in [key for key, name in _cache.items() if name is None]:
+        del _cache[key]
     resolved = 0
     for event in events:
         cwd = event.get("cwd")

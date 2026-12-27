@@ -12,11 +12,14 @@ import os
 import struct
 import subprocess
 import sys
+import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from scripts import sidecar
+from scripts.sidecar_pkg import pid_http
 from scripts.sidecar_pkg import runtime_cleanup as rc
 
 OTHER_PID = 999_999  # never our PID; liveness is patched per test
@@ -175,6 +178,59 @@ class TestDeadOrCorrupt:
         assert judged == [OTHER_PID, winner]
         assert lock.pid.read_text().strip() == str(winner)
         assert lock.id.read_text().splitlines() == [str(winner), "boot:winner"]
+
+
+class TestEmptyLock:
+    """A starter creates the lock before it writes its PID into it."""
+
+    def test_a_fresh_empty_lock_is_waited_on_until_the_holder_writes(self, lock, monkeypatch):
+        monkeypatch.setattr(sidecar, "_pid_is_alive", lambda pid: True)
+        lock.pid.touch()
+        monkeypatch.setattr(pid_http.time, "sleep", lambda _: lock.pid.write_text(str(OTHER_PID)))
+        assert sidecar.write_pid_file() is False
+        assert lock.pid.read_text() == str(OTHER_PID)
+
+    def test_an_empty_lock_that_ages_out_is_reclaimed(self, lock, monkeypatch):
+        lock.pid.touch()
+        waits: list[float] = []
+
+        def age(seconds):
+            waits.append(seconds)
+            os.utime(lock.pid, (0, 0))
+
+        monkeypatch.setattr(pid_http.time, "sleep", age)
+        assert sidecar.write_pid_file() is True
+        assert len(waits) == 1
+        _assert_ours(lock)
+
+    @pytest.mark.parametrize("offset", [-60, 3600], ids=["old", "far-future"])
+    def test_an_empty_lock_outside_the_grace_period_is_reclaimed_at_once(
+        self, lock, monkeypatch, offset
+    ):
+        lock.pid.touch()
+        stamp = time.time() + offset
+        os.utime(lock.pid, (stamp, stamp))
+        monkeypatch.setattr(pid_http.time, "sleep", lambda _: pytest.fail("waited"))
+        assert sidecar.write_pid_file() is True
+        _assert_ours(lock)
+
+    def test_a_lock_removed_while_being_read_is_claimed(self, lock, monkeypatch):
+        """The holder exits between our failed create and our read."""
+        lock.pid.touch()
+        read_text = Path.read_text
+        removed: list[Path] = []
+
+        def vanish(path, *args, **kwargs):
+            if path == lock.pid and not removed:
+                removed.append(path)
+                path.unlink()
+            return read_text(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "read_text", vanish)
+        monkeypatch.setattr(pid_http.time, "sleep", lambda _: pytest.fail("waited"))
+        assert sidecar.write_pid_file() is True
+        assert removed == [lock.pid]
+        _assert_ours(lock)
 
 
 class TestCompanionFile:

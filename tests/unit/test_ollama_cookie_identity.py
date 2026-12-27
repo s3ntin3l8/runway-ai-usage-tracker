@@ -18,24 +18,6 @@ from tests.unit._ollama_helpers import (
 )
 
 
-@pytest.mark.asyncio
-@pytest.mark.skip(reason="browser-cookie / local fallback moved to sidecar")
-async def test_ollama_cookie_header_selection():
-    collector = OllamaCollector()
-
-    # Test that it finds __Secure-session if others are missing
-    with patch("app.services.collectors.ollama.get_session_cookies") as mock_get:
-        mock_get.side_effect = lambda domain, name: ["val"] if name == "__Secure-session" else []
-        with patch.object(settings, "OLLAMA_SESSION_TOKEN", ""):
-            with patch(
-                "app.services.collectors.ollama.credential_provider.get_provider_session_cookie",
-                return_value=None,
-            ):
-                header = collector._get_cookie_header()
-                assert header == "__Secure-session=val"
-                assert mock_get.call_count > 1  # Should have tried previous names
-
-
 def test_looks_signed_out_with_login_page():
     """Test that login page HTML is detected as signed out."""
     collector = OllamaCollector()

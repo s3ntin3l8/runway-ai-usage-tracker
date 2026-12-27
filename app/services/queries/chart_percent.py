@@ -10,7 +10,9 @@ from datetime import UTC, datetime
 from sqlalchemy import text
 from sqlmodel import Session, select
 
+from app.core.date_utils import parse_iso8601_utc
 from app.models.utc_datetime import iso_utc
+from app.services.queries.shared import sqlite_utc_timestamp
 from app.services.queries.time_buckets import bucket_seconds_for, parse_sqlite_dt
 from app.services.quota_pct import percent_used
 
@@ -26,6 +28,7 @@ _CHART_PERCENT_SQL = text(
         provider_id, account_id, window_type, model_id
     FROM quota_snapshots
     WHERE ts >= :since
+      AND (:until IS NULL OR ts < :until)
       AND pct_used IS NOT NULL
       AND (:provider_id IS NULL OR provider_id = :provider_id)
       AND (:account_id  IS NULL OR account_id  = :account_id)
@@ -43,6 +46,7 @@ def query_chart_percent(
     account_id: str | None,
     days: float,
     since: datetime,
+    until: datetime | None = None,
 ) -> dict:
     # Bucket snapshots by time at the SQL layer to keep chart resolution
     # matched to the timeframe (see `_BUCKET_TIERS`). The `pct_used IS NOT
@@ -51,6 +55,7 @@ def query_chart_percent(
     bucket_seconds = bucket_seconds_for(days)
     chart_params = {
         "since": since.replace(tzinfo=None),
+        "until": sqlite_utc_timestamp(until) if until else None,
         "provider_id": provider_id,
         "account_id": account_id,
         "bucket_seconds": bucket_seconds,
@@ -82,8 +87,16 @@ def query_chart_percent(
     # but no snapshots yet (e.g. first run after schema migration).
     from app.models.db import LatestUsage
 
-    lu_all = session.exec(select(LatestUsage).where(LatestUsage.model_id == "")).all()
-    now_iso = datetime.now(UTC).isoformat()
+    # The seed point is stamped "now", so a range that already ended gets none
+    # (and no empty series for it either).
+    now = datetime.now(UTC)
+    ends_in_past = until is not None and parse_iso8601_utc(until) <= now
+    lu_all = (
+        []
+        if ends_in_past
+        else session.exec(select(LatestUsage).where(LatestUsage.model_id == "")).all()
+    )
+    now_iso = now.isoformat()
     for lu in lu_all:
         if provider_id and lu.provider_id != provider_id:
             continue

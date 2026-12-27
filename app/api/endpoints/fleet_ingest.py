@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlmodel import Session, col, select
 
 from app.api.endpoints.fleet_shared import validation_summary
+from app.core.body_limit import SELF_CAPPED_BODY
 from app.core.date_utils import parse_iso8601_utc
 from app.core.db import get_session
 from app.core.login_dirs import stored_login_dirs
@@ -1183,7 +1184,7 @@ def _poll_instructions(ctx: _IngestContext) -> _PollInstructions:
     )
 
 
-@router.post("/ingest")
+@router.post("/ingest", max_body_size=SELF_CAPPED_BODY)
 @limiter.limit("600/minute")
 async def ingest_metrics(
     request: Request,

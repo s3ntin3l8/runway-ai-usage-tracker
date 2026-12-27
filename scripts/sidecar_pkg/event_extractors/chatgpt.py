@@ -85,7 +85,9 @@ def parse_chatgpt_events(
 
     Each file is treated as one session. The model is tracked via turn_context
     records and applied to subsequent token_count events. Only token_count events
-    with non-None info (i.e. with actual usage data) are emitted.
+    with non-None info (i.e. with actual usage data) are emitted. Codex sometimes
+    writes a record again unchanged, so one whose cumulative total_token_usage
+    equals the previous record's in the same file is skipped.
 
     Filters to events with ts > since. Deduplicates by (file_stem, line_number)
     because Codex doesn't emit a stable per-message ID.
@@ -114,6 +116,9 @@ def parse_chatgpt_events(
             # until a later record changes it (fast mode toggled mid-session). None
             # until the first such record, so old logs without one stay unlabelled.
             current_tier: tuple[str, str] | None = None
+            # Cumulative usage of the last token_count record, including those
+            # older than `since`: a repeat leaves it unchanged.
+            previous_total: dict[str, Any] | None = None
             line_number = 0
             with open(fp, encoding="utf-8", errors="replace") as f:
                 for line in f:
@@ -179,6 +184,11 @@ def parse_chatgpt_events(
                         try:
                             ts = datetime.fromisoformat(str(ts_raw).replace("Z", "+00:00"))
                         except ValueError:
+                            continue
+                        total_usage = info.get("total_token_usage")
+                        repeated = total_usage is not None and total_usage == previous_total
+                        previous_total = total_usage
+                        if repeated:
                             continue
                         if ts <= since:
                             continue

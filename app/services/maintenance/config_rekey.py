@@ -37,6 +37,7 @@ from app.services.maintenance.account_merge import (
     merge_gauge_series,
     plan_merge_gauge_series,
 )
+from app.services.source_controls_rev import reserve_source_writes
 
 logger = logging.getLogger(__name__)
 
@@ -262,6 +263,9 @@ def apply_rekey_config(
     if a ProviderConfig already exists at `new_account_id` and
     `on_collision="abort"` (the default) — nothing is written in that case.
     """
+    # Every step below reads and then writes, so each transaction reserves the
+    # writer before its first read.
+    reserve_source_writes(session)
     source_config = _get_config(session, provider_id, old_account_id)
     target_config = _get_config(session, provider_id, new_account_id)
 
@@ -294,6 +298,7 @@ def apply_rekey_config(
     # credential_tags.account_id has no uniqueness of its own (the table's
     # keys are (provider_id, credential_origin[, sidecar_id])), so this is a
     # plain bulk retag — no collision handling needed.
+    reserve_source_writes(session)
     tags = CredentialTagRepo.list_for_account_provider(session, provider_id=provider_id)
     for tag in tags:
         if tag.account_id == old_account_id:
@@ -306,6 +311,7 @@ def apply_rekey_config(
     # the rows whose target id is already taken (the target's own row wins), then
     # re-key the survivors — `config:` ids carry their account and are rewritten
     # with it.
+    reserve_source_writes(session)
     source_moves, source_drops = _plan_source_moves(
         session,
         provider_id=provider_id,
@@ -335,6 +341,7 @@ def apply_rekey_config(
 
     from app.models.db import WebhookConfig
 
+    reserve_source_writes(session)
     webhooks = session.exec(
         select(WebhookConfig).where(
             WebhookConfig.provider_id == provider_id, WebhookConfig.account_id == old_account_id

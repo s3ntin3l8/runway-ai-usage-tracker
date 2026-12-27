@@ -104,6 +104,8 @@ def _extract_events_for_provider(
     failures = 0
     for account_id in account_ids:
         try:
+            if account_source == "local" and provider_id in _LOGIN_SWITCH_PROVIDERS:
+                watermark.note_login(provider_id, provider_id, account_id)
             extractor_options: dict[str, Any] = {"canonical_hints": canonical_hints}
             evts = extractor(account_id, watermark, bootstrap_days, **extractor_options)
         except Exception as e:
@@ -136,6 +138,10 @@ def _extract_events_for_provider(
                     )
                 del event
     return failures
+
+
+# Providers whose logs carry no account: a changed local login must not claim them.
+_LOGIN_SWITCH_PROVIDERS = frozenset({"anthropic", "chatgpt", "gemini", "xai"})
 
 
 # Lazy loaders for canonical provider maps used when retargeting events.
@@ -253,6 +259,9 @@ def _extract_directory_events(
             (identity if isinstance(identity, str) and identity.strip() else None) or hinted
         )
         source = "local" if account_id != "default" and identity else "tag" if hinted else "default"
+        if source == "local":
+            # Each root is its own login, so each records its own switches.
+            watermark.note_login(f"{provider_id}|{origin}", provider_id, account_id)
         since = watermark.last_pushed(provider_id, account_id) or (
             datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=bootstrap_days)
         )

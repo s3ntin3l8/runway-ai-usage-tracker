@@ -4,6 +4,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import * as api from '@/api/endpoints';
 import { makeQueryClient } from '@/test/utils';
+import { fixedRange } from '@/lib/timeRange';
 import { useProviderSourceApps } from './queries';
 
 vi.mock('@/api/endpoints');
@@ -40,7 +41,7 @@ describe('useProviderSourceApps', () => {
 
   it('scopes the request to the selected range', async () => {
     const range = { since: '2026-10-01T00:00:00Z', until: '2026-10-20T00:00:00Z' };
-    const { result } = renderHook(() => useProviderSourceApps('minimax', 'acc-1', range), {
+    const { result } = renderHook(() => useProviderSourceApps('minimax', 'acc-1', fixedRange(range)), {
       wrapper,
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
