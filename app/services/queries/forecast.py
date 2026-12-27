@@ -176,8 +176,9 @@ def query_cost_forecast(
 
     Algorithm:
     - MTD: sum cost_usd from period_type=month, model_id='', sidecar_id='' for current month.
-    - 7d avg: sum cost_usd from period_type=day, model_id='', sidecar_id='' for past 7 days
-              divided by 7 (always divides by 7, zero-filling missing days).
+    - 7d avg: sum cost_usd from period_type=day, model_id='', sidecar_id='' for the seven
+              complete UTC days before today (today is left out), divided by 7
+              (always divides by 7, zero-filling missing days).
     - projected_eom = MTD + (daily_avg × days_remaining).
     - With ``exclude_cache``, cache-read/create cost is removed from MTD and daily sums.
     - previous_month: see ``_previous_month_comparison``.
@@ -187,6 +188,7 @@ def query_cost_forecast(
     day_of_month = now.day
     days_remaining = days_in_month - day_of_month
     month_key = now.strftime("%Y-%m")
+    today_key = now.strftime("%Y-%m-%d")
     seven_days_ago = (now - timedelta(days=7)).strftime("%Y-%m-%d")
 
     # Fetch current-month rollup rows (all-up grain: model_id='', sidecar_id='')
@@ -202,12 +204,13 @@ def query_cost_forecast(
         mtd_stmt = mtd_stmt.where(UsagePeriodRollup.account_id == account_id)
     mtd_rows = list(session.exec(mtd_stmt).all())
 
-    # Fetch last-7-days daily rollup rows (all-up grain)
+    # Fetch daily rollup rows for the seven complete days before today (all-up grain)
     daily_stmt = select(UsagePeriodRollup).where(
         UsagePeriodRollup.period_type == "day",
         UsagePeriodRollup.model_id == "",
         UsagePeriodRollup.sidecar_id == "",
         UsagePeriodRollup.period_key >= seven_days_ago,
+        UsagePeriodRollup.period_key < today_key,
     )
     if provider_id:
         daily_stmt = daily_stmt.where(UsagePeriodRollup.provider_id == provider_id)
