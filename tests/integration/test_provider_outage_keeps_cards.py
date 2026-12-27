@@ -9,7 +9,9 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
+from app.core.strings import truncate_string
 from app.models.db import LatestUsageContribution
+from app.services import auth_failures
 from app.services.collector_manager import CollectorManager
 from app.services.collectors.kimi_coding import KimiCodingCollector
 from app.services.collectors.zai import ZaiCollector
@@ -113,14 +115,25 @@ async def test_outage_then_rejected_key_keeps_the_cards(
         state, live = await poll(200, ok_body)
         assert (state, len(live)) == ("complete", 2)
 
+        auth_failures.reset()
+        provider = collector_cls.PROVIDER_ID
+
         assert await poll(503) == ("failed", live)
         assert smart.last_collection_reason == (
             "API unavailable" if collector_cls is ZaiCollector else "API Collection Failed"
         )
+        assert auth_failures.flagged_accounts(provider) == set()
 
         assert await poll(401) == ("failed", live)
-        assert "API unavailable" not in smart.last_collection_reason
-        assert "API Collection Failed" not in smart.last_collection_reason
+        assert smart.last_collection_reason == (
+            "API key rejected"
+            if collector_cls is ZaiCollector
+            # error_card truncates the detail, which is what becomes the reason
+            else truncate_string(
+                "Kimi auth token invalid or expired — re-login at kimi.com/code", 40
+            )
+        )
+        assert auth_failures.flagged_accounts(provider) == {ACCOUNT}
     finally:
         await client.aclose()
         await manager.close()
