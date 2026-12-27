@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlmodel import Session, SQLModel, create_engine
+from sqlmodel import Session, SQLModel, create_engine, select
 from sqlmodel.pool import StaticPool
 
 from app.core.db import get_session
@@ -521,7 +521,7 @@ def test_query_chart_tokens_hourly_for_short_window(session):
 
 def test_query_window_detail_returns_fill_and_models(session):
     """query_window_detail returns fill_series + by_model for a window."""
-    from app.models.db import UsagePeriodRollup
+    from app.models.db import UsageEvent
     from app.services.event_query import query_window_detail
 
     now = datetime.now(UTC)
@@ -539,19 +539,15 @@ def test_query_window_detail_returns_fill_and_models(session):
             )
         )
 
-    for model, inp, out in [("sonnet", 400_000, 150_000), ("haiku", 50_000, 20_000)]:
+    for model in ("sonnet", "haiku"):
         session.add(
-            UsagePeriodRollup(
+            UsageEvent(
                 provider_id="anthropic",
                 account_id="user@example.com",
-                period_type="day",
-                period_key=(window_start + timedelta(days=2)).strftime("%Y-%m-%d"),
+                event_id=model,
                 model_id=model,
-                sidecar_id="",
-                tokens_input=inp,
-                tokens_output=out,
-                cost_usd=0.5,
-                msgs=5,
+                ts=window_start + timedelta(days=2),
+                tokens_input=10,
             )
         )
     session.commit()
@@ -717,6 +713,102 @@ def test_window_detail_endpoint_returns_200(session):
     body = r.json()
     assert "fill_series" in body
     assert "by_model" in body
+
+
+def test_window_detail_by_model_counts_only_events_inside_the_window(session):
+    from app.models.db import UsageEvent
+    from app.services.period_rollups import update_rollups_for_event
+    from app.services.window_closer import close_window
+
+    day = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=2)
+    start, end = day + timedelta(hours=10), day + timedelta(hours=15)
+    events = [
+        (day + timedelta(hours=2), "sonnet", "message", 1000),
+        (start - timedelta(seconds=1), "sonnet", "message", 1000),
+        (start, "sonnet", "message", 50),  # start is inclusive
+        (start + timedelta(hours=1), "sonnet", "message", 5),
+        (start + timedelta(hours=2), "haiku", "message", 7),
+        (start + timedelta(hours=3), "sonnet", "error", 999),
+        (end, "sonnet", "message", 1000),  # end is exclusive
+        (day + timedelta(hours=22), "sonnet", "message", 1000),
+    ]
+    for i, (ts, model, kind, tokens) in enumerate(events):
+        event = UsageEvent(
+            provider_id="anthropic",
+            account_id="user@example.com",
+            event_id=f"e{i}",
+            ts=ts,
+            model_id=model,
+            kind=kind,
+            tokens_input=tokens,
+            tokens_output=tokens,
+            cost_usd=tokens / 100,
+        )
+        session.add(event)
+        if kind == "message":
+            update_rollups_for_event(session, event)
+    close_window(
+        session,
+        provider_id="anthropic",
+        account_id="user@example.com",
+        window_type="session",
+        window_start=start,
+        window_end=end,
+    )
+    session.commit()
+    total = session.exec(
+        select(UsageWindow).where(UsageWindow.model_id == "", UsageWindow.sidecar_id == "")
+    ).one()
+
+    r = _client().get(
+        "/api/v1/usage/history/window-detail",
+        params={
+            "provider_id": "anthropic",
+            "account_id": "user@example.com",
+            "window_type": "session",
+            "window_start": start.isoformat(),
+            "window_end": end.isoformat(),
+        },
+    )
+
+    assert r.status_code == 200
+    by_model = {m["model_id"]: m for m in r.json()["by_model"]}
+    assert by_model["sonnet"]["msgs"] == 2
+    assert by_model["sonnet"]["tokens_total"] == 110
+    assert by_model["sonnet"]["cost_usd"] == pytest.approx(0.55)
+    assert by_model["haiku"]["tokens"] == 14
+    assert sum(m["tokens_total"] for m in by_model.values()) == (
+        total.tokens_input + total.tokens_output
+    )
+    assert sum(m["cost_usd"] for m in by_model.values()) == pytest.approx(total.cost_usd)
+
+
+def test_window_detail_model_query_uses_the_account_time_index(session):
+    from sqlalchemy import event
+
+    from app.services.event_query import query_window_detail
+
+    seen = []
+
+    def _record(conn, cursor, statement, parameters, context, executemany):
+        if "usage_events" in statement:
+            seen.append((statement, parameters))
+
+    now = datetime.now(UTC)
+    event.listen(session.get_bind(), "before_cursor_execute", _record)
+    query_window_detail(
+        session,
+        provider_id="anthropic",
+        account_id="user@example.com",
+        window_type="session",
+        window_start=now - timedelta(hours=5),
+        window_end=now,
+    )
+    event.remove(session.get_bind(), "before_cursor_execute", _record)
+
+    [(statement, parameters)] = seen
+    plan = session.connection().exec_driver_sql("EXPLAIN QUERY PLAN " + statement, parameters)
+    assert "ix_usage_events_account_ts" in " ".join(row[-1] for row in plan)
 
 
 def test_deltas_endpoint_rejects_malformed_since(session):
