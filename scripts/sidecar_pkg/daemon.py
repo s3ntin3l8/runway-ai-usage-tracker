@@ -422,18 +422,14 @@ class DaemonRunner:
                 if not events_failed:
                     try:
                         from scripts.sidecar_pkg.event_watermark import (
-                            EventWatermark,
                             is_foreign_event,
+                            open_event_watermark,
                         )
                         from scripts.sidecar_pkg.otel_receiver import (
                             EVENT_ID_PREFIX as OTEL_EVENT_ID_PREFIX,
                         )
 
-                        wm = collection_result.watermark or EventWatermark(
-                            Path(
-                                os.path.expanduser("~/.config/runway-sidecar/event-watermark.json")
-                            )
-                        )
+                        wm = collection_result.watermark or open_event_watermark(api_url)
                         for ev in events:
                             # Telemetry events arrive out of band: moving the
                             # transcript watermark past them would skip

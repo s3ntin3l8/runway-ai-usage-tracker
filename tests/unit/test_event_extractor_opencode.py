@@ -652,3 +652,78 @@ def test_successful_request_not_marked_as_error():
         assert evts[0].error_reason is None
     finally:
         db_path.unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------------------
+# In-flight v1 rows are held back (ingest is insert-or-ignore)
+# ---------------------------------------------------------------------------
+
+
+def _v1_row(msg_id: str, time_created_ms: int, output: int = 0, **data) -> dict:
+    return {
+        "id": msg_id,
+        "session_id": "ses_1",
+        "time_created": time_created_ms,
+        "data": {
+            "role": "assistant",
+            "providerID": "opencode-go",
+            "modelID": "m",
+            "cost": 0,
+            "tokens": {"input": 0, "output": output, "cache": {"read": 0, "write": 0}},
+            "time": {"created": time_created_ms},
+            **data,
+        },
+    }
+
+
+def _now_ms() -> int:
+    return int(datetime.now(UTC).timestamp() * 1000)
+
+
+def _extract(rows: list[dict]) -> list[UsageEventPush]:
+    db_path = _build_db(rows)
+    try:
+        return parse_opencode_events(db_path, "u", datetime(2020, 1, 1, tzinfo=UTC))
+    finally:
+        db_path.unlink(missing_ok=True)
+
+
+def test_v1_holds_back_in_flight_row_until_it_completes():
+    """Nothing at or after an unfinished row is sent, so the watermark stays behind it."""
+    t0 = _now_ms() - 60_000
+    rows = [
+        _v1_row("msg_done", t0, output=5, finish="stop"),
+        _v1_row("msg_live", t0 + 1),
+        _v1_row("msg_after", t0 + 2, output=7, finish="stop"),
+    ]
+    assert [e.event_id for e in _extract(rows)] == ["msg_done"]
+
+    rows[1] = _v1_row("msg_live", t0 + 1, output=9, time={"created": t0, "completed": t0 + 5})
+    evts = _extract(rows)
+    assert [(e.event_id, e.tokens_output) for e in evts] == [
+        ("msg_done", 5),
+        ("msg_live", 9),
+        ("msg_after", 7),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("output", "data"),
+    [
+        (0, {"time": {"created": 1, "completed": 2}}),
+        (0, {"error": {"name": "APIError"}}),
+        (0, {"finish": "stop"}),
+        (3, {}),
+        (0, {"cost": 0.01}),
+    ],
+    ids=["completed", "error", "finish", "tokens", "cost"],
+)
+def test_v1_recent_row_with_a_settled_signal_is_sent(output, data):
+    assert len(_extract([_v1_row("msg_a", _now_ms(), output, **data)])) == 1
+
+
+def test_v1_unsettled_row_older_than_the_grace_is_sent():
+    """History without time.completed is still collected and blocks nothing."""
+    t0 = _now_ms() - 2 * 60 * 60 * 1000
+    rows = [_v1_row("msg_old", t0), _v1_row("msg_later", t0 + 1, output=2)]
+    assert [e.event_id for e in _extract(rows)] == ["msg_old", "msg_later"]
