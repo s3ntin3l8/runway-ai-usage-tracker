@@ -878,20 +878,34 @@ class TestApplyUpdateMacOSExecBit:
 # ---------------------------------------------------------------------------
 
 
-def _fail_move(monkeypatch, code, exc=None):
-    """``shutil.move`` leaves a partial destination behind, then raises."""
-    monkeypatch.setattr(self_update, "_last_skip_reason", None)
+def _cross_device(monkeypatch):
+    """Renames between directories fail with ``EXDEV``, as from a tmpfs ``/tmp``."""
+    real_rename = os.rename
 
-    def _move(src, dst):
-        src, dst = pathlib.Path(src), pathlib.Path(dst)
-        if src.is_dir():
+    def _rename(src, dst):
+        if pathlib.Path(src).parent != pathlib.Path(dst).parent:
+            raise OSError(errno.EXDEV, "cross-device link")
+        real_rename(src, dst)
+
+    monkeypatch.setattr(self_update.os, "rename", _rename)
+
+
+def _fail_copy(monkeypatch, code, exc=None):
+    """A cross-device copy leaves a partial destination behind, then raises."""
+    monkeypatch.setattr(self_update, "_last_skip_reason", None)
+    _cross_device(monkeypatch)
+
+    def _copy(src, dst, **kwargs):
+        dst = pathlib.Path(dst)
+        if pathlib.Path(src).is_dir():
             (dst / "Contents").mkdir(parents=True)
             (dst / "Contents" / "partial").write_bytes(b"par")
         else:
             dst.write_bytes(b"par")
         raise exc or OSError(code, os.strerror(code))
 
-    monkeypatch.setattr(self_update.shutil, "move", _move)
+    monkeypatch.setattr(self_update.shutil, "copy2", _copy)
+    monkeypatch.setattr(self_update.shutil, "copytree", _copy)
 
 
 def _assert_disk_full_reported_once(caplog, directory):
@@ -927,13 +941,13 @@ class TestSwapFailureRestoresInstall:
     def _assert_restored(self, install, binary):
         assert binary.read_bytes() == b"v1"
         assert not (install / "Contents" / "partial").exists()
-        assert not install.with_name(install.name + ".previous").exists()
+        assert [p.name for p in install.parent.iterdir()] == [install.name]
 
     @pytest.mark.parametrize("app", [False, True])
     @pytest.mark.parametrize("code", [errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)])
     def test_full_disk(self, tmp_path, monkeypatch, caplog, app, code):
         install, binary, staged = self._install(tmp_path, monkeypatch, app=app)
-        _fail_move(monkeypatch, code)
+        _fail_copy(monkeypatch, code)
 
         assert apply_update("tray", staged, restart=False) is False
 
@@ -944,7 +958,7 @@ class TestSwapFailureRestoresInstall:
         # What copytree really raises: no errno, only each file's error text.
         install, binary, staged = self._install(tmp_path, monkeypatch, app=True)
         why = str(OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), "x"))
-        _fail_move(monkeypatch, errno.ENOSPC, shutil.Error([("src", "dst", why)]))
+        _fail_copy(monkeypatch, errno.ENOSPC, shutil.Error([("src", "dst", why)]))
 
         assert apply_update("tray", staged, restart=False) is False
 
@@ -954,7 +968,7 @@ class TestSwapFailureRestoresInstall:
     @pytest.mark.parametrize("code", [errno.EIO, errno.EACCES])
     def test_other_errors_restore_without_a_disk_report(self, tmp_path, monkeypatch, caplog, code):
         install, binary, staged = self._install(tmp_path, monkeypatch, app=False)
-        _fail_move(monkeypatch, code)
+        _fail_copy(monkeypatch, code)
 
         assert apply_update("tray", staged, restart=False) is False
 
@@ -962,40 +976,79 @@ class TestSwapFailureRestoresInstall:
         assert "disk space" not in caplog.text
         assert self_update.last_skip_reason() is None
 
-    def test_failure_after_a_cross_device_move_restores(self, tmp_path, monkeypatch):
-        install, binary, staged = self._install(tmp_path, monkeypatch, app=False)
-        real_rename = os.rename
+    @pytest.mark.parametrize("app", [False, True])
+    def test_cross_device_update_installs(self, tmp_path, monkeypatch, app):
+        install, binary, staged = self._install(tmp_path, monkeypatch, app=app)
+        _cross_device(monkeypatch)
 
-        def _move(src, dst):
-            pathlib.Path(dst).write_bytes(pathlib.Path(src).read_bytes())
-            os.unlink(src)
+        assert apply_update("tray", staged, restart=False) is True
 
-        def _rename(src, dst):
-            if pathlib.Path(src).parent != pathlib.Path(dst).parent:
-                raise OSError(errno.EXDEV, "cross-device link")
-            real_rename(src, dst)
+        assert binary.read_bytes() == b"v2"
+        assert sorted(p.name for p in install.parent.iterdir()) == [
+            install.name,
+            install.name + ".previous",
+            install.name + ".previous.version",
+        ]
 
-        def _chmod(*a, **k):
-            raise OSError(errno.EIO, "chmod failed")
+    @pytest.mark.parametrize("app", [False, True])
+    def test_killed_copy_leaves_the_old_build(self, tmp_path, monkeypatch, app):
+        install, binary, staged = self._install(tmp_path, monkeypatch, app=app)
+        # BaseException: nothing in the swap gets to clean up, as with a real kill.
+        _fail_copy(monkeypatch, errno.EIO, KeyboardInterrupt())
 
-        monkeypatch.setattr(self_update.shutil, "move", _move)
-        monkeypatch.setattr(self_update.os, "rename", _rename)
-        monkeypatch.setattr(self_update.os, "chmod", _chmod)
+        with pytest.raises(KeyboardInterrupt):
+            apply_update("tray", staged, restart=False)
 
-        assert apply_update("tray", staged, restart=False) is False
+        assert binary.read_bytes() == b"v1"
+        leftover = install.with_name(f"{install.name}.staging-{os.getpid()}")
+        assert leftover.exists()
 
-        self._assert_restored(install, binary)
+        monkeypatch.setattr(self_update, "_is_frozen", lambda: True)
+        monkeypatch.setattr(self_update.runtime_cleanup, "startup_cleanup", lambda: None)
+        self_update.reclaim_stale_state()
+
+        assert not leftover.exists()
+        assert binary.read_bytes() == b"v1"
+
+    @pytest.mark.parametrize("alive", [False, True])
+    def test_start_keeps_only_a_live_writers_copy(self, tmp_path, monkeypatch, alive):
+        install, binary, _staged = self._install(tmp_path, monkeypatch, app=False)
+        other = install.with_name(f"{install.name}.staging-{os.getpid() + 1}")
+        other.write_bytes(b"par")
+        monkeypatch.setattr(self_update, "_is_frozen", lambda: True)
+        monkeypatch.setattr(self_update, "_windows_helper_is_alive", lambda pid: alive)
+        monkeypatch.setattr(self_update.runtime_cleanup, "startup_cleanup", lambda: None)
+
+        self_update.reclaim_stale_state()
+
+        assert other.exists() is alive
+        assert binary.read_bytes() == b"v1"
+
+    def test_next_update_removes_an_older_leftover(self, tmp_path, monkeypatch):
+        install, binary, staged = self._install(tmp_path, monkeypatch, app=True)
+        leftover = install.with_name(f"{install.name}.staging-{os.getpid() + 1}")
+        (leftover / "Contents").mkdir(parents=True)
+
+        assert apply_update("tray", staged, restart=False) is True
+
+        assert not leftover.exists()
+        assert binary.read_bytes() == b"v2"
 
     def test_failing_to_move_the_original_aside_leaves_it(self, tmp_path, monkeypatch):
         install, binary, staged = self._install(tmp_path, monkeypatch, app=False)
 
+        real_rename = os.rename
+
         def _rename(src, dst):
-            raise OSError(errno.EIO, "rename failed")
+            if pathlib.Path(src) == install:
+                raise OSError(errno.EIO, "rename failed")
+            real_rename(src, dst)
 
         monkeypatch.setattr(self_update.os, "rename", _rename)
 
         assert apply_update("tray", staged, restart=False) is False
         assert binary.read_bytes() == b"v1"
+        assert [p.name for p in install.parent.iterdir()] == [install.name]
 
 
 class TestRunningFromDiskImage:
@@ -1093,7 +1146,12 @@ class TestRollback:
         self, tmp_path, cli_install, monkeypatch, caplog
     ):
         apply_update("cli", self._stage(tmp_path, b"v2"), restart=False, current_version="1.0.0")
-        _fail_move(monkeypatch, errno.ENOSPC)
+        monkeypatch.setattr(self_update, "_last_skip_reason", None)
+
+        def _full(fd):
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+        monkeypatch.setattr(self_update.os, "fsync", _full)
 
         assert self_update.rollback("2.0.0", restart=False) is False
 
@@ -1117,6 +1175,23 @@ class TestRollback:
 
         assert cli_install.read_bytes() == b"v2"
         assert cli_install.with_name("runway-sidecar-cli.previous").read_bytes() == b"v1"
+
+    def test_killed_rollback_keeps_the_backup_outside_the_staging_name(
+        self, tmp_path, cli_install, monkeypatch
+    ):
+        # Leftover staging siblings are deleted, so the only backup must never be one.
+        apply_update("cli", self._stage(tmp_path, b"v2"), restart=False, current_version="1.0.0")
+
+        def _kill(fd):
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(self_update.os, "fsync", _kill)
+
+        with pytest.raises(KeyboardInterrupt):
+            self_update.rollback("2.0.0", restart=False)
+
+        assert cli_install.read_bytes() == b"v2"
+        assert cli_install.with_name("runway-sidecar-cli.rollback").read_bytes() == b"v1"
 
     def test_rollback_unavailable_when_not_self_updatable(self, cli_install, monkeypatch):
         cli_install.with_name("runway-sidecar-cli.previous").write_bytes(b"v0")

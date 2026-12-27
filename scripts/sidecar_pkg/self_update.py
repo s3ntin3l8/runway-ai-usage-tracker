@@ -23,7 +23,8 @@ Safety model:
     ``rollback()`` (tray "Roll back to …", CLI ``--rollback``) swaps it back.
 
 Fetching a payload lives in ``self_update_fetch``, the Windows helper script in
-``self_update_windows``, and the systemd-vs-exec choice in ``self_update_supervisor``.
+``self_update_windows``, the POSIX copy beside the install in
+``self_update_staging``, and the systemd-vs-exec choice in ``self_update_supervisor``.
 Applying the swap stays here: that is the layer tests patch.
 
 The OS-mutating ``apply_update`` is a thin per-platform shell, mostly verified
@@ -89,6 +90,7 @@ from scripts.sidecar_pkg.self_update_fetch import (
     is_disk_full,
     verify_sha256,
 )
+from scripts.sidecar_pkg.self_update_staging import fsync_dir, remove_leftovers, stage_beside
 from scripts.sidecar_pkg.self_update_supervisor import (
     _SYSTEMCTL_TIMEOUT_S,
     _fresh_runtime_env,
@@ -645,8 +647,8 @@ def apply_update(
     )
 
 
-def _move_ran_out_of_space(exc: OSError) -> bool:
-    """``is_disk_full`` for a failed ``shutil.move``.
+def _copy_ran_out_of_space(exc: OSError) -> bool:
+    """``is_disk_full`` for a failed staging copy.
 
     Copying a ``.app`` bundle across filesystems goes through ``copytree``, which
     collects per-file failures into a ``shutil.Error`` that has no ``errno``, only
@@ -661,32 +663,6 @@ def _move_ran_out_of_space(exc: OSError) -> bool:
     return is_disk_full(exc)
 
 
-def _restore_previous(install: pathlib.Path, incoming: pathlib.Path) -> None:
-    """Undo a swap that failed after the original was moved to ``.previous``."""
-    previous = _previous_path(install)
-    try:
-        if os.path.lexists(install):
-            if incoming.exists():
-                _rm(install)  # a partial copy; the source is still intact
-            else:
-                # The move completed and a later step failed: hand the build back,
-                # which for a rollback is the only copy of the backup.
-                try:
-                    os.rename(install, incoming)
-                except OSError as exc:
-                    if exc.errno != errno.EXDEV:
-                        raise
-                    _rm(install)  # staged on another filesystem: a disposable download
-        os.rename(previous, install)
-    except OSError:
-        logger.error(
-            "Self-update could not restore %s; the previous build is at %s",
-            install,
-            previous,
-            exc_info=True,
-        )
-
-
 def _swap_posix(
     target: str,
     install: pathlib.Path,
@@ -696,35 +672,21 @@ def _swap_posix(
     backup_version: str | None,
     cleanup: Callable[[], None] | None = None,
 ) -> bool:
-    """POSIX (Linux + macOS) swap: move the running file/bundle to ``.previous``
-    and *incoming* into place. A running file's open inode survives the move."""
+    """POSIX (Linux + macOS) swap: copy *incoming* beside the install, then move
+    the running file/bundle to ``.previous`` and the copy into place. A running
+    file's open inode survives the move."""
     previous = _previous_path(install)
+    staged: pathlib.Path | None = None
     moved_aside = False
     try:
+        staged = stage_beside(incoming, install)
         if previous.exists():
             _rm(previous)
         os.rename(install, previous)
         moved_aside = True
-        shutil.move(str(incoming), str(install))
-        if install.is_file():
-            # Owner-only rwx: the binary is re-exec'd as the user that runs it,
-            # so it needs no group/world bits.
-            os.chmod(install, 0o700)
-        elif sys.platform == "darwin" and install.suffix == ".app":
-            # `install` is a bundle directory, not a file, so the branch above
-            # never fires — this used to leave Contents/MacOS/* without an
-            # exec bit whenever the archive's own permissions were lost (see
-            # _extract). Chmod every entry-point directly (recursively, since
-            # some bundles nest helper executables under Contents/MacOS/) as
-            # a safety net that doesn't depend on archive metadata surviving
-            # extraction. Owner-only rwx, same policy as the file branch above.
-            macos_dir = install / "Contents" / "MacOS"
-            if macos_dir.is_dir():
-                for entry in macos_dir.rglob("*"):
-                    if entry.is_file():
-                        os.chmod(entry, 0o700)
+        os.rename(staged, install)
     except OSError as exc:
-        if _move_ran_out_of_space(exc):
+        if _copy_ran_out_of_space(exc):
             try:
                 free = shutil.disk_usage(install.parent).free
             except OSError:
@@ -737,9 +699,20 @@ def _swap_posix(
         else:
             logger.exception("Self-update swap failed")
         if moved_aside:
-            _restore_previous(install, incoming)
+            try:
+                os.rename(previous, install)
+            except OSError:
+                logger.error(
+                    "Self-update could not restore %s; the previous build is at %s",
+                    install,
+                    previous,
+                    exc_info=True,
+                )
+        if staged is not None and staged != incoming:
+            _rm(staged)
         return False
 
+    fsync_dir(install.parent)
     _write_previous_version(install, backup_version)
     # Pre-rollback builds kept a `.old` breadcrumb; it is superseded now.
     _rm(install.with_name(install.name + ".old"))
@@ -1116,8 +1089,14 @@ def recover_stranded_rollback(now: float | None = None) -> int:
 
 
 def reclaim_stale_state() -> None:
-    """Startup hook: sweep dead builds' temp dirs, then finish an interrupted rollback."""
+    """Startup hook: sweep dead builds' temp dirs and half-copied updates, then
+    finish an interrupted rollback."""
     runtime_cleanup.startup_cleanup()
+    if _is_frozen() and sys.platform != "win32":
+        try:
+            remove_leftovers(_install_path(), _windows_helper_is_alive)
+        except Exception:
+            logger.debug("Staged-update cleanup failed", exc_info=True)
     try:
         freed = recover_stranded_rollback()
     except Exception:

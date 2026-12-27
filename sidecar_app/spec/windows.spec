@@ -132,6 +132,7 @@ a = Analysis(
         "scripts.sidecar_pkg.claude_telemetry",
         "scripts.sidecar_pkg.otel_receiver",
         "scripts.sidecar_pkg.cookie_extractor",
+        "scripts.sidecar_pkg.self_update_staging",
         "scripts.sidecar_pkg.self_update_supervisor",
         "scripts.sidecar_pkg.self_update_windows",
         "scripts.sidecar_pkg.xai_renewer",
