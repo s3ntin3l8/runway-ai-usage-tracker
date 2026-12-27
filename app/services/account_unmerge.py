@@ -26,9 +26,15 @@ from app.services.account_identity import canonical_account_id
 from app.services.account_merge_journal import (
     MERGE_MODELS_BY_TABLE,
     MergeJournal,
+    colliding_ids,
+    collision_keys,
+    delete_by_id,
+    identity_rows,
+    identity_rows_by_id,
     is_merged_away,
-    row_identity_keys,
+    set_account_by_id,
 )
+from app.services.source_controls_rev import reserve_source_writes
 
 
 class UnmergeRefusedError(Exception):
@@ -110,29 +116,14 @@ def _rows_in_the_way(
     in_the_way: dict[str, list[int]] = {}
     for table, ids in journal.rows.items():
         model = MERGE_MODELS_BY_TABLE.get(table)
-        if model is None or not ids:
+        if model is None or not ids or not collision_keys(model):
             continue
-        moving = session.exec(select(model).where(model.id.in_(ids))).all()
-        if not moving:
-            continue
-        existing = session.exec(
-            select(model).where(model.provider_id == provider_id, model.account_id == source)
-        ).all()
+        existing = identity_rows(
+            session, model, model.provider_id == provider_id, model.account_id == source
+        )
         if not existing:
             continue
-        keys = row_identity_keys(model)
-        if not keys:
-            continue
-        blocked: list[int] = []
-        for row in existing:
-            for key in keys:
-                if any(
-                    tuple(getattr(moving_row, name) for name in key)
-                    == tuple(getattr(row, name) for name in key)
-                    for moving_row in moving
-                ):
-                    blocked.append(row.id)
-                    break
+        blocked = colliding_ids(model, existing, identity_rows_by_id(session, model, ids))
         if blocked:
             in_the_way[table] = blocked
     return in_the_way
@@ -318,7 +309,11 @@ def unmerge_account(
     ``previewed_collisions`` is the number the preview showed. If the rows in
     the way changed since, the confirmation the operator gave was for a
     different set of rows — and the un-merge refuses.
+
+    The session must not have read anything yet in its current transaction:
+    the writer is reserved first.
     """
+    reserve_source_writes(session)
     facts = _build_facts(session, provider_id, source_account_id)
     plan = _plan(facts)
     if previewed_collisions is not None and plan.collisions != previewed_collisions:
@@ -340,26 +335,21 @@ def unmerge_account(
     destination = facts.destination
     journal = facts.journal
 
-    # The rows in the way go first, and the delete is flushed before the rows
-    # that take their place: the unique constraint is on the account id, so
-    # the row that is in the way has to be gone before a row with the same
+    # The rows in the way go first: the unique constraint is on the account id,
+    # so the row that is in the way has to be gone before a row with the same
     # identity moves into the account.
     for table, blocked_ids in facts.in_the_way.items():
         model = MERGE_MODELS_BY_TABLE.get(table)
         if model is None:
             continue
-        for row in session.exec(select(model).where(model.id.in_(blocked_ids))).all():
-            session.delete(row)
-    if facts.in_the_way:
-        session.flush()
+        delete_by_id(session, model, blocked_ids)
 
     # The account-scoped rows: the merge moved them, the un-merge moves them back.
     for table, row_ids in facts.rows.items():
         model = MERGE_MODELS_BY_TABLE.get(table)
         if model is None or not row_ids:
             continue
-        for row in session.exec(select(model).where(model.id.in_(row_ids))).all():
-            row.account_id = source
+        set_account_by_id(session, model, row_ids, source)
 
     # The credential sources: the machine's credential follows the account back.
     for credential_source_id in journal.credential_sources:
@@ -369,22 +359,22 @@ def unmerge_account(
                 CredentialSource.source_id == credential_source_id,
             )
         ).all()
-        for row in rows:
-            row.account_id = source
+        for credential_source in rows:
+            credential_source.account_id = source
 
     # The operator tags.
     for tag_id in journal.credential_tags:
-        row = session.exec(select(CredentialTag).where(CredentialTag.id == tag_id)).first()
-        if row is not None:
-            row.account_id = source
+        tag = session.exec(select(CredentialTag).where(CredentialTag.id == tag_id)).first()
+        if tag is not None:
+            tag.account_id = source
 
     # The durable contributions — the credential at rest.
     for contribution_id in journal.contributions:
-        row = session.exec(
+        contribution = session.exec(
             select(SidecarSourceContribution).where(SidecarSourceContribution.id == contribution_id)
         ).first()
-        if row is not None:
-            row.account_id = source
+        if contribution is not None:
+            contribution.account_id = source
 
     # The provider row: the merge renamed it to the destination, or archived
     # it. Both are undone here — except the credential the merge wiped, which

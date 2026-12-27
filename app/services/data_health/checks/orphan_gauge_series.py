@@ -35,6 +35,7 @@ from app.services.maintenance.account_merge import (
     merge_gauge_series,
     plan_merge_gauge_series,
 )
+from app.services.source_controls_rev import reserve_source_writes
 
 _STALE_DAYS_DEFAULT = 30
 _KEY_SEP = "::"
@@ -330,6 +331,7 @@ class OrphanGaugeSeriesCheck(Check):
         self, session: Session, group_key: str, params: dict[str, Any]
     ) -> tuple[FixResult, list[AsyncHook]]:
         provider_id, account_id = _parse_key(group_key)
+        reserve_source_writes(session)  # before the guard reads: see merge_gauge_series
         _assert_orphan(session, provider_id, account_id)
         action = params.get("action", "delete")
         if action == "merge":
