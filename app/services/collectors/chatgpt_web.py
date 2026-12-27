@@ -61,8 +61,11 @@ class ChatGPTWebMixin(_MixinBase):
 
     if TYPE_CHECKING:
         # Provided by ChatGPTWebOAuthMixin on the composed collector.
-        async def _get_device_id(self) -> str: ...
-        def _adopt_pending_identity(self, email: str | None) -> None: ...
+        async def _get_device_id(self) -> str:
+            raise NotImplementedError
+
+        def _adopt_pending_identity(self, email: str | None) -> None:
+            raise NotImplementedError
 
     async def _fetch_api_data(
         self,
