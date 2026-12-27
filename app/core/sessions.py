@@ -26,7 +26,7 @@ from sqlmodel import Session, select
 
 from app.core.config import settings
 from app.core.db import engine
-from app.core.encryption import encryption_service
+from app.core.encryption import DecryptionError, encryption_service
 from app.models.db import SystemConfig
 
 logger = logging.getLogger(__name__)
@@ -40,14 +40,25 @@ _lock = threading.Lock()
 def _get_or_create_secret(session: Session) -> str:
     """Return the stored SESSION_SECRET, minting and persisting one if absent.
 
-    The secret is a Fernet key, stored encrypted with DB_ENCRYPTION_KEY.
+    The secret is a Fernet key, stored encrypted with DB_ENCRYPTION_KEY. If
+    that key changed or was removed, the stored value is unreadable and is
+    replaced, which ends every earlier session.
     """
     cfg = session.exec(select(SystemConfig)).first()
     if cfg is None:
         cfg = SystemConfig()
         session.add(cfg)
     if cfg.session_secret_encrypted:
-        return encryption_service.decrypt_string(cfg.session_secret_encrypted)
+        try:
+            secret = encryption_service.decrypt_string(cfg.session_secret_encrypted)
+            # With the key removed, decrypt_string hands the ciphertext back.
+            Fernet(secret.encode())
+            return secret
+        except (DecryptionError, ValueError):
+            logger.error(
+                "Stored session secret is unreadable (DB_ENCRYPTION_KEY changed or removed, "
+                "or the value is corrupt). Generating a new one; earlier sessions are invalid."
+            )
 
     secret = Fernet.generate_key().decode()
     cfg.session_secret_encrypted = encryption_service.encrypt_string(secret)
@@ -101,6 +112,11 @@ def verify_session(token: str | None) -> bool:
         raw = _get_signer().decrypt(padded.encode())
         exp = float(json.loads(raw).get("exp", 0))
     except (InvalidToken, ValueError, json.JSONDecodeError, TypeError):
+        return False
+    except Exception as exc:
+        # The signer could not be loaded. Fail closed so the X-Admin-Key check
+        # still runs. Log the type only: a database error carries its parameters.
+        logger.error("Session verification failed: %s", type(exc).__name__)
         return False
     return exp > datetime.now(UTC).timestamp()
 

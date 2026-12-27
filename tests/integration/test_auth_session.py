@@ -4,13 +4,15 @@ import os
 import tempfile
 
 import pytest
+from cryptography.fernet import Fernet
 from sqlmodel import Session, SQLModel, create_engine, select
 
 import app.core.sessions as sessions
 from app.core.config import settings
 from app.core.db import get_session
+from app.core.encryption import EncryptionService
 from app.main import app
-from app.models.db import AuditLog
+from app.models.db import AuditLog, SystemConfig
 from tests.fixtures.test_client import TestClient
 
 
@@ -162,3 +164,50 @@ def test_forward_auth_allowed_groups_denies_unmatched_user(client, monkeypatch):
         headers={"X-Forwarded-User": "mallory", "X-Forwarded-Groups": "everyone"},
     )
     assert r.json()["is_authenticated"] is False
+
+
+def _use_db_key(monkeypatch, key):
+    """Restart sessions.py as if the server had been booted with ``key``."""
+    service = EncryptionService(key=key)
+    if key is None:
+        # The constructor falls back to the configured key; force "no key".
+        service._fernet = None
+    monkeypatch.setattr(sessions, "encryption_service", service)
+    monkeypatch.setattr(sessions, "_signer", None)
+
+
+@pytest.mark.parametrize("key_removed", [False, True], ids=["replaced", "removed"])
+def test_login_recovers_after_db_encryption_key_change(client, monkeypatch, caplog, key_removed):
+    c, engine = client
+    _use_db_key(monkeypatch, Fernet.generate_key().decode())
+    assert c.post("/api/v1/auth/session", json={"key": "admin-secret"}).status_code == 200
+    old_cookie = c.cookies["runway_session"]
+    with Session(engine) as s:
+        old_ciphertext = s.exec(select(SystemConfig)).one().session_secret_encrypted
+
+    _use_db_key(monkeypatch, None if key_removed else Fernet.generate_key().decode())
+
+    # The leftover cookie no longer authenticates, and does not break the header path.
+    assert c.get("/api/v1/system/app-config").status_code == 403
+    r = c.get("/api/v1/system/app-config", headers={"X-Admin-Key": "admin-secret"})
+    assert r.status_code == 200
+    assert "session secret is unreadable" in caplog.text
+    assert old_ciphertext not in caplog.text
+
+    assert c.post("/api/v1/auth/session", json={"key": "admin-secret"}).status_code == 200
+    assert c.get("/api/v1/system/app-config").status_code == 200
+
+    c.cookies.clear()
+    c.cookies.set("runway_session", old_cookie)
+    assert c.get("/api/v1/system/app-config").status_code == 403
+
+
+def test_login_after_key_change_with_stale_cookie(client, monkeypatch):
+    """Signing in is the first request after the restart, old cookie attached."""
+    c, _ = client
+    _use_db_key(monkeypatch, Fernet.generate_key().decode())
+    c.post("/api/v1/auth/session", json={"key": "admin-secret"})
+    _use_db_key(monkeypatch, Fernet.generate_key().decode())
+
+    assert c.post("/api/v1/auth/session", json={"key": "admin-secret"}).status_code == 200
+    assert c.get("/api/v1/system/app-config").status_code == 200
