@@ -355,6 +355,7 @@ async def force_collect(
 
     try:
         poller.wake()  # reset dormancy before polling
+        manager.forget_source_memory()  # asked for now: fetch, not the last poll's answer
         await poller.poll_now()
 
         def _targets() -> tuple[list[str], int]:
