@@ -11,10 +11,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
-import { ModelDonut } from '@/components/charts/ModelDonut';
 import { TokenBar } from '@/components/charts/TokenBar';
 import { TokenDonut } from '@/components/charts/TokenDonut';
-import { cn } from '@/lib/cn';
 import { hasTokenData, sumTokens } from '@/lib/cumulative';
 import { formatNumber, formatTokens } from '@/lib/format';
 import { cardKind } from '@/lib/quota';
@@ -109,23 +107,22 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
     }
     return out;
   }, [sourceApps.data]);
-  const sourceAppsCard = sourceApps.isPending || Object.keys(appSplitByLabel).length > 0 ? (
-    <Card>
-      <CardHeader>
-        <CardTitle>Tokens by app · {scopeLabel}</CardTitle>
-        <span className="text-[11px] text-fg-subtle">Client app</span>
-      </CardHeader>
-      <CardContent>
-        {sourceApps.isPending ? (
-          <Skeleton className="h-44 w-full" />
-        ) : (
-          <ModelDonut byModel={appSplitByLabel} className="h-44" excludeCache={excludeCache} />
-        )}
-      </CardContent>
-    </Card>
-  ) : null;
+  const hasSourceApps = Object.keys(appSplitByLabel).length > 0;
+  const sourceAppsCard = (
+    <SourceSplitCard
+      title={`Tokens by app · ${scopeLabel}`}
+      note="Client app"
+      split={appSplitByLabel}
+      isLoading={sourceApps.isPending}
+      emptyText={
+        sourceApps.isError ? 'Could not load the usage by app.' : `No usage in ${scopeLabel}.`
+      }
+      excludeCache={excludeCache}
+    />
+  );
 
   // A quota provider splits its usage by source under the quota card instead.
+  // Its app card stays when it is empty, so the row neither jumps nor has a hole.
   const besideTokenMix = kind === 'quota' ? sourceAppsCard : (
     <SourceSplitCard
       title={`Tokens by model · ${scopeLabel}`}
@@ -150,8 +147,7 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
         excludeCache={excludeCache}
       />
 
-      {/* Two cards share a row. A card on its own takes the whole row. */}
-      <div className={cn('grid grid-cols-1 gap-4', besideTokenMix && 'lg:grid-cols-2')}>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Token mix · {scopeLabel}</CardTitle>
@@ -172,7 +168,7 @@ export function OverviewTab({ entry, scope }: { entry: FleetEntry; scope: TabSco
         {besideTokenMix}
       </div>
 
-      {kind !== 'quota' ? sourceAppsCard : null}
+      {kind !== 'quota' && hasSourceApps ? sourceAppsCard : null}
     </>
   );
 

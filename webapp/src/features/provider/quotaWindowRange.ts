@@ -4,7 +4,8 @@ import type { DateRange } from './queries';
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 
-// Mirrors WINDOW_DURATION in app/services/window_closer.py. Other window types
+// Mirrors WINDOW_DURATION in app/services/window_closer.py, which
+// tests/unit/test_window_length_parity.py checks. Other window types
 // have no known length, there or here.
 const WINDOW_LENGTH: Record<string, number> = {
   session: 5 * HOUR,

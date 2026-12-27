@@ -59,6 +59,9 @@ function mockAll() {
 const tokenMixRow = () =>
   screen.getByText(/^Token mix/).closest('.grid') as HTMLElement;
 
+const tokenMixCard = () => screen.getByText(/^Token mix/).closest('.rounded-md') as HTMLElement;
+const appsCard = () => screen.getByText(/^Tokens by app/).closest('.rounded-md') as HTMLElement;
+
 describe('OverviewTab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -165,7 +168,7 @@ describe('OverviewTab', () => {
   it('falls back to an empty token-mix message with no month bucket', async () => {
     vi.mocked(api.fetchCumulative).mockResolvedValue(emptyCumulative());
     renderWithProviders(<OverviewTab entry={fleetEntry()} scope={scope} />);
-    expect(await screen.findByText(/no usage in/i)).toBeInTheDocument();
+    await waitFor(() => expect(within(tokenMixCard()).getByText(/no usage in/i)).toBeInTheDocument());
   });
 
   it('falls back to an empty token-mix message when the month bucket has no tokens', async () => {
@@ -192,7 +195,7 @@ describe('OverviewTab', () => {
       }),
     );
     renderWithProviders(<OverviewTab entry={fleetEntry()} scope={scope} />);
-    expect(await screen.findByText(/no usage in/i)).toBeInTheDocument();
+    await waitFor(() => expect(within(tokenMixCard()).getByText(/no usage in/i)).toBeInTheDocument());
     expect(screen.queryAllByTestId('token-donut')).toHaveLength(0);
   });
 
@@ -363,20 +366,33 @@ describe('OverviewTab', () => {
     renderWithProviders(<OverviewTab entry={fleetEntry()} scope={scope} />);
     expect(await screen.findByText(/Tokens by app/)).toBeInTheDocument();
     // Beside the token mix, not on a row of its own.
-    expect(tokenMixRow()).toHaveClass('lg:grid-cols-2');
     expect(within(tokenMixRow()).getByText(/Tokens by app/)).toBeInTheDocument();
   });
 
-  it('omits the per-app split when no app reported usage', async () => {
-    vi.mocked(api.fetchSourceApps).mockResolvedValue({
-      apps: [],
-      metric: 'tokens',
-      generated_at: '2026-10-20T12:00:00Z',
-    });
+  const noApps = { apps: [], metric: 'tokens', generated_at: '2026-10-20T12:00:00Z' } as const;
+
+  it('keeps the per-app card of a quota provider without app usage', async () => {
+    vi.mocked(api.fetchSourceApps).mockResolvedValue({ ...noApps, apps: [] });
     renderWithProviders(<OverviewTab entry={fleetEntry()} scope={scope} />);
+    // An empty card instead of a gap beside the token mix, or a jump on load.
+    await waitFor(() =>
+      expect(within(appsCard()).getByText('No usage in Last 7 days.')).toBeInTheDocument(),
+    );
+  });
+
+  it('says so when the per-app usage could not be loaded', async () => {
+    vi.mocked(api.fetchSourceApps).mockRejectedValue(new Error('down'));
+    renderWithProviders(<OverviewTab entry={fleetEntry()} scope={scope} />);
+    expect(await screen.findByText('Could not load the usage by app.')).toBeInTheDocument();
+  });
+
+  it('omits the per-app split of other providers when no app reported usage', async () => {
+    vi.mocked(api.fetchSourceApps).mockResolvedValue({ ...noApps, apps: [] });
+    const tokens = fleetEntry({
+      critical_gauge: limitCard({ window_type: undefined, pct_used: undefined, unit_type: 'tokens' }),
+    });
+    renderWithProviders(<OverviewTab entry={tokens} scope={scope} />);
     expect(await screen.findByText('Token mix · Last 7 days')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText(/Tokens by app/)).not.toBeInTheDocument());
-    // Alone in its row, so it is not left at half the width.
-    expect(tokenMixRow()).not.toHaveClass('lg:grid-cols-2');
+    expect(screen.queryByText(/Tokens by app/)).not.toBeInTheDocument();
   });
 });
