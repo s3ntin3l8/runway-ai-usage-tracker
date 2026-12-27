@@ -90,6 +90,19 @@ describe('OverallChartCard', () => {
     expect(screen.getByText(/\$2\.00/)).toBeInTheDocument();
   });
 
+  it('requests the chart and the totals for the selected source', async () => {
+    renderWithProviders(<OverallChartCard range={{ days: 7 }} />, {
+      route: '/insights?sidecar=laptop',
+    });
+    await screen.findByTestId('echart');
+    expect(api.fetchHistoryChart).toHaveBeenCalledWith(
+      expect.objectContaining({ sidecar_id: 'laptop' }),
+    );
+    expect(api.fetchHistoryDeltas).toHaveBeenCalledWith(
+      expect.objectContaining({ sidecar_id: 'laptop' }),
+    );
+  });
+
   it('shows the empty state when no bars are returned', async () => {
     vi.mocked(api.fetchHistoryChart).mockResolvedValue({ bars: [] });
     renderWithProviders(<OverallChartCard range={{ days: 7 }} />);

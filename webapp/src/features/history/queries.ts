@@ -36,15 +36,17 @@ export const useHistoryDeltas = (
   range: DateRangeValue,
   providerId?: string | null,
   accountId?: string | null,
+  sidecarId?: string,
 ) => {
   const params = rangeQueryParams(range);
   return useQuery({
-    queryKey: ['usage', 'history-deltas', params, getUserTz(), providerId, accountId],
+    queryKey: ['usage', 'history-deltas', params, getUserTz(), providerId, accountId, sidecarId],
     queryFn: () =>
       fetchHistoryDeltas({
         ...params,
         provider_id: providerId,
         account_id: accountId,
+        sidecar_id: sidecarId,
       }),
     refetchInterval: 120_000,
   });

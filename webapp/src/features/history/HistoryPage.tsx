@@ -19,6 +19,7 @@ import { TimeRangePicker } from '@/components/ui/TimeRangePicker';
 import { useAnomalies, useFleet, useProviderConfigs } from '@/features/home/queries';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
 import { useRangeParam } from '@/hooks/useRangeParam';
+import { useUsageSource } from '@/hooks/useUsageSource';
 import { formatCost, formatPct, formatTokens } from '@/lib/format';
 import { errorMessage } from '@/lib/errorMessage';
 import { formatRangeLabel } from '@/lib/timeRange';
@@ -73,7 +74,8 @@ export function HistoryPage() {
     range,
     metric,
   );
-  const deltas = useHistoryDeltas(range, selected?.providerId, selected?.accountId);
+  const [sidecarId] = useUsageSource();
+  const deltas = useHistoryDeltas(range, selected?.providerId, selected?.accountId, sidecarId);
   const windows = useHistoryWindows(
     selected?.providerId ?? null,
     selected?.accountId ?? null,

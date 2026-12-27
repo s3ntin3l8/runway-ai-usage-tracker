@@ -12,6 +12,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { HistoryChart } from '@/features/history/HistoryChart';
 import { useHistoryDeltas } from '@/features/history/queries';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
+import { useUsageSource } from '@/hooks/useUsageSource';
 import { formatCost, formatTokens } from '@/lib/format';
 import { formatRangeLabel, type DateRangeValue } from '@/lib/timeRange';
 import { useOverallChart, type OverallMetric } from './queries';
@@ -20,7 +21,8 @@ export function OverallChartCard({ range }: { range: DateRangeValue }) {
   const { excludeCache } = useExcludeCache();
   const [metric, setMetric] = useState<OverallMetric>('tokens');
   const chart = useOverallChart(range, metric);
-  const deltas = useHistoryDeltas(range);
+  const [sidecarId] = useUsageSource();
+  const deltas = useHistoryDeltas(range, undefined, undefined, sidecarId);
   const rangeLabel = formatRangeLabel(range);
 
   const hasData = (chart.data?.bars?.length ?? 0) > 0;
