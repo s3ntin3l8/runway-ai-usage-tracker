@@ -28,13 +28,13 @@ class _Collector(BaseCollector):
         super().__init__(account_id=ACCOUNT)
         self.hang = False
 
-    def _primary_strategy(self):
+    async def _primary_strategy(self, _client):
         return []
 
     def _fallback_strategies(self):
         return []
 
-    def _error_handler(self, error):
+    async def _error_handler(self):
         return []
 
     async def is_configured(self) -> bool:
