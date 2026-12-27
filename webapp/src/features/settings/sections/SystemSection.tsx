@@ -68,10 +68,17 @@ export function SystemSection() {
   const save = useMutation({
     mutationFn: () =>
       putAppConfig({
-        user_timezone: timezone.trim() || null,
+        // The server reads null/omitted as "no change" and ""/0 as "clear", so only a
+        // field that held a value and was emptied may send the clear value.
+        user_timezone: timezone.trim() || (appConfig.data?.user_timezone ? '' : null),
         default_poll_interval_seconds:
-          pollInterval.trim() === '' ? undefined : Number(pollInterval),
-        browser_preference: browserPref.trim() || null,
+          pollInterval.trim() !== ''
+            ? Number(pollInterval)
+            : appConfig.data?.default_poll_interval_seconds != null
+              ? 0
+              : undefined,
+        browser_preference:
+          browserPref.trim() || (appConfig.data?.browser_preference ? '' : null),
         sidecar_update_channel: channel,
         sidecar_auto_update: autoUpdate,
         sidecar_keep_alive_default: keepAliveDefault,
