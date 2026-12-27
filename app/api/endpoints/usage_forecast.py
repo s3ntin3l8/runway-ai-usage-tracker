@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlmodel import Session, select
+from sqlmodel import Session, func, or_, select
 
 from app.api.endpoints.shared import FORECAST_CACHE_TTL, normalize_filter
 from app.core.cache import cache_get, cache_set
@@ -50,7 +50,9 @@ async def get_usage_forecast(
     than that.
     """
     provider_id = normalize_filter(provider_id)
-    account_id = normalize_filter(account_id)
+    # Not lowercased: non-email account ids are case-sensitive, so two that
+    # differ only in case need separate cache entries and exact-match priority.
+    account_id = (account_id or "").strip() or None
     window_type = normalize_filter(window_type)
     cache_key = f"forecast:{provider_id}:{account_id}:{window_type}:{include_series}"
     cached = cache_get(cache_key)
@@ -66,10 +68,22 @@ async def get_usage_forecast(
         if provider_id:
             stmt = stmt.where(LatestUsage.provider_id == provider_id)
         if account_id:
-            stmt = stmt.where(LatestUsage.account_id == account_id)
+            stmt = stmt.where(
+                or_(
+                    LatestUsage.account_id == account_id,
+                    func.lower(LatestUsage.account_id) == account_id.lower(),
+                )
+            )
         if window_type:
             stmt = stmt.where(LatestUsage.window_type == window_type)
         records = session.exec(stmt).all()
+        if account_id:
+            # Case-insensitive matches count only for providers that have no
+            # account with exactly this id.
+            exact = {r.provider_id for r in records if r.account_id == account_id}
+            records = [
+                r for r in records if r.account_id == account_id or r.provider_id not in exact
+            ]
         parsed = []
         for r in records:
             try:
