@@ -44,6 +44,8 @@ def test_turn_appended_during_scan_arrives_in_second_cycle(
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    # The offline queue lives here; a file another test left would be flushed first (#1815).
+    monkeypatch.setenv("RUNWAY_CONFIG_DIR", str(tmp_path / "config"))
     now = datetime.now(UTC)
     old, late, newer = now - timedelta(hours=1), now, now + timedelta(seconds=1)
     first, second = tmp_path / "session-a.jsonl", tmp_path / "session-b.jsonl"
