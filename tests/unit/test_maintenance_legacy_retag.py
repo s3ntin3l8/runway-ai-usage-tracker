@@ -194,6 +194,16 @@ def test_apply_does_not_overwrite_an_existing_cost_reported_usd():
     assert ev.cost_reported_usd == 0.99
 
 
+@pytest.mark.parametrize("cost_usd,estimated", [(2.0, 2.0), (0.0, 0.0)])
+def test_apply_does_not_store_an_estimate_or_a_bare_zero_as_a_report(cost_usd, estimated):
+    session = _session()
+    _event(session, event_id="1", cost_usd=cost_usd, cost_estimated_usd=estimated)
+
+    apply_legacy_retag(session, "opencode-xai")
+
+    assert session.exec(select(UsageEvent)).one().cost_reported_usd is None
+
+
 def test_apply_drops_the_legacy_providers_gauge_series():
     session = _session()
     _event(session, event_id="1")

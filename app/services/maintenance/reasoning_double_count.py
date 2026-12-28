@@ -189,10 +189,8 @@ def _lower_batch(session: Session, ids: Sequence[int], billing: dict[tuple[str, 
     writes: list[dict[str, Any]] = []
     for ev in session.exec(select(UsageEvent).where(col(UsageEvent.id).in_(updated))):
         # A row from before the cost columns holds its reported amount in cost_usd.
-        reported = (
-            ev.cost_reported_usd
-            if ev.cost_estimated_usd
-            else legacy_reported_cost(ev.cost_reported_usd, ev.provider_id, ev.cost_usd)
+        reported = legacy_reported_cost(
+            ev.cost_reported_usd, ev.provider_id, ev.cost_usd, ev.cost_estimated_usd
         )
         resolved = resolve_event_cost(
             session,

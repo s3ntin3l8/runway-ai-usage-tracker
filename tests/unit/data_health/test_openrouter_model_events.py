@@ -192,6 +192,15 @@ def test_apply_preserves_a_source_reported_cost(session):
     assert ev.cost_reported_usd == pytest.approx(0.42)
 
 
+def test_apply_does_not_store_an_estimate_as_a_reported_cost(session):
+    _target(session)
+    _ev(session, "1", "opencode", cost_usd=0.42, cost_estimated_usd=0.42)
+
+    _check().apply(session, "opencode", {})
+
+    assert session.exec(select(UsageEvent)).one().cost_reported_usd is None
+
+
 def test_apply_rebuilds_rollups_for_the_emptied_and_the_target_pair(session):
     _target(session)
     _ev(session, "1", "opencode-byok", ts=datetime(2026, 9, 1, tzinfo=UTC))

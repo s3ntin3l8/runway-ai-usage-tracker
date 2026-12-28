@@ -22,6 +22,7 @@ from sqlmodel import Session, col, select
 from app.models.db import LatestUsage, QuotaSnapshot, UsageEvent, UsagePeriodRollup
 from app.services.maintenance.chunked_sql import chunked_delete, chunked_update
 from app.services.maintenance.legacy_providers import LEGACY_PROVIDER_MAP
+from app.services.maintenance.recost import legacy_reported_cost_sql
 from app.services.maintenance.rollups import rebuild_rollups_for_providers
 from app.services.maintenance.windows import rebuild_windows_for_providers
 
@@ -162,19 +163,19 @@ def apply_legacy_retag(session: Session, legacy_provider_id: str) -> RetagResult
 
     # Every remaining legacy-provider row (survivors of a collision, plus
     # every row that never collided) retags onto the canonical provider_id.
-    # A legacy id is always OpenCode-sourced, so its cost_usd is the
-    # source-reported subscription amount, exactly like the provider-prefix
-    # check `recost_events`/`resolve_event_cost` use to recognize a reported
-    # cost — but that check is keyed on the *current* provider_id, so it
-    # stops recognizing this event the moment it's retagged. Backfill
-    # cost_reported_usd here so that recognition survives the rename.
+    # A legacy id is always OpenCode-sourced, so a cost_usd with no stored
+    # estimate is the source-reported subscription amount, exactly like the
+    # provider-prefix check `recost_events`/`resolve_event_cost` use to
+    # recognize a reported cost — but that check is keyed on the *current*
+    # provider_id, so it stops recognizing this event the moment it's retagged.
+    # Backfill cost_reported_usd here so that recognition survives the rename.
     result.retagged = chunked_update(
         session,
         UsageEvent,
         [col(UsageEvent.provider_id) == legacy_provider_id],
         {
             "provider_id": canonical,
-            "cost_reported_usd": func.coalesce(UsageEvent.cost_reported_usd, UsageEvent.cost_usd),
+            "cost_reported_usd": legacy_reported_cost_sql(),
         },
     )
 

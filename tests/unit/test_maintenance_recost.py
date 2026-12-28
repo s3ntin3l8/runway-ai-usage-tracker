@@ -11,6 +11,8 @@ from sqlmodel import Session, SQLModel, create_engine, select
 from sqlmodel.pool import StaticPool
 
 from app.models.db import ProviderConfig, ProviderPricing, UsageEvent, UsagePeriodRollup
+from app.models.schemas import UsageEventPush
+from app.services.event_ingestor import EventIngestor
 from app.services.maintenance import recost
 from app.services.maintenance.recost import RecostChange, apply_recost, plan_recost
 from app.services.maintenance.retry import LockRetryProfile
@@ -237,6 +239,45 @@ def test_legacy_opencode_events_derive_reported_cost_from_cost_usd():
     second = apply_recost(session, ["opencode"])
     assert second.updated == 0
     assert second.unchanged == 1
+
+
+@pytest.mark.parametrize("price_at_ingest", [None, 2.0])
+def test_opencode_event_without_a_cost_follows_the_price_table(price_at_ingest):
+    """#1718: neither the $0 nor the estimate stored at ingest is a report."""
+    session = _session()
+    session.add(
+        ProviderConfig(provider_id="opencode", account_id="acct", billing_type="pay_as_you_go")
+    )
+    session.commit()
+    if price_at_ingest is not None:
+        _price(session, "opencode", "gpt-6-sol", rate=price_at_ingest)
+    EventIngestor(session).ingest(
+        [
+            UsageEventPush(
+                provider_id="opencode",
+                account_id="acct",
+                event_id="no-cost",
+                ts="2026-09-01T00:00:00Z",
+                model_id="gpt-6-sol",
+                tokens_input=1_000_000,
+                tokens_output=0,
+            )
+        ],
+        sidecar_id="dev-01",
+    )
+    ev = session.exec(select(UsageEvent)).one()
+    assert (ev.cost_usd, ev.cost_reported_usd) == (price_at_ingest or 0.0, None)
+
+    if price_at_ingest is None:
+        _price(session, "opencode", "gpt-6-sol", rate=5.0)
+    else:
+        session.exec(select(ProviderPricing)).one().input_per_mtok = 5.0
+        session.commit()
+    apply_recost(session, ["opencode"])
+
+    session.expire_all()
+    ev = session.exec(select(UsageEvent)).one()
+    assert (ev.cost_usd, ev.cost_reported_usd) == (5.0, None)
 
 
 def test_apply_recost_skips_error_events():

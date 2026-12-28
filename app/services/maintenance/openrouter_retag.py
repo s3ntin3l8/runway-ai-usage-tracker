@@ -30,6 +30,7 @@ from app.models.db import UsageEvent
 from app.services.data_health.provider_accounts import candidate_targets
 from app.services.maintenance.chunked_sql import chunked_update
 from app.services.maintenance.legacy_retag import pick_winner
+from app.services.maintenance.recost import legacy_reported_cost_sql
 from app.services.maintenance.rollups import rebuild_rollups_for_pairs
 from app.services.maintenance.windows import rebuild_windows_for_providers
 
@@ -233,7 +234,7 @@ def apply_openrouter_retag(session: Session, provider_id: str) -> OpenRouterReta
             "provider_id": TARGET_PROVIDER_ID,
             "account_id": target,
             "attribution_source": "tag",
-            "cost_reported_usd": func.coalesce(UsageEvent.cost_reported_usd, UsageEvent.cost_usd),
+            "cost_reported_usd": legacy_reported_cost_sql(),
         },
     )
 
