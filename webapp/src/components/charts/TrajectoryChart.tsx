@@ -7,6 +7,7 @@ import { formatLocalDateTime } from '@/lib/tz';
 import { EChart } from './EChart';
 import { AccessibleSummary } from './accessibleSummary';
 import { baseAxisStyle, baseTooltip, useChartTokens } from './theme';
+import { zonedTimeAxis } from './timeAxis';
 
 // The 'limit' label sits above the 100% line inside the plot, so the top grid
 // margin is derived from it: glyph + 1px padding each side + the label's
@@ -68,7 +69,7 @@ export function TrajectoryChart({
         textStyle: { color: t.fgMuted, fontSize: 11, fontFamily: t.fontFamily },
       },
       grid: { left: 40, right: 16, top: GRID_TOP, bottom: GRID_BOTTOM },
-      xAxis: {
+      xAxis: zonedTimeAxis({
         type: 'time',
         ...baseAxisStyle(t),
         splitLine: { show: false },
@@ -80,7 +81,7 @@ export function TrajectoryChart({
           hideOverlap: true,
           formatter: (value: number) => formatPoint(value),
         },
-      },
+      }),
       yAxis: {
         type: 'value',
         max: (extent: { max: number }) => Math.max(100, Math.ceil(extent.max / 10) * 10),
