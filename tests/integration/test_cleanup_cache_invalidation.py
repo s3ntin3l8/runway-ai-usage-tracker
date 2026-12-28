@@ -99,3 +99,14 @@ def test_force_collect_clears_response_cache(monkeypatch):
     assert response.json()["sidecars_triggered"] == 1
     trigger.assert_called_once_with("host")
     assert cache_get("fleet") is None
+
+
+def test_cleanup_ignores_the_removed_prune_fields(client):
+    """Older clients still send these; they must not turn into an error."""
+    response = client.post(
+        "/api/v1/system/cleanup",
+        json={"clear_cache": False, "prune_snapshots_days": 90, "prune_cumulative_days": 90},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True, "results": {}}

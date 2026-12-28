@@ -413,8 +413,6 @@ async def check_updates(
 
 class CleanupRequest(BaseModel):
     clear_cache: bool = True
-    prune_snapshots_days: int | None = None
-    prune_cumulative_days: int | None = None
     remove_inactive_sidecars_days: int | None = None
 
 
@@ -442,15 +440,7 @@ async def cleanup_database(
                 res = session.exec(delete(LatestUsage))
                 results["cache_cleared"] = res.rowcount
 
-            # 2. UsageSnapshot table removed in event-sourced schema reset; prune is a no-op.
-            if body.prune_snapshots_days is not None:
-                results["snapshots_pruned"] = 0
-
-            # 3. CumulativeUsage table removed in event-sourced schema reset; prune is a no-op.
-            if body.prune_cumulative_days is not None:
-                results["cumulative_pruned"] = 0
-
-            # 4. Remove inactive sidecars
+            # 2. Remove inactive sidecars
             if body.remove_inactive_sidecars_days is not None:
                 threshold = datetime.now(UTC) - timedelta(days=body.remove_inactive_sidecars_days)
                 stale_ids = session.exec(
@@ -469,7 +459,7 @@ async def cleanup_database(
                 logger.info(f"Deleted sidecar from registry: '{scrub_log(sidecar_id)}'")
 
         await asyncio.to_thread(_cleanup_rows)
-        operations = []  # the prune options are no-ops and change nothing
+        operations = []
         if body.clear_cache:
             operations.append("clear_cache")
         if body.remove_inactive_sidecars_days is not None:

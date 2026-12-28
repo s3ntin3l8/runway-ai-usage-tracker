@@ -239,13 +239,13 @@ describe('SystemSection', () => {
     await userEvent.click(await screen.findByRole('button', { name: /database cleanup/i }));
 
     const dialog = await screen.findByRole('dialog');
-    await userEvent.type(within(dialog).getByLabelText(/prune snapshots/i), '30');
+    expect(within(dialog).queryByLabelText(/prune snapshots/i)).not.toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText(/remove sidecars/i), '30');
     await userEvent.click(within(dialog).getByRole('button', { name: /run cleanup/i }));
 
     expect(api.postCleanup).toHaveBeenCalledWith({
       clear_cache: true,
-      prune_snapshots_days: 30,
-      remove_inactive_sidecars_days: null,
+      remove_inactive_sidecars_days: 30,
     });
   });
 });

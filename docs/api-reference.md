@@ -254,7 +254,7 @@ The grouped pending-events response reports `total_events` across the full queue
 | `GET` | `/api/v1/system/dashboard-layout` | Admin | Persisted dashboard layout: `provider_order` (provider ids, set in Settings), `account_order` (`provider:account` keys, set on Home; without one Home follows `provider_order`) and `card_orders` |
 | `PUT` | `/api/v1/system/dashboard-layout` | Admin | Update the persisted dashboard layout; omitted fields keep their stored value |
 | `POST` | `/api/v1/system/force-collect` | Admin | Trigger immediate collection cycle, fan out to sidecars |
-| `POST` | `/api/v1/system/cleanup` | Admin | Prune stale records and inactive sidecars |
+| `POST` | `/api/v1/system/cleanup` | Admin | Clear the collector cache and remove inactive sidecars |
 | `POST` | `/api/v1/system/wake` | Admin | Reset dormancy, restore normal polling |
 | `POST` | `/api/v1/system/check-updates` | Admin | Force an immediate GitHub release poll for server + sidecars, refreshing the update-banner cache |
 

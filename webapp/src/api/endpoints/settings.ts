@@ -69,8 +69,6 @@ export async function postWake(): Promise<void> {
 
 export interface CleanupRequest {
   clear_cache?: boolean;
-  prune_snapshots_days?: number | null;
-  prune_cumulative_days?: number | null;
   remove_inactive_sidecars_days?: number | null;
 }
 
