@@ -350,8 +350,15 @@ class OtelReceiver:
         with self._lock:
             return len(self._queue)
 
-    def drain(self, account_id: str, account_source: str | None = None) -> list[dict[str, Any]]:
-        """Take every queued event, stamped with ``account_id``, as push payloads."""
+    def drain(
+        self,
+        account_id: str,
+        account_source: str | None = None,
+        by_session: dict[str, tuple[str, str]] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Take every queued event as push payloads, stamped with the
+        ``(account_id, source)`` of its session in ``by_session``, else with
+        ``account_id`` and ``account_source``."""
         with self._lock:
             events = list(self._queue)
             self._queue.clear()
@@ -371,9 +378,12 @@ class OtelReceiver:
             )
         payloads = []
         for event in events:
-            payload = event.model_copy(update={"account_id": account_id}).model_dump(mode="json")
-            if account_source:
-                payload["account_source"] = account_source
+            owner, source = (by_session or {}).get(
+                event.session_id or "", (account_id, account_source)
+            )
+            payload = event.model_copy(update={"account_id": owner}).model_dump(mode="json")
+            if source:
+                payload["account_source"] = source
             payloads.append(payload)
         return payloads
 

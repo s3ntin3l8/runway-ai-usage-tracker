@@ -205,8 +205,13 @@ def _extract_directory_events(
     hints: dict[str, dict[str, str]],
     out_events: list[dict[str, Any]],
     blocked: list[dict[str, str]],
+    directories: list[tuple[str, str, set[str]]] | None = None,
 ) -> tuple[int, bool]:
-    """A directory's logs belong to its own login, never another root's first identity."""
+    """A directory's logs belong to its own login, never another root's first identity.
+
+    ``directories`` collects ``(account_id, source, transcript names)`` for
+    every directory that holds logs.
+    """
     from scripts.sidecar_pkg.event_extractors.anthropic import poll_anthropic_events
     from scripts.sidecar_pkg.event_extractors.chatgpt import parse_chatgpt_events
     from scripts.sidecar_pkg.identity import canonical_account_id
@@ -262,12 +267,16 @@ def _extract_directory_events(
         if source == "local":
             # Each root is its own login, so each records its own switches.
             watermark.note_login(f"{provider_id}|{origin}", provider_id, account_id)
+        transcripts: set[str] = set()
+        if directories is not None:
+            directories.append((account_id, source, transcripts))
         since = watermark.last_pushed(provider_id, account_id) or (
             datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=bootstrap_days)
         )
         try:
             watermark.start_scan(provider_id)
             paths = list(dict.fromkeys(path.resolve() for path in logs.glob("**/*.jsonl")))
+            transcripts.update(path.stem for path in paths)
             events = (
                 poll_anthropic_events(paths, account_id, since, watermark)
                 if claude
@@ -302,6 +311,41 @@ def _extract_directory_events(
             logging.warning("Event extraction failed for directory %s", logs, exc_info=True)
             failures += 1
     return failures, manifest_complete
+
+
+# Which of two directory identities says more about the host's login.
+_SOURCE_RANK = {"local": 0, "tag": 1, "default": 2}
+
+
+def _directory_identity(directories: list[tuple[str, str, set[str]]]) -> dict[str, str]:
+    """The one identity a provider reports for its directories: the best-resolved
+    one, the first directory winning a tie (custom directories come first)."""
+    account_id, source, _ = min(directories, key=lambda entry: _SOURCE_RANK[entry[1]])
+    return {"account_id": account_id, "source": source}
+
+
+def _route_side_calls(
+    directories: list[tuple[str, str, set[str]]],
+) -> tuple[str, str, dict[str, tuple[str, str]]]:
+    """``(account_id, source, by_session)`` for Claude Code's captured side calls.
+
+    One account over all directories takes them all. With several, a call joins
+    the directory holding its session's transcript; one found under no account,
+    or under more than one, goes out as ``default``.
+    """
+    if len({account_id for account_id, _, _ in directories}) == 1:
+        identity = _directory_identity(directories)
+        return identity["account_id"], identity["source"], {}
+    owners: dict[str, dict[str, str]] = {}
+    for account_id, source, transcripts in directories:
+        for session_id in transcripts:
+            owners.setdefault(session_id, {}).setdefault(account_id, source)
+    by_session = {
+        session_id: next(iter(accounts.items()))
+        for session_id, accounts in owners.items()
+        if len(accounts) == 1
+    }
+    return "default", "default", by_session
 
 
 def _make_account_extractor(parser: Any, paths_finder: Any, *, with_watermark: bool = False) -> Any:

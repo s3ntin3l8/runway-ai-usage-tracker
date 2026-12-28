@@ -401,7 +401,11 @@ captured. Only an allow-list of attributes (model, token counts, `request_id`,
 account and organisation fields are dropped while parsing, and the server prices the
 event from its tokens. Events are stored as `otel|<request_id>`, queued in a bounded
 in-memory queue (the oldest are dropped past the cap) and pushed with the next cycle's
-Claude events. Only sessions that were started with telemetry enabled are covered. If
+Claude events, under the account of the Claude logs. With several login directories
+(`CLAUDE_CONFIG_DIR`, the Fleet setting) that hold different accounts, a call goes to
+the directory holding its session's transcript, else it is sent as `default`; the
+reported identity for the provider is then the best-resolved directory's, custom
+directories first. Only sessions that were started with telemetry enabled are covered. If
 the port is taken the sidecar logs one warning and runs without the receiver.
 
 Telemetry export is off by default and is an explicit opt-in in **Settings → System**
