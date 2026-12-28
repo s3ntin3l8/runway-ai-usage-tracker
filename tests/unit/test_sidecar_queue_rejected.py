@@ -109,3 +109,39 @@ def test_entry_stays_queued_when_the_dead_letter_cannot_be_written(queue, monkey
 
     assert (queue / "2026-01-01.jsonl").read_text()
     assert not list(queue.glob("*.tmp"))
+
+
+def test_rejected_and_transient_entries_in_one_file_are_separated(queue, monkeypatch):
+    rejected = {"metrics": [{"a": 1}]}
+    transient = {"metrics": [{"a": 2}]}
+    _write(queue, rejected, transient)
+
+    def post(url, payload, api_key, **kwargs):
+        return False, {"detail": "no"}, 422 if payload == rejected else 503
+
+    monkeypatch.setattr(sidecar, "http_post_signed_with_retry", post)
+
+    sidecar.queue_flush("http://x", "k")
+
+    assert _dead_letters(queue) == [rejected]
+    retained = (queue / "2026-01-01.jsonl").read_text().splitlines()
+    assert [json.loads(x)["payload"] for x in retained] == [transient]
+
+
+def test_dead_letter_is_written_without_credentials(queue, monkeypatch):
+    token = "oauth-value-that-must-not-be-stored"
+    token_card = {
+        "service_name": "s",
+        "remaining": "Token",
+        "unit": "oauth",
+        "metadata": {"oauth_token": token},
+    }
+    quota_card = {"service_name": "s", "remaining": "80%"}
+    _write(queue, {"metrics": [token_card, quota_card]})
+    _server(monkeypatch, 422)
+
+    sidecar.queue_flush("http://x", "k")
+
+    text = (queue / _DEAD_LETTER).read_text()
+    assert token not in text
+    assert "80%" in text
