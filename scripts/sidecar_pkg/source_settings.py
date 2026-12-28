@@ -160,9 +160,8 @@ def report(config: dict[str, Any]) -> dict[str, Any]:
         browser_installed = True if browser_key is None else inst.get(browser_key, False)
         browser_selected = True if browser_key is None else selected[browser_key]
         has_ticket = policy.ticket(source.id) is not None
-        withdrawal_pending = source.id in pending and pending[source.id] > withdrawals.get(
-            source.id, -1
-        )
+        requested = pending.get(source.id)
+        withdrawal_pending = type(requested) is int and requested > withdrawals.get(source.id, -1)
         if has_ticket:
             state = _authorization_state(source.id, source.services, SETUP.state(source.id))
         elif withdrawal_pending:

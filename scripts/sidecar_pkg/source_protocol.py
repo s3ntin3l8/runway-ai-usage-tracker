@@ -123,10 +123,10 @@ class SourceClient:
     def payload(self, config: dict[str, Any], status: dict[str, Any]) -> dict[str, Any]:
         sources = []
         policy = SourcePolicy(config)
+        pending = config.get("keychain_withdrawals")
+        pending = pending if isinstance(pending, dict) else {}
         for row in status["sources"]:
-            if not row["compatible"] and (
-                row["read"] or row["id"] not in config.get("keychain_withdrawals", {})
-            ):
+            if not row["compatible"] and (row["read"] or row["id"] not in pending):
                 continue
             source_id = row["id"]
             entry = SourcePolicy._entry(config, source_id)
