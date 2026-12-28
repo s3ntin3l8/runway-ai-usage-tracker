@@ -833,6 +833,58 @@ class TestDaemonRunnerStartStop:
 
         assert runner._thread is None
 
+    def test_restart_during_a_blocked_cycle_leaves_one_loop(self, monkeypatch):
+        """A loop that outlives stop()'s join still ends once its cycle does."""
+        runner = _make_runner()
+        monkeypatch.setattr(runner, "_STOP_JOIN_TIMEOUT", 0.05)
+        entered = threading.Event()
+        release = threading.Event()
+        post_stop_events: list[threading.Event] = []
+
+        def collect(*args, **kwargs):
+            entered.set()
+            release.wait(timeout=5)
+            return _collection_result()
+
+        def post(*args, stop_event, **kwargs):
+            post_stop_events.append(stop_event)
+            return True, {}, 200
+
+        with (
+            patch.object(sidecar, "run_collection", side_effect=collect),
+            patch.object(sidecar, "http_post_signed_with_retry", side_effect=post),
+            patch.object(sidecar, "queue_flush"),
+        ):
+            runner.start()
+            first = runner._thread
+            try:
+                assert entered.wait(timeout=5)
+                runner.stop()
+                assert first.is_alive()
+                runner.start()
+                second = runner._thread
+                release.set()
+                first.join(timeout=5)
+                assert not first.is_alive()
+                assert second.is_alive()
+                # The stale cycle's POST still sees that it was stopped.
+                assert post_stop_events[0].is_set()
+            finally:
+                release.set()
+                runner.stop()
+
+        assert not second.is_alive()
+
+    def test_a_stopped_loops_sleep_leaves_the_trigger_for_the_running_one(self):
+        runner = _make_runner()
+        stopped = threading.Event()
+        stopped.set()
+        runner._trigger_event.set()
+
+        runner._interruptible_sleep(3.0, stopped)
+
+        assert runner._trigger_event.is_set()
+
 
 class TestDaemonRunnerOnStatusChange:
     """on_status_change callback fires on each status transition."""
@@ -1058,6 +1110,6 @@ class TestClockStep:
         monkeypatch.setattr(time, "time", lambda: ticks["wall"])
         monkeypatch.setattr(runner._stop_event, "wait", wait)
 
-        runner._interruptible_sleep(3.0)
+        runner._interruptible_sleep(3.0, runner._stop_event)
 
         assert ticks["monotonic"] == 103.0
