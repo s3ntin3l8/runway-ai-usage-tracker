@@ -49,6 +49,7 @@ def close_window(  # noqa: PLR0913 -- window closer aggregates across all grain 
     series_variant: str = "",
     limit_value: float | None = None,
     pct_used: float | None = None,
+    row_ids: dict[tuple[str, str], int] | None = None,
 ) -> int:
     """Aggregate usage_events in [window_start, window_end) and write usage_windows rows.
 
@@ -58,6 +59,9 @@ def close_window(  # noqa: PLR0913 -- window closer aggregates across all grain 
     `kind="error"` events are skipped — they represent provider failures, not
     billable usage. This matches event_ingestor, which also excludes them from
     period rollups, keeping window totals consistent with rollup sums.
+
+    ``row_ids`` maps a ``(model_id, sidecar_id)`` grain to the row id it must
+    take: a rebuild replaces rows the merge journal names by id.
     """
     # Summarize the smallest grain in SQLite. Loading every UsageEvent also
     # materializes raw_json and ORM state: a busy monthly window can otherwise
@@ -129,9 +133,15 @@ def close_window(  # noqa: PLR0913 -- window closer aggregates across all grain 
 
     # Write rows — one per grain, idempotent via SAVEPOINT + IntegrityError catch.
     # Caller owns commit for inserted rows.
+    # Grains with a given id go first: an id the database picks could otherwise
+    # take one of theirs.
+    row_ids = row_ids or {}
     inserted = 0
-    for (model_id, sidecar_id), totals in agg.items():
+    for (model_id, sidecar_id), totals in sorted(
+        agg.items(), key=lambda item: item[0] not in row_ids
+    ):
         row = UsageWindow(
+            id=row_ids.get((model_id, sidecar_id)),
             provider_id=provider_id,
             account_id=account_id,
             window_type=window_type,

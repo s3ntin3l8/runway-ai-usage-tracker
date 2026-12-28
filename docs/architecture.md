@@ -393,6 +393,11 @@ an account any more, and the read surfaces say where it went:
 Restoring one would resurrect a phantom, so the API refuses it (`409`, naming the
 destination).
 
+**Closed windows.** A merge and an un-merge rebuild, after their commit, the
+closed `usage_windows` of both accounts that overlap the moved events. The rebuild
+keeps each row's id, which the merge journal relies on. A failed rebuild is logged
+and leaves the committed change in place.
+
 **Un-merge.** The merge journals what it moved (`provider_account_merges.moved`):
 the re-filed rows **by id** — once a row sits under the destination it cannot be
 told apart from the destination's own — plus the credential sources, tags and

@@ -39,6 +39,11 @@ from app.services.account_merges import (
 from app.services.collector_manager import manager
 from app.services.credential_tags import CredentialTagRepo
 from app.services.identity_lock import manual_config_lock
+from app.services.maintenance.account_merge_windows import (
+    merged_event_range,
+    rebuild_merged_windows,
+    usage_event_range,
+)
 from app.services.source_controls_rev import reserve_source_writes
 from app.services.token_cache import token_cache
 
@@ -308,10 +313,13 @@ async def apply_provider_account_merge(
             session, body.provider_id, source_id, destination_id
         )
         journal.collisions_removed = collisions
+        moved_range = usage_event_range(session, journal.rows.get("usage_events", []))
         record_account_merge(session, body.provider_id, source_id, destination_id, journal)
         # Read before the commit expires the rows: touching them afterwards would query on the loop.
         moved_source_ids = [row.source_id for row in credential_sources]
         session.commit()
+        # After the commit: the rebuild commits per window.
+        rebuild_merged_windows(session, body.provider_id, [source_id, destination_id], moved_range)
         return collisions, moved_source_ids
 
     collisions, moved_source_ids = await asyncio.to_thread(_merge_rows)
@@ -427,6 +435,10 @@ async def apply_provider_account_unmerge(
         raise HTTPException(status_code=404, detail="Unknown provider")
 
     def _unmerge() -> Any:
+        # Read before the un-merge: it deletes the merge record that names the events.
+        # Ends its own transaction, because the un-merge reserves the writer first.
+        moved_range = merged_event_range(session, body.provider_id, body.source_account_id)
+        session.commit()
         try:
             plan = unmerge_account(
                 session,
@@ -438,6 +450,12 @@ async def apply_provider_account_unmerge(
         except UnmergeRefusedError as exc:
             raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
         session.commit()
+        rebuild_merged_windows(
+            session,
+            body.provider_id,
+            [plan.source_account_id, plan.destination_account_id],
+            moved_range,
+        )
         return plan
 
     plan = await asyncio.to_thread(_unmerge)
