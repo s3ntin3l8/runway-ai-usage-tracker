@@ -10,6 +10,7 @@ import sqlite3
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
 from sqlmodel import select
 
 from app.models.db import PendingUsageEvent, UsageEvent
@@ -23,15 +24,17 @@ GO = "https://opencode.ai/zen/go/v1"
 ZEN = "https://opencode.ai/zen/v1?key=synthetic-secret"  # pragma: allowlist secret
 
 
-def _add_route(host: Host, base_url: str, tokens: int, provider: str = "hermes") -> None:
+def _add_route(
+    host: Host, base_url: str, tokens: int, provider: str = "hermes", mode: str = ""
+) -> None:
     """A usage row for one billing route, with one call whatever the route."""
     now = datetime.now(UTC).timestamp()
     conn = sqlite3.connect(host.db)
     conn.execute(
         "INSERT INTO session_model_usage (session_id, model, billing_provider, billing_base_url, "
-        "api_call_count, input_tokens, first_seen, last_seen) "
-        "VALUES ('s', 'glm', ?, ?, 1, ?, ?, ?)",
-        (provider, base_url, tokens, now, now),
+        "billing_mode, api_call_count, input_tokens, first_seen, last_seen) "
+        "VALUES ('s', 'glm', ?, ?, ?, 1, ?, ?, ?)",
+        (provider, base_url, mode, tokens, now, now),
     )
     conn.commit()
     conn.close()
@@ -58,6 +61,20 @@ def test_two_routes_with_equal_call_counts_are_both_stored(make_host, monkeypatc
     assert len(rows) == 2
     assert len({row.event_id for row in rows}) == 2
     assert not any("opencode.ai" in row.event_id for row in rows)
+
+
+@pytest.mark.parametrize(
+    "other",
+    [{"provider": "opencode-go"}, {"base_url": ZEN}, {"mode": "api"}],
+    ids=["provider", "base_url", "mode"],
+)
+def test_each_route_field_alone_tells_routes_apart(make_host, other):  # noqa: F811
+    host = make_host(sessions=0)
+    _add_route(host, GO, 100)
+    _add_route(host, **{"base_url": GO, "tokens": 700, **other})
+    host.cycle()
+
+    assert len(set(host.sent[0])) == 2
 
 
 def test_a_single_route_keeps_the_plain_id(make_host):  # noqa: F811
