@@ -60,6 +60,11 @@
       "tags": ["presentation", "check", "audit"]
     },
     {
+      "name": "history-paged",
+      "path": "/history",
+      "tags": ["check", "audit"]
+    },
+    {
       "name": "fleet",
       "path": "/fleet",
       "tags": ["presentation", "check", "audit"]

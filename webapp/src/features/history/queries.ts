@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   fetchHistoryChart,
   fetchHistoryDeltas,
@@ -52,21 +52,31 @@ export const useHistoryDeltas = (
   });
 };
 
+export const HISTORY_WINDOWS_PAGE_SIZE = 50;
+
 export const useHistoryWindows = (
   providerId: string | null,
   accountId: string | null,
   range: DateRangeValue,
+  page: number,
 ) => {
   const params = rangeQueryParams(range);
+  const scope = [providerId, accountId, params, getUserTz()];
   return useQuery({
-    queryKey: ['usage', 'history-windows', providerId, accountId, params, getUserTz()],
+    queryKey: ['usage', 'history-windows', ...scope, page],
     queryFn: () =>
       fetchHistoryWindows({
         provider_id: providerId,
         account_id: accountId,
         ...params,
-        limit: 50,
+        page,
+        limit: HISTORY_WINDOWS_PAGE_SIZE,
       }),
+    // Hold the table while turning pages, never across accounts or ranges.
+    placeholderData: (previous, previousQuery) =>
+      JSON.stringify(previousQuery?.queryKey.slice(2, -1)) === JSON.stringify(scope)
+        ? keepPreviousData(previous)
+        : undefined,
     refetchInterval: 300_000,
   });
 };

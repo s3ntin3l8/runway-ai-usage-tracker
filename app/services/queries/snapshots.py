@@ -147,6 +147,12 @@ def _dedup_closed_windows(windows: Sequence[UsageWindow]) -> list[UsageWindow]:
     return kept
 
 
+def _series_name(base_name: str, model_id: str, variant: str) -> str:
+    """Name a row's quota series; ``default`` (and legacy empty) variants are unnamed."""
+    parts = [base_name, model_id, variant if variant != "default" else ""]
+    return " · ".join(p for p in parts if p)
+
+
 def query_windows(
     session: Session,
     *,
@@ -198,7 +204,9 @@ def query_windows(
                 "provider_id": w.provider_id,
                 "account_id": w.account_id,
                 "account_label": w.account_id,
-                "service_name": w.provider_id.capitalize(),
+                "service_name": _series_name(
+                    w.provider_id.capitalize(), w.series_model_id, w.series_variant
+                ),
                 "window_type": w.window_type,
                 "window_start": w.window_start.isoformat() if w.window_start else None,
                 "window_end": w.window_end.isoformat() if w.window_end else None,
@@ -251,8 +259,7 @@ def query_windows(
 
         token_usage = card.get("token_usage") or {}
         base_name = card.get("service_name", lu.provider_id.capitalize())
-        variant = lu.variant if lu.variant and lu.variant != "default" else None
-        service_name = f"{base_name} · {variant}" if variant else base_name
+        service_name = _series_name(base_name, "", lu.variant)
 
         tokens_total, cost_usd, top_model, token_usage_dict = _live_open_window_totals(
             session,

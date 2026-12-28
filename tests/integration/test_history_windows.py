@@ -620,6 +620,24 @@ def test_windows_endpoint_keeps_every_session_window_of_a_day(session):
     assert data["total"] == 4
 
 
+def test_windows_endpoint_names_the_quota_pool_of_closed_rows(session):
+    end = datetime.now(UTC) - timedelta(days=1)
+    data = _closed_rows(
+        session,
+        _session_window(end, series_variant="default"),
+        _session_window(end, series_variant="spark"),
+        _session_window(end, series_model_id="opus", series_variant="default"),
+        _session_window(end, series_model_id="opus", series_variant="spark"),
+    )
+
+    assert sorted(w["service_name"] for w in data["windows"]) == [
+        "Anthropic",
+        "Anthropic · opus",
+        "Anthropic · opus · spark",
+        "Anthropic · spark",
+    ]
+
+
 def test_windows_endpoint_keeps_pools_that_end_together(session):
     end = datetime.now(UTC) - timedelta(days=1)
     pools = [("gemini", "default", 95.0), ("claude", "default", 10.0)]

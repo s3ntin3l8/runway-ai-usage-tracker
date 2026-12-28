@@ -102,7 +102,11 @@ function primeDefaults() {
   });
   vi.mocked(api.fetchHistoryChart).mockResolvedValue(chartWithData);
   vi.mocked(api.fetchHistoryDeltas).mockResolvedValue(deltas);
-  vi.mocked(api.fetchHistoryWindows).mockResolvedValue({ windows: [windowRow()] });
+  vi.mocked(api.fetchHistoryWindows).mockResolvedValue({
+    windows: [windowRow()],
+    total: 1,
+    page: 1,
+  });
   vi.mocked(api.fetchHistoryWindowDetail).mockResolvedValue({
     fill_series: [],
     fill_by_model: [],
@@ -167,9 +171,53 @@ describe('HistoryPage', () => {
   });
 
   it('shows the empty windows state when none are returned', async () => {
-    vi.mocked(api.fetchHistoryWindows).mockResolvedValue({ windows: [] });
+    vi.mocked(api.fetchHistoryWindows).mockResolvedValue({ windows: [], total: 0, page: 1 });
     renderWithProviders(<HistoryPage />);
     expect(await screen.findByText(/no windows in this range/i)).toBeInTheDocument();
+  });
+
+  it('pages to windows past the first page and back to page one on a new range', async () => {
+    vi.mocked(api.fetchHistoryWindows).mockImplementation(async (params = {}) => ({
+      windows: [windowRow({ top_model: `model-page-${params.page}` })],
+      total: 51,
+      page: Number(params.page),
+    }));
+    renderWithProviders(<HistoryPage />);
+    expect(await screen.findByText('model-page-1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Newer' })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Older' }));
+    expect(await screen.findByText('model-page-2')).toBeInTheDocument();
+    expect(screen.getByText('Page 2 of 2 · 51 windows')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Older' })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Last 30 days' }));
+    expect(await screen.findByText('model-page-1')).toBeInTheDocument();
+    expect(api.fetchHistoryWindows).not.toHaveBeenCalledWith(
+      expect.objectContaining({ days: 30, page: 2 }),
+    );
+  });
+
+  it('returns to the first page when the account changes', async () => {
+    const second = fleetEntry({
+      account_id: 'second',
+      critical_gauge: card({ account_label: 'second' }),
+    });
+    vi.mocked(api.fetchFleetUsage).mockResolvedValue(fleetResponse([fleetEntry(), second]));
+    vi.mocked(api.fetchHistoryWindows).mockResolvedValue({
+      windows: [windowRow()],
+      total: 51,
+      page: 1,
+    });
+    renderWithProviders(<HistoryPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Older' }));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Account' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Claude — second' }));
+    expect(await screen.findByText('Page 1 of 2 · 51 windows')).toBeInTheDocument();
+    expect(api.fetchHistoryWindows).not.toHaveBeenCalledWith(
+      expect.objectContaining({ account_id: 'second', page: 2 }),
+    );
   });
 
   it('forgets a removed account even if it later returns', async () => {
