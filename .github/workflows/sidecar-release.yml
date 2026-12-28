@@ -62,18 +62,38 @@ jobs:
 
   upload:
     needs: [resolve, build]
-    if: ${{ !cancelled() && inputs.tag != '' && needs.build.outputs.assets-ready == 'true' }}
+    # As publish-sidecar in release-please.yml: read nothing from `build` (a
+    # cancelled leg leaves its outputs unusable) and look for the signed and
+    # verified set instead.
+    if: ${{ always() && !cancelled() && inputs.tag != '' }}
     runs-on: ubuntu-latest
     permissions:
+      actions: read  # list this run's artifacts
       contents: write
     steps:
+      - name: Look for the signed asset set
+        id: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=sidecar-release-assets" \
+            --jq '[.artifacts[] | select(.expired | not)] | length')
+          if [ "$count" -gt 0 ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No signed asset set in this run; nothing is uploaded to the release."
+            echo "Nothing published: this run has no signed \`sidecar-release-assets\` set." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Download signed asset set
+        if: steps.assets.outputs.found == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: sidecar-release-assets
           path: release-assets
 
       - name: Upload to GitHub Release
+        if: steps.assets.outputs.found == 'true'
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
           tag_name: ${{ inputs.tag }}
