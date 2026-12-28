@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -55,10 +55,25 @@ afterEach(() => {
 function renderGate(child: ReactNode = <div>dashboard-content</div>) {
   // retry:false so rejected queries surface immediately instead of backing off.
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={qc}>
       <BootGate>{child}</BootGate>
     </QueryClientProvider>,
+  );
+  return { ...view, qc };
+}
+
+// Boots an open instance, types into a child input, then fails a settings refetch.
+async function typeThenFailRefetch(error: Error) {
+  const user = userEvent.setup();
+  mockSettings.mockResolvedValueOnce({ admin_auth_required: false, is_authenticated: false });
+  mockAppConfig.mockResolvedValue({});
+  const { qc } = renderGate(<input aria-label="draft" />);
+  await user.type(await screen.findByLabelText('draft'), 'half-filled');
+  mockSettings.mockRejectedValue(error);
+  await act(() => qc.refetchQueries({ queryKey: ['system', 'settings'] }));
+  await waitFor(() =>
+    expect(qc.getQueryState(['system', 'settings'])?.status).toBe('error'),
   );
 }
 
@@ -83,6 +98,20 @@ describe('BootGate', () => {
     renderGate();
     expect(await screen.findByText(/backend unreachable/i)).toBeTruthy();
     expect(screen.queryByText('dashboard-content')).toBeNull();
+  });
+
+  it('keeps the app and typed input when a settings refetch fails', async () => {
+    await typeThenFailRefetch(new Error('offline'));
+
+    expect(screen.getByLabelText<HTMLInputElement>('draft').value).toBe('half-filled');
+    expect(screen.queryByText(/backend unreachable/i)).toBeNull();
+  });
+
+  it('shows the session-expired screen when a refetch hits an upstream SSO redirect', async () => {
+    await typeThenFailRefetch(new ApiError(0, 'Authentication required', true));
+
+    expect(await screen.findByRole('button', { name: /sign in/i })).toBeTruthy();
+    expect(screen.queryByLabelText('draft')).toBeNull();
   });
 
   it('shows a session-expired screen when settings hits an upstream SSO redirect', async () => {
