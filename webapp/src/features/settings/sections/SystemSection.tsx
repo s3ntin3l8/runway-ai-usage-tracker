@@ -34,6 +34,9 @@ import { keepAliveLoginsText } from '@/lib/keepAlive';
 import { setTzConfig } from '@/lib/tz';
 import { WorktreePatternsCard } from './WorktreePatternsCard';
 
+const storedChannel = (channel: AppConfig['sidecar_update_channel']): SidecarChannel =>
+  channel === 'beta' || channel === 'edge' ? channel : 'stable';
+
 /** The stored config as the form holds it: what edits are compared against. */
 const formValues = (config: AppConfig | undefined) => ({
   timezone: config?.user_timezone ?? '',
@@ -42,9 +45,7 @@ const formValues = (config: AppConfig | undefined) => ({
       ? String(config.default_poll_interval_seconds)
       : '',
   browserPref: config?.browser_preference?.trim() ?? '',
-  channel: (config?.sidecar_update_channel === 'beta' || config?.sidecar_update_channel === 'edge'
-    ? config.sidecar_update_channel
-    : 'stable') as SidecarChannel,
+  channel: storedChannel(config?.sidecar_update_channel),
   autoUpdate: config?.sidecar_auto_update === true,
   keepAliveDefault: config?.sidecar_keep_alive_default === true,
   claudeTelemetryDefault: config?.sidecar_claude_telemetry_default === true,
