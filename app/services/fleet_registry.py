@@ -302,8 +302,11 @@ class FleetRegistryService:
         session.refresh(row)
         return row
 
-    def delete_sidecar(self, sidecar_id: str, session: Session) -> bool:
-        """Remove sidecar from registry. Returns True if deleted, False if not found."""
+    def delete_sidecar(self, sidecar_id: str, session: Session, *, commit: bool = True) -> bool:
+        """Remove sidecar from registry. Returns True if deleted, False if not found.
+
+        ``commit=False`` leaves the removal pending, so a bulk caller can commit
+        several removals as one transaction."""
         from app.services import sidecar_devices, source_controls
 
         if sidecar_devices.reserved_registry_id(sidecar_id):
@@ -329,7 +332,8 @@ class FleetRegistryService:
         ).all():
             session.delete(source)
         session.delete(row)
-        session.commit()
+        if commit:
+            session.commit()
         logger.info(f"Deleted sidecar from registry: '{scrub_log(sidecar_id)}'")
         return True
 
