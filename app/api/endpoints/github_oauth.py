@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlmodel import Session
 
+from app.core.cache import cache_clear
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.encryption import EncryptionError, encryption_service
@@ -16,7 +17,7 @@ from app.core.rate_limit import limiter
 from app.core.security import require_admin_key
 from app.core.utils import IdentityExtractor, safe_write_json
 from app.services import audit_log
-from app.services.collector_manager import manager
+from app.services.poller import poller
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -302,8 +303,10 @@ async def logout(
             await asyncio.to_thread(
                 audit_log.record, session, request, action="github.logout", target_id="github"
             )
-            # Trigger immediate registry update to purge cards from dashboard
-            await manager.collect_one("github")
+            # Store what the provider reports now. Nothing is purged: without a token the
+            # collector is skipped, and its cards age to stale.
+            await poller.collect_now("github")
+            cache_clear()
             return {"status": "success"}
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to logout: {e}")

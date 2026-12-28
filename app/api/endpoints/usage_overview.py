@@ -35,6 +35,7 @@ from app.services.collector_manager import manager
 from app.services.event_query import (
     query_window_aggregation,
 )
+from app.services.poller import poller
 from app.services.queries import (
     query_cumulative_live,
 )
@@ -545,7 +546,7 @@ async def collect_provider(
     """
     if provider not in manager.collector_registry:
         raise HTTPException(status_code=404, detail=f"Provider '{provider}' not found")
-    cards = await manager.collect_one(provider, account_id)
+    cards = await poller.collect_now(provider, account_id)
     cache_clear()  # the whole point of a manual "collect now" is to see it immediately
     return {"status": "ok", "provider": provider, "cards": len(cards)}
 

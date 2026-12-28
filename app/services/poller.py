@@ -13,7 +13,7 @@ from app.models.schemas import LimitCard
 from app.services.accumulator import upsert_latest_usage
 from app.services.collector_manager import LOCAL_SIDECAR_ID, manager
 from app.services.credential_sources import KEYCHAIN_GOVERNED_KINDS
-from app.services.identity_lock import identity_lock
+from app.services.identity_lock import collection_lock, identity_lock
 from app.services.source_controls_rev import reserve_source_writes
 from app.services.token_cache import TokenCache
 
@@ -280,9 +280,17 @@ class BackgroundPoller:
         return accepted, outcomes
 
     def _persist_poll(
-        self, cards: list[dict[str, Any]], outcomes: list[dict[str, Any]]
+        self,
+        cards: list[dict[str, Any]],
+        outcomes: list[dict[str, Any]],
+        *,
+        all_collectors: bool = True,
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        """Validate and write one poll's cards in one transaction; runs in a thread."""
+        """Validate and write one poll's cards in one transaction; runs in a thread.
+
+        ``all_collectors=False`` marks a collection of only some accounts, where an account
+        without an outcome was not asked and says nothing about its collector.
+        """
         with Session(engine) as session:
             # The writer first: nothing may commit between the proof check and the writes.
             reserve_source_writes(session)
@@ -355,11 +363,15 @@ class BackgroundPoller:
             # its token-cache account is removed), leaving no SmartCollector
             # outcome. Preserve its last-good contribution, but age it to stale
             # after the normal grace period so it cannot look current forever.
-            server_contributions = session.exec(
-                select(LatestUsageContribution.provider_id, LatestUsageContribution.account_id)
-                .where(LatestUsageContribution.source_id.startswith("server:"))
-                .distinct()
-            ).all()
+            server_contributions = (
+                session.exec(
+                    select(LatestUsageContribution.provider_id, LatestUsageContribution.account_id)
+                    .where(LatestUsageContribution.source_id.startswith("server:"))
+                    .distinct()
+                ).all()
+                if all_collectors
+                else []
+            )
             for provider_id, account_id in server_contributions:
                 if (provider_id, account_id) not in outcomes_by_account:
                     mark_latest_usage_source_stale(
@@ -372,19 +384,33 @@ class BackgroundPoller:
 
             session.commit()
             if cards or outcomes:
-                logger.info(f"Background poll complete. Snapshotted {len(cards)} metrics.")
+                logger.info(f"Collection stored. Snapshotted {len(cards)} metrics.")
         return cards, outcomes
+
+    async def collect_now(
+        self, provider_id: str, account_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Re-collect one provider and store the result the way a poll does."""
+        async with collection_lock():
+            outcomes: list[dict[str, Any]] = []
+            cards = await manager.collect_one(provider_id, account_id, outcomes=outcomes)
+            async with identity_lock():
+                cards, _ = await asyncio.to_thread(
+                    self._persist_poll, cards, outcomes, all_collectors=False
+                )
+        return cards
 
     async def poll_now(self):
         """Execute a single collection and snapshot cycle."""
         logger.info("Starting scheduled background collection...")
-        cards = await manager.collect_all()
-        outcomes = getattr(manager, "last_collection_outcomes", [])
+        async with collection_lock():
+            cards = await manager.collect_all()
+            outcomes = getattr(manager, "last_collection_outcomes", [])
 
-        # Ingest and identity promotion change bindings and cache generations: neither may
-        # run between a card's proof check and the commit of its write.
-        async with identity_lock():
-            cards, outcomes = await asyncio.to_thread(self._persist_poll, cards, outcomes)
+            # Ingest and identity promotion change bindings and cache generations: neither
+            # may run between a card's proof check and the commit of its write.
+            async with identity_lock():
+                cards, outcomes = await asyncio.to_thread(self._persist_poll, cards, outcomes)
         self._update_sleep_state(cards, outcomes)
         if not cards and not outcomes:
             logger.debug("No metrics collected during background poll.")
