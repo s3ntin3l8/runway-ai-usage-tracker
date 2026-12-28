@@ -125,6 +125,24 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
         return now < self._sync_retry_at or now - self.last_sync_time < 60.0
 
     @staticmethod
+    def _verifier_strategies(collector_cls: Any, accounts: dict[str, Any]) -> list[dict] | None:
+        """Strategy toggles that bind a provider's identity-verification run.
+
+        The ``default`` row decides. Without one (account-keyed configs) a pending
+        source belongs to no known account, so only all active rows having every
+        strategy disabled stops the run.
+        """
+        if "default" in accounts:
+            return accounts["default"].strategies
+        probe = collector_cls(account_id="default")
+        active = [cfg for cfg in accounts.values() if cfg.enabled and not cfg.archived]
+        for cfg in active:
+            probe.apply_strategy_config(cfg.strategies)
+            if not probe.all_strategies_disabled():
+                return None
+        return [] if active else None
+
+    @staticmethod
     def _load_provider_config_snapshot() -> tuple[dict[str, dict[str, Any]], bool]:
         """Saved configs as ``provider_id -> account_id -> values``; runs in a thread.
 
@@ -388,8 +406,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                     continue
                 active_keys.add(key)
                 # The verifier calls upstream too, so the provider's toggles bind it
-                default_cfg = db_configs.get(p_id, {}).get("default")
-                strategies = default_cfg.strategies if default_cfg else None
+                strategies = self._verifier_strategies(cls, db_configs.get(p_id, {}))
                 if key in self.smart_collectors:
                     self.smart_collectors[key].collector.apply_strategy_config(strategies)
                     continue

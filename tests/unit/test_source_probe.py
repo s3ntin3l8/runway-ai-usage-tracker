@@ -9,6 +9,7 @@ import pytest
 
 from app.services import auth_failures
 from app.services.collector_manager import CollectorManager
+from app.services.collectors.ollama import OllamaCollector
 from app.services.smart_collector import SmartCollector
 from app.services.source_outcome import source_outcome
 from app.services.source_probe import isolated_collector, probe_sources
@@ -232,6 +233,15 @@ def test_isolated_collector_copies_configuration_but_shares_no_state():
     assert template.account_id == "alice@example.com"
     clone.user_strategies["web"]["enabled"] = True  # a collector editing its own strategies
     assert template.user_strategies == {"web": {"enabled": False}}
+
+
+def test_isolated_collector_keeps_an_all_disabled_strategy_list():
+    template = OllamaCollector(account_id="default")
+    template.apply_strategy_config([])
+
+    clone = isolated_collector(template)
+
+    assert clone.all_strategies_disabled()
 
 
 @pytest.mark.asyncio

@@ -10,9 +10,9 @@ import pytest
 from sqlmodel import Session, select
 
 from app.models.db import LatestUsage, ProviderConfig
-from app.services.collector_manager import CollectorManager
+from app.services.collector_manager import CollectorManager, verifier_key
 from app.services.poller import BackgroundPoller
-from app.services.smart_collector import SmartCollector
+from app.services.token_cache import token_cache
 from tests.fixtures.test_client import TestClient
 from tests.integration._multi_account_provider_config_helpers import (
     _admin_headers,
@@ -51,6 +51,18 @@ def _saved(client: TestClient, provider_id: str) -> list[dict] | None:
     return next(p for p in providers if p["provider_id"] == provider_id)["collection_strategies"]
 
 
+async def _synced_manager(session: Session) -> CollectorManager:
+    """A manager that read the saved rows through ``sync_collectors``."""
+    manager = CollectorManager()
+    # The shared fixtures replace ``sqlmodel.Session`` with a mock that reads no rows.
+    with (
+        patch("app.core.db.engine", session.get_bind()),
+        patch("sqlmodel.Session", Session),
+    ):
+        await manager.sync_collectors(force=True)
+    return manager
+
+
 @pytest.mark.parametrize("provider_id", WITH_STRATEGIES)
 @pytest.mark.parametrize("empty_list", [False, True], ids=["toggled_off", "empty_list"])
 async def test_disabling_every_strategy_requests_nothing_and_keeps_cards(
@@ -65,12 +77,14 @@ async def test_disabling_every_strategy_requests_nothing_and_keeps_cards(
         [] if empty_list else [{"id": s_id, "enabled": False} for s_id in cls.STRATEGIES],
     )
 
-    collector = cls(account_id=account_id)
-    collector.apply_strategy_config(_row(session, provider_id).strategies)
-    manager = CollectorManager()
+    if account_id != "default":
+        # An account-keyed collector is only spawned for an account with credentials.
+        await token_cache.store(provider_id, {"api_key": "test"}, account_id=account_id)
+    manager = await _synced_manager(session)
     key = f"{provider_id}:{account_id}"
-    smart = SmartCollector(collector, provider_id)
-    manager.smart_collectors = {key: smart}
+    smart = manager.smart_collectors[key]
+    collector = smart.collector
+    assert collector.all_strategies_disabled()
 
     methods = {entry[1] for entry in cls.STRATEGIES.values()} | {"_primary_strategy"}
     spies = {name: AsyncMock(return_value=[]) for name in methods}
@@ -98,6 +112,41 @@ async def test_disabling_every_strategy_requests_nothing_and_keeps_cards(
         BackgroundPoller()._persist_poll([], [outcome])
     session.expire_all()
     assert session.exec(select(LatestUsage).where(LatestUsage.provider_id == provider_id)).all()
+
+
+@pytest.mark.parametrize(
+    "rows,disabled",
+    [
+        ({"a@example.com": []}, True),
+        ({"a@example.com": [], "b@example.com": None}, False),
+        ({"default": None, "a@example.com": []}, False),
+    ],
+    ids=["every_account_off", "one_account_on", "default_row_decides"],
+)
+async def test_identity_verifier_follows_account_keyed_toggles(
+    client: TestClient, session: Session, rows: dict, disabled: bool
+):
+    for account_id, strategies in rows.items():
+        row = ProviderConfig(provider_id="chatgpt", account_id=account_id)
+        row.strategies = strategies
+        session.add(row)
+    session.commit()
+    await token_cache.store(
+        "chatgpt",
+        {"cookie": "test"},
+        account_id="default",
+        source_id="sidecar:host:cookie",
+        source_metadata={
+            "identity_pending": True,
+            "sidecar_id": "host",
+            "credential_origin": "cookie",
+        },
+    )
+
+    manager = await _synced_manager(session)
+
+    verifier = manager.smart_collectors[verifier_key("chatgpt")].collector
+    assert verifier.all_strategies_disabled() is disabled
 
 
 @pytest.mark.parametrize("provider_id", WITH_STRATEGIES)
