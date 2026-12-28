@@ -1,0 +1,28 @@
+name: Release Retry
+
+# GitHub sometimes has no hosted macOS runner free: that sidecar leg is cancelled
+# without starting and the release stays without its files. This re-runs the failed
+# jobs of a release run when that is the only reason it failed. The re-run then
+# publishes the complete set and closes the issue `verify-sidecar` opened.
+#
+# `workflow_run` has access to secrets, so this checks out and runs no repository code.
+on:
+  workflow_run:
+    workflows: [Release Please]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  rerun:
+    if: ${{ github.event.workflow_run.conclusion != 'success' }}
+    permissions:
+      actions: write
+      checks: read
+    uses: s3ntin3l8/.github/.github/workflows/rerun-unacquired-jobs.yml@main
+    with:
+      run-id: ${{ github.event.workflow_run.id }}
+      # They fail on purpose while files are missing: not a failure of its own.
+      ignore-jobs: |
+        verify-sidecar / *

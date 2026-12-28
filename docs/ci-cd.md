@@ -25,6 +25,7 @@ check on `main`; everything else is advisory.
 | `frozen-verifier.yml` | push to `main`, nightly, manual | Builds the sidecar with PyInstaller on each platform and verifies the frozen binary against a signed fixture. A push builds Linux (CLI and tray) and Windows only; the nightly and manual runs add macOS. Dispatch with `release-tag` to check a released version on all four builds. | no |
 | `keychain-synthetic.yml` | manual | macOS Keychain investigation harness: runs one synthetic case (`case` input) against a throwaway keychain. Evidence lives under [`evidence/`](evidence/README.md). | no |
 | `release-please.yml` | push to `main`, manual (`main` only) | Opens/updates the release PR; on release, publishes the image and builds the sidecar. See [Releases](#releases). | no |
+| `release-retry.yml` | after a `release-please.yml` run on `main` that did not succeed | Re-runs its failed jobs if the sole reason was a runner that was never acquired. See [Releases](#releases). | no |
 | `sidecar-build.yml` | reusable (`workflow_call`) | The sidecar build matrix: macOS `.dmg`, Windows NSIS `-setup.exe`, `.zip`/`.tar.gz` self-update payloads for all four targets, then an `attest` job writing `SHA256SUMS.txt` and Sigstore keyless `.sigstore.json` bundles (skipped on a build-only run from a ref other than `main`, which leaves only the `sidecar-<platform>` artifacts). Asset names come from `scripts/sidecar_pkg/asset_names.py`; `tests/unit/test_sidecar_release_contract.py` pins the contract. See [`sidecar-build.md`](sidecar-build.md). | no |
 | `sidecar-release.yml` | manual (`tag` input) | Wrapper around `sidecar-build.yml`; an empty `tag` publishes nothing: from `main` it leaves the signed `sidecar-release-assets` artifact, from a branch (installer testing) it skips signing and leaves only the unsigned `sidecar-<platform>` artifacts. A tag uploads to that release, including when a platform leg failed or was cancelled, provided the run has the signed and verified `sidecar-release-assets` set and was not cancelled as a whole. | no |
 | `sidecar-edge.yml` | push to `main` touching sidecar, installer, `pyproject.toml` or the bundled `app/` modules | Builds with `label: edge` (version `<base>+edge.<sha>`) and overwrites the `edge` prerelease. A push whose commit `main` has already moved past builds the current tip; a manual dispatch or re-run that is not at the tip is refused. A platform leg that fails or is cancelled (no runner) does not block the rest: `publish` runs unless the guard failed or the whole run was cancelled, and publishes only if the run has the signed and verified `sidecar-release-assets` set. The run summary names the missing platforms; their previous assets, `.sha256` and signatures stay on the release, but the new `SHA256SUMS.txt` lists only the platforms that built. `tests/unit/test_sidecar_edge_app_paths.py` fails when the `paths:` filter stops covering the `app/` import closure the bundle carries or a file `sidecar-build.yml` installs from. | no |
@@ -177,10 +178,19 @@ jobs do not read the build's result: they upload only if the run has the signed
 and verified `sidecar-release-assets` set, and a run cancelled as a whole uploads
 nothing.
 `sidecar-verify-release.yml` fails the run and opens an issue naming the missing
-files. Within 3 days, `gh run rerun <run id> --failed` builds them and re-signs
-the set; later, use `sidecar-release.yml` with the tag. The issue closes once
-every file is on the release. Until then a sidecar on the missing platform is
-offered an update it cannot download.
+files. The issue closes once every file is on the release. Until then a sidecar
+on the missing platform is offered an update it cannot download.
+
+If the only reason was a runner that was never acquired, `release-retry.yml`
+re-runs the failed jobs by itself, up to the sixth attempt of the run. The re-run
+publishes the complete set with a new `SHA256SUMS.txt` and signatures. A re-run
+shares the `release-please` concurrency group, where GitHub keeps only one
+waiting run: an attempt that a newer run replaces there is not retried, and the
+issue stays open.
+
+Otherwise, or if the automatic retry gave up, within 3 days of the build
+`gh run rerun <run id> --failed` builds the missing files and re-signs the set;
+later, use `sidecar-release.yml` with the tag.
 
 ### The release PR's checks
 
