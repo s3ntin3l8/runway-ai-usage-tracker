@@ -66,7 +66,14 @@ export function ConsoleOrganizationPicker({ cookie, value, onSelect }: {
   };
   return (
     <div className="flex flex-col gap-2">
-      <Button type="button" disabled={!cookie.trim() || loading} onClick={() => void load()}>
+      {/* aria-disabled, not disabled, while loading: a disabled button drops keyboard focus. */}
+      <Button
+        type="button"
+        disabled={!cookie.trim()}
+        aria-disabled={loading}
+        className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+        onClick={() => { if (!loading) void load(); }}
+      >
         {loading ? 'Loading organizations…' : 'Load Console organizations'}
       </Button>
       {organizations.length > 0 ? (

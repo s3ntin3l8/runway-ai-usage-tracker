@@ -93,16 +93,23 @@ it('discards stale discovery results when the cookie changes', async () => {
 });
 
 it('clears loaded organizations when the cookie changes', async () => {
-  vi.mocked(api.discoverConsoleOrganizations).mockResolvedValue({
-    organizations: [{ id: orgId, name: 'Previous organization' }],
-  });
+  let resolve: (value: { organizations: { id: string; name: string }[] }) => void = () => {};
+  vi.mocked(api.discoverConsoleOrganizations).mockImplementation(() => new Promise((done) => { resolve = done; }));
   const onSelect = vi.fn();
   const { rerender } = renderWithProviders(
     <ConsoleOrganizationPicker cookie="old-session" value={orgId} onSelect={onSelect} />,
   );
   const load = screen.getByRole('button', { name: 'Load Console organizations' });
   await userEvent.click(load);
-  await screen.findByRole('option', { name: 'Previous organization' });
+  // Answer only once the loading state is on screen, so focus is checked on the slow path.
+  expect(load).toHaveTextContent('Loading organizations…');
+  expect(load).toHaveAttribute('aria-disabled', 'true');
+  await userEvent.click(load);
+  expect(api.discoverConsoleOrganizations).toHaveBeenCalledOnce();
+  await act(async () => resolve({ organizations: [{ id: orgId, name: 'Previous organization' }] }));
+  expect(screen.getByRole('option', { name: 'Previous organization' })).toBeInTheDocument();
+  expect(load).toHaveAttribute('aria-disabled', 'false');
+  expect(load).toHaveFocus();
 
   rerender(<ConsoleOrganizationPicker cookie="new-session" value={orgId} onSelect={onSelect} />);
 
