@@ -8,7 +8,8 @@ cost (a recost) has to delete the stale rows and replay `close_window` to
 get correct totals — but the window's own scrape-time metadata
 (`limit_value`, `pct_used`) isn't recoverable from `usage_events`, so it must
 be captured before the delete and threaded back in, and the delete and the
-replay of one window must commit together.
+replay of one window must commit together. Each grain keeps its row id,
+because the account-merge journal names the rows it moved by id.
 """
 
 from __future__ import annotations
@@ -65,8 +66,9 @@ def _replay(
         def _rebuild_single() -> None:
             # The delete comes first so the transaction takes the write lock
             # before close_window's SELECT (no read->write escalation).
-            session.exec(
-                delete(UsageWindow).where(
+            deleted = session.exec(
+                delete(UsageWindow)
+                .where(
                     col(UsageWindow.provider_id) == pid,
                     col(UsageWindow.account_id) == aid,
                     col(UsageWindow.window_type) == wtype,
@@ -75,7 +77,12 @@ def _replay(
                     col(UsageWindow.series_model_id) == series_model_id,
                     col(UsageWindow.series_variant) == series_variant,
                 )
-            )
+                .returning(
+                    col(UsageWindow.id),
+                    col(UsageWindow.model_id),
+                    col(UsageWindow.sidecar_id),
+                )
+            ).all()
             close_window(
                 session,
                 provider_id=pid,
@@ -87,6 +94,7 @@ def _replay(
                 series_variant=series_variant,
                 limit_value=lv,
                 pct_used=pu,
+                row_ids={(model_id, sidecar_id): i for i, model_id, sidecar_id in deleted},
             )
             session.commit()
             session.expunge_all()
