@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import func, or_
+from sqlalchemy import ColumnElement, and_, case, func, or_
 from sqlmodel import Session, col, select
 
 from app.models.db import ProviderConfig, UsageEvent
@@ -184,21 +184,40 @@ def _event_pages(
 
 
 def legacy_reported_cost(
-    cost_reported_usd: float | None, provider_id: str, cost_usd: float
+    cost_reported_usd: float | None,
+    provider_id: str,
+    cost_usd: float,
+    cost_estimated_usd: float,
 ) -> float | None:
     """What `reported_cost` should be for an event that may predate the
     `cost_reported_usd` column: OpenCode's legacy backends logged their
     subscription amount straight into `cost_usd`, so an event with no
-    `cost_reported_usd` yet gets that value read back as its report."""
+    `cost_reported_usd` yet gets that value read back as its report.
+
+    Only a positive `cost_usd` with no stored estimate is such a row: an event
+    sent without a cost holds $0 or our own estimate, neither of which is a
+    report. `legacy_reported_cost_sql` is the SQL twin."""
     if cost_reported_usd is not None:
         return cost_reported_usd
-    if provider_id.startswith("opencode"):
+    if provider_id.startswith("opencode") and cost_usd > 0 and cost_estimated_usd == 0:
         return cost_usd
     return None
 
 
 def _legacy_reported_cost(ev: _RecostEvent) -> float | None:
-    return legacy_reported_cost(ev.cost_reported_usd, ev.provider_id, ev.cost_usd)
+    return legacy_reported_cost(
+        ev.cost_reported_usd, ev.provider_id, ev.cost_usd, ev.cost_estimated_usd
+    )
+
+
+def legacy_reported_cost_sql() -> ColumnElement[float]:
+    """`cost_reported_usd` for a bulk retag off an OpenCode provider id, which
+    must store the report before `legacy_reported_cost` stops recognizing the
+    row. The caller's WHERE clause is what limits it to OpenCode rows."""
+    is_legacy_report = and_(col(UsageEvent.cost_usd) > 0, col(UsageEvent.cost_estimated_usd) == 0)
+    return func.coalesce(
+        UsageEvent.cost_reported_usd, case((is_legacy_report, UsageEvent.cost_usd))
+    )
 
 
 @dataclass(frozen=True)

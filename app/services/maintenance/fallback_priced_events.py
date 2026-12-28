@@ -12,6 +12,8 @@ all of these hold:
 
 - `kind='message'`, `cost_estimated_usd = 0`, `cost_usd > 0` and
   `cost_reported_usd IS NULL` (nothing the source reported is ever rewritten);
+- the provider id does not start with `opencode`: such a row is a legacy
+  reported amount (see `recost.legacy_reported_cost`);
 - the model has an EXACT price row in effect at the event's own date today;
 - a fallback row exists for the model (the row `resolve_price_row` would have
   used without the model's own row), the cost computed at that fallback row is
@@ -32,7 +34,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import func, or_
+from sqlalchemy import func, not_, or_
 from sqlmodel import Session, col, select
 
 from app.models.db import UsageEvent
@@ -110,6 +112,9 @@ def legacy_event_filters(provider_id: str | None = None, model_id: str | None = 
         UsageEvent.cost_usd > 0,
         col(UsageEvent.cost_reported_usd).is_(None),
         col(UsageEvent.model_id).is_not(None),
+        # On an OpenCode id this row shape is a legacy report
+        # (`recost.legacy_reported_cost`), never a fallback estimate.
+        not_(col(UsageEvent.provider_id).startswith("opencode")),
     ]
     if provider_id is not None:
         filters.append(UsageEvent.provider_id == provider_id)

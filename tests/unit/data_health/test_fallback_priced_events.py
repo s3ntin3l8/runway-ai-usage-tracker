@@ -175,6 +175,17 @@ def test_opencode_style_reported_events_are_untouched(session):
     assert _get(session, reported).cost_reported_usd == 0.37
 
 
+def test_opencode_legacy_report_matching_a_family_row_is_untouched(session):
+    for model, rate in (("sonnet", 3.0), ("sonnet-5", 2.0)):
+        make_price(session, provider_id="opencode", model_id=model, input_per_mtok=rate)
+    ev = _ev(session, "o", provider_id="opencode", cost=3.0)
+
+    assert _groups(session) == {}
+    assert apply_fallback_priced_events(session, "opencode", "sonnet-5").events == 0
+    row = _get(session, ev)
+    assert row.cost_usd == 3.0 and row.cost_estimated_usd == 0.0
+
+
 def test_idempotent_and_per_group(session):
     _prices(session)
     make_price(
