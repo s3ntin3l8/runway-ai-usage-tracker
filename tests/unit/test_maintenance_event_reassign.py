@@ -200,7 +200,7 @@ def test_apply_rebuilds_rollups_and_windows_when_the_first_rebuild_raises(monkey
     def _boom(*_args, **_kwargs):
         raise RuntimeError("database is locked")
 
-    monkeypatch.setattr(event_reassign, "rebuild_rollups_for_pairs", _boom)
+    monkeypatch.setattr(event_reassign, "rebuild_stale_derived", _boom)
 
     with pytest.raises(RuntimeError, match="database is locked"):
         apply_reassign_default(
@@ -231,7 +231,7 @@ def test_apply_keeps_the_original_error_when_the_best_effort_rebuild_also_raises
     def _fallback_boom(*_args, **_kwargs):
         raise RuntimeError("fallback failed")
 
-    monkeypatch.setattr(event_reassign, "rebuild_rollups_for_pairs", _boom)
+    monkeypatch.setattr(event_reassign, "rebuild_stale_derived", _boom)
     monkeypatch.setattr(
         "app.services.maintenance.rebuild.rebuild_rollups_for_pairs", _fallback_boom
     )

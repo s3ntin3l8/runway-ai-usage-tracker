@@ -37,32 +37,15 @@ WINDOW_DURATION: dict[str, timedelta] = {
 }
 
 
-def close_window(  # noqa: PLR0913 -- window closer aggregates across all grain dimensions and scrape metadata
+def window_totals(
     session: Session,
     *,
     provider_id: str,
     account_id: str,
-    window_type: str,
     window_start: datetime,
     window_end: datetime,
-    series_model_id: str = "",
-    series_variant: str = "",
-    limit_value: float | None = None,
-    pct_used: float | None = None,
-    row_ids: dict[tuple[str, str], int] | None = None,
-) -> int:
-    """Aggregate usage_events in [window_start, window_end) and write usage_windows rows.
-
-    Inserts rows for: ('', ''), ({model}, ''), ('', {sidecar}), ({model}, {sidecar}).
-    Returns total rows inserted (idempotent via UNIQUE constraint, returns 0 on replay).
-
-    `kind="error"` events are skipped — they represent provider failures, not
-    billable usage. This matches event_ingestor, which also excludes them from
-    period rollups, keeping window totals consistent with rollup sums.
-
-    ``row_ids`` maps a ``(model_id, sidecar_id)`` grain to the row id it must
-    take: a rebuild replaces rows the merge journal names by id.
-    """
+) -> dict[tuple[str, str], dict]:
+    """The totals ``close_window`` writes, keyed by ``(model_id, sidecar_id)`` grain."""
     # Summarize the smallest grain in SQLite. Loading every UsageEvent also
     # materializes raw_json and ORM state: a busy monthly window can otherwise
     # consume hundreds of MiB just to sum a few numeric columns.
@@ -130,6 +113,43 @@ def close_window(  # noqa: PLR0913 -- window closer aggregates across all grain 
             totals["tokens_cache_create"] += tcc
             totals["tokens_reasoning"] += tr
             totals["cost_usd"] += cost
+
+    return agg
+
+
+def close_window(  # noqa: PLR0913 -- window closer aggregates across all grain dimensions and scrape metadata
+    session: Session,
+    *,
+    provider_id: str,
+    account_id: str,
+    window_type: str,
+    window_start: datetime,
+    window_end: datetime,
+    series_model_id: str = "",
+    series_variant: str = "",
+    limit_value: float | None = None,
+    pct_used: float | None = None,
+    row_ids: dict[tuple[str, str], int] | None = None,
+) -> int:
+    """Aggregate usage_events in [window_start, window_end) and write usage_windows rows.
+
+    Inserts rows for: ('', ''), ({model}, ''), ('', {sidecar}), ({model}, {sidecar}).
+    Returns total rows inserted (idempotent via UNIQUE constraint, returns 0 on replay).
+
+    `kind="error"` events are skipped — they represent provider failures, not
+    billable usage. This matches event_ingestor, which also excludes them from
+    period rollups, keeping window totals consistent with rollup sums.
+
+    ``row_ids`` maps a ``(model_id, sidecar_id)`` grain to the row id it must
+    take: a rebuild replaces rows the merge journal names by id.
+    """
+    agg = window_totals(
+        session,
+        provider_id=provider_id,
+        account_id=account_id,
+        window_start=window_start,
+        window_end=window_end,
+    )
 
     # Write rows — one per grain, idempotent via SAVEPOINT + IntegrityError catch.
     # Caller owns commit for inserted rows.

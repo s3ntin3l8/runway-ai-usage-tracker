@@ -22,9 +22,10 @@ from sqlmodel import Session, col, select
 
 from app.models.db import UsageEvent
 from app.services.maintenance.chunked_sql import chunked_update
-from app.services.maintenance.rebuild import rebuild_pairs_best_effort
-from app.services.maintenance.windows import rebuild_windows_overlapping
-from app.services.period_rollups import rebuild_rollups_for_pairs
+from app.services.maintenance.rebuild import (
+    rebuild_pairs_best_effort,
+    rebuild_stale_derived,
+)
 
 
 @dataclass
@@ -62,8 +63,8 @@ def plan_reassign_default(
     sample_size: int = 20,
 ) -> ReassignPlan:
     """Read-only preview. Raises ValueError if `event_ids` names an id that
-    doesn't currently exist under `source` for this provider (matches
-    `assign_default_events.py`'s original validation).
+    exists under neither `source` nor `target` for this provider. An id already
+    under `target` was moved by an earlier run and is not counted again.
 
     Aggregates in SQL rather than hydrating every matching row — a stale
     account can carry tens of thousands of events, and this preview backs
@@ -72,7 +73,16 @@ def plan_reassign_default(
     """
     where = _where(provider_id, source, event_ids)
     if event_ids:
-        found = {r[0] for r in session.execute(select(UsageEvent.event_id).where(*where))}
+        found = {
+            r[0]
+            for r in session.execute(
+                select(UsageEvent.event_id).where(
+                    col(UsageEvent.provider_id) == provider_id,
+                    col(UsageEvent.account_id).in_([source, target]),
+                    col(UsageEvent.event_id).in_(event_ids),
+                )
+            )
+        }
         missing = sorted(set(event_ids) - found)
         if missing:
             raise ValueError(
@@ -100,10 +110,12 @@ def apply_reassign_default(
     target: str,
     event_ids: list[str] | None = None,
 ) -> ReassignResult:
-    """Retag events from `source` to `target`, then rebuild both accounts'
-    rollups (full recompute — cheap and unconditionally correct, unlike
-    replaying a subtract/re-add per event) and any closed windows overlapping
-    the moved events' timestamp range for either account.
+    """Retag events from `source` to `target`, then rebuild the rollups and
+    closed windows of both accounts that no longer match `usage_events` (full
+    recompute, unlike replaying a subtract/re-add per event).
+
+    The rebuild runs even with nothing left to move: running this again is how
+    a run killed between the retag and the rebuild is completed.
 
     The retag itself is chunked (`chunked_sql`) — a stale account like
     minimax's `default` can carry ~19.5k events, and this must never hold
@@ -117,38 +129,29 @@ def apply_reassign_default(
     plan = plan_reassign_default(
         session, provider_id=provider_id, source=source, target=target, event_ids=event_ids
     )
-    if plan.count == 0:
-        return ReassignResult()
-
     pairs = {(provider_id, source), (provider_id, target)}
     done = False
     try:
-        chunked_update(
-            session,
-            UsageEvent,
-            _where(provider_id, source, event_ids),
-            {"account_id": target, "attribution_source": "tag"},
-        )
+        if plan.count:
+            chunked_update(
+                session,
+                UsageEvent,
+                _where(provider_id, source, event_ids),
+                {"account_id": target, "attribution_source": "tag"},
+            )
 
-        rebuild_rollups_for_pairs(session, pairs)
-        session.commit()
-
-        windows_rebuilt = rebuild_windows_overlapping(
-            session,
-            provider_id=provider_id,
-            account_ids=[source, target],
-            ts_min=plan.ts_min,  # type: ignore[arg-type]
-            ts_max=plan.ts_max,  # type: ignore[arg-type]
+        rollup_pairs, windows_rebuilt = rebuild_stale_derived(
+            session, providers=[provider_id], account_ids=[source, target]
         )
         done = True
     finally:
         if not done:
-            # Committed batches stay moved, and a rerun finds nothing left
-            # under `source`, so the derived tables must be rebuilt now.
+            # Committed batches stay moved: rebuild now rather than leave the
+            # derived tables stale until the repair is run again.
             rebuild_pairs_best_effort(session, pairs, action_desc="account reassign")
 
     return ReassignResult(
         moved=plan.count,
-        rollups_rebuilt_pairs=2,
+        rollups_rebuilt_pairs=rollup_pairs,
         windows_rebuilt=windows_rebuilt,
     )

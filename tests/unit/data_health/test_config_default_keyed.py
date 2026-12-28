@@ -103,7 +103,8 @@ def test_apply_moves_default_event_history_and_rebuilds_derived_data(session):
     event = session.exec(select(UsageEvent)).one()
     assert event.account_id == "alice@example.com"
     assert result.counts["usage_events_moved"] == 1
-    assert result.counts["event_rollups_rebuilt_pairs"] == 2
+    # Only the target differed: the source never had rollup rows.
+    assert result.counts["event_rollups_rebuilt_pairs"] == 1
     assert result.counts["event_windows_rebuilt"] >= 0
 
 
