@@ -29,6 +29,8 @@ from sidecar_app.settings_page import _CSS, _HTML, _PAIR_HTML
 logger = logging.getLogger(__name__)
 
 _DEFAULT_PORT = 17653
+#: Seconds a client may stall on a connection before its handler gives up.
+CLIENT_TIMEOUT = 30
 _FULL_DISK_ACCESS_URL = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
 
 
@@ -51,6 +53,9 @@ _LOCKED_HTML = (
 
 class _Handler(BaseHTTPRequestHandler):
     server: "_SettingsServer"  # type annotation for IDE
+    # Applied by ``StreamRequestHandler.setup``: an idle or stalled client
+    # cannot pin its handler thread.
+    timeout = CLIENT_TIMEOUT
 
     def log_message(self, fmt: str, *args: object) -> None:  # noqa: A002
         pass  # suppress access log noise
@@ -229,8 +234,9 @@ class _Handler(BaseHTTPRequestHandler):
                 SETUP.cancel()
                 self._send_json({"ok": True, "run": SETUP.run_report()})
                 return
-            updated = update(self.server.get_config(), command)
-            self.server.save_config(updated)
+            with self.server.config_lock:
+                updated = update(self.server.get_config(), command)
+                self.server.save_config(updated)
         except (ValueError, TypeError):
             self._send_json({"ok": False, "error": "Invalid source action"}, 400)
             return
@@ -263,13 +269,13 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json({"ok": False, "error": str(exc)}, 400)
             return
 
-        new_config = dict(self.server.get_config())
-        new_config["api_url"] = api_url
-        if api_key:
-            new_config["api_key"] = api_key
-
         try:
-            self.server.save_config(new_config)
+            with self.server.config_lock:
+                new_config = dict(self.server.get_config())
+                new_config["api_url"] = api_url
+                if api_key:
+                    new_config["api_key"] = api_key
+                self.server.save_config(new_config)
             self._send_json({"ok": True})
         except Exception as exc:
             logger.error(f"Settings save error: {exc}")
@@ -324,12 +330,13 @@ class _Handler(BaseHTTPRequestHandler):
         except pairing.PairingError as exc:
             self._send_json({"ok": False, "error": str(exc)}, 400)
             return
-        new_config = dict(self.server.get_config())
-        for field in ("device_id", "device_key", "device_api_url"):
-            new_config.pop(field, None)
-        new_config.update(creds)
         try:
-            self.server.save_config(new_config)
+            with self.server.config_lock:
+                new_config = dict(self.server.get_config())
+                for field in ("device_id", "device_key", "device_api_url"):
+                    new_config.pop(field, None)
+                new_config.update(creds)
+                self.server.save_config(new_config)
         except Exception as exc:
             logger.error(f"Pairing save error: {exc}")
             self._send_json({"ok": False, "error": f"Paired, but saving failed: {exc}"}, 500)
@@ -414,7 +421,10 @@ def _esc(s: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-class _SettingsServer(socketserver.TCPServer):
+class _SettingsServer(socketserver.ThreadingTCPServer):
+    # One thread per request, so an idle connection blocks neither the other
+    # requests nor ``shutdown()`` (and with it Quit).
+    daemon_threads = True
     # SO_REUSEADDR permits multiple listeners on the same port on Windows.
     # os.name describes the running process at import, including PyInstaller builds.
     allow_reuse_address = os.name != "nt"
@@ -439,6 +449,8 @@ class _SettingsServer(socketserver.TCPServer):
         super().__init__((host, port), _Handler)
         self.control_token = ""
         self.auth = SettingsAuth()
+        # Held over each read-modify-write of the config by a request handler.
+        self.config_lock = threading.Lock()
         self.on_pair_url: Callable[[str], None] | None = None
         self.get_config = get_config
         self.get_status = get_status
