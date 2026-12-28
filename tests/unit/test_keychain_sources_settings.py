@@ -66,6 +66,24 @@ def test_sources_get_has_no_secrets_and_does_not_grant(settings):
     assert "keychain_sources" not in config
 
 
+def test_sources_get_answers_500_when_the_report_raises(settings, monkeypatch, caplog):
+    from scripts.sidecar_pkg import source_settings
+
+    server, _ = settings
+
+    def fail(config):
+        raise OSError("private-detail")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(source_settings, "report", fail)
+        status, raw = send(server, "GET", "/sources")
+
+    assert status == 500
+    assert json.loads(raw) == {"ok": False, "error": "Could not build the source report"}
+    assert any(r.exc_info and "private-detail" in str(r.exc_info[1]) for r in caplog.records)
+    assert send(server, "GET", "/sources")[0] == 200
+
+
 def test_enable_all_is_read_only_and_banner_dismissal_is_not_consent(settings):
     server, config = settings
     assert (
