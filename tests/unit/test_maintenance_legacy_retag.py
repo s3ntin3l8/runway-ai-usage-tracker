@@ -386,8 +386,9 @@ def test_apply_drops_the_rollup_of_an_account_emptied_by_a_collision():
     _event(session, event_id="1", account_id="work", provider_id="xai")
     _seed_derived(session, ("opencode-xai", "home"), ("xai", "work"))
 
-    apply_legacy_retag(session, "opencode-xai")
+    result = apply_legacy_retag(session, "opencode-xai")
 
+    assert result.rollups_rebuilt_pairs == 2  # xai/home and the emptied xai/work
     rollups, windows = _lifetime_and_windows(session)
     assert rollups == [("xai", "home", 1)]
     assert windows == []  # both seeded windows lost their only event
@@ -415,3 +416,22 @@ def test_apply_rebuilds_rollups_and_windows_when_the_first_rebuild_raises(monkey
     rollups, windows = _lifetime_and_windows(session)
     assert rollups == [("xai", "home", 3), ("xai", "work", 1)]
     assert windows == [("xai", "work", 1)]
+
+
+def test_apply_keeps_the_original_error_when_the_best_effort_rebuild_also_raises(monkeypatch):
+    session = _session()
+    _event(session, event_id="1")
+
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("database is locked")
+
+    def _fallback_boom(*_args, **_kwargs):
+        raise RuntimeError("fallback failed")
+
+    monkeypatch.setattr(legacy_retag, "rebuild_rollups_for_providers", _boom)
+    monkeypatch.setattr(
+        "app.services.maintenance.rebuild.rebuild_rollups_for_pairs", _fallback_boom
+    )
+
+    with pytest.raises(RuntimeError, match="database is locked"):
+        apply_legacy_retag(session, "opencode-xai")

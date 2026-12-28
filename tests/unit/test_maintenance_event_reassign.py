@@ -219,3 +219,24 @@ def test_apply_rebuilds_rollups_and_windows_when_the_first_rebuild_raises(monkey
         select(UsageWindow).where(UsageWindow.model_id == "", UsageWindow.sidecar_id == "")
     ).all()
     assert [(w.account_id, w.msgs) for w in windows] == [("alice@example.com", 2)]
+
+
+def test_apply_keeps_the_original_error_when_the_best_effort_rebuild_also_raises(monkeypatch):
+    session = _session()
+    _event(session, event_id="1")
+
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("database is locked")
+
+    def _fallback_boom(*_args, **_kwargs):
+        raise RuntimeError("fallback failed")
+
+    monkeypatch.setattr(event_reassign, "rebuild_rollups_for_pairs", _boom)
+    monkeypatch.setattr(
+        "app.services.maintenance.rebuild.rebuild_rollups_for_pairs", _fallback_boom
+    )
+
+    with pytest.raises(RuntimeError, match="database is locked"):
+        apply_reassign_default(
+            session, provider_id="minimax", source="default", target="alice@example.com"
+        )

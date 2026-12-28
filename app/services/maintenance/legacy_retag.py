@@ -220,6 +220,16 @@ def apply_legacy_retag(session: Session, legacy_provider_id: str) -> RetagResult
         # event was a collision loser.
         rebuild_rollups_for_pairs(session, emptied_pairs)
         session.commit()
+        still_listed = set(
+            session.exec(
+                select(UsageEvent.provider_id, UsageEvent.account_id)
+                .where(col(UsageEvent.provider_id) == canonical, col(UsageEvent.kind) == "message")
+                .distinct()
+            ).all()
+        )
+        result.rollups_rebuilt_pairs += len(
+            {pair for pair in emptied_pairs if pair[0] == canonical} - still_listed
+        )
         result.windows_rebuilt = rebuild_windows_for_providers(session, touched)
         done = True
     finally:
