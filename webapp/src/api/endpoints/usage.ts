@@ -97,7 +97,9 @@ export const fetchGlobalStats = (params: Params = {}) =>
 export const fetchUsageSources = () => api<UsageSourcesResponse>('/api/v1/usage/sources');
 
 export const fetchHistoryWindows = (params: Params = {}) =>
-  api<{ windows: HistoryWindowRow[] }>(`/api/v1/usage/history/windows${qs(params)}`);
+  api<{ windows: HistoryWindowRow[]; total: number; page: number }>(
+    `/api/v1/usage/history/windows${qs(params)}`,
+  );
 
 export const fetchHistorySnapshots = (params: Params = {}) =>
   api<Record<string, unknown>>(`/api/v1/usage/history/snapshots${qs(params)}`);

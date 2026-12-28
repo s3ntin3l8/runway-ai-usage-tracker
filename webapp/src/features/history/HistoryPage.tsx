@@ -22,11 +22,12 @@ import { useRangeParam } from '@/hooks/useRangeParam';
 import { useUsageSource } from '@/hooks/useUsageSource';
 import { formatCost, formatPct, formatTokens } from '@/lib/format';
 import { errorMessage } from '@/lib/errorMessage';
-import { formatRangeLabel } from '@/lib/timeRange';
+import { formatRangeLabel, rangeQueryParams } from '@/lib/timeRange';
 import { formatLocalDate } from '@/lib/tz';
 import { HistoryChart } from './HistoryChart';
 import { WindowDetailSheet } from './WindowDetailSheet';
 import {
+  HISTORY_WINDOWS_PAGE_SIZE,
   useHistoryChart,
   useHistoryDeltas,
   useHistoryWindows,
@@ -76,11 +77,26 @@ export function HistoryPage() {
   );
   const [sidecarId] = useUsageSource();
   const deltas = useHistoryDeltas(range, selected?.providerId, selected?.accountId, sidecarId);
+  // Another account or range starts again at the first page.
+  const windowsScope = JSON.stringify([selected?.key, rangeQueryParams(range)]);
+  const [paging, setPaging] = useState({ scope: windowsScope, page: 1 });
+  if (paging.scope !== windowsScope) {
+    setPaging({ scope: windowsScope, page: 1 });
+  }
+  const page = paging.scope === windowsScope ? paging.page : 1;
+  const setPage = (next: number) => setPaging({ scope: windowsScope, page: next });
   const windows = useHistoryWindows(
     selected?.providerId ?? null,
     selected?.accountId ?? null,
     range,
+    page,
   );
+  const windowsTotal = windows.data?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(windowsTotal / HISTORY_WINDOWS_PAGE_SIZE));
+  // Windows can age out of a rolling range while a late page is open.
+  if (windows.data && !windows.isPlaceholderData && page > pageCount) {
+    setPage(pageCount);
+  }
 
   const hasChartData =
     (chart.data?.series?.some((s) => s.points.length > 0) ?? false) ||
@@ -285,6 +301,24 @@ export function HistoryPage() {
               </TBody>
             </Table>
           )}
+          {pageCount > 1 && !windows.isError ? (
+            <nav
+              aria-label="Quota windows pages"
+              className="flex flex-wrap items-center justify-between gap-2 border-t border-edge px-4 py-2"
+            >
+              <span className="text-[11px] text-fg-subtle tabular" aria-live="polite">
+                Page {page} of {pageCount} · {windowsTotal} windows
+              </span>
+              <div className="flex gap-2">
+                <Button size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                  Newer
+                </Button>
+                <Button size="sm" disabled={page >= pageCount} onClick={() => setPage(page + 1)}>
+                  Older
+                </Button>
+              </div>
+            </nav>
+          ) : null}
         </Card>
 
         {(anomalies.data?.anomalies.length ?? 0) > 0 ? (

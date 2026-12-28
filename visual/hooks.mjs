@@ -23,6 +23,14 @@ export async function beforeScene({ context, scene }) {
       route.fulfill({ status: 500, json: { detail: "Database is locked" } }),
     );
   }
+  if (scene.name === "history-paged") {
+    // The demo never fills a second page of quota windows, so report more than one to draw the pager.
+    await context.route("**/api/v1/usage/history/windows*", async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      await route.fulfill({ response, json: { ...data, total: 120 } });
+    });
+  }
   if (scene.name === "fleet-safari-access" || scene.name === "fleet-safari-access-stale") {
     await context.route("**/api/v1/fleet/sidecars", async (route) => {
       const response = await route.fetch();
