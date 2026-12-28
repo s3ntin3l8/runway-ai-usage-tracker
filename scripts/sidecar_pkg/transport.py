@@ -57,11 +57,18 @@ def urlopen(req: request.Request, *, timeout: int, context=None):  # type: ignor
 
 _TIMESTAMP_LOCK = threading.Lock()
 _LAST_TIMESTAMP_US = 0
+# How far the last value may run ahead of the clock before the clock is taken to
+# have stepped back. The server accepts no more than 60 s of future drift.
+_MAX_LEAD_US = 5_000_000
 
 
 def signing_timestamp() -> str:
     """Distinct timestamps even for immediate retries or simultaneous callers."""
     global _LAST_TIMESTAMP_US
     with _TIMESTAMP_LOCK:
-        _LAST_TIMESTAMP_US = max(time.time_ns() // 1000, _LAST_TIMESTAMP_US + 1)
+        now_us = time.time_ns() // 1000
+        if _LAST_TIMESTAMP_US - now_us > _MAX_LEAD_US:
+            _LAST_TIMESTAMP_US = now_us
+        else:
+            _LAST_TIMESTAMP_US = max(now_us, _LAST_TIMESTAMP_US + 1)
         return f"{_LAST_TIMESTAMP_US // 1_000_000}.{_LAST_TIMESTAMP_US % 1_000_000:06d}"

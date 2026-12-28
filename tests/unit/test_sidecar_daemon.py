@@ -1026,3 +1026,38 @@ class TestAutoUpdatePrecedence:
     def test_unset_local_defers_to_server_false(self, monkeypatch):
         self._set(monkeypatch, None, False)
         assert sidecar._auto_update_enabled() is False
+
+
+class TestClockStep:
+    @pytest.mark.parametrize("error", ["timestamp_expired", "timestamp_future"])
+    def test_rejected_timestamp_shows_the_clock_skew_message(self, error, caplog):
+        runner = _make_runner()
+        rejected = {"detail": {"error": error, "skew_seconds": -3600.0}}
+        with (
+            patch.object(sidecar, "run_collection", return_value=_collection_result(FAKE_METRICS)),
+            patch.object(
+                sidecar, "http_post_signed_with_retry", return_value=(False, rejected, 400)
+            ),
+            patch.object(sidecar, "queue_flush"),
+            patch.object(sidecar, "queue_push"),
+        ):
+            assert runner.run_once() is False
+
+        assert "CLOCK SKEW DETECTED" in caplog.text
+
+    def test_sleep_is_not_stretched_when_the_wall_clock_steps_back(self, monkeypatch):
+        runner = _make_runner()
+        ticks = {"monotonic": 100.0, "wall": 1_700_000_000.0}
+
+        def wait(timeout):
+            ticks["monotonic"] += timeout
+            ticks["wall"] -= 3600
+            assert ticks["monotonic"] <= 103.0, "sleep outlasted its duration"
+
+        monkeypatch.setattr(time, "monotonic", lambda: ticks["monotonic"])
+        monkeypatch.setattr(time, "time", lambda: ticks["wall"])
+        monkeypatch.setattr(runner._stop_event, "wait", wait)
+
+        runner._interruptible_sleep(3.0)
+
+        assert ticks["monotonic"] == 103.0
