@@ -1,6 +1,8 @@
 import { render } from '@testing-library/react';
-import type { HistoryChartResponse } from '@/api/types';
+import type { ForecastEntry, HistoryChartResponse, HistoryWindowRow } from '@/api/types';
+import { TrajectoryChart } from '@/components/charts/TrajectoryChart';
 import { HistoryChart } from '@/features/history/HistoryChart';
+import { WindowDetailSheet } from '@/features/history/WindowDetailSheet';
 import { setTzConfig } from '@/lib/tz';
 import { zonedTimeAxis } from './timeAxis';
 
@@ -10,6 +12,14 @@ vi.mock('@/components/charts/EChart', () => ({
     lastOption = option;
     return null;
   },
+}));
+
+vi.mock('@/features/history/queries', () => ({
+  useWindowDetail: () => ({
+    data: { fill_series: [{ ts: '2026-12-09T23:00:00+00:00', pct_used: 30 }], fill_by_model: [] },
+    isPending: false,
+    isError: false,
+  }),
 }));
 
 vi.mock('@/components/charts/theme', async () => ({
@@ -50,14 +60,44 @@ describe('chart time axes with a configured timezone', () => {
   it('shows time axis labels and headers in the configured zone', () => {
     render(<HistoryChart data={{ series: [] }} metric="percent" />);
     const axis = lastOption!.xAxis;
-    const opts: Intl.DateTimeFormatOptions = {
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
+    expect(label(axis, Date.parse(ts))).toBe(inZone(tickOpts));
+    expect(header(axis, Date.parse(ts))).toBe(inZone({ ...tickOpts, year: 'numeric' }));
+  });
+
+  const tickOpts: Intl.DateTimeFormatOptions = {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  };
+
+  it('shows the window detail axis in the configured zone', () => {
+    const row: HistoryWindowRow = {
+      provider_id: 'claude',
+      account_id: 'default',
+      window_type: 'weekly',
+      window_start: '2026-12-07T00:00:00+00:00',
+      window_end: '2026-12-14T00:00:00+00:00',
     };
-    expect(label(axis, Date.parse(ts))).toBe(inZone(opts));
-    expect(header(axis, Date.parse(ts))).toBe(inZone({ ...opts, year: 'numeric' }));
+    render(<WindowDetailSheet row={row} onClose={() => {}} />);
+    const axis = lastOption!.xAxis;
+    expect(label(axis, Date.parse(ts))).toBe(inZone(tickOpts));
+    expect(header(axis, Date.parse(ts))).toBe(inZone({ ...tickOpts, year: 'numeric' }));
+  });
+
+  it('keeps the trajectory weekday labels and shows its header in the configured zone', () => {
+    const forecast: ForecastEntry = {
+      provider_id: 'claude',
+      account_id: 'default',
+      status: 'ok',
+      series: [{ ts, pct: 30 }],
+    };
+    render(<TrajectoryChart forecast={forecast} />);
+    const axis = lastOption!.xAxis;
+    expect(label(axis, Date.parse(ts))).toBe(
+      inZone({ weekday: 'short', hour: '2-digit', minute: '2-digit' }),
+    );
+    expect(header(axis, Date.parse(ts))).toBe(inZone({ ...tickOpts, year: 'numeric' }));
   });
 
   it('leaves the axis alone when the configured zone is the system zone', () => {

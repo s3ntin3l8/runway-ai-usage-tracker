@@ -10,6 +10,8 @@ function formatInstant(value: number, opts: Intl.DateTimeFormatOptions): string 
 /**
  * A time xAxis in the configured zone. When that is the browser's zone the
  * axis is left alone: ECharts' own level-aware labels are already right there.
+ * A tick formatter the caller already set is kept; it must format in the
+ * configured zone itself.
  */
 export function zonedTimeAxis<A extends { axisLabel?: object }>(axis: A) {
   if (getUserTz() === Intl.DateTimeFormat().resolvedOptions().timeZone) return axis;
@@ -19,12 +21,13 @@ export function zonedTimeAxis<A extends { axisLabel?: object }>(axis: A) {
     hour: '2-digit',
     minute: '2-digit',
   };
+  const own = (axis.axisLabel as { formatter?: unknown } | undefined)?.formatter;
   return {
     ...axis,
     axisLabel: {
       ...axis.axisLabel,
       hideOverlap: true,
-      formatter: (value: number) => formatInstant(value, tick),
+      formatter: own ?? ((value: number) => formatInstant(value, tick)),
     },
     // The axis pointer's label is also the tooltip header.
     axisPointer: {
