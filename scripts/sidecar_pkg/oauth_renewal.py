@@ -24,8 +24,9 @@ def atomic_replace_json(path: Path, data: Any, mode: int, *, prefix: str = ".cre
     is replaced, not a dotfile-manager symlink pointing at it. A failed write leaves no temp file.
     """
     target = Path(os.path.realpath(path))
-    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=prefix, suffix=".tmp")
+    tmp = None
     try:
+        fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=prefix, suffix=".tmp")
         # newline="\n": text mode would write "\r\n" on Windows. The MiniMax Code app's files were
         # observed as LF there (the other renewers' CLIs are unverified on Windows), and a renewal
         # must not change a file's line endings under the CLI that owns it.
@@ -35,7 +36,8 @@ def atomic_replace_json(path: Path, data: Any, mode: int, *, prefix: str = ".cre
         os.replace(tmp, target)
     except OSError:
         # Best-effort cleanup of our temp file; the write already failed, nothing else to do.
-        with contextlib.suppress(OSError):
-            os.unlink(tmp)
+        if tmp is not None:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
         return False
     return True

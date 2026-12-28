@@ -4,6 +4,7 @@ import base64
 import json
 import logging
 import os
+import tempfile
 import time
 from pathlib import Path
 
@@ -251,6 +252,78 @@ class TestReviewFixes:
             assert XaiRenewer([(f, "opencode")]).renew() is False
         assert "could not write" in caplog.text
         assert not [p for p in tmp_path.iterdir() if p.name.startswith(".auth-")]
+
+    @pytest.mark.parametrize("broken", ["replace", "mkstemp"])
+    def test_failed_write_is_saved_on_the_next_tick(self, tmp_path, monkeypatch, caplog, broken):
+        f = _opencode(tmp_path / "a.json", time.time() - 10)
+        new_access = _jwt(time.time() + 3600)
+        calls = _respond(monkeypatch, {"access_token": new_access, "refresh_token": "SECRET-NEW"})
+        renewer = XaiRenewer([(f, "opencode")])
+        module, name = (xai_renewer.os, "replace") if broken == "replace" else (tempfile, "mkstemp")
+
+        def disk_full(*args, **kwargs):
+            raise OSError("disk full")
+
+        with caplog.at_level(logging.INFO):
+            with monkeypatch.context() as m:
+                m.setattr(module, name, disk_full)
+                assert renewer.renew() is False
+                assert renewer.due() is True
+                assert renewer.renew() is False  # still broken: the response is kept
+            assert renewer.renew() is True
+
+        assert calls == ["r-old"]
+        entry = json.loads(f.read_text(encoding="utf-8"))["xai"]
+        assert (entry["access"], entry["refresh"]) == (new_access, "SECRET-NEW")
+        assert "SECRET-NEW" not in caplog.text and new_access not in caplog.text
+        assert renewer.due() is False
+
+    @pytest.mark.parametrize(
+        ("cli_refresh", "cli_ttl"),
+        [("r-cli", 3600), ("r-cli", -10), ("r-old", 3600)],
+    )
+    def test_newer_cli_login_wins_over_the_queued_one(
+        self, tmp_path, monkeypatch, cli_refresh, cli_ttl
+    ):
+        f = _opencode(tmp_path / "a.json", time.time() - 10)
+        calls = _respond(
+            monkeypatch,
+            {"access_token": _jwt(time.time() + 7200), "refresh_token": "r-queued"},
+        )
+        renewer = XaiRenewer([(f, "opencode")])
+        with monkeypatch.context() as m:
+            m.setattr(xai_renewer, "write_back", lambda *a: "failed")
+            renewer.renew()
+
+        _opencode(f, time.time() + cli_ttl, refresh=cli_refresh)
+        before = f.read_text(encoding="utf-8")
+        assert renewer.due() is (cli_ttl < 0)
+        if cli_ttl > 0:
+            assert renewer.renew() is True
+            assert f.read_text(encoding="utf-8") == before
+            assert calls == ["r-old"]
+        else:  # the CLI's login is itself due: exchange it, never save the queued one
+            renewer.renew()
+            assert calls == ["r-old", cli_refresh]
+
+    def test_queued_save_is_due_even_when_the_login_no_longer_looks_expiring(
+        self, tmp_path, monkeypatch
+    ):
+        f = tmp_path / "a.json"
+        entry = {"access": "opaque", "refresh": "r-old", "expires": 0}
+        f.write_text(json.dumps({"xai": entry}))
+        calls = _respond(monkeypatch, {"access_token": "renewed", "refresh_token": "r-new"})
+        renewer = XaiRenewer([(f, "opencode")])
+        with monkeypatch.context() as m:
+            m.setattr(xai_renewer, "write_back", lambda *a: "failed")
+            assert renewer.renew() is False
+
+        entry["expires"] = int((time.time() + 3600) * 1000)  # same tokens, no longer due
+        f.write_text(json.dumps({"xai": entry}))
+        assert renewer.due() is True
+        assert renewer.renew() is True
+        assert calls == ["r-old"]
+        assert json.loads(f.read_text(encoding="utf-8"))["xai"]["refresh"] == "r-new"
 
     def test_symlinked_auth_file_stays_a_symlink(self, tmp_path, monkeypatch, make_symlink):
         real = _opencode(tmp_path / "real.json", time.time() - 10)

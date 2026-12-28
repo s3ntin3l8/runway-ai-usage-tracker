@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from pathlib import Path
 from typing import Any
 
@@ -463,6 +464,32 @@ class TestXaiRenewerOnV2:
         monkeypatch.setattr(xr, "request_refresh", refresh)
         assert XaiRenewer().renew() is True
         assert _xai_value(db)["refresh"] == "r-file"
+
+
+def test_keep_alive_retries_a_failed_database_save_without_a_second_exchange(
+    oc_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts.sidecar_pkg import xai_renewer as xr
+
+    now = time.time()
+    db = _make_db(oc_dir, [_xai_row(_jwt(now - 10), "r-db", int((now - 10) * 1000))])
+    new_access = _jwt(now + 21600)
+    calls: list[str] = []
+
+    def refresh(token: str) -> dict[str, Any]:
+        calls.append(token)
+        return {"access_token": new_access, "refresh_token": "r-new"}
+
+    monkeypatch.setattr(xr, "request_refresh", refresh)
+    renewer = XaiRenewer([(db, "opencode-db")])
+    with monkeypatch.context() as m:
+        m.setattr(xr, "update_oauth_value", lambda *a: "failed")
+        assert renewer.renew() is False
+    assert renewer.due() is True
+    assert renewer.renew() is True
+
+    assert calls == ["r-db"]
+    assert (_xai_value(db)["access"], _xai_value(db)["refresh"]) == (new_access, "r-new")
 
 
 class TestUpdateOauthValue:
