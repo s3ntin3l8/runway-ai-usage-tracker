@@ -36,7 +36,6 @@ import hashlib
 import hmac
 import json
 import time
-from dataclasses import dataclass
 from typing import Any
 
 # Bumped when the token format changes in a backwards-incompatible way.
@@ -49,26 +48,8 @@ class CredentialTokenError(ValueError):
     """Raised when a credential token is malformed, expired, or unverifiable."""
 
 
-@dataclass(frozen=True)
-class CredentialTokenClaims:
-    """Decoded claim set carried by a credential token."""
-
-    provider_id: str
-    account_id: str
-    exp: int  # unix epoch seconds
-    version: int
-
-    def is_expired(self, *, now: float | None = None) -> bool:
-        return (now if now is not None else time.time()) >= self.exp
-
-
 def _b64url_encode(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
-
-
-def _b64url_decode(s: str) -> bytes:
-    padding = "=" * (-len(s) % 4)
-    return base64.urlsafe_b64decode((s + padding).encode("ascii"))
 
 
 def issue_credential_token(
@@ -117,80 +98,3 @@ def issue_credential_token(
     signature = hmac.new(secret.encode("utf-8"), payload_bytes, hashlib.sha256).hexdigest()
     encoded_payload = _b64url_encode(payload_bytes)
     return f"{encoded_payload}.{signature}"
-
-
-def verify_credential_token(
-    secret: str,
-    token: str,
-    *,
-    now: float | None = None,
-) -> CredentialTokenClaims:
-    """Verify a token's HMAC signature and return its claims.
-
-    Args:
-        secret: HMAC secret. Must match what the issuer used.
-        token: The compact ``base64url(json_payload).hex_hmac`` string.
-        now: Override the current time. Tests use this to verify tokens
-            that *should* be expired.
-
-    Returns:
-        The decoded :class:`CredentialTokenClaims`.
-
-    Raises:
-        CredentialTokenError: When the token is malformed, has an
-            unknown version, fails HMAC verification, or is expired.
-    """
-    if not token or not isinstance(token, str):
-        raise CredentialTokenError("token is required and must be a string")
-    if "." not in token:
-        raise CredentialTokenError("token is malformed (missing separator)")
-    encoded_payload, _, provided_signature = token.rpartition(".")
-    if not encoded_payload or not provided_signature:
-        raise CredentialTokenError("token is malformed (empty payload or signature)")
-    # Tokens are ASCII on the wire. Reject non-ASCII up front so we don't
-    # feed ``str`` into ``hmac.compare_digest`` (which raises ``TypeError``
-    # rather than returning False, leaking 500s where callers expect
-    # ``CredentialTokenError``).
-    try:
-        provided_signature.encode("ascii")
-        encoded_payload.encode("ascii")
-        secret.encode("ascii")
-    except UnicodeEncodeError as exc:
-        raise CredentialTokenError("token contains non-ASCII characters") from exc
-
-    try:
-        payload_bytes = _b64url_decode(encoded_payload)
-    except Exception as exc:
-        raise CredentialTokenError(f"token payload is not valid base64url: {exc}") from exc
-
-    try:
-        payload = json.loads(payload_bytes)
-    except Exception as exc:
-        raise CredentialTokenError(f"token payload is not valid JSON: {exc}") from exc
-
-    expected_signature = hmac.new(secret.encode("utf-8"), payload_bytes, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(provided_signature, expected_signature):
-        raise CredentialTokenError("token signature mismatch")
-
-    version = payload.get("v")
-    provider_id = payload.get("pid")
-    account_id = payload.get("aid")
-    exp = payload.get("exp")
-    if version != TOKEN_VERSION:
-        raise CredentialTokenError(
-            f"token version {version!r} not supported (expected {TOKEN_VERSION})"
-        )
-    if not isinstance(provider_id, str) or not isinstance(account_id, str):
-        raise CredentialTokenError("token missing provider_id or account_id")
-    if not isinstance(exp, int):
-        raise CredentialTokenError("token missing integer exp")
-
-    claims = CredentialTokenClaims(
-        provider_id=provider_id,
-        account_id=account_id,
-        exp=exp,
-        version=version,
-    )
-    if claims.is_expired(now=now):
-        raise CredentialTokenError("token expired")
-    return claims

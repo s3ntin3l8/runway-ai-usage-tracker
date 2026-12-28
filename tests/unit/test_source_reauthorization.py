@@ -54,7 +54,7 @@ def test_same_identity_gives_no_reauthorization_notice(env, tmp_path):
     assert row["state"].startswith("Authorized (checked ")
     assert row["state_reason"] is None
     assert report["reauthorization_count"] == 0
-    assert restarted.reauthorization_notice() is None
+    assert restarted.pending_reauthorization_notice() is None
 
 
 def test_changed_identity_marks_sources_reports_count_and_notifies_once_per_change(
@@ -139,7 +139,7 @@ def test_reauthorizing_records_new_identity_and_clears_notice(env, monkeypatch):
     assert controller.state("anthropic.claude-code") == "Limited"
     assert restarted.needs_reauthorization("anthropic.claude-code") is False
     assert restarted.reauthorization_count() == 0
-    assert restarted.reauthorization_notice() is None
+    assert restarted.pending_reauthorization_notice() is None
 
     saved = json.loads(state_path.read_text(encoding="utf-8"))
     assert saved["anthropic.claude-code"]["helper_identity"] == "cdhash-v2"
@@ -150,9 +150,9 @@ def test_reauthorizing_records_new_identity_and_clears_notice(env, monkeypatch):
     restarted = SourcePolicy(config)
     restarted.configure_state(state_path)
     monkeypatch.setattr(source_consent, "POLICY", restarted)
-    notice = restarted.reauthorization_notice()
-    assert notice is not None
-    assert "1 source needs re-authorization after the update" in notice
+    pending = restarted.pending_reauthorization_notice()
+    assert pending is not None
+    assert "1 source needs re-authorization after the update" in pending[0]
 
 
 def test_successful_read_refreshes_helper_identity_across_restart(env):
@@ -168,7 +168,7 @@ def test_successful_read_refreshes_helper_identity_across_restart(env):
     restarted_again.configure_state(state_path)
     assert restarted_again.needs_reauthorization("anthropic.claude-code") is False
     assert restarted_again.read_state("anthropic.claude-code").startswith("Authorized (checked ")
-    assert restarted_again.reauthorization_notice() is None
+    assert restarted_again.pending_reauthorization_notice() is None
 
 
 def test_failed_tray_notification_does_not_suppress_retry(env, monkeypatch):
@@ -282,7 +282,7 @@ def test_legacy_main_binary_identity_is_ignored_and_replaced_on_read(env, monkey
     restarted.configure_state(state_path)
     monkeypatch.setattr(source_consent, "POLICY", restarted)
     assert restarted.needs_reauthorization("anthropic.claude-code") is False
-    assert restarted.reauthorization_notice() is None
+    assert restarted.pending_reauthorization_notice() is None
 
     restarted.record_read(restarted.ticket("anthropic.claude-code"))
     saved = json.loads(state_path.read_text(encoding="utf-8"))["anthropic.claude-code"]
@@ -299,4 +299,4 @@ def test_unavailable_helper_identity_gives_no_notice(env, monkeypatch):
     restarted = SourcePolicy(config)
     restarted.configure_state(state_path)
     assert restarted.needs_reauthorization("anthropic.claude-code") is False
-    assert restarted.reauthorization_notice() is None
+    assert restarted.pending_reauthorization_notice() is None

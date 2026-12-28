@@ -72,29 +72,6 @@ class LimitCardBuilder:
             self._data["variant"] = variant
         return self
 
-    def set_variant(self, variant: str) -> "LimitCardBuilder":
-        self._data["variant"] = variant
-        return self
-
-    def set_account(
-        self,
-        account_id: str | None = None,
-        account_label: str | None = None,
-    ) -> "LimitCardBuilder":
-        if account_id is not None:
-            self._data["account_id"] = account_id
-        if account_label is not None:
-            self._data["account_label"] = account_label
-        return self
-
-    def set_model(self, model_id: str) -> "LimitCardBuilder":
-        self._data["model_id"] = model_id
-        return self
-
-    def set_sidecar(self, sidecar_id: str) -> "LimitCardBuilder":
-        self._data["sidecar_id"] = sidecar_id
-        return self
-
     # ─── Display fields ────────────────────────────────────────────────────────
 
     def set_health(self, health: str) -> "LimitCardBuilder":
@@ -107,22 +84,6 @@ class LimitCardBuilder:
             self._data["reset_at"] = reset_at
         return self
 
-    def set_usage(
-        self,
-        used_value: float,
-        limit_value: float,
-        unit_type: str,
-        currency: str | None = None,
-        is_unlimited: bool = False,
-    ) -> "LimitCardBuilder":
-        self._data["used_value"] = used_value
-        self._data["limit_value"] = limit_value
-        self._data["unit_type"] = unit_type
-        self._data["is_unlimited"] = is_unlimited
-        if currency is not None:
-            self._data["currency"] = currency
-        return self
-
     def set_pace(self, pace: str) -> "LimitCardBuilder":
         self._data["pace"] = pace
         return self
@@ -131,20 +92,8 @@ class LimitCardBuilder:
         self._data["detail"] = detail
         return self
 
-    def set_tier(self, tier: str) -> "LimitCardBuilder":
-        self._data["tier"] = tier
-        return self
-
     def set_source(self, data_source: str) -> "LimitCardBuilder":
         self._data["data_source"] = data_source
-        return self
-
-    def set_usage_url(self, usage_url: str) -> "LimitCardBuilder":
-        self._data["usage_url"] = usage_url
-        return self
-
-    def set_metadata(self, metadata: dict[str, Any]) -> "LimitCardBuilder":
-        self._data["metadata"] = metadata
         return self
 
     def set_error_type(self, error_type: str) -> "LimitCardBuilder":

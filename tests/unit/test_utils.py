@@ -13,7 +13,6 @@ from app.core.utils import (
     HealthCalculator,
     IdentityExtractor,
     PaceCalculator,
-    extract_token_regex,
     http_request_with_retry,
     human_delta,
     safe_write_json,
@@ -293,26 +292,6 @@ class TestHumanDelta:
         # Should not raise
         result = human_delta(naive)
         assert isinstance(result, str)
-
-
-# ─── extract_token_regex ──────────────────────────────────────────────────────
-
-
-class TestExtractTokenRegex:
-    def test_finds_token_after_prefix(self):
-        detail = "Bearer abc123 · more info"
-        result = extract_token_regex(detail, "Bearer")
-        assert result == "abc123"
-
-    def test_returns_none_if_prefix_not_found(self):
-        detail = "No token here"
-        result = extract_token_regex(detail, "Bearer")
-        assert result is None
-
-    def test_extracts_token_with_special_prefix(self):
-        detail = "sk-ant-api03: abcXYZ info"
-        result = extract_token_regex(detail, "sk-ant-api03:")
-        assert result == "abcXYZ"
 
 
 # ─── http_request_with_retry ─────────────────────────────────────────────────
