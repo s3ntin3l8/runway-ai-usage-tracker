@@ -27,10 +27,11 @@ from app.models.db import (
 )
 from app.models.schemas import SidecarDownloadsResponse
 from app.models.utc_datetime import iso_utc
-from app.services import audit_log
+from app.services import audit_log, source_controls
 from app.services.claude_cloud_setting import claude_cloud_collector_enabled
 from app.services.collector_manager import manager
 from app.services.credential_provider import CredentialProvider
+from app.services.fleet_registry import fleet_registry
 from app.services.sidecar_downloads import sidecar_downloads
 from app.services.sidecar_version_checker import is_update_available, sidecar_version_checker
 from app.services.source_probe import isolated_collector, probe_sources
@@ -352,7 +353,6 @@ async def force_collect(
     from app.core.cache import cache_clear
     from app.core.db import engine
     from app.models.db import LatestUsage, SidecarRegistry
-    from app.services.fleet_registry import fleet_registry
     from app.services.poller import poller
 
     try:
@@ -428,10 +428,15 @@ async def cleanup_database(
 ) -> dict[str, Any]:
     """Maintenance: cleanup stale usage records and inactive sidecars."""
     results = {}
+    removed_ids: list[str] = []
 
     try:
 
         def _cleanup_rows() -> None:
+            if body.remove_inactive_sidecars_days is not None:
+                # Device revocation reads before it writes: reserve the writer first.
+                source_controls.reserve_source_writes(session)
+
             # 1. Clear LatestUsage cache (Dashboard "ghost" cards)
             if body.clear_cache:
                 res = session.exec(delete(LatestUsage))
@@ -448,11 +453,20 @@ async def cleanup_database(
             # 4. Remove inactive sidecars
             if body.remove_inactive_sidecars_days is not None:
                 threshold = datetime.now(UTC) - timedelta(days=body.remove_inactive_sidecars_days)
-                stale_sidecars = SidecarRegistry.last_seen < threshold
-                res = session.exec(delete(SidecarRegistry).where(stale_sidecars))  # type: ignore[arg-type]
-                results["sidecars_removed"] = res.rowcount
+                stale_ids = session.exec(
+                    select(SidecarRegistry.sidecar_id).where(SidecarRegistry.last_seen < threshold)
+                ).all()
+                # One commit for all of them: a failure on any id removes none.
+                removed_ids.extend(
+                    sidecar_id
+                    for sidecar_id in stale_ids
+                    if fleet_registry.delete_sidecar(sidecar_id, session, commit=False)
+                )
+                results["sidecars_removed"] = len(removed_ids)
 
             session.commit()
+            for sidecar_id in removed_ids:
+                logger.info(f"Deleted sidecar from registry: '{scrub_log(sidecar_id)}'")
 
         await asyncio.to_thread(_cleanup_rows)
         operations = []  # the prune options are no-ops and change nothing

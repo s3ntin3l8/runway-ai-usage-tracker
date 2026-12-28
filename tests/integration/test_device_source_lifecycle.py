@@ -14,9 +14,10 @@ from app.core import config, db
 from app.core.db import get_session
 from app.core.encryption import EncryptionService
 from app.main import app
-from app.models.db import SidecarSourceContribution
+from app.models.db import SidecarDevice, SidecarRegistry, SidecarSourceContribution
 from app.services import sidecar_devices, source_controls
 from app.services.collector_manager import manager
+from app.services.credential_tags import CredentialTagRepo
 from app.services.token_cache import TokenCache
 from scripts.sidecar_pkg.source_catalog import catalog
 from scripts.sidecar_pkg.source_protocol import signed_headers
@@ -138,8 +139,6 @@ async def test_ingest_then_off_rejects_delayed_credentials_and_keeps_refresh_loc
 
 @pytest.mark.parametrize("platform", ["Linux", "Windows", "Darwin", None])
 def test_mixed_upload_keeps_files_and_platform_eligible_cookies(setup, platform):
-    from app.models.db import SidecarDevice
-
     client, session, local = setup
     device = session.get(SidecarDevice, local["device_id"])
     device.platform = platform
@@ -325,8 +324,6 @@ def test_configured_engine_can_write_after_durable_auth_receipt(tmp_path, monkey
 
 @pytest.mark.parametrize("reported", [False, True])
 def test_nonmac_cookie_lifecycle_keeps_mapping_and_rejects_replay_after_revoke(setup, reported):
-    from app.models.db import SidecarDevice
-
     client, session, local = setup
     device = session.get(SidecarDevice, local["device_id"])
     device.platform = "Linux"
@@ -394,8 +391,6 @@ def test_nonmac_cookie_lifecycle_keeps_mapping_and_rejects_replay_after_revoke(s
 def test_known_windows_credentials_keep_existing_collection_without_mac_consent(
     setup, platform, provider, origin
 ):
-    from app.models.db import SidecarDevice
-
     client, session, local = setup
     device = session.get(SidecarDevice, local["device_id"])
     device.platform = platform
@@ -554,3 +549,83 @@ async def test_windows_idle_heartbeat_keeps_source_freshness_separate_from_colle
     assert updated["report_stale"] is False
     assert updated["collection_health"] == "healthy"
     assert updated["last_collection_at"] == success.isoformat()
+
+
+def _pair_stale_device(client, session, local):
+    """Push one credential from the device, then age its registry row past any threshold."""
+    assert (
+        post(
+            client, local, "/api/v1/fleet/source-sync", "source-sync", {"sources": [report()]}
+        ).status_code
+        == 200
+    )
+    card = {
+        "provider_id": "anthropic",
+        "service_name": "Claude Code",
+        "remaining": "Token",
+        "unit": "oauth",
+        "metadata": {
+            "provider_id": "anthropic",
+            "credential_origin": "keychain:Claude Code-credentials",
+            "oauth_token": "synthetic-access",
+            "keychain_consent": {
+                key: report()[key] for key in ("source_id", "revision", "generation")
+            },
+        },
+    }
+    payload = {"provider": "synthetic-sidecar", "metrics": [card], "events": []}
+    assert post(client, local, "/api/v1/fleet/ingest", "ingest", payload).status_code == 200
+    registry = session.get(SidecarRegistry, sidecar_devices.registry_id(local["device_id"]))
+    registry.last_seen = datetime.now(UTC) - timedelta(days=100)
+    session.add(registry)
+    session.commit()
+    return payload
+
+
+def test_cleanup_of_inactive_sidecar_revokes_its_device(setup):
+    client, session, local = setup
+    payload = _pair_stale_device(client, session, local)
+    assert session.exec(select(SidecarSourceContribution)).one().payload_encrypted is not None
+
+    response = client.post(
+        "/api/v1/system/cleanup",
+        json={"clear_cache": False, "remove_inactive_sidecars_days": 90},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["results"]["sidecars_removed"] == 1
+    session.expire_all()
+    assert session.get(SidecarDevice, local["device_id"]).revoked
+    assert session.exec(select(SidecarSourceContribution)).one().payload_encrypted is None
+    assert post(client, local, "/api/v1/fleet/ingest", "ingest", payload).status_code == 401
+
+
+def test_cleanup_removes_no_sidecar_when_one_removal_fails(setup, monkeypatch):
+    client, session, local = setup
+    _pair_stale_device(client, session, local)
+    # Newer than the device row, so the device is removed before the failure.
+    last_seen = datetime.now(UTC) - timedelta(days=95)
+    session.add(SidecarRegistry(sidecar_id="zz-broken", last_seen=last_seen))
+    session.commit()
+    real = CredentialTagRepo.delete_for_sidecar
+    attempted = []
+
+    def fail_on_broken(session, *, sidecar_id):
+        attempted.append(sidecar_id)
+        if sidecar_id == "zz-broken":
+            raise RuntimeError("synthetic failure")
+        return real(session, sidecar_id=sidecar_id)
+
+    monkeypatch.setattr(CredentialTagRepo, "delete_for_sidecar", fail_on_broken)
+
+    response = client.post(
+        "/api/v1/system/cleanup",
+        json={"clear_cache": False, "remove_inactive_sidecars_days": 90},
+    )
+
+    assert response.status_code == 500
+    assert attempted == [sidecar_devices.registry_id(local["device_id"]), "zz-broken"]
+    session.expire_all()
+    assert len(session.exec(select(SidecarRegistry)).all()) == 2
+    assert not session.get(SidecarDevice, local["device_id"]).revoked
+    assert session.exec(select(SidecarSourceContribution)).one().payload_encrypted is not None
