@@ -19,6 +19,7 @@ from typing import Any
 
 from scripts.sidecar_pkg import transport as server_http
 from scripts.sidecar_pkg.offline_queue import _FacadeAttr, _sidecar_attr
+from scripts.sidecar_pkg.provider_events import _directory_identity, _route_side_calls
 
 os = _FacadeAttr("os")
 platform = _FacadeAttr("platform")
@@ -391,6 +392,8 @@ def run_collection(config: dict[str, Any], providers: list[str] | None = None) -
     all_metrics: list[dict[str, Any]] = []
     all_events: list[dict[str, Any]] = []
     all_session_names: list[dict[str, Any]] = []
+    # Set only when Claude Code logs are read per login directory.
+    claude_directories: list[tuple[str, str, set[str]]] = []
     from scripts.sidecar_pkg import session_names as _session_names
 
     _session_names.configure(_sidecar_attr("get_sidecar_dir")() / "session-names.json")
@@ -502,6 +505,7 @@ def run_collection(config: dict[str, Any], providers: list[str] | None = None) -
                 )
             )
             if _events_enabled and _watermark is not None and directory_scoped:
+                directories: list[tuple[str, str, set[str]]] = []
                 failures, provider_manifest_complete = _sidecar_attr("_extract_directory_events")(
                     provider_id,
                     _watermark,
@@ -509,10 +513,18 @@ def run_collection(config: dict[str, Any], providers: list[str] | None = None) -
                     server_account_tag_hints,
                     all_events,
                     blocked_origins_this_cycle,
+                    directories,
                 )
                 error_count += failures
                 if failures:
                     provider_cycle_complete = False
+                if directories:
+                    _sidecar_attr("_IDENTITY_REPORT")[provider_id] = _directory_identity(
+                        directories
+                    )
+                    if provider_id == "anthropic":
+                        claude_directories = directories
+                _sidecar_attr("_collect_session_names_for_provider")(provider_id, all_session_names)
             elif (
                 _events_enabled
                 and _watermark is not None
@@ -779,15 +791,21 @@ def run_collection(config: dict[str, Any], providers: list[str] | None = None) -
 
     # Claude Code's side calls (titles, summaries, ...) captured from its
     # OpenTelemetry events (#1365). They go out under the account this cycle
-    # resolved for the Claude logs; with no such account yet they stay queued.
+    # resolved for the Claude logs (per session when several login directories
+    # hold several accounts); with no such account yet they stay queued.
     claude_identity = _sidecar_attr("_IDENTITY_REPORT").get("anthropic")
     if _events_enabled and claude_identity:
         try:
             from scripts.sidecar_pkg.otel_receiver import get_receiver
 
-            all_events.extend(
-                get_receiver().drain(claude_identity["account_id"], claude_identity.get("source"))
+            account_id, account_source = (
+                claude_identity["account_id"],
+                claude_identity.get("source"),
             )
+            by_session: dict[str, tuple[str, str]] = {}
+            if claude_directories:
+                account_id, account_source, by_session = _route_side_calls(claude_directories)
+            all_events.extend(get_receiver().drain(account_id, account_source, by_session))
         except Exception:
             logging.debug("Telemetry events unavailable", exc_info=True)
 
