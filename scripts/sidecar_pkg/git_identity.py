@@ -22,6 +22,7 @@ import json
 import logging
 import ntpath
 import os
+import re
 import secrets
 import shutil
 import stat
@@ -29,6 +30,7 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 #: How long a git call may take. The probe runs inside a collection cycle, so
 #: it must not hold the cycle up.
@@ -46,6 +48,10 @@ _CACHE_LIMIT = 512
 _PERSIST_LIMIT = 4096
 
 _STATE_VERSION = 1
+
+#: A remote with a scheme, optionally behind a `<helper>::` prefix. A scheme has
+#: two characters or more, so a Windows drive letter never counts as one.
+_SCHEME_URL = re.compile(r"(?:[\w+.-]+::)?(?P<url>[A-Za-z][A-Za-z0-9+.-]+://.*)", re.DOTALL)
 
 _cache: dict[str, str | None] = {}
 
@@ -115,21 +121,29 @@ def repo_name_from_url(url: str | None) -> str | None:
     `ssh://git@host/owner/repo` → `repo`
 
     The host, the owner and any credentials in the URL are dropped here and
-    never returned.
+    never returned. A URL with a scheme names the repository in its path only:
+    with no path, a name containing `@` (what is left of an unescaped password)
+    or a URL that cannot be parsed, the answer is None.
     """
     if not url:
         return None
-    candidate = url.strip()
-    if not candidate:
-        return None
+    candidate = url.strip().replace("\\", "/")
+    match = _SCHEME_URL.fullmatch(candidate)
+    if match:
+        try:
+            candidate = urlsplit(match["url"]).path
+        except ValueError:
+            return None
     # A trailing "/" and the conventional ".git" suffix are not part of the name.
     candidate = candidate.rstrip("/")
     if candidate.lower().endswith(".git"):
         candidate = candidate[: -len(".git")]
-    segments = candidate.replace("\\", "/").split("/")
-    # The scp-like form keeps the owner behind a ":" — take what follows it.
-    last = segments[-1] if segments else ""
-    if ":" in last:
+    last = candidate.split("/")[-1]
+    if match:
+        if "@" in last:
+            return None
+    elif ":" in last:
+        # The scp-like form keeps the host before a ":" — take what follows it.
         last = last.rsplit(":", 1)[-1]
     return _sanitize(last)
 
