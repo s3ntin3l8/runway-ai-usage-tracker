@@ -394,6 +394,17 @@ def test_apply_drops_the_rollup_of_an_account_emptied_by_a_collision():
     assert windows == []  # both seeded windows lost their only event
 
 
+def test_apply_counts_a_collision_loser_account_that_keeps_an_event_once():
+    session = _session()
+    _event(session, event_id="1", account_id="home", tokens_input=500)
+    _event(session, event_id="1", account_id="work", provider_id="xai")
+    _event(session, event_id="2", account_id="work", provider_id="xai")
+
+    result = apply_legacy_retag(session, "opencode-xai")
+
+    assert result.rollups_rebuilt_pairs == 2  # xai/home and xai/work, each once
+
+
 def test_apply_rebuilds_rollups_and_windows_when_the_first_rebuild_raises(monkeypatch):
     session = _session()
     # xai/work loses one of two events, xai/solo its only one.
