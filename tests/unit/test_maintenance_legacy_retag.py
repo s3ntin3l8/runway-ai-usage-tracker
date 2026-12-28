@@ -13,12 +13,15 @@ import pytest
 from sqlmodel import Session, SQLModel, create_engine, select
 from sqlmodel.pool import StaticPool
 
-from app.models.db import LatestUsage, QuotaSnapshot, UsageEvent, UsagePeriodRollup
+from app.models.db import LatestUsage, QuotaSnapshot, UsageEvent, UsagePeriodRollup, UsageWindow
+from app.services.maintenance import legacy_retag
 from app.services.maintenance.legacy_retag import (
     apply_legacy_retag,
     pick_winner,
     plan_legacy_retag,
 )
+from app.services.period_rollups import rebuild_rollups_for_pairs
+from app.services.window_closer import close_window
 
 
 def _session() -> Session:
@@ -344,3 +347,102 @@ def test_apply_handles_multiple_events_with_mixed_collisions():
     assert set(rows) == {"1", "2"}
     assert all(r.provider_id == "xai" for r in rows.values())
     assert rows["2"].tokens_input == 99999
+
+
+def _seed_derived(session: Session, *pairs: tuple[str, str]) -> None:
+    rebuild_rollups_for_pairs(session, set(pairs))
+    for provider_id, account_id in pairs:
+        close_window(
+            session,
+            provider_id=provider_id,
+            account_id=account_id,
+            window_type="daily",
+            window_start=datetime(2026, 9, 26, tzinfo=UTC),
+            window_end=datetime(2026, 9, 27, tzinfo=UTC),
+        )
+    session.commit()
+
+
+def _lifetime_and_windows(session: Session) -> tuple[list, list]:
+    rollups = session.exec(
+        select(UsagePeriodRollup).where(
+            UsagePeriodRollup.period_type == "lifetime",
+            UsagePeriodRollup.model_id == "",
+            UsagePeriodRollup.sidecar_id == "",
+        )
+    ).all()
+    windows = session.exec(
+        select(UsageWindow).where(UsageWindow.model_id == "", UsageWindow.sidecar_id == "")
+    ).all()
+    return (
+        sorted((r.provider_id, r.account_id, r.msgs) for r in rollups),
+        sorted((w.provider_id, w.account_id, w.msgs) for w in windows),
+    )
+
+
+def test_apply_drops_the_rollup_of_an_account_emptied_by_a_collision():
+    session = _session()
+    _event(session, event_id="1", account_id="home", tokens_input=500)
+    _event(session, event_id="1", account_id="work", provider_id="xai")
+    _seed_derived(session, ("opencode-xai", "home"), ("xai", "work"))
+
+    result = apply_legacy_retag(session, "opencode-xai")
+
+    assert result.rollups_rebuilt_pairs == 2  # xai/home and the emptied xai/work
+    rollups, windows = _lifetime_and_windows(session)
+    assert rollups == [("xai", "home", 1)]
+    assert windows == []  # both seeded windows lost their only event
+
+
+def test_apply_counts_a_collision_loser_account_that_keeps_an_event_once():
+    session = _session()
+    _event(session, event_id="1", account_id="home", tokens_input=500)
+    _event(session, event_id="1", account_id="work", provider_id="xai")
+    _event(session, event_id="2", account_id="work", provider_id="xai")
+
+    result = apply_legacy_retag(session, "opencode-xai")
+
+    assert result.rollups_rebuilt_pairs == 2  # xai/home and xai/work, each once
+
+
+def test_apply_rebuilds_rollups_and_windows_when_the_first_rebuild_raises(monkeypatch):
+    session = _session()
+    # xai/work loses one of two events, xai/solo its only one.
+    _event(session, event_id="1", account_id="home", tokens_input=500)
+    _event(session, event_id="1", account_id="work", provider_id="xai")
+    _event(session, event_id="2", account_id="work", provider_id="xai")
+    _event(session, event_id="3", account_id="home")
+    _event(session, event_id="4", account_id="solo", provider_id="xai")
+    _event(session, event_id="4", account_id="home", tokens_input=500)
+    _seed_derived(session, ("opencode-xai", "home"), ("xai", "work"), ("xai", "solo"))
+
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(legacy_retag, "rebuild_rollups_for_providers", _boom)
+
+    with pytest.raises(RuntimeError, match="database is locked"):
+        apply_legacy_retag(session, "opencode-xai")
+
+    rollups, windows = _lifetime_and_windows(session)
+    assert rollups == [("xai", "home", 3), ("xai", "work", 1)]
+    assert windows == [("xai", "work", 1)]
+
+
+def test_apply_keeps_the_original_error_when_the_best_effort_rebuild_also_raises(monkeypatch):
+    session = _session()
+    _event(session, event_id="1")
+
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("database is locked")
+
+    def _fallback_boom(*_args, **_kwargs):
+        raise RuntimeError("fallback failed")
+
+    monkeypatch.setattr(legacy_retag, "rebuild_rollups_for_providers", _boom)
+    monkeypatch.setattr(
+        "app.services.maintenance.rebuild.rebuild_rollups_for_pairs", _fallback_boom
+    )
+
+    with pytest.raises(RuntimeError, match="database is locked"):
+        apply_legacy_retag(session, "opencode-xai")

@@ -22,8 +22,12 @@ from sqlmodel import Session, col, select
 from app.models.db import LatestUsage, QuotaSnapshot, UsageEvent, UsagePeriodRollup
 from app.services.maintenance.chunked_sql import chunked_delete, chunked_update
 from app.services.maintenance.legacy_providers import LEGACY_PROVIDER_MAP
+from app.services.maintenance.rebuild import rebuild_pairs_best_effort
 from app.services.maintenance.recost import legacy_reported_cost_sql
-from app.services.maintenance.rollups import rebuild_rollups_for_providers
+from app.services.maintenance.rollups import (
+    rebuild_rollups_for_pairs,
+    rebuild_rollups_for_providers,
+)
 from app.services.maintenance.windows import rebuild_windows_for_providers
 
 _COLLISION_BATCH = 500
@@ -129,77 +133,109 @@ def apply_legacy_retag(session: Session, legacy_provider_id: str) -> RetagResult
     canonical = _canonical_for(legacy_provider_id)
     result = RetagResult(canonical_provider_id=canonical)
 
-    collision_ids = sorted(_collision_event_ids(session, legacy_provider_id, canonical))
-    for start in range(0, len(collision_ids), _COLLISION_BATCH):
-        batch = collision_ids[start : start + _COLLISION_BATCH]
-        legacy_rows = {
-            ev.event_id: ev
-            for ev in session.exec(
-                select(UsageEvent).where(
-                    col(UsageEvent.provider_id) == legacy_provider_id,
-                    col(UsageEvent.event_id).in_(batch),
+    # Listed before any write: after a partial failure the retagged events no
+    # longer say which legacy account they came from.
+    legacy_accounts = session.exec(
+        select(UsageEvent.account_id)
+        .where(col(UsageEvent.provider_id) == legacy_provider_id)
+        .distinct()
+    ).all()
+    affected_pairs = {(p, a) for p in (legacy_provider_id, canonical) for a in legacy_accounts}
+    emptied_pairs: set[tuple[str, str]] = set()
+
+    done = False
+    try:
+        collision_ids = sorted(_collision_event_ids(session, legacy_provider_id, canonical))
+        for start in range(0, len(collision_ids), _COLLISION_BATCH):
+            batch = collision_ids[start : start + _COLLISION_BATCH]
+            legacy_rows = {
+                ev.event_id: ev
+                for ev in session.exec(
+                    select(UsageEvent).where(
+                        col(UsageEvent.provider_id) == legacy_provider_id,
+                        col(UsageEvent.event_id).in_(batch),
+                    )
                 )
-            )
-        }
-        canonical_rows = {
-            ev.event_id: ev
-            for ev in session.exec(
-                select(UsageEvent).where(
-                    col(UsageEvent.provider_id) == canonical,
-                    col(UsageEvent.event_id).in_(batch),
+            }
+            canonical_rows = {
+                ev.event_id: ev
+                for ev in session.exec(
+                    select(UsageEvent).where(
+                        col(UsageEvent.provider_id) == canonical,
+                        col(UsageEvent.event_id).in_(batch),
+                    )
                 )
-            )
-        }
-        for event_id in batch:
-            legacy_row = legacy_rows.get(event_id)
-            canonical_row = canonical_rows.get(event_id)
-            if legacy_row is None or canonical_row is None:
-                continue  # raced away between the plan query and here — skip, next scan picks it up
-            _winner, loser = pick_winner(legacy_row, canonical_row)
-            session.delete(loser)
-            result.collisions_resolved += 1
+            }
+            for event_id in batch:
+                legacy_row = legacy_rows.get(event_id)
+                canonical_row = canonical_rows.get(event_id)
+                if legacy_row is None or canonical_row is None:
+                    continue  # raced away between the plan query and here — skip, next scan picks it up
+                _winner, loser = pick_winner(legacy_row, canonical_row)
+                emptied_pairs.add((loser.provider_id, loser.account_id))
+                session.delete(loser)
+                result.collisions_resolved += 1
+            session.commit()
+            session.expunge_all()
+
+        # Every remaining legacy-provider row (survivors of a collision, plus
+        # every row that never collided) retags onto the canonical provider_id.
+        # A legacy id is always OpenCode-sourced, so a cost_usd with no stored
+        # estimate is the source-reported subscription amount, exactly like the
+        # provider-prefix check `recost_events`/`resolve_event_cost` use to
+        # recognize a reported cost — but that check is keyed on the *current*
+        # provider_id, so it stops recognizing this event the moment it's retagged.
+        # Backfill cost_reported_usd here so that recognition survives the rename.
+        result.retagged = chunked_update(
+            session,
+            UsageEvent,
+            [col(UsageEvent.provider_id) == legacy_provider_id],
+            {
+                "provider_id": canonical,
+                "cost_reported_usd": legacy_reported_cost_sql(),
+            },
+        )
+
+        # The legacy id's own dashboard card/history no longer applies — the
+        # canonical provider's card is authoritative going forward.
+        result.latest_usage_dropped = chunked_delete(
+            session, LatestUsage, [col(LatestUsage.provider_id) == legacy_provider_id]
+        )
+        result.quota_snapshots_dropped = chunked_delete(
+            session, QuotaSnapshot, [col(QuotaSnapshot.provider_id) == legacy_provider_id]
+        )
+
+        # rebuild_rollups_for_providers derives its pair list from usage_events,
+        # which no longer carries the legacy id after the update above — purge
+        # the legacy id's own rollup rows explicitly or they linger as
+        # rollup_drift orphans. Done before the rebuild so a hypothetical
+        # surviving legacy event still gets correct rows recreated by it.
+        result.rollups_legacy_purged = chunked_delete(
+            session, UsagePeriodRollup, [col(UsagePeriodRollup.provider_id) == legacy_provider_id]
+        )
+
+        touched = [legacy_provider_id, canonical]
+        result.rollups_rebuilt_pairs = rebuild_rollups_for_providers(session, touched)
+        # That lists pairs from usage_events, so it misses an account whose only
+        # event was a collision loser.
+        rebuild_rollups_for_pairs(session, emptied_pairs)
         session.commit()
-        session.expunge_all()
-
-    # Every remaining legacy-provider row (survivors of a collision, plus
-    # every row that never collided) retags onto the canonical provider_id.
-    # A legacy id is always OpenCode-sourced, so a cost_usd with no stored
-    # estimate is the source-reported subscription amount, exactly like the
-    # provider-prefix check `recost_events`/`resolve_event_cost` use to
-    # recognize a reported cost — but that check is keyed on the *current*
-    # provider_id, so it stops recognizing this event the moment it's retagged.
-    # Backfill cost_reported_usd here so that recognition survives the rename.
-    result.retagged = chunked_update(
-        session,
-        UsageEvent,
-        [col(UsageEvent.provider_id) == legacy_provider_id],
-        {
-            "provider_id": canonical,
-            "cost_reported_usd": legacy_reported_cost_sql(),
-        },
-    )
-
-    # The legacy id's own dashboard card/history no longer applies — the
-    # canonical provider's card is authoritative going forward.
-    result.latest_usage_dropped = chunked_delete(
-        session, LatestUsage, [col(LatestUsage.provider_id) == legacy_provider_id]
-    )
-    result.quota_snapshots_dropped = chunked_delete(
-        session, QuotaSnapshot, [col(QuotaSnapshot.provider_id) == legacy_provider_id]
-    )
-
-    # rebuild_rollups_for_providers derives its pair list from usage_events,
-    # which no longer carries the legacy id after the update above — purge
-    # the legacy id's own rollup rows explicitly or they linger as
-    # rollup_drift orphans. Done before the rebuild so a hypothetical
-    # surviving legacy event still gets correct rows recreated by it.
-    result.rollups_legacy_purged = chunked_delete(
-        session, UsagePeriodRollup, [col(UsagePeriodRollup.provider_id) == legacy_provider_id]
-    )
-
-    touched = [legacy_provider_id, canonical]
-    result.rollups_rebuilt_pairs = rebuild_rollups_for_providers(session, touched)
-    session.commit()
-    result.windows_rebuilt = rebuild_windows_for_providers(session, touched)
+        still_listed = set(
+            session.exec(
+                select(UsageEvent.provider_id, UsageEvent.account_id)
+                .where(col(UsageEvent.provider_id) == canonical, col(UsageEvent.kind) == "message")
+                .distinct()
+            ).all()
+        )
+        result.rollups_rebuilt_pairs += len(
+            {pair for pair in emptied_pairs if pair[0] == canonical} - still_listed
+        )
+        result.windows_rebuilt = rebuild_windows_for_providers(session, touched)
+        done = True
+    finally:
+        if not done:
+            rebuild_pairs_best_effort(
+                session, affected_pairs | emptied_pairs, action_desc="legacy retag"
+            )
 
     return result

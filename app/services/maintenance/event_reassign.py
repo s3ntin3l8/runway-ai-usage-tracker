@@ -22,6 +22,7 @@ from sqlmodel import Session, col, select
 
 from app.models.db import UsageEvent
 from app.services.maintenance.chunked_sql import chunked_update
+from app.services.maintenance.rebuild import rebuild_pairs_best_effort
 from app.services.maintenance.windows import rebuild_windows_overlapping
 from app.services.period_rollups import rebuild_rollups_for_pairs
 
@@ -119,23 +120,32 @@ def apply_reassign_default(
     if plan.count == 0:
         return ReassignResult()
 
-    chunked_update(
-        session,
-        UsageEvent,
-        _where(provider_id, source, event_ids),
-        {"account_id": target, "attribution_source": "tag"},
-    )
+    pairs = {(provider_id, source), (provider_id, target)}
+    done = False
+    try:
+        chunked_update(
+            session,
+            UsageEvent,
+            _where(provider_id, source, event_ids),
+            {"account_id": target, "attribution_source": "tag"},
+        )
 
-    rebuild_rollups_for_pairs(session, {(provider_id, source), (provider_id, target)})
-    session.commit()
+        rebuild_rollups_for_pairs(session, pairs)
+        session.commit()
 
-    windows_rebuilt = rebuild_windows_overlapping(
-        session,
-        provider_id=provider_id,
-        account_ids=[source, target],
-        ts_min=plan.ts_min,  # type: ignore[arg-type]
-        ts_max=plan.ts_max,  # type: ignore[arg-type]
-    )
+        windows_rebuilt = rebuild_windows_overlapping(
+            session,
+            provider_id=provider_id,
+            account_ids=[source, target],
+            ts_min=plan.ts_min,  # type: ignore[arg-type]
+            ts_max=plan.ts_max,  # type: ignore[arg-type]
+        )
+        done = True
+    finally:
+        if not done:
+            # Committed batches stay moved, and a rerun finds nothing left
+            # under `source`, so the derived tables must be rebuilt now.
+            rebuild_pairs_best_effort(session, pairs, action_desc="account reassign")
 
     return ReassignResult(
         moved=plan.count,
