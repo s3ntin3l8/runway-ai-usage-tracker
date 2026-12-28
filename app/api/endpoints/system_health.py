@@ -30,6 +30,7 @@ from app.models.utc_datetime import iso_utc
 from app.services import audit_log
 from app.services.claude_cloud_setting import claude_cloud_collector_enabled
 from app.services.collector_manager import manager
+from app.services.collectors.base import BaseCollector
 from app.services.credential_provider import CredentialProvider
 from app.services.sidecar_downloads import sidecar_downloads
 from app.services.sidecar_version_checker import is_update_available, sidecar_version_checker
@@ -645,7 +646,9 @@ async def get_raw_provider_data(
             strategy_results["_legacy"] = {
                 "label": f"{provider_id} (legacy)",
                 "kind": "primary",
-                "status": "error" if collect_errors else "success",
+                "status": "skipped"
+                if isinstance(collector, BaseCollector) and collector.all_strategies_disabled()
+                else ("error" if collect_errors else "success"),
                 "cards_returned": active_strategy_card_count,
                 "cards_summary": [
                     {

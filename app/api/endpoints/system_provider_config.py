@@ -125,8 +125,12 @@ def _supported_saved_strategies(
 ) -> list[dict] | None:
     if saved is None:
         return None
+    if not saved:
+        # "All disabled" spelled out, so the settings form still lists each toggle.
+        return [{**entry, "enabled": False} for entry in supported]
     allowed = {entry.get("id") for entry in supported}
-    return [entry for entry in saved if entry.get("id") in allowed]
+    # Nothing supported left means the collector runs its defaults, not "all disabled".
+    return [entry for entry in saved if entry.get("id") in allowed] or None
 
 
 @router.get("/provider-configs", dependencies=[Depends(require_admin_key)])

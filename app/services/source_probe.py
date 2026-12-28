@@ -25,6 +25,7 @@ import httpx
 
 from app.core.log_redaction import redact_secrets
 from app.core.utils import scrub_log
+from app.services.collectors.base import BaseCollector
 from app.services.probe_mode import probing
 from app.services.source_outcome import source_outcome
 from app.services.token_cache import token_cache
@@ -47,7 +48,7 @@ def isolated_collector(template: Any) -> Any:
     if hasattr(template, "credential_account_id"):
         clone.credential_account_id = template.credential_account_id
     user_strategies = getattr(template, "user_strategies", None)
-    if user_strategies:
+    if user_strategies is not None:
         # A copy, so nothing a collector does to its strategies mid-collect reaches the live one.
         clone.apply_strategy_config(copy.deepcopy(user_strategies))
     return clone
@@ -95,6 +96,9 @@ async def _probe_one(
         return _skipped(candidate, "waiting_on_machine")
 
     collector = isolated_collector(template)
+    if isinstance(collector, BaseCollector) and collector.all_strategies_disabled():
+        # A probe would make no request, so it has nothing to say about the source.
+        return _skipped(candidate, "disabled")
     # No server-side refresh from a probe: a refresh would rotate a refresh token (or write a
     # fresh one into the cache) as a side effect of "just looking".
     collector.REFRESHABLE = False

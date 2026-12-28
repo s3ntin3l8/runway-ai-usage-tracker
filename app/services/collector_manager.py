@@ -343,7 +343,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                         # the default source slot.
                         collector_instance.credential_account_id = "default"
                     # Apply user strategy ordering/toggles if configured
-                    if db_cfg and db_cfg.strategies:
+                    if db_cfg and db_cfg.strategies is not None:
                         collector_instance.apply_strategy_config(db_cfg.strategies)
                     self.smart_collectors[key] = SmartCollector(
                         collector=collector_instance,
@@ -387,11 +387,16 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                     self.smart_collectors.pop(key, None)
                     continue
                 active_keys.add(key)
+                # The verifier calls upstream too, so the provider's toggles bind it
+                default_cfg = db_configs.get(p_id, {}).get("default")
+                strategies = default_cfg.strategies if default_cfg else None
                 if key in self.smart_collectors:
+                    self.smart_collectors[key].collector.apply_strategy_config(strategies)
                     continue
                 full_name = f"{name} (identity pending)"
                 collector_instance = cls(account_id="default")
                 collector_instance.credential_account_id = "default"
+                collector_instance.apply_strategy_config(strategies)
                 self.smart_collectors[key] = SmartCollector(
                     collector=collector_instance,
                     collector_name=full_name,
@@ -466,7 +471,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                         logger.info(f"Spawning dynamic collector for {p_id} account {acc_id}")
                         collector_instance = cls(account_id=acc_id, account_label=final_label)
                         # Apply user strategy ordering/toggles if configured
-                        if db_cfg and db_cfg.strategies:
+                        if db_cfg and db_cfg.strategies is not None:
                             collector_instance.apply_strategy_config(db_cfg.strategies)
                         self.smart_collectors[key] = SmartCollector(
                             collector=collector_instance,
@@ -679,6 +684,10 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
         self, key: str, client: httpx.AsyncClient
     ) -> list[dict[str, Any]]:
         """Run a single collector with semaphore/timeout protection."""
+        smart = self.smart_collectors[key]
+        if isinstance(smart, SmartCollector) and smart.skip_if_disabled():
+            # No source is tried and no credential health is recorded.
+            return []
         health_updates: dict[str, str] = {}
         async with self._semaphore:
             collector = self.smart_collectors[key].collector

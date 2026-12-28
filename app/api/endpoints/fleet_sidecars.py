@@ -578,7 +578,7 @@ def get_fleet_config(
         # subsequent rows only overwrite when enabled (matches the original
         # endpoint's behavior; the per-account `accounts` array above
         # exposes strategies without ambiguity).
-        if row.strategies and row.enabled:
+        if row.strategies is not None and row.enabled:
             provider_cfg["strategies"] = row.strategies
 
     from app.services.collector_manager import collector_manager

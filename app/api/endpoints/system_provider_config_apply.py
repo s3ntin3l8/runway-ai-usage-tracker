@@ -261,10 +261,12 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
             body.poll_interval_seconds if body.poll_interval_seconds > 0 else None
         )
     if body.collection_strategies is not None:
-        # None list = reset to defaults; empty list = no strategies (disabled all)
+        # None list = leave as is; empty list = every strategy disabled. A list naming
+        # nothing this provider supports says nothing: back to the defaults (NULL).
         supported = {entry.get("id") for entry in manager.get_supported_strategies(provider_id)}
         normalized = [entry for entry in body.collection_strategies if entry.get("id") in supported]
-        row.strategies = normalized if normalized else None
+        disable_all = bool(supported) and not body.collection_strategies
+        row.strategies = normalized if normalized or disable_all else None
     if body.opencode_workspace_id is not None and provider_id == "opencode":
         row.opencode_workspace_id = body.opencode_workspace_id.strip() or None
     if body.billing_type is not None:
