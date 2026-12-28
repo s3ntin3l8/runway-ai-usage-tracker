@@ -53,6 +53,13 @@ per slice and emits only positive deltas. Event id:
 hermes|<profile>|<session_id>|<model>|<task>|c<api_call_count>s<emission_seq>
 ```
 
+(`<task>` is `main` when the row has none.) Each billing route counts its calls on its own, so when
+a profile's session, model and task has more than one route (in `session_model_usage` or already in
+the watermark), the id gets a suffix:
+`|r<12 hex>`, a truncated SHA-256 of the billing provider, base URL and mode. It is hashed because a
+base URL can carry secrets. With a single route there is no suffix, and an id that is already
+pending is resent unchanged when a second route appears.
+
 ### Session names
 
 `parse_hermes_session_names` reads `sessions.title` (never a message) for sessions that have usage rows and

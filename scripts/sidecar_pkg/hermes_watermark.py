@@ -17,6 +17,8 @@ import logging
 import os
 import platform
 import sqlite3
+from collections import Counter
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -452,6 +454,38 @@ def _hermes_slice_suffix(
         f"{profile_name}|{session_id}|{model or 'unknown'}|{billing_provider or ''}"
         f"|{billing_base_url or ''}|{billing_mode or ''}|{task or ''}"
     )
+
+
+def _route_group(slice_key: str) -> tuple[str, str, str, str]:
+    """(profile, session, model, task) of a slice suffix: all of it but the billing route."""
+    parts = slice_key.split("|")
+    return (parts[0], parts[1], parts[2], parts[-1])
+
+
+def _multi_route_groups(
+    conn: sqlite3.Connection, profile_name: str, marked_slices: Iterable[str]
+) -> set[tuple[str, str, str, str]]:
+    """The :func:`_route_group` values that have more than one billing route.
+
+    A route counts when its row is in the database or its mark is still in the
+    watermark, so that a route whose row is gone keeps the others apart from
+    the ids it was sent under. Raises when the rows cannot be listed.
+    """
+    slices = set(marked_slices)
+    for row in iter_cursor(conn.execute(_LIVE_SLICE_QUERY)):
+        slices.add(
+            _hermes_slice_suffix(
+                profile_name,
+                row["session_id"],
+                row["model"],
+                row["billing_provider"],
+                row["billing_base_url"],
+                row["billing_mode"],
+                row["task"],
+            )
+        )
+    routes = Counter(_route_group(slice_key) for slice_key in slices)
+    return {group for group, count in routes.items() if count > 1}
 
 
 def _live_slice_suffixes(conn: sqlite3.Connection, profile_name: str) -> set[str] | None:

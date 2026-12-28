@@ -126,7 +126,9 @@ from scripts.sidecar_pkg.hermes_watermark import (
     _live_slice_suffixes,
     _load_hermes_watermark,
     _migrate_legacy_watermark,
+    _multi_route_groups,
     _prune_stale_watermark_slices,
+    _route_group,
     _split_legacy_watermark_key,
 )
 
@@ -230,12 +232,21 @@ def parse_hermes_events(
             conn.row_factory = sqlite3.Row
             try:
                 cur = conn.cursor()
+                # One snapshot for the route listing and the usage rows: a route
+                # that appeared between the two would go unnoticed.
+                cur.execute("BEGIN")
                 # Check whether session_model_usage table exists
                 tbl_check = cur.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name='session_model_usage'"
                 ).fetchone()
                 if not tbl_check:
                     continue
+
+                multi_route = _multi_route_groups(
+                    conn,
+                    profile_name,
+                    [key for slices in watermark_state.get(db_key, {}).values() for key in slices],
+                )
 
                 query = """
                     SELECT
@@ -370,6 +381,11 @@ def parse_hermes_events(
                         emission_seq = int(prev.get("emission_seq", 0)) + 1
                         task_slug = task if task else "main"
                         event_id = f"hermes|{profile_name}|{session_id}|{model}|{task_slug}|c{curr_calls}s{emission_seq}"
+                        # Each billing route counts its calls on its own, so two can
+                        # reach the same numbers. Hashed: a base URL can carry secrets.
+                        if _route_group(slice_key) in multi_route:
+                            route = json.dumps([billing_provider, billing_base_url, billing_mode])
+                            event_id += f"|r{hashlib.sha256(route.encode()).hexdigest()[:12]}"
                         # The watermark moves monotonically.
                         reached = {
                             "input_tokens": max(curr_in, prev_in),
