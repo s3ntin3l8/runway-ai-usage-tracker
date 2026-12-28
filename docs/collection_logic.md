@@ -83,6 +83,10 @@ There is no global ranking of `api` over `web` over `local`; the declaration
 order within one collector is the priority. A strategy returns a list of card
 dicts, or a list holding one error card.
 
+A user can switch strategies off per account. A stored `NULL` means the
+defaults; an empty list, or one that switches every strategy off, means collect
+nothing: no request is made, the outcome is `skipped`, and existing cards stay.
+
 `BaseCollector.collect()` runs two phases:
 
 1. **Primary.** Run the primary strategies in order; the first success wins. If

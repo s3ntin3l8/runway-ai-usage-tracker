@@ -125,6 +125,24 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
         return now < self._sync_retry_at or now - self.last_sync_time < 60.0
 
     @staticmethod
+    def _verifier_strategies(collector_cls: Any, accounts: dict[str, Any]) -> list[dict] | None:
+        """Strategy toggles that bind a provider's identity-verification run.
+
+        The ``default`` row decides. Without one (account-keyed configs) a pending
+        source belongs to no known account, so only all active rows having every
+        strategy disabled stops the run.
+        """
+        if "default" in accounts:
+            return accounts["default"].strategies
+        probe = collector_cls(account_id="default")
+        active = [cfg for cfg in accounts.values() if cfg.enabled and not cfg.archived]
+        for cfg in active:
+            probe.apply_strategy_config(cfg.strategies)
+            if not probe.all_strategies_disabled():
+                return None
+        return [] if active else None
+
+    @staticmethod
     def _load_provider_config_snapshot() -> tuple[dict[str, dict[str, Any]], bool]:
         """Saved configs as ``provider_id -> account_id -> values``; runs in a thread.
 
@@ -343,7 +361,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                         # the default source slot.
                         collector_instance.credential_account_id = "default"
                     # Apply user strategy ordering/toggles if configured
-                    if db_cfg and db_cfg.strategies:
+                    if db_cfg and db_cfg.strategies is not None:
                         collector_instance.apply_strategy_config(db_cfg.strategies)
                     self.smart_collectors[key] = SmartCollector(
                         collector=collector_instance,
@@ -387,11 +405,15 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                     self.smart_collectors.pop(key, None)
                     continue
                 active_keys.add(key)
+                # The verifier calls upstream too, so the provider's toggles bind it
+                strategies = self._verifier_strategies(cls, db_configs.get(p_id, {}))
                 if key in self.smart_collectors:
+                    self.smart_collectors[key].collector.apply_strategy_config(strategies)
                     continue
                 full_name = f"{name} (identity pending)"
                 collector_instance = cls(account_id="default")
                 collector_instance.credential_account_id = "default"
+                collector_instance.apply_strategy_config(strategies)
                 self.smart_collectors[key] = SmartCollector(
                     collector=collector_instance,
                     collector_name=full_name,
@@ -466,7 +488,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                         logger.info(f"Spawning dynamic collector for {p_id} account {acc_id}")
                         collector_instance = cls(account_id=acc_id, account_label=final_label)
                         # Apply user strategy ordering/toggles if configured
-                        if db_cfg and db_cfg.strategies:
+                        if db_cfg and db_cfg.strategies is not None:
                             collector_instance.apply_strategy_config(db_cfg.strategies)
                         self.smart_collectors[key] = SmartCollector(
                             collector=collector_instance,
@@ -679,6 +701,10 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
         self, key: str, client: httpx.AsyncClient
     ) -> list[dict[str, Any]]:
         """Run a single collector with semaphore/timeout protection."""
+        smart = self.smart_collectors[key]
+        if isinstance(smart, SmartCollector) and smart.skip_if_disabled():
+            # No source is tried and no credential health is recorded.
+            return []
         health_updates: dict[str, str] = {}
         async with self._semaphore:
             collector = self.smart_collectors[key].collector

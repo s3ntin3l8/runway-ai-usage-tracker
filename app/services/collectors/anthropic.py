@@ -127,9 +127,7 @@ class AnthropicCollector(
         """Legacy fallback — not used when STRATEGIES is declared.
 
         The Anthropic collector declares STRATEGIES, so BaseCollector.collect()
-        uses the dynamic strategy dispatch path. This method only runs if a user
-        disables all strategies via ProviderConfig, in which case returning an
-        empty list lets the fallback chain / error handler take over.
+        uses the dynamic strategy dispatch path and never calls this method.
         """
         return []
 

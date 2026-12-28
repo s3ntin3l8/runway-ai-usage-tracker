@@ -210,14 +210,22 @@ class BaseCollector(ABC):
         If no STRATEGIES are declared (legacy collector), falls back to the
         abstract _primary_strategy + _fallback_strategies pattern.
 
-        Returns a flat ordered list of (callable, strategy_id) tuples.
+        Returns a flat ordered list of (callable, strategy_id) tuples. An empty
+        list means either "no STRATEGIES declared" or "all disabled"; use
+        ``all_strategies_disabled`` to tell them apart.
         """
         if not self.STRATEGIES:
             # Legacy path: no STRATEGIES dict declared — use abstract methods
             return []
 
         # Build ordered list from STRATEGIES, respecting user overrides
-        if self.user_strategies:
+        if self.user_strategies is None:
+            # Default: use declaration order with all enabled
+            ordered_ids = list(self.STRATEGIES.keys())
+        elif not self.user_strategies:
+            # An explicitly empty list: every strategy is disabled
+            ordered_ids = []
+        else:
             # User has a custom ordering: iterate in their order, respecting enabled flag
             ordered_ids = [s["id"] for s in self.user_strategies if s.get("enabled", True)]
             # Append any strategies not mentioned by the user (new ones added after config)
@@ -225,9 +233,6 @@ class BaseCollector(ABC):
             for s_id in self.STRATEGIES:
                 if s_id not in known_ids:
                     ordered_ids.append(s_id)
-        else:
-            # Default: use declaration order with all enabled
-            ordered_ids = list(self.STRATEGIES.keys())
 
         # Resolve method names to bound callables, keeping strategy_id for options lookup
         callables = []
@@ -245,6 +250,10 @@ class BaseCollector(ABC):
                 )
 
         return callables
+
+    def all_strategies_disabled(self) -> bool:
+        """True when STRATEGIES are declared and the user disabled every one."""
+        return bool(self.STRATEGIES) and not self.resolve_strategies()
 
     async def is_configured(self) -> bool:
         """
@@ -295,8 +304,12 @@ class BaseCollector(ABC):
 
         Enrichment: Strategies marked with {"enrich": True} run AFTER primary success
         and merge their data into primary results instead of replacing them.
+
+        With every declared strategy disabled, nothing runs and the result is empty.
         """
         self._request_failed = False
+        if self.all_strategies_disabled():
+            return []
         try:
             dynamic_strategies = self.resolve_strategies()
             best_error_card = None

@@ -227,6 +227,20 @@ class SmartCollector:
         self.last_collection_state = state
         self.last_collection_reason = reason
 
+    def skip_if_disabled(self) -> bool:
+        """Record "skipped" when the user disabled every collection strategy.
+
+        "skipped" keeps the account's cards: only a "complete" result removes any.
+        """
+        # ``is True``: a stand-in collector's mocked answer must not read as disabled
+        if not (
+            isinstance(self.collector, BaseCollector)
+            and self.collector.all_strategies_disabled() is True
+        ):
+            return False
+        self.set_collection_state("skipped", "every collection strategy is disabled")
+        return True
+
     def _snapshot_state(self, result: list[dict[str, Any]]) -> str:
         """Return whether a fresh result represents a complete provider snapshot."""
         if isinstance(self.collector, BaseCollector) and self.collector.complete_snapshot(result):
@@ -238,6 +252,7 @@ class SmartCollector:
         Intelligently fetch data with differential fetching strategy.
 
         Strategy:
+        - With every collection strategy disabled, request nothing and report "skipped"
         0. If collector is NOT configured, return [] (hides from UI)
         1. If cache is fresh, return it
         2. Acquire lock to prevent concurrent fetch attempts
@@ -245,6 +260,10 @@ class SmartCollector:
         4. If cache is stale or errors exceeded, attempt fresh fetch
         5. Return cached data during failures (graceful degradation)
         """
+        # Before the cache and is_configured(): a disabled collector serves and asks nothing
+        if self.skip_if_disabled():
+            return []
+
         # Fast path 1: Skip if not configured (no lock needed)
         if not await self.collector.is_configured():
             # Debug-level: every unconfigured provider hits this each cycle, so it
