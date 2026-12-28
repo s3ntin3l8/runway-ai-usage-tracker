@@ -15,7 +15,7 @@ requires-python = ">=3.12"
 # so a floating range here would reach the user's binary with no pull
 # request and no commit.
 dependencies = [
-    "fastapi==0.168.3",
+    "fastapi==0.168.4",
     "uvicorn[standard]==0.58.0",
     "httpx==0.29.0",
     # `httpx` pulls `certifi` in, but only with a floor -- so the CI set and
