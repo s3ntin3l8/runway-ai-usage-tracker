@@ -9,6 +9,7 @@ must not import ``scripts.sidecar`` at import time (circular import).
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import json
 import logging
@@ -23,6 +24,14 @@ from collections.abc import Callable
 from typing import Any, TextIO
 
 _FACADE_NAMES = ("scripts.sidecar", "sidecar")
+
+# Answers that reject the payload itself, so sending it again cannot succeed.
+# Every other failure (auth, timeout, rate limit, 5xx, network) may clear up.
+_REJECTED_CODES = frozenset({413, 422})
+# Lives in the queue directory; not ``*.jsonl``, so it is never replayed or
+# counted against the queue cap.
+_DEAD_LETTER_NAME = "rejected.dead-letter"
+_DEAD_LETTER_MAX_BYTES = 2 * 1024 * 1024
 
 
 def _is_facade(module: Any) -> bool:
@@ -339,6 +348,82 @@ def queue_rotate(max_size_mb: float | None = None, config: dict[str, Any] | None
         os.close(dir_fd)
 
 
+def _newest_lines_within(data: bytes, max_bytes: int) -> bytes:
+    """Drop whole lines from the front of *data* until it fits in *max_bytes*."""
+    if len(data) <= max_bytes:
+        return data
+    cut = data.find(b"\n", len(data) - max_bytes - 1)
+    return data[cut + 1 :]
+
+
+def _dead_letter(line: str) -> bool:
+    """Append a rejected entry to the owner-only dead-letter file.
+
+    The oldest entries make room for new ones. Returns False for an entry that
+    is larger than the whole file may be; a write failure raises.
+    """
+    entry = line.encode("utf-8") + b"\n"
+    if len(entry) > _DEAD_LETTER_MAX_BYTES:
+        return False
+    temporary = f".{_DEAD_LETTER_NAME}.{secrets.token_hex(8)}.tmp"
+
+    if os.name == "nt":
+        queue_dir = get_queue_dir()
+        path = queue_dir / _DEAD_LETTER_NAME
+        existing = path.read_bytes() if path.exists() else b""
+        try:
+            (queue_dir / temporary).write_bytes(
+                _newest_lines_within(existing + entry, _DEAD_LETTER_MAX_BYTES)
+            )
+            os.replace(queue_dir / temporary, path)
+        finally:
+            (queue_dir / temporary).unlink(missing_ok=True)
+        return True
+
+    dir_fd = _sidecar_attr("_secure_queue_dir")()
+    try:
+        try:
+            fd = _sidecar_attr("_open_queue_file")(dir_fd, _DEAD_LETTER_NAME, os.O_RDONLY)
+        except FileNotFoundError:
+            existing = b""
+        else:
+            with os.fdopen(fd, "rb") as current:
+                existing = current.read()
+        fd = _sidecar_attr("_open_queue_file")(
+            dir_fd, temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        )
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(_newest_lines_within(existing + entry, _DEAD_LETTER_MAX_BYTES))
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(temporary, _DEAD_LETTER_NAME, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+            os.fsync(dir_fd)
+        finally:
+            # Already gone once the replace has happened.
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(temporary, dir_fd=dir_fd)
+    finally:
+        os.close(dir_fd)
+    return True
+
+
+def _set_aside_rejected(line: str, code: int) -> None:
+    """Take an entry the server rejected out of the queue, with one warning."""
+    if _dead_letter(_sidecar_attr("_sanitize_queue_line")(line)):
+        logging.warning(
+            "Server rejected a queued payload (HTTP %s); moved to %s",
+            code,
+            _DEAD_LETTER_NAME,
+        )
+    else:
+        logging.warning(
+            "Server rejected a queued payload (HTTP %s); it is too large for %s and was discarded",
+            code,
+            _DEAD_LETTER_NAME,
+        )
+
+
 def _replay_queue_lines(
     source: TextIO,
     retained: TextIO,
@@ -368,7 +453,7 @@ def _replay_queue_lines(
                 if payload != queued and not payload.get("metrics") and not payload.get("events"):
                     # Legacy credential-only entries have nothing useful to replay.
                     continue
-                success, result, _ = http_post_signed_with_retry(
+                success, result, code = http_post_signed_with_retry(
                     target_url, payload, api_key, stop_event=stop_event, config=config
                 )
                 events_failed = bool(
@@ -379,6 +464,10 @@ def _replay_queue_lines(
                 if success and not events_failed:
                     if on_sent is not None:
                         on_sent(payload)
+                elif not success and code in _REJECTED_CODES:
+                    # A failed dead-letter write lands in the handler below,
+                    # which keeps the entry queued.
+                    _set_aside_rejected(line, code)
                 else:
                     keep = True
                     if success and events_failed:
@@ -389,7 +478,7 @@ def _replay_queue_lines(
             except json.JSONDecodeError:
                 logging.error(f"Invalid JSON in queue file: {line[:100]}")
             except Exception as e:
-                logging.error(f"Failed to send queued payload: {e}")
+                logging.error(f"Failed to send or set aside queued payload: {e}")
                 keep = True
         if keep:
             # Keep writes outside the replay exception handler: a write failure

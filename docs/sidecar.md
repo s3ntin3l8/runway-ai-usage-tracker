@@ -272,8 +272,9 @@ These settings cover pushes to the server. They do not change update verificatio
 
 Everything lives in the sidecar config directory:
 
-- `queue/YYYY-MM-DD.jsonl`: the offline queue. When the server is unreachable, payloads are stored here (oldest files dropped past `queue_max_size_mb`) and replayed on reconnect.
-- `sidecar.log`: the log (not rotated).
+- `queue/YYYY-MM-DD.jsonl`: the offline queue. When the server is unreachable, payloads are stored here and replayed on reconnect. At `queue_max_size_mb` new payloads are refused; queued ones are kept.
+- `queue/rejected.dead-letter`: queued payloads the server rejected on replay (HTTP 413 or 422), which are not sent again. Capped at 2 MB: the oldest entries make room, and an entry larger than that is discarded with a warning.
+- `sidecar.log`: the log, rotated at 5 MB with three old files kept.
 - `event-watermark.json`: last-pushed timestamps per provider and account. For Claude Code it also stores each transcript's account, byte offset, file stamp (device, inode, size, modification and change times), fingerprint of the committed bytes, one digest per 256 KiB chunk of them with the audit's progress, and initial scan cutoff. The sidecar resumes appends from the offset and uses the initial cutoff again when it needs to reread a rewritten transcript. The fingerprint covers the head and tail of the committed bytes on every scan; a rolling audit re-reads up to 8 MiB of committed chunks per scan, spread across transcripts, so a rewrite in the middle is found within a few scans. The audit's progress through an idle transcript stays in memory and is written with that transcript's next cursor, so an idle sidecar does not rewrite this file every cycle; a restart resumes from the last written point. It saves these positions after an accepted push. The file records the server URL; after a change of URL (for example a new pairing) extraction starts a normal bootstrap window again, and the server drops duplicates by event id. Older versions kept this file in `~/.config/runway-sidecar/`; it is moved over once, only when `RUNWAY_CONFIG_DIR` does not point elsewhere.
 - `sidecar.pid` and `sidecar.pid.id` (the single-instance lock) and, with pairing, the device key in an owner-only config.
 

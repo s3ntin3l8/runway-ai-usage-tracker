@@ -26,7 +26,8 @@ service does not see your shell environment (use the `claude_config_dirs` /
 - Reach the server from the sidecar machine: `curl http://server:8765/api/v1/system/health`.
 - Check `api_url` and `api_key` in `config.json`, or re-pair ([sidecar.md](sidecar.md#pair-with-a-server)).
 - A 400 about the timestamp means the machine's clock is more than five minutes behind (or one minute ahead of) the server.
-- Look in `queue/` beside the config: queued files mean the server was unreachable and will be replayed.
+- Look in `queue/` beside the config: queued `*.jsonl` files hold payloads not yet delivered (for example while the server was unreachable) and will be replayed.
+- A `queue/rejected.dead-letter` file means the server answered 413 or 422 on a replay; those entries are not retried ([sidecar.md](sidecar.md#what-it-keeps-on-disk)).
 - Pairing refused, or a paired Mac keeps its Keychain credentials back, behind a forward-auth proxy: [Forward-Auth](forward-auth.md#verify-the-bypass).
 
 ## `CERTIFICATE_VERIFY_FAILED`
