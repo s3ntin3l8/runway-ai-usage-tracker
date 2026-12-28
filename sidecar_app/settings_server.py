@@ -166,7 +166,7 @@ class _Handler(BaseHTTPRequestHandler):
     # ------------------------------------------------------------------
 
     def _serve_settings_page(self) -> None:
-        config = self.server.get_config()
+        config = self.server.config_snapshot()
         status = self.server.get_status()
         html = _HTML.substitute(
             css=_CSS,
@@ -219,7 +219,7 @@ class _Handler(BaseHTTPRequestHandler):
 
                 # Every source that is on here and belongs to this platform; the controller
                 # skips what is already authorized and groups what shares a Keychain item.
-                selected = browsers(self.server.get_config())
+                selected = browsers(self.server.config_snapshot())
                 ids = [
                     i
                     for i, d in catalog().items()
@@ -292,7 +292,7 @@ class _Handler(BaseHTTPRequestHandler):
             shown = pairing.normalize_server(server) if server else ""
         except pairing.PairingError:
             shown = server
-        config = self.server.get_config()
+        config = self.server.config_snapshot()
         current = str(config.get("api_url") or "")
         has_key = bool(config.get("api_key")) and config.get("api_key") != "REPLACE_ME"
         replace_note = ""
@@ -326,7 +326,7 @@ class _Handler(BaseHTTPRequestHandler):
             )
             hostname = self.server.get_status().get("sidecar_id") or None
             # config carries ca_bundle / tls_insecure, as in the CLI's --pair.
-            creds = pairing.redeem(target, hostname=hostname, config=self.server.get_config())
+            creds = pairing.redeem(target, hostname=hostname, config=self.server.config_snapshot())
         except pairing.PairingError as exc:
             self._send_json({"ok": False, "error": str(exc)}, 400)
             return
@@ -459,6 +459,14 @@ class _SettingsServer(socketserver.ThreadingTCPServer):
         self.open_logs = open_logs
         self.open_config = open_config
         self.open_full_disk_access = open_full_disk_access or _open_full_disk_access
+
+    def config_snapshot(self) -> dict:
+        """Copy the config for a reader, never halfway through a handler's save.
+
+        ``save_config`` updates the live dict in place (clear, then update).
+        """
+        with self.config_lock:
+            return dict(self.get_config())
 
 
 # ---------------------------------------------------------------------------
