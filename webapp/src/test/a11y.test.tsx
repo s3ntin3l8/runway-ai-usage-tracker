@@ -283,10 +283,6 @@ function mockPopulatedApis() {
     providers: [],
     total_events: 0,
   } as never);
-  vi.mocked(api.fetchPendingUsageEvents).mockResolvedValue({
-    sidecars: [],
-    providers: [],
-  } as never);
   vi.mocked(api.fetchSessionsPaginated).mockResolvedValue(
     sessionsPaginated(3, 3),
   );

@@ -2,8 +2,6 @@ import {
   checkForUpdates,
   fetchAppConfig,
   fetchFleetUsage,
-  fetchLimits,
-  fetchPendingUsageEvents,
   fetchPendingUsageSessions,
   fetchProviderConfigs,
   fetchSourceApps,
@@ -20,7 +18,6 @@ import {
   initGitHubOAuth,
   logoutGitHub,
   postWake,
-  probeClaudeCloud,
   updateWebhook,
 } from './endpoints';
 
@@ -48,40 +45,7 @@ describe('endpoints', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('cloud probe is an explicit POST with source selection only in its body', async () => {
-    const body = { account_id: 'holder@example.com', source_id: 'file:/fixture', max_history_pages: 2 };
-    const report = { outcome: 'source_unavailable', ready_for_ingestion: false };
-    mockFetch().mockResolvedValue(jsonResponse(report));
-    expect(await probeClaudeCloud(body)).toEqual(report);
-    const [path, init] = lastCall();
-    expect(path).toBe('/api/v1/system/debug/claude-cloud');
-    expect(init.method).toBe('POST');
-    expect(JSON.parse(init.body as string)).toEqual(body);
-    expect(path).not.toContain('holder');
-    expect(path).not.toContain('fixture');
-  });
-
-  it('cloud structural reporting requires an explicit version-2 POST', async () => {
-    const body = { account_id: 'holder@example.com', source_id: 'file:/fixture', report_version: 2 as const };
-    mockFetch().mockResolvedValue(jsonResponse({ format_version: 2, outcome: 'source_unavailable' }));
-    await probeClaudeCloud(body);
-    const [path, init] = lastCall();
-    expect(path).toBe('/api/v1/system/debug/claude-cloud');
-    expect(init.method).toBe('POST');
-    expect(JSON.parse(init.body as string)).toEqual(body);
-  });
-
   // --- GET wrappers (default method, no body) ---
-
-  it('fetchLimits hits the limits path and returns the payload', async () => {
-    const payload = { limits: [{ provider_id: 'claude' }] };
-    mockFetch().mockResolvedValue(jsonResponse(payload));
-    const data = await fetchLimits();
-    expect(data).toEqual(payload);
-    const [path, init] = lastCall();
-    expect(path).toBe('/api/v1/usage/limits');
-    expect(init.method).toBeUndefined();
-  });
 
   it('fetchFleetUsage hits the fleet path', async () => {
     const payload = { cards: [], window_aggregations: { longest: {} } };
@@ -89,13 +53,6 @@ describe('endpoints', () => {
     const data = await fetchFleetUsage();
     expect(data).toEqual(payload);
     expect(lastCall()[0]).toBe('/api/v1/usage/fleet');
-  });
-
-  it('fetchPendingUsageEvents requests a page of unassigned usage', async () => {
-    const payload = { items: [], total: 0, offset: 100, limit: 100 };
-    mockFetch().mockResolvedValue(jsonResponse(payload));
-    await expect(fetchPendingUsageEvents(100)).resolves.toEqual(payload);
-    expect(lastCall()[0]).toBe('/api/v1/fleet/events/pending?offset=100&limit=100');
   });
 
   it('fetchPendingUsageSessions requests grouped pending usage', async () => {

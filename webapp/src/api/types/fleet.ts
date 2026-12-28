@@ -131,17 +131,6 @@ export interface SidecarIdentitySource {
   source: 'local' | 'tag' | 'default' | (string & {});
 }
 
-export interface PendingUsageEvent {
-  id: number;
-  provider_id: string;
-  event_id: string;
-  sidecar_id: string;
-  ts: string;
-  reason: string;
-  model_id?: string | null;
-  session_id?: string | null;
-}
-
 export interface PendingUsageSession {
   provider_id: string;
   sidecar_id: string;

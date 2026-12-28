@@ -144,14 +144,6 @@ export function describeCredentialOrigin(origin: string): CredentialOriginDescri
 }
 
 /**
- * The source kind of a raw origin — what the credential *is*, independent of
- * where it was found. A cookie is a browser session cookie, not a file.
- */
-export function credentialOriginKind(origin: string): CredentialOriginKind {
-  return describeCredentialOrigin(origin).kind;
-}
-
-/**
  * Include a named owning client; generic browser attribution adds no information.
  *
  * "Browser" is what the server calls a cookie whose browser it could not name,

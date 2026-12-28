@@ -4,7 +4,6 @@ import {
   clearAdminKey,
   getAdminKey,
   qs,
-  setAdminKey,
   setAuthRedirectInProgress,
 } from './client';
 
@@ -19,11 +18,10 @@ function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
 describe('admin key storage', () => {
   beforeEach(() => localStorage.clear());
 
-  it('get returns null when unset, set persists, clear removes', () => {
+  it('get returns null when unset, reads a stored key, clear removes', () => {
     expect(getAdminKey()).toBeNull();
-    setAdminKey('secret');
+    localStorage.setItem('runway_admin_key', 'secret');
     expect(getAdminKey()).toBe('secret');
-    expect(localStorage.getItem('runway_admin_key')).toBe('secret');
     clearAdminKey();
     expect(getAdminKey()).toBeNull();
   });
@@ -65,8 +63,8 @@ describe('api', () => {
     expect(headers.has('X-Admin-Key')).toBe(false);
   });
 
-  it('injects the X-Admin-Key header after setAdminKey', async () => {
-    setAdminKey('topsecret');
+  it('injects the X-Admin-Key header when a legacy key is stored', async () => {
+    localStorage.setItem('runway_admin_key', 'topsecret');
     mockFetch().mockResolvedValue(jsonResponse({}));
     await api('/api/v1/thing');
     const headers = mockFetch().mock.calls[0][1].headers as Headers;

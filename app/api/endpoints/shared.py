@@ -78,10 +78,9 @@ def normalize_filter(value: str | None) -> str | None:
 def month_bounds_utc(tz: ZoneInfo, period_key: str) -> tuple[datetime, datetime]:
     """[start, end) UTC instants for a 'YYYY-MM' month on the user's local calendar.
 
-    Mirrors the frontend's startOfMonthISO/endOfMonthISO so historical month
-    drill-downs share the same tz-correct boundaries the live current-month
-    gauge uses — the UTC-keyed rollup can land on the wrong calendar month for
-    users far from UTC.
+    Historical month drill-downs share the same tz-correct boundaries the live
+    current-month gauge uses — the UTC-keyed rollup can land on the wrong
+    calendar month for users far from UTC.
     """
     year, month = (int(part) for part in period_key.split("-"))
     start_local = datetime(year, month, 1, tzinfo=tz)

@@ -58,15 +58,3 @@ export function segmentColorVar(key: TokenSliceKey): string {
 export function segmentPaletteIndex(key: TokenSliceKey): number {
   return SEGMENT_COLOR_SLOT[key] - 1;
 }
-
-/** The CSS custom property a DOM consumer paints a segment role with. */
-export function roleColorVar(role: SegmentRole): string {
-  return `var(--chart-${SEGMENT_ROLE_SLOT[role]})`;
-}
-
-/**
- * Index into the resolved chart palette for a canvas consumer, by role.
- */
-export function rolePaletteIndex(role: SegmentRole): number {
-  return SEGMENT_ROLE_SLOT[role] - 1;
-}

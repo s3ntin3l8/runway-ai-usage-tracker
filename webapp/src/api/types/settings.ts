@@ -251,60 +251,6 @@ export interface ClaudeChatFixtureReport {
   ready_for_ingestion: false;
 }
 
-/** Explicit read-only sample. IDs are inputs only; no credentials are accepted. */
-export interface ClaudeCloudProbeRequest {
-  account_id: string;
-  source_id: string;
-  organization_id?: string | null;
-  session_id?: string | null;
-  max_history_pages?: number;
-  report_version?: 1 | 2;
-}
-
-export type CloudStructureLocation = 'event' | 'data' | 'content' | 'message' | 'payload'
-  | 'event.event' | 'data.message' | 'content.message' | 'event.event.message';
-export interface CloudStructure {
-  events: number;
-  locations: Record<CloudStructureLocation, {
-    types: Record<'missing' | 'null' | 'boolean' | 'number' | 'string' | 'array' | 'object', number>;
-    categories: Record<'assistant' | 'result' | 'user' | 'system' | 'tool_result' | 'tool_use'
-      | 'stream_event' | 'message' | 'text' | 'thinking' | 'other' | 'missing' | 'non_string' | 'not_object', number>;
-    fields: Record<'type' | 'event' | 'message' | 'data' | 'content' | 'payload' | 'usage' | 'modelUsage' | 'role', number>;
-  }>;
-}
-
-export type ClaudeCloudProbeReport = ClaudeCloudProbeFields & (
-  | { format_version: 1; observations: CloudUsageObservation<'event' | 'data' | 'content'>[] }
-  | { format_version: 2; structure: CloudStructure; observations: CloudUsageObservation<'event' | 'data' | 'content' | 'payload'>[] }
-);
-
-/** Independent, unverified envelope audit; never combine locations into consumption. */
-interface CloudUsageObservation<L extends string> {
-  location: L;
-  report: Record<string, unknown>;
-}
-
-interface ClaudeCloudProbeFields {
-  outcome:
-    | 'sample_complete' | 'sample_limited' | 'sample_not_found' | 'no_sessions' | 'busy'
-    | 'source_unavailable' | 'source_ineligible' | 'unsupported_source' | 'source_changed'
-    | 'expired' | 'identity_mismatch' | 'identity_unavailable' | 'rejected' | 'rate_limited'
-    | 'unavailable' | 'timeout' | 'response_limit' | 'unsupported_contract';
-  stage: 'source' | 'profile' | 'sessions' | 'history' | 'complete';
-  requests: number;
-  http_status: number | null;
-  account_verified: boolean;
-  organization_verified: boolean;
-  session_list_records: number;
-  session_list_complete: boolean | null;
-  history_pages: number;
-  history_events: number;
-  history_complete: boolean | null;
-  sequence: { numeric: number; invalid: number; duplicates: number; gaps: number; out_of_order: number };
-  cloud_contract_verified: false;
-  ready_for_ingestion: false;
-}
-
 export interface DebugRawResponse {
   provider_id: string;
   account_id?: string | null;

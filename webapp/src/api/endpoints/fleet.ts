@@ -6,7 +6,6 @@ import type {
   FleetSourceResponse,
   PendingUsageAssignmentGroup,
   PendingUsageAssignResult,
-  PendingUsageEvent,
   PendingUsageFilter,
   PendingUsageMapping,
   PendingUsageSessionsResponse,
@@ -29,11 +28,6 @@ export const fetchUntaggedCredentials = (sidecarId?: string) => {
     `/api/v1/fleet/credentials/tags/pending${qs}`,
   );
 };
-
-export const fetchPendingUsageEvents = (offset = 0) =>
-  api<{ items: PendingUsageEvent[]; total: number; offset: number; limit: number }>(
-    `/api/v1/fleet/events/pending${qs({ offset, limit: 100 })}`,
-  );
 
 export interface FetchPendingUsageSessionsOptions {
   offset?: number;
