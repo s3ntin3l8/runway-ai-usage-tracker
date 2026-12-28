@@ -113,6 +113,21 @@ describe('SystemSection', () => {
     expect(vi.mocked(api.putAppConfig).mock.calls[0][0]).toStrictEqual({});
   });
 
+  it('turns auto-install updates on and saves it', async () => {
+    vi.mocked(api.fetchAppConfig).mockResolvedValue(appConfig());
+    vi.mocked(api.putAppConfig).mockResolvedValue({ status: 'ok' });
+    renderWithProviders(<SystemSection />);
+
+    const toggle = await screen.findByLabelText(/auto-install updates/i);
+    expect(toggle).not.toBeChecked();
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
+
+    expect(vi.mocked(api.putAppConfig).mock.calls[0][0]).toStrictEqual({
+      sidecar_auto_update: true,
+    });
+  });
+
   it('turns the Claude Code telemetry default on and saves it', async () => {
     vi.mocked(api.fetchAppConfig).mockResolvedValue(appConfig());
     vi.mocked(api.putAppConfig).mockResolvedValue({ status: 'ok' });
