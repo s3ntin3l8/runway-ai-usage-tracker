@@ -1,6 +1,7 @@
 """Atomic upsert into usage_period_rollup per event."""
 
 from datetime import UTC, datetime
+from math import isclose
 from typing import Any
 
 from sqlalchemy import bindparam, text
@@ -48,6 +49,7 @@ _SUM_FIELDS = (
 
 
 _KEY_COLUMNS = _INDEX_ELEMENTS
+_TOLERANCE = 1e-6
 _VALUE_COLUMNS = ("msgs", *_SUM_FIELDS)
 # The raw statements below name every column; a column added to the model (even a
 # nullable one, which the ORM would fill with its default) must be added here too.
@@ -202,20 +204,7 @@ def rebuild_rollups_for_pairs(session: Session, pairs: set[tuple[str, str]]) -> 
             text("DELETE FROM usage_period_rollup WHERE provider_id = :p AND account_id = :a"),
             {"p": provider_id, "a": account_id},
         )
-        for model_expr, sidecar_expr, extra_where in _GRAINS:
-            where = "provider_id = :p AND account_id = :a AND kind = 'message'"
-            if extra_where:
-                where = f"{where} AND {extra_where}"
-            # Interpolates only fixed column names and the module-level
-            # _PERIOD_KEY_SQL/_GRAINS/_SUM_FIELDS constants above — never
-            # request input. provider_id/account_id are bound parameters.
-            union = " UNION ALL ".join(
-                f"SELECT provider_id, account_id, '{period_type}' AS period_type, "  # noqa: S608
-                f"{period_key_sql} AS period_key, {model_expr} AS model_id, "
-                f"{sidecar_expr} AS sidecar_id, {_SUM_SELECT} "
-                f"FROM usage_events WHERE {where}"
-                for period_type, period_key_sql in _PERIOD_KEY_SQL
-            )
+        for select_sql in _grain_selects():
             session.execute(
                 text(
                     "INSERT INTO usage_period_rollup "  # noqa: S608
@@ -223,10 +212,72 @@ def rebuild_rollups_for_pairs(session: Session, pairs: set[tuple[str, str]]) -> 
                     "msgs, tokens_input, tokens_output, tokens_cache_read, tokens_cache_create, "
                     "tokens_reasoning, cost_usd, cost_input, cost_output, cost_cache_read, "
                     "cost_cache_create, last_updated) "
-                    "SELECT provider_id, account_id, period_type, period_key, model_id, "
-                    f"sidecar_id, COUNT(*), {_SUM_AGG}, :now "
-                    f"FROM ({union}) "
-                    "GROUP BY provider_id, account_id, period_type, period_key, model_id, sidecar_id"
+                    f"SELECT *, :now FROM ({select_sql})"
                 ).bindparams(now),
                 {"p": provider_id, "a": account_id},
             )
+
+
+def _grain_selects() -> list[str]:
+    """One aggregate SELECT per grain for the events of the pair bound to :p/:a,
+    with the columns in ``(*_KEY_COLUMNS, *_VALUE_COLUMNS)`` order."""
+    selects = []
+    for model_expr, sidecar_expr, extra_where in _GRAINS:
+        where = "provider_id = :p AND account_id = :a AND kind = 'message'"
+        if extra_where:
+            where = f"{where} AND {extra_where}"
+        # Interpolates only fixed column names and the module-level
+        # _PERIOD_KEY_SQL/_GRAINS/_SUM_FIELDS constants above — never
+        # request input. provider_id/account_id are bound parameters.
+        union = " UNION ALL ".join(
+            f"SELECT provider_id, account_id, '{period_type}' AS period_type, "  # noqa: S608
+            f"{period_key_sql} AS period_key, {model_expr} AS model_id, "
+            f"{sidecar_expr} AS sidecar_id, {_SUM_SELECT} "
+            f"FROM usage_events WHERE {where}"
+            for period_type, period_key_sql in _PERIOD_KEY_SQL
+        )
+        selects.append(
+            "SELECT provider_id, account_id, period_type, period_key, model_id, "  # noqa: S608
+            f"sidecar_id, COUNT(*), {_SUM_AGG} "
+            f"FROM ({union}) "
+            "GROUP BY provider_id, account_id, period_type, period_key, model_id, sidecar_id"
+        )
+    return selects
+
+
+def totals_match(column: str, a: float, b: float) -> bool:
+    """Compare one stored total with its recomputed value: counts and tokens
+    exactly, costs with a tolerance."""
+    if column.startswith("cost_"):
+        return isclose(a, b, abs_tol=_TOLERANCE)
+    return a == b
+
+
+def rollups_match_events(session: Session, provider_id: str, account_id: str) -> bool:
+    """Whether the pair's rollup rows are what ``rebuild_rollups_for_pairs`` would
+    write. Read-only. Rows subtracted down to zero count as absent; costs are
+    compared with a tolerance (`totals_match`), since summing order changes the
+    last bits."""
+    params = {"p": provider_id, "a": account_id}
+
+    def _rows(statements: list[str]) -> dict[tuple, tuple]:
+        keys = len(_KEY_COLUMNS)
+        return {
+            tuple(row[:keys]): tuple(v or 0 for v in row[keys:])
+            for statement in statements
+            for row in session.execute(text(statement), params)
+            if any(abs(v or 0) > _TOLERANCE for v in row[keys:])
+        }
+
+    stored = _rows(
+        [
+            f"SELECT {', '.join((*_KEY_COLUMNS, *_VALUE_COLUMNS))} FROM usage_period_rollup "  # noqa: S608
+            "WHERE provider_id = :p AND account_id = :a"
+        ]
+    )
+    expected = _rows(_grain_selects())
+    return stored.keys() == expected.keys() and all(
+        totals_match(column, a, b)
+        for key, values in expected.items()
+        for column, a, b in zip(_VALUE_COLUMNS, values, stored[key], strict=True)
+    )

@@ -20,7 +20,8 @@ from sqlmodel import Session, col, delete, select
 
 from app.models.db import UsageWindow
 from app.services.maintenance.retry import INITIAL_BACKOFF, MAX_RETRIES, retry_on_lock
-from app.services.window_closer import close_window
+from app.services.period_rollups import totals_match
+from app.services.window_closer import close_window, window_totals
 
 _WindowKey = tuple[str, str, str, datetime, datetime, str, str]
 _WindowMeta = tuple[float | None, float | None]
@@ -170,6 +171,66 @@ def rebuild_windows_overlapping(
         col(UsageWindow.window_end) > ts_min,
     )
     index = _index_by_identity(list(session.exec(stmt).all()))
+    session.commit()
+    session.expunge_all()
+
+    _replay(session, index, max_retries=max_retries, initial_backoff=initial_backoff)
+    return len(index)
+
+
+def _matches_events(session: Session, key: _WindowKey, rows: list[UsageWindow]) -> bool:
+    provider_id, account_id, _wtype, start, end, _series_model_id, _series_variant = key
+    expected = window_totals(
+        session,
+        provider_id=provider_id,
+        account_id=account_id,
+        window_start=start,
+        window_end=end,
+    )
+    stored = {(w.model_id, w.sidecar_id): w for w in rows}
+    return stored.keys() == expected.keys() and all(
+        totals_match(name, value, getattr(stored[grain], name))
+        for grain, totals in expected.items()
+        for name, value in totals.items()
+    )
+
+
+def rebuild_stale_windows(
+    session: Session,
+    *,
+    providers: list[str],
+    account_ids: list[str] | None = None,
+    max_retries: int = MAX_RETRIES,
+    initial_backoff: float = INITIAL_BACKOFF,
+) -> int:
+    """Rebuild the closed windows whose stored totals differ from `usage_events`.
+
+    Finds what an interrupted repair left behind, and writes nothing when every
+    window matches. Commits internally; returns the number of window identities
+    rebuilt.
+    """
+    stmt = select(UsageWindow).where(col(UsageWindow.provider_id).in_(providers))
+    if account_ids is not None:
+        stmt = stmt.where(col(UsageWindow.account_id).in_(account_ids))
+    by_identity: dict[_WindowKey, list[UsageWindow]] = {}
+    for w in session.exec(stmt):
+        key = (
+            w.provider_id,
+            w.account_id,
+            w.window_type,
+            w.window_start,
+            w.window_end,
+            w.series_model_id,
+            w.series_variant,
+        )
+        by_identity.setdefault(key, []).append(w)
+    stale = [
+        w
+        for key, rows in by_identity.items()
+        if not _matches_events(session, key, rows)
+        for w in rows
+    ]
+    index = _index_by_identity(stale)
     session.commit()
     session.expunge_all()
 
