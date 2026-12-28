@@ -52,6 +52,7 @@ class _Collector(BaseCollector):
         self.fail = False
         self.gate = asyncio.Event()
         self.gate.set()
+        self.fetched = asyncio.Event()
 
     async def _primary_strategy(self, _client):
         return []
@@ -68,6 +69,7 @@ class _Collector(BaseCollector):
     async def collect(self, _client):
         if self.fail:
             raise RuntimeError("upstream is down")
+        self.fetched.set()
         return [_card(self.remaining)]
 
 
@@ -165,6 +167,7 @@ class _SlowCollector(_Collector):
     PROVIDER_ID = "anthropic"
 
     async def collect(self, _client):
+        self.fetched.set()
         await self.gate.wait()
         return []
 
@@ -174,10 +177,12 @@ async def test_poll_fetched_before_collect_now_cannot_overwrite_it(engine, colle
     slow.gate = asyncio.Event()
     manager.smart_collectors[f"anthropic:{ACCOUNT}"] = SmartCollector(slow, "Anthropic", ttl=0)
     poll = asyncio.create_task(poller.poll_now())
-    await asyncio.sleep(0.05)  # the poll has OpenRouter's old answer and waits for the other
+    # The poll has OpenRouter's old answer and waits for the other provider.
+    await asyncio.wait_for(asyncio.gather(collector.fetched.wait(), slow.fetched.wait()), 5)
     collector.remaining = "$10.00"
     manual = asyncio.create_task(poller.collect_now("openrouter"))
-    await asyncio.sleep(0.05)
+    # Without the lock it finishes here, and the poll then overwrites it.
+    await asyncio.wait([manual], timeout=0.5)
     slow.gate.set()
     await asyncio.gather(poll, manual)
 
