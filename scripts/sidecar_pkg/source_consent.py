@@ -421,16 +421,6 @@ class SourcePolicy:
             if changed:
                 self._persist_reads()
 
-    def reauthorization_notice(self) -> str | None:
-        """Return and acknowledge a one-time notice for the current code identity."""
-        with self._lock:
-            pending = self.pending_reauthorization_notice()
-            if pending is None:
-                return None
-            message, current = pending
-            self.acknowledge_reauthorization_notice(current)
-            return message
-
     def blocked_since(self, source_id: str, since: float) -> bool:
         """True when a block reason was recorded for the source at or after ``since``."""
         with self._lock:

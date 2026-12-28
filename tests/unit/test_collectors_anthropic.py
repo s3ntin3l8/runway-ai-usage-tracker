@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
+from app.services.claude_oauth_usage import oauth_identity_string
 from app.services.collectors.anthropic import AnthropicCollector
 from tests.fixtures.mock_data import ANTHROPIC_OAUTH_LIMITS_RESPONSE
 
@@ -350,31 +351,30 @@ class TestAnthropicCollector:
 
     def test_extract_identity_from_oauth(self):
         """Test identity extraction from OAuth API response."""
-        collector = AnthropicCollector()
 
         # Full identity
         data_full = {"account": {"email": "user@example.com", "organization": "test-org"}}
-        identity = collector._extract_identity_from_oauth(data_full)
+        identity = oauth_identity_string(data_full)
         assert identity == "user@example.com @ test-org"
 
         # Email only
         data_email = {"account": {"email": "user@example.com"}}
-        identity = collector._extract_identity_from_oauth(data_email)
+        identity = oauth_identity_string(data_email)
         assert identity == "user@example.com"
 
         # Org only
         data_org = {"account": {"organization": "test-org"}}
-        identity = collector._extract_identity_from_oauth(data_org)
+        identity = oauth_identity_string(data_org)
         assert identity == "org: test-org"
 
         # No identity
         data_empty = {"account": {}}
-        identity = collector._extract_identity_from_oauth(data_empty)
+        identity = oauth_identity_string(data_empty)
         assert identity == ""
 
         # Missing account key
         data_missing = {}
-        identity = collector._extract_identity_from_oauth(data_missing)
+        identity = oauth_identity_string(data_missing)
         assert identity == ""
 
     def test_extract_identity_from_web(self):

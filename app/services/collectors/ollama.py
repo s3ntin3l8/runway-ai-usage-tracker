@@ -1146,49 +1146,6 @@ class OllamaCollector(BaseCollector):
             for block in blocks
         ]
 
-    def _get_usage_block(self, labels: list[str], html: str) -> dict[str, Any] | None:
-        for label in labels:
-            idx = html.find(label)
-            if idx == -1:
-                continue
-
-            # Take a window of 800 chars after the label
-            window = html[idx : idx + self.WINDOW_USAGE]
-
-            # Parse percentage
-            pct = None
-            # Pattern 1a: "XX% used"
-            pct_match = self.RE_PERCENT_USED.search(window)
-            if pct_match:
-                pct = float(pct_match.group(1))
-            else:
-                # Pattern 1b: "XX% remaining" → invert to get used %
-                pct_match = self.RE_PERCENT_REMAINING.search(window)
-                if pct_match:
-                    pct = 100.0 - float(pct_match.group(1))
-                else:
-                    # Pattern 2: width fallback — Ollama bars show *remaining* width, so invert
-                    pct_match = self.RE_WIDTH.search(window)
-                    if pct_match:
-                        pct = 100.0 - float(pct_match.group(1))
-
-            if pct is None:
-                continue
-
-            # Parse reset date
-            resets_at = None
-            date_match = self.RE_DATA_TIME.search(window)
-            if date_match:
-                raw_date = date_match.group(1)
-                try:
-                    # ISO 8601 parsing
-                    resets_at = parse_iso8601_utc(raw_date)
-                except ValueError:
-                    logger.debug("Failed to parse Ollama reset date %r", raw_date, exc_info=True)
-
-            return {"used_percent": pct, "resets_at": resets_at}
-        return None
-
     def _get_usage_blocks(self, html: str, now: datetime) -> list[dict[str, Any]]:
         """Parse every usage meter on the page.
 

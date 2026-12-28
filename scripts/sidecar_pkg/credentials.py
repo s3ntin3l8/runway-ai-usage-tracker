@@ -96,9 +96,8 @@ def _fetch_config_payload(
     or ``None`` on any failure — HTTP error, non-200 status, malformed
     JSON, missing ``config`` key.
 
-    The two public fetchers share this so they don't double-round-trip
-    when both are needed by ``refresh_from_config(fetch_tokens=True)``
-    (PR #283 round-3 review).
+    ``refresh_from_config(fetch_tokens=True)`` reads both views from one
+    payload so it doesn't double-round-trip (PR #283 round-3 review).
 
     ``sidecar_id`` (#319) is appended as ``?sidecar_id=`` when given, so
     the server can scope ``account_tag_hints`` to this machine's
@@ -274,32 +273,6 @@ def fetch_identity_hints(
     accounts = _parse_identity_hints(payload)
     tag_hints = _parse_account_tag_hints(payload)
     return accounts, tag_hints
-
-
-def fetch_credential_tokens(
-    api_url: str,
-    *,
-    timeout: int = 10,
-    sidecar_id: str | None = None,
-    api_key: str | None = None,
-    config: dict[str, Any] | None = None,
-) -> dict[tuple[str, str], str] | None:
-    """Fetch per-account credential tokens from ``GET /api/v1/fleet/config``.
-
-    Returns ``None`` on a fetch failure (caller should keep the prior
-    cache, retry on the next cycle). Returns an empty dict on success
-    with no tokens issued.
-
-    ``sidecar_id`` (#319) is forwarded for symmetry with
-    :func:`fetch_identity_hints` — tokens are not machine-scoped yet,
-    but sending it keeps both fetchers on the same request shape.
-    """
-    payload = _fetch_config_payload(
-        api_url, timeout=timeout, sidecar_id=sidecar_id, api_key=api_key, config=config
-    )
-    if payload is None:
-        return None
-    return _parse_credential_tokens(payload)
 
 
 class CredentialCache:

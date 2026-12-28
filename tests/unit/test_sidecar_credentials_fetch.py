@@ -1,9 +1,9 @@
-"""Unit tests for sidecar credentials fetchers (fetch_identity_hints & fetch_credential_tokens).
+"""Unit tests for sidecar credentials fetchers (fetch_identity_hints and token parsing).
 
 Covers:
 - ``fetch_identity_hints`` single round-trip returning both identity + tag-hint views,
   outage tolerance, disabled rows filtering, and tag hints parsing.
-- ``fetch_credential_tokens`` HTTP plumbing, token parsing, and disabled row filtering.
+- ``_parse_credential_tokens`` token parsing and disabled row filtering.
 """
 
 from __future__ import annotations
@@ -244,118 +244,33 @@ class TestFetchIdentityHints:
         )
 
 
-class TestFetchCredentialTokens:
-    """``fetch_credential_tokens`` is the supplementary token map. It's a
-    subset of the identity hints — rows where the server didn't issue a
-    token (no credentials, or empty INGEST_API_KEY) are simply absent.
+class TestParseCredentialTokens:
+    """The token map is the subset of accounts the server issued a token for."""
 
-    Like :func:`fetch_identity_hints`, returns ``None`` on fetch failure
-    (PR #283 round-3 review).
-    """
+    def test_keeps_only_enabled_rows_that_carry_a_token(self):
+        from scripts.sidecar_pkg.credentials import _parse_credential_tokens
 
-    def test_parses_per_account_tokens(self):
-        from scripts.sidecar_pkg.credentials import fetch_credential_tokens
+        def row(account_id, **extra):
+            return {"account_id": account_id, "enabled": True, **extra}
 
-        payload = json.dumps(
-            {
-                "config": {
-                    "providers": {
-                        "anthropic": {
-                            "accounts": [
-                                {
-                                    "account_id": "default",
-                                    "credential_token": "tok-default",
-                                    "enabled": True,
-                                },
-                                {
-                                    "account_id": "alice@example.com",
-                                    "credential_token": "tok-alice",
-                                    "enabled": True,
-                                },
-                                # Row without a token — dropped here (the
-                                # identity view keeps it; this view is the
-                                # subset of issued tokens only).
-                                {"account_id": "bob@example.com", "enabled": True},
-                            ]
-                        },
-                        "chatgpt": {
-                            "accounts": [
-                                {
-                                    "account_id": "default",
-                                    "credential_token": "tok-chatgpt",
-                                    "enabled": True,
-                                }
-                            ]
-                        },
-                    }
+        payload = {
+            "config": {
+                "providers": {
+                    "anthropic": {
+                        "accounts": [
+                            row("default", credential_token="tok-default"),
+                            row("alice@example.com", credential_token="tok-alice"),
+                            row("bob@example.com"),
+                            row("carol@example.com", credential_token="tok-carol", enabled=False),
+                        ]
+                    },
+                    "chatgpt": {"accounts": [row("default", credential_token="tok-chatgpt")]},
                 }
             }
-        ).encode()
-        with patch("scripts.sidecar_pkg.tls.build_context", return_value=None):
-            with patch("scripts.sidecar_pkg.transport.urlopen") as mock_urlopen:
-                ctx = MagicMock()
-                ctx.__enter__ = MagicMock(
-                    return_value=MagicMock(
-                        getcode=MagicMock(return_value=200), read=MagicMock(return_value=payload)
-                    )
-                )
-                ctx.__exit__ = MagicMock(return_value=False)
-                mock_urlopen.return_value = ctx
-                result = fetch_credential_tokens("https://api.example.com")
+        }
 
-        # Row without a token is dropped.
-        assert result == {
+        assert _parse_credential_tokens(payload) == {
             ("anthropic", "default"): "tok-default",
             ("anthropic", "alice@example.com"): "tok-alice",
             ("chatgpt", "default"): "tok-chatgpt",
         }
-
-    def test_returns_none_when_urlopen_raises(self):
-        from scripts.sidecar_pkg.credentials import fetch_credential_tokens
-
-        with patch("scripts.sidecar_pkg.tls.build_context", return_value=None):
-            with patch("scripts.sidecar_pkg.transport.urlopen", side_effect=TimeoutError("nope")):
-                result = fetch_credential_tokens("https://api.example.com")
-                assert result is None
-
-    def test_skips_disabled_rows(self):
-        """Disabled rows contribute no tokens (PR #283 round-3 review)."""
-        from scripts.sidecar_pkg.credentials import fetch_credential_tokens
-
-        payload = json.dumps(
-            {
-                "config": {
-                    "providers": {
-                        "anthropic": {
-                            "accounts": [
-                                {
-                                    "account_id": "default",
-                                    "credential_token": "tok-default",
-                                    "enabled": True,
-                                },
-                                {
-                                    "account_id": "alice@example.com",
-                                    "credential_token": "tok-alice",
-                                    "enabled": False,
-                                },
-                            ]
-                        }
-                    }
-                }
-            }
-        ).encode()
-        with patch("scripts.sidecar_pkg.tls.build_context", return_value=None):
-            with patch("scripts.sidecar_pkg.transport.urlopen") as mock_urlopen:
-                ctx = MagicMock()
-                ctx.__enter__ = MagicMock(
-                    return_value=MagicMock(
-                        getcode=MagicMock(return_value=200), read=MagicMock(return_value=payload)
-                    )
-                )
-                ctx.__exit__ = MagicMock(return_value=False)
-                mock_urlopen.return_value = ctx
-                result = fetch_credential_tokens("https://api.example.com")
-
-        # Disabled row is filtered out.
-        assert ("anthropic", "alice@example.com") not in result
-        assert ("anthropic", "default") in result

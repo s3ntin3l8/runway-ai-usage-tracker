@@ -63,14 +63,6 @@ class AnthropicWebMixin(_MixinBase):
 
     # ─────────────────────────────── Web API (cookie path) ───────────────────
 
-    async def _has_web_cookie(self) -> bool:
-        """Check if a web cookie is available without making API calls."""
-        return (
-            await token_cache.get_token(
-                "anthropic", "cookie_sessionKey", account_id=self.account_id or "default"
-            )
-        ) is not None
-
     async def _get_claude_via_web_api(self, client: httpx.AsyncClient) -> list[dict[str, Any]]:
         """
         Secondary strategy: Fetch Claude quota via Web API using Chrome cookies.

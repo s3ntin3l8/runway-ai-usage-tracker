@@ -12,7 +12,6 @@ from app.models.db import CredentialSource, ProviderConfig, SidecarSourceContrib
 from app.services.stale_reason import (
     STALE_REASON_CREDENTIAL_FAILING,
     STALE_REASON_NO_CREDENTIAL,
-    apply_stale_reason,
     apply_stale_reasons,
     derive_stale_reason,
 )
@@ -221,7 +220,7 @@ def test_disabled_source_ignored_for_no_credential(session: Session):
     )
 
 
-def test_apply_stale_reason_only_sets_on_stale_cards(session: Session):
+def test_apply_stale_reasons_only_sets_on_stale_cards(session: Session):
     session.add(ProviderConfig(provider_id=PROVIDER, account_id=ACCOUNT, enabled=True))
     session.commit()
 
@@ -232,7 +231,7 @@ def test_apply_stale_reason_only_sets_on_stale_cards(session: Session):
         "stale": False,
         "stale_reason": "stale-leftover",
     }
-    apply_stale_reason(session, fresh_card, cache=cache)
+    apply_stale_reasons(session, [fresh_card], cache=cache)
     assert "stale_reason" not in fresh_card
 
     stale_card = {
@@ -240,7 +239,7 @@ def test_apply_stale_reason_only_sets_on_stale_cards(session: Session):
         "account_id": ACCOUNT,
         "stale": True,
     }
-    apply_stale_reason(session, stale_card, cache=cache)
+    apply_stale_reasons(session, [stale_card], cache=cache)
     assert stale_card["stale_reason"] == STALE_REASON_NO_CREDENTIAL
 
 

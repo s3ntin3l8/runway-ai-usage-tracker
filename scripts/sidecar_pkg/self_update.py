@@ -286,10 +286,6 @@ def find_asset_urls(release: dict, asset_name: str | list[str]) -> tuple[str, st
 _LOCK_STALE_SECONDS = 900  # 15 min
 
 
-def _lock_path() -> pathlib.Path:
-    return _sidecar_dir() / _LOCK_NAME
-
-
 # Callbacks run right before ``os.execve`` replaces the process image. ``execve`` keeps the
 # PID, and nothing (atexit, finally) runs across it, so anything that must not outlive the
 # old image — the sidecar's PID file — has to be released here, or the re-exec'd daemon sees

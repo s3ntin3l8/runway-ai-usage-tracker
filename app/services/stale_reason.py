@@ -115,13 +115,3 @@ def apply_stale_reasons(
             card["stale_reason"] = reason
         else:
             card.pop("stale_reason", None)
-
-
-def apply_stale_reason(
-    session: Session,
-    card: dict[str, Any],
-    *,
-    cache: TokenCache | None = None,
-) -> None:
-    """Populate or clear ``stale_reason`` on a card dict in place."""
-    apply_stale_reasons(session, [card], cache=cache)

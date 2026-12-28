@@ -325,16 +325,6 @@ def is_error_card_dict(card: dict[str, Any] | None) -> bool:
     )
 
 
-def extract_token_regex(detail: str, prefix: str) -> str | None:
-    """
-    Robustly extract a token from a detail string using regex.
-    Matches the prefix followed by non-whitespace/separator characters.
-    """
-    pattern = rf"{re.escape(prefix)}\s*([^\s·\[\]]+)"
-    match = re.search(pattern, detail)
-    return match.group(1) if match else None
-
-
 def scrub_log(value: object) -> str:
     """Strip CR/LF from user-controlled values before interpolating into log messages."""
     return str(value).replace("\r", " ").replace("\n", " ")

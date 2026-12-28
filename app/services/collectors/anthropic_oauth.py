@@ -13,7 +13,6 @@ from app.services.claude_oauth_usage import (
     OAuthUsageError,
     billing_model_from_oauth_cards,
     fetch_oauth_usage,
-    oauth_identity_string,
     oauth_organization_name,
     oauth_usage_cards,
 )
@@ -266,10 +265,6 @@ class AnthropicOAuthMixin(OAuthBaseCollector):
             return
         self.verified_billing_type = model
         self.verified_source_generation = generation_before
-
-    def _extract_identity_from_oauth(self, data: dict[str, Any] | None) -> str:
-        """Extract account identity string from the organization info or OAuth API response."""
-        return oauth_identity_string(data)
 
     def parse_oauth_response(
         self,

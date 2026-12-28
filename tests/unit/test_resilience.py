@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 import httpx
 import pytest
 
-from app.core.utils import extract_token_regex, human_delta
+from app.core.utils import human_delta
 from app.services.collectors.base import BaseCollector
 from app.services.collectors.zai import ZaiCollector
 from app.services.smart_collector import SmartCollector
@@ -106,30 +106,6 @@ class TestCacheResilience:
 
 
 class TestUtilityResilience:
-    def test_extract_token_regex_edge_cases(self):
-        """Test regex token extraction with messy/boundary data."""
-        # Standard extraction
-        assert extract_token_regex("token:abc 123", "token:") == "abc"
-
-        # With separators
-        assert extract_token_regex("token:sk-ant-123 · session", "token:") == "sk-ant-123"
-        assert extract_token_regex("token:my_token[env]", "token:") == "my_token"
-
-        # Multi-byte / Special chars (Kimi review concern)
-        # Note: tokens shouldn't have spaces, but Sk-ant can have hyphens.
-        # If tokens have weird chars, regex should still isolate them from UI separators.
-        assert (
-            extract_token_regex("api_key:key_with_underscores_and-hyphens detail", "api_key:")
-            == "key_with_underscores_and-hyphens"
-        )
-
-        # Missing or empty
-        assert extract_token_regex("nothing here", "token:") is None
-        assert extract_token_regex("token: ", "token:") is None
-
-        # Prefix matching
-        assert extract_token_regex("oauth_token:abc refresh_token:def", "refresh_token:") == "def"
-
     def test_human_delta_timezone_resilience(self):
         """Verify human_delta handles mixed naive/aware datetimes."""
         # Use 25 hours to ensure we definitely get "1d Xh"
