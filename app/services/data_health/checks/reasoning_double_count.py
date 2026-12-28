@@ -37,8 +37,9 @@ class ReasoningDoubleCountCheck(Check):
     id = "reasoning_double_count"
     title = "Reasoning tokens counted twice"
     description = (
-        "Codex, Hermes or MiniMax Code events stored by an older sidecar, whose output "
-        "tokens still include the reasoning tokens that are also counted on their own."
+        "Codex, Hermes or MiniMax Code events from an older sidecar, or OpenCode console "
+        "events from an older server, whose output tokens still include the reasoning "
+        "tokens that are also counted on their own."
     )
     impact = "Token totals and API-equivalent cost of this usage are too high."
     recommended_action = (

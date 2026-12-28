@@ -21,6 +21,8 @@ from app.services.account_identity import canonical_account_id
 PROVIDER_ID = "opencode"
 # Source id of the events the console collector writes (a sidecar may not claim it).
 CONSOLE_SIDECAR_ID = "opencode-console"
+# Every console event id is this prefix and the request id.
+EVENT_ID_PREFIX = "opencode-console|"
 # A console account that has not read cleanly for this long no longer supersedes the sidecar.
 FRESH_SECONDS = 2 * 24 * 3600
 GOOD_OUTCOMES = frozenset({"ok", "truncated"})
