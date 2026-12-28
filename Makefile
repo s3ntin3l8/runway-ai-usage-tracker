@@ -154,7 +154,7 @@ shard-weights: ## Re-measure per-test-module durations for the CI shard plan
 	$(PYTHON) scripts/dev_checks.py record-shard-weights
 
 test-cov: ## Run tests with coverage report
-	$(PYTEST) --cov=app --cov-report=term-missing
+	$(PYTEST) --cov --cov-report=term-missing --cov-fail-under=85
 
 lint: ## Run all linters (ruff, mypy, pip-audit)
 	$(PYTHON) scripts/dev_checks.py lint

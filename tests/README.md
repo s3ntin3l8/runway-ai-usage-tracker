@@ -42,7 +42,7 @@ pytest tests/unit/test_collectors_anthropic.py::TestAnthropicCollector::test_col
 ### Run Tests with Coverage Report
 
 ```bash
-pytest --cov=app --cov-report=html tests/
+pytest --cov --cov-report=html tests/
 # Open htmlcov/index.html in browser
 ```
 
@@ -135,8 +135,8 @@ pytest -m "not slow"
 
 ## Test Coverage Goals
 
-CI enforces overall floors of **70%** (Python, via `test-python`) and
-**85%** (frontend, via `test-frontend`); per-area targets above those floors:
+CI enforces overall floors of **85%** (Python, server and sidecar, via
+`test-python`) and **85%** (frontend, via `test-frontend`); per-area targets above those floors:
 
 - **Collectors**: 90%+ coverage
   - OAuth/API success and error paths
@@ -251,7 +251,7 @@ RUNWAY_DISABLE_WINDOWS_SOCKETPAIR=1 pytest tests/
 The project uses GitHub Actions for CI/CD, with workflow files in `.github/workflows/` (full detail in [`docs/ci-cd.md`](../docs/ci-cd.md)):
 
 - **Linting**: ruff (style/format) plus mypy, detect-secrets, and pip-audit. mypy and pip-audit are hard gates on the Linux job (`strict-checks: true`).
-- **Testing**: `test-python` runs pytest with coverage (floor 85%) in four parallel workers; `test-frontend` runs vitest (floor 85%).
+- **Testing**: `test-python` runs pytest with coverage (server and sidecar: 85% combined, plus a floor for each in `pyproject.toml`) in four parallel workers; `test-frontend` runs vitest (floor 85%).
 - **Native Windows**: `windows` runs the static checks and `windows/specific` runs the modules whose subject is the Windows platform. The full suite runs on a Windows runner on `main` pushes and nightly (`windows-native-suite.yml`), as four parallel shards (see `scripts/pytest_shard.py`).
 - **Up to date with `main`**: the required checks are *not* required to have run against the
   current tip of `main`, so a pull request does not need a rebase to merge — and a rebase is

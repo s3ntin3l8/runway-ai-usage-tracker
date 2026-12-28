@@ -28,8 +28,14 @@ jobs:
     uses: s3ntin3l8/.github/.github/workflows/ci-python.yml@main
     with:
       python-version: '3.12'
-      # Total line coverage is 91.6%; the floor keeps ~6 points of headroom
-      # for variance while still failing a real regression.
+      # What is measured (server and sidecar) is listed in pyproject.toml
+      # ([tool.coverage.run]). The shared workflow always passes `--cov=<this>`,
+      # so name a module that is already in the list: it adds nothing, and,
+      # unlike the default `app` directory, keeps coverage.xml's paths relative
+      # to the repository root for Codecov.
+      coverage-source: 'scripts.sidecar'
+      # The floor on the combined total. The server and the sidecar each also
+      # have their own, in pyproject.toml ([tool.runway.coverage_floors]).
       coverage-fail-under: '85'
       # mypy and pip-audit are advisory-only by default in the shared
       # workflow. This repo's baseline is clean, so make them hard gates here

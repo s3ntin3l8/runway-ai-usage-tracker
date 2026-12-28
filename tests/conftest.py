@@ -23,6 +23,7 @@ import warnings
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from scripts.coverage_floors import CoverageFloors
 from scripts.isolation_env import LIVE_STATE_ENV_VARS
 from tests.fixtures.isolation import worker_paths
 
@@ -856,6 +857,7 @@ def mock_keyring():
 def pytest_configure(config):
     """Configure pytest with asyncio mode."""
     config.addinivalue_line("markers", "asyncio: mark test as asyncio")
+    config.pluginmanager.register(CoverageFloors(), "runway-coverage-floors")
 
 
 def pytest_testnodedown(node, error):
