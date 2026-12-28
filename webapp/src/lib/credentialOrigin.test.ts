@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import origins from './credentialOrigins.fixture.json';
 import {
   cookieOriginDetail,
-  credentialOriginKind,
   describeCredentialOrigin,
   originTitleWithApp,
   originTitleWithDetail,
@@ -98,13 +97,6 @@ describe('cookieOriginDetail', () => {
   it('has nothing to say when the origin names no jar', () => {
     expect(cookieOriginDetail('cookie:opencode/session')).toBeUndefined();
     expect(cookieOriginDetail('path:/home/u/a.json')).toBeUndefined();
-  });
-});
-
-describe('credentialOriginKind', () => {
-  it('tells a cookie from a file', () => {
-    expect(credentialOriginKind('cookie:opencode/session')).toBe('cookie');
-    expect(credentialOriginKind('path:/home/u/a.json')).toBe('file');
   });
 });
 

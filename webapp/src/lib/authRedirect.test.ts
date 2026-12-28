@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryCache, QueryClient } from '@tanstack/react-query';
-import { ApiError, isAuthRedirectInProgress, setAuthRedirectInProgress } from '@/api/client';
+import { api, ApiError, setAuthRedirectInProgress } from '@/api/client';
 import {
   clearAuthReloadCount,
   createAuthRedirectGuard,
@@ -13,14 +13,27 @@ beforeEach(() => {
   setAuthRedirectInProgress(false);
 });
 
+// Observes the in-progress flag the way callers do: while it is set, api()
+// rejects without dispatching a request.
+async function isAuthRedirectInProgress(): Promise<boolean> {
+  const fetchSpy = vi.fn(async () => new Response('{}'));
+  vi.stubGlobal('fetch', fetchSpy);
+  try {
+    await api('/api/v1/thing').catch(() => {});
+    return fetchSpy.mock.calls.length === 0;
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
+
 describe('createAuthRedirectGuard', () => {
-  it('fires once when an authRedirect ApiError is seen and sets authRedirectInProgress', () => {
+  it('fires once when an authRedirect ApiError is seen and sets authRedirectInProgress', async () => {
     const onExpire = vi.fn();
     const guard = createAuthRedirectGuard(onExpire);
-    expect(isAuthRedirectInProgress()).toBe(false);
+    expect(await isAuthRedirectInProgress()).toBe(false);
     guard(new ApiError(0, 'Authentication required', true));
     expect(onExpire).toHaveBeenCalledTimes(1);
-    expect(isAuthRedirectInProgress()).toBe(true);
+    expect(await isAuthRedirectInProgress()).toBe(true);
   });
 
   it('does not fire again for later errors, authRedirect or not', () => {
@@ -127,11 +140,11 @@ describe('reload-loop circuit breaker', () => {
     expect(onExpire).not.toHaveBeenCalled();
   });
 
-  it('resets after clearAuthReloadCount, allowing onExpire to fire again', () => {
+  it('resets after clearAuthReloadCount, allowing onExpire to fire again', async () => {
     sessionStorage.setItem('runway_auth_reload_count', '2');
     setAuthRedirectInProgress(true);
     clearAuthReloadCount();
-    expect(isAuthRedirectInProgress()).toBe(false);
+    expect(await isAuthRedirectInProgress()).toBe(false);
 
     const onExpire = vi.fn();
     const guard = createAuthRedirectGuard(onExpire);

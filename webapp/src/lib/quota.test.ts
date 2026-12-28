@@ -10,12 +10,9 @@ import {
   cardStatus,
   cardTooltip,
   chipLabel,
-  clusterModelLabel,
-  clusterPools,
   failingReason,
   reasonMentionsKeepAlive,
   modelLabel,
-  sameQuota,
   staleTitle,
   statusForPct,
   tokenUsageTotal,
@@ -25,32 +22,6 @@ import {
 const card = (overrides: Partial<LimitCard>): LimitCard => ({
   service_name: 'Test',
   ...overrides,
-});
-
-describe('clusterPools', () => {
-  it('groups cards sharing a quota_pool_id and keeps singletons apart', () => {
-    const a = card({ service_name: 'Sonnet', quota_pool_id: 'anthropic:session:x' });
-    const b = card({ service_name: 'Opus', quota_pool_id: 'anthropic:session:x' });
-    const c = card({ service_name: 'Flash', quota_pool_id: null });
-    const d = card({ service_name: 'Flash-Lite', quota_pool_id: null });
-    const clusters = clusterPools([a, b, c, d]);
-    expect(clusters).toHaveLength(3);
-    expect(clusters[0]).toEqual([a, b]);
-    // null pool ids must never cluster (Gemini Flash/Flash-Lite trap)
-    expect(clusters[1]).toEqual([c]);
-    expect(clusters[2]).toEqual([d]);
-  });
-});
-
-describe('clusterModelLabel', () => {
-  it('strips AG: prefixes and truncates beyond two names', () => {
-    const cluster = [
-      card({ service_name: 'AG: Sonnet' }),
-      card({ service_name: 'Opus' }),
-      card({ service_name: 'Haiku' }),
-    ];
-    expect(clusterModelLabel(cluster)).toBe('Sonnet · Opus +1');
-  });
 });
 
 describe('status semantics', () => {
@@ -219,14 +190,6 @@ describe('status semantics', () => {
     );
     // No derivable pct (balance card) → collector-asserted health retained.
     expect(cardStatus(card({ collection_failing: true, health: 'critical' }))).toBe('critical');
-  });
-});
-
-describe('sameQuota', () => {
-  it('only matches equal, non-null pool ids', () => {
-    expect(sameQuota(card({ quota_pool_id: 'x' }), card({ quota_pool_id: 'x' }))).toBe(true);
-    expect(sameQuota(card({ quota_pool_id: 'x' }), card({ quota_pool_id: 'y' }))).toBe(false);
-    expect(sameQuota(card({ quota_pool_id: null }), card({ quota_pool_id: null }))).toBe(false);
   });
 });
 

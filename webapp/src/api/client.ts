@@ -14,10 +14,6 @@ export function getAdminKey(): string | null {
   return localStorage.getItem(ADMIN_KEY_STORAGE);
 }
 
-export function setAdminKey(key: string): void {
-  localStorage.setItem(ADMIN_KEY_STORAGE, key);
-}
-
 export function clearAdminKey(): void {
   localStorage.removeItem(ADMIN_KEY_STORAGE);
 }
@@ -48,10 +44,6 @@ let authRedirectInProgress = false;
 
 export function setAuthRedirectInProgress(value: boolean): void {
   authRedirectInProgress = value;
-}
-
-export function isAuthRedirectInProgress(): boolean {
-  return authRedirectInProgress;
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {

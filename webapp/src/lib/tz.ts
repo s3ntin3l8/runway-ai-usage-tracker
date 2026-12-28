@@ -76,14 +76,6 @@ export function nextCalendarDate(date: string): string {
 // Format helpers — always pass `timeZone` so the result is deterministic
 // regardless of how the browser parses the input string.
 
-export function formatLocalTime(
-  iso: string | null | undefined,
-  opts: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' },
-): string {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleTimeString([], { ...opts, timeZone: getUserTz() });
-}
-
 export function formatLocalDateTime(
   iso: string | null | undefined,
   opts: Intl.DateTimeFormatOptions = {},
@@ -119,41 +111,4 @@ export function currentYearMonth(): { year: number; month: number } {
     year: Number(parts.find((p) => p.type === 'year')?.value),
     month: Number(parts.find((p) => p.type === 'month')?.value), // 1-based
   };
-}
-
-// UTC ISO instant for the 1st of the given (year, 1-based month) at 00:00 *in
-// the resolved user tz*. Computed via the toLocaleString offset round-trip so it
-// stays correct across DST and tz changes (the backend is sensitive to
-// month-boundary tz skew). Month values outside 1..12 roll over naturally
-// (e.g. month=13 → January of year+1), which `endOfMonthISO` relies on.
-export function startOfMonthISO(year: number, month: number): string {
-  const tz = getUserTz();
-  const utcGuess = Date.UTC(year, month - 1, 1, 0, 0, 0);
-  const offset =
-    new Date(new Date(utcGuess).toLocaleString('en-US', { timeZone: 'UTC' })).getTime() -
-    new Date(new Date(utcGuess).toLocaleString('en-US', { timeZone: tz })).getTime();
-  return new Date(utcGuess + offset).toISOString();
-}
-
-// UTC ISO instant for the *exclusive* upper bound of the given month — i.e. the
-// start of the following month — matching the `until` (exclusive) semantics of
-// the events/sessions/heatmap queries.
-export function endOfMonthISO(year: number, month: number): string {
-  return startOfMonthISO(year, month + 1);
-}
-
-// UTC ISO instant for the 1st of the current month at 00:00 in the user tz — the
-// lower bound for "current month" scoped queries.
-export function startOfCurrentMonthISO(): string {
-  const { year, month } = currentYearMonth();
-  return startOfMonthISO(year, month);
-}
-
-// Format a Unix epoch (seconds) the same way — used by chart bucket labels
-// where the source isn't an ISO string.
-export function formatLocalFromEpoch(
-  epochSeconds: number,
-  opts: Intl.DateTimeFormatOptions = {},
-): string {
-  return formatLocalDateTime(new Date(epochSeconds * 1000).toISOString(), opts);
 }

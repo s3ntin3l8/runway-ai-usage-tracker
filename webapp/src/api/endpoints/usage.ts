@@ -13,7 +13,6 @@ import type {
   HistoryDeltas,
   HistoryWindow,
   HistoryWindowRow,
-  LimitCard,
   SessionEntry,
   SessionsPaginatedResponse,
   SourceAppsResponse,
@@ -29,8 +28,6 @@ import type {
 type Params = Record<string, string | number | boolean | null | undefined>;
 
 // --- Usage -----------------------------------------------------------------
-
-export const fetchLimits = () => api<{ limits: LimitCard[] }>('/api/v1/usage/limits');
 
 export const fetchFleetUsage = () => api<FleetResponse>('/api/v1/usage/fleet');
 
@@ -98,9 +95,6 @@ export const fetchUsageSources = () => api<UsageSourcesResponse>('/api/v1/usage/
 
 export const fetchHistoryWindows = (params: Params = {}) =>
   api<{ windows: HistoryWindowRow[] }>(`/api/v1/usage/history/windows${qs(params)}`);
-
-export const fetchHistorySnapshots = (params: Params = {}) =>
-  api<Record<string, unknown>>(`/api/v1/usage/history/snapshots${qs(params)}`);
 
 export const fetchHistoryWindowDetail = (params: Params) =>
   api<WindowDetailResponse>(`/api/v1/usage/history/window-detail${qs(params)}`);
