@@ -174,4 +174,18 @@ describe('WindowDetailSheet', () => {
     const series = (lastOption as { series: { name: string }[] }).series;
     expect(series.map((s) => s.name)).toEqual(['Chat', 'Premium', 'opus']);
   });
+  it('calls left-out quota variants series, not models', async () => {
+    vi.mocked(api.fetchHistoryWindowDetail).mockResolvedValue({
+      fill_series: [{ ts: '2026-06-02T00:00:00Z', pct_used: 30 }],
+      fill_by_model: Array.from({ length: 8 }, (_, i) => ({
+        model_id: '',
+        variant: `v${i + 1}`,
+        series: [{ ts: '2026-06-02T00:00:00Z', pct_used: 10 }],
+      })),
+      by_model: [],
+    });
+    renderWithProviders(<WindowDetailSheet row={row()} onClose={vi.fn()} />);
+    await screen.findByTestId('echart');
+    expect(screen.getByText('+2 more series not shown')).toBeInTheDocument();
+  });
 });

@@ -539,3 +539,76 @@ class TestFailoverPrefersLiveAccessTokens:
         assert state["order"] == [opaque_id]
         assert smart.collect.await_count == 1
         assert health == {opaque_id: "healthy"}
+
+
+class TestUnpublishedCycleReason:
+    """What a cycle that published nothing says about why."""
+
+    def _smart(self, manager, collect):
+        collector = SimpleNamespace(
+            PROVIDER_ID="xai",
+            account_id="alice@example.com",
+            account_label="Alice",
+            credential_account_id="alice@example.com",
+        )
+        smart = MagicMock(collector=collector, last_collection_state="skipped")
+        smart.reset = AsyncMock()
+
+        def set_state(state, reason):
+            smart.last_collection_state, smart.last_collection_reason = state, reason
+
+        smart.set_collection_state.side_effect = set_state
+        smart.collect = AsyncMock(side_effect=collect)
+        manager.smart_collectors["xai:alice@example.com"] = smart
+        return smart
+
+    @staticmethod
+    def _sources(monkeypatch, *names):
+        candidates = [
+            {"source_id": name, "source_type": "sidecar", "priority": i}
+            for i, name in enumerate(names)
+        ]
+
+        async def get_candidates(*_args):
+            return list(candidates)
+
+        @asynccontextmanager
+        async def using_source(*_args):
+            yield {"auth_failed": False}
+
+        monkeypatch.setattr(
+            "app.services.collector_manager.token_cache.get_source_candidates", get_candidates
+        )
+        monkeypatch.setattr("app.services.collector_manager.token_cache.using_source", using_source)
+
+    @pytest.mark.asyncio
+    async def test_budget_spent_before_any_attempt_is_named(self, manager, monkeypatch):
+        smart = self._smart(manager, AssertionError("must not run"))
+        self._sources(monkeypatch, "a")
+        monkeypatch.setattr("app.services.collector_failover.SOURCE_BUDGET_SECONDS", 0.0)
+
+        result = await manager._collect_with_source_failover(
+            "xai:alice@example.com", MagicMock(), {}
+        )
+
+        assert result == []
+        assert smart.last_collection_state == "failed"
+        assert smart.last_collection_reason == "source time budget exhausted"
+
+    @pytest.mark.asyncio
+    async def test_failed_attempt_outranks_a_source_awaiting_renewal(self, manager, monkeypatch):
+        smart = self._smart(manager, TimeoutError())
+        self._sources(monkeypatch, "idle", "slow")
+        monkeypatch.setattr(
+            manager,
+            "awaiting_machine_renewal",
+            lambda _provider, candidate, _all: candidate["source_id"] == "idle",
+        )
+
+        result = await manager._collect_with_source_failover(
+            "xai:alice@example.com", MagicMock(), {}
+        )
+
+        assert result == []
+        assert smart.last_collection_state == "failed"
+        assert smart.last_collection_reason == "collection timed out"

@@ -120,6 +120,8 @@ def _decrypt_linux_cookie(
         if prefix[:1] == b"v" and prefix[1:].isdigit():
             return None
         return blob.decode("utf-8")
+    if schema_version >= 24 and not host:
+        return None
 
     import hashlib
     import hmac
@@ -137,7 +139,7 @@ def _decrypt_linux_cookie(
             raw += unpadder.finalize()
             if schema_version >= 24:
                 digest = hashlib.sha256(str(host).encode()).digest()
-                if not host or not hmac.compare_digest(raw[:32], digest):
+                if not hmac.compare_digest(raw[:32], digest):
                     continue
                 raw = raw[32:]
             value = raw.decode("utf-8")

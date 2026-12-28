@@ -86,6 +86,8 @@ function DetailBody({ row }: { row: HistoryWindowRow }) {
     ];
     return {
       hiddenCount,
+      // Several all-up lines are quota variants, not models.
+      hiddenNoun: severalAllUp ? 'series' : 'models',
       option: {
         tooltip: {
           trigger: 'axis' as const,
@@ -138,7 +140,7 @@ function DetailBody({ row }: { row: HistoryWindowRow }) {
           <EChart option={built.option} className="h-64" />
           {built.hiddenCount > 0 ? (
             <p className="mt-1 text-[11px] text-fg-subtle">
-              +{built.hiddenCount} more models not shown
+              +{built.hiddenCount} more {built.hiddenNoun} not shown
             </p>
           ) : null}
         </>
