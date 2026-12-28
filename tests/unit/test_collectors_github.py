@@ -96,6 +96,18 @@ class TestGitHubCollector:
         assert cards[0]["reset_at"].startswith("2026-11-01")
 
     @pytest.mark.asyncio
+    async def test_quota_snapshots_accept_an_epoch_reset_date(self, mock_http_client):
+        cards = await self._collect_with_user_payload(
+            mock_http_client,
+            {
+                "quota_snapshots": {"chat": {"remaining": 40, "entitlement": 50}},
+                "quota_reset_date_utc": 1793491200,
+            },
+        )
+
+        assert cards[0]["reset_at"].startswith("2026-11-01")
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize(
         ("payload", "date_key"),
         [
@@ -110,11 +122,15 @@ class TestGitHubCollector:
         ],
         ids=["quota_snapshots", "limited_quotas"],
     )
-    @pytest.mark.parametrize("date", [None, "not-a-date"], ids=["missing", "unparseable"])
+    @pytest.mark.parametrize(
+        "date",
+        [None, "not-a-date", {"at": 1}, 10**20],
+        ids=["missing", "unparseable", "wrong_type", "out_of_range"],
+    )
     async def test_cards_survive_an_unknown_reset_date(
         self, mock_http_client, payload, date_key, date
     ):
-        """``collect`` validates against LimitCard, whose ``reset`` is a required string."""
+        """``collect`` validates against LimitCard, whose ``reset`` is a non-nullable string."""
         if date is not None:
             payload = {**payload, date_key: date}
         collector = GitHubCollector(account_id="s3ntin3l8", account_label="s3ntin3l8")

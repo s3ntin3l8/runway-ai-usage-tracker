@@ -383,6 +383,19 @@ class GitHubCollector(BaseCollector):
         "premium_interactions": "Premium Interactions",
     }
 
+    @staticmethod
+    def _parse_reset_date(value: Any) -> datetime | None:
+        """Parse an ISO string or Unix epoch (seconds); None if unusable."""
+        if isinstance(value, bool) or not value:
+            return None
+        try:
+            if isinstance(value, int | float):
+                return datetime.fromtimestamp(value, UTC)
+            return parse_iso8601_utc(value)
+        except (ValueError, TypeError, AttributeError, OverflowError, OSError) as e:
+            logger.debug("Could not parse GitHub reset date %r: %s", value, e)
+            return None
+
     def _parse_limited_quotas(
         self, data: dict[str, Any], detail_context: str
     ) -> list[dict[str, Any]]:
@@ -392,16 +405,7 @@ class GitHubCollector(BaseCollector):
         monthly = data.get("monthly_quotas")
         if not isinstance(monthly, dict):
             monthly = {}
-        reset_date = data.get("limited_user_reset_date")
-        reset_at = None
-        if isinstance(reset_date, int | float) and not isinstance(reset_date, bool):
-            # Some responses carry the reset as a Unix epoch (seconds).
-            reset_at = datetime.fromtimestamp(reset_date, UTC)
-        elif reset_date:
-            try:
-                reset_at = parse_iso8601_utc(reset_date)
-            except (ValueError, TypeError, AttributeError) as e:
-                logger.debug(f"Could not parse GitHub reset date '{reset_date}': {e}")
+        reset_at = self._parse_reset_date(data.get("limited_user_reset_date"))
 
         # Suppress identity suffix if label already carries the identity info.
         identity_suffix = ""
@@ -466,14 +470,7 @@ class GitHubCollector(BaseCollector):
         if isinstance(snapshots, dict):
             snapshots = [{"metric": k, **v} for k, v in snapshots.items()]
 
-        reset_at = None
-        if reset_date_utc:
-            try:
-                reset_at = parse_iso8601_utc(reset_date_utc)
-            except (ValueError, TypeError) as e:
-                logger.debug(
-                    "Could not parse GitHub quota_reset_date_utc %r: %s", reset_date_utc, e
-                )
+        reset_at = self._parse_reset_date(reset_date_utc)
 
         results = []
         metric_map = {
