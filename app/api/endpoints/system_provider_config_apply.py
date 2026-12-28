@@ -343,7 +343,10 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
             # A dashboard paste is an access bearer, not a refresh token.
             _defer_manual_config_source({"xai_access": row.api_key})
     oai_sc_val: str | None = None  # may be extracted from pasted cookie string below
-    if body.clear_session_cookie is True:
+    # The explicit flag and the documented empty-string clear (the API/script
+    # path) are one operation: both must invalidate the cache mirror, or
+    # collectors keep using the removed cookie.
+    if body.clear_session_cookie is True or body.session_cookie == "":
         # Mirror of the clear_api_key path above — wipe both session_cookie
         # and the oai-sc companion (ChatGPT-only) and invalidate cache.
         row.session_cookie = None
@@ -364,7 +367,7 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
                 provider_id, account_id, f"config:{provider_id}:{account_id}", session_token_keys
             )
         )
-    if body.session_cookie is not None and body.clear_session_cookie is not True:
+    elif body.session_cookie is not None:
         val = body.session_cookie
         if val and (";" in val or "=" in val):
             # Attempt to extract common session tokens from a full cookie string

@@ -285,6 +285,26 @@ def test_clear_session_cookie_wipes_and_clears_oai_sc_companion(client: TestClie
     assert default["session_cookie_set"] is False
 
 
+def test_empty_string_session_cookie_clear_evicts_cache(client: TestClient):
+    """The documented ``session_cookie: ""`` clear evicts the cached cookie and
+    ChatGPT's oai-sc companion, not only the stored columns."""
+    url = "/api/v1/system/provider-config/chatgpt/default"
+    cookie_paste = (
+        "__Secure-next-auth.session-token=eyJ.hbGc.payload; oai-sc=eyJzZWNyZXQ.b64.signature"
+    )
+    r = client.put(url, json={"session_cookie": cookie_paste}, headers=_admin_headers())
+    assert r.status_code == 200
+    cached = _cache_tokens("chatgpt", "default")
+    assert cached["session_cookie"] == "eyJ.hbGc.payload"
+    assert cached["cookie_oai-sc"] == "eyJzZWNyZXQ.b64.signature"
+
+    r = client.put(url, json={"session_cookie": ""}, headers=_admin_headers())
+    assert r.status_code == 200
+
+    cached = _cache_tokens("chatgpt", "default")
+    assert not [key for key in cached if "session" in key.lower() or "oai-sc" in key]
+
+
 def test_setting_api_key_while_clearing_cookie_keeps_same_account_key(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ):
