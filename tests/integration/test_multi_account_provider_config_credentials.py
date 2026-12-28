@@ -21,6 +21,14 @@ def _cache_tokens(provider: str, account_id: str) -> dict:
     return entry[0] if entry else {}
 
 
+def _source_tokens(provider: str, account_id: str, source: str) -> dict:
+    """Tokens cached for one credential source (empty dict when absent)."""
+    from app.services.token_cache import token_cache
+
+    entry = token_cache._source_cache.get(provider, {}).get(account_id, {}).get(source)
+    return entry[0] if entry else {}
+
+
 def test_clear_api_key_wipes_encrypted_blob(client: TestClient):
     """Setting ``clear_api_key=True`` on the explicit PUT wipes the stored
     key. The next GET reports ``api_key_set=false``."""
@@ -297,12 +305,17 @@ def test_empty_string_session_cookie_clear_evicts_cache(client: TestClient):
     cached = _cache_tokens("chatgpt", "default")
     assert cached["session_cookie"] == "eyJ.hbGc.payload"
     assert cached["cookie_oai-sc"] == "eyJzZWNyZXQ.b64.signature"
+    source = "config:chatgpt:default"
+    assert _source_tokens("chatgpt", "default", source)["session_cookie"] == "eyJ.hbGc.payload"
 
     r = client.put(url, json={"session_cookie": ""}, headers=_admin_headers())
     assert r.status_code == 200
 
-    cached = _cache_tokens("chatgpt", "default")
-    assert not [key for key in cached if "session" in key.lower() or "oai-sc" in key]
+    for tokens in (
+        _cache_tokens("chatgpt", "default"),
+        _source_tokens("chatgpt", "default", source),
+    ):
+        assert not [key for key in tokens if "session" in key.lower() or "oai-sc" in key]
 
 
 def test_setting_api_key_while_clearing_cookie_keeps_same_account_key(
