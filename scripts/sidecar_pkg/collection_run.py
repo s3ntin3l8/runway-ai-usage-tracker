@@ -19,6 +19,7 @@ from typing import Any
 
 from scripts.sidecar_pkg import transport as server_http
 from scripts.sidecar_pkg.offline_queue import _FacadeAttr, _sidecar_attr
+from scripts.sidecar_pkg.provider_events import _directory_identity, _route_side_calls
 
 os = _FacadeAttr("os")
 platform = _FacadeAttr("platform")
@@ -518,9 +519,9 @@ def run_collection(config: dict[str, Any], providers: list[str] | None = None) -
                 if failures:
                     provider_cycle_complete = False
                 if directories:
-                    _sidecar_attr("_IDENTITY_REPORT")[provider_id] = _sidecar_attr(
-                        "_directory_identity"
-                    )(directories)
+                    _sidecar_attr("_IDENTITY_REPORT")[provider_id] = _directory_identity(
+                        directories
+                    )
                     if provider_id == "anthropic":
                         claude_directories = directories
                 _sidecar_attr("_collect_session_names_for_provider")(provider_id, all_session_names)
@@ -803,9 +804,7 @@ def run_collection(config: dict[str, Any], providers: list[str] | None = None) -
             )
             by_session: dict[str, tuple[str, str]] = {}
             if claude_directories:
-                account_id, account_source, by_session = _sidecar_attr("_route_side_calls")(
-                    claude_directories
-                )
+                account_id, account_source, by_session = _route_side_calls(claude_directories)
             all_events.extend(get_receiver().drain(account_id, account_source, by_session))
         except Exception:
             logging.debug("Telemetry events unavailable", exc_info=True)

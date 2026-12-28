@@ -11,6 +11,7 @@ from app.core.login_dirs import clean_login_dirs
 from app.models.schemas_ingest import UsageEventPush
 from scripts import sidecar
 from scripts.sidecar_pkg import otel_receiver
+from scripts.sidecar_pkg.provider_events import _route_side_calls
 
 
 @pytest.fixture(autouse=True)
@@ -133,7 +134,7 @@ def test_side_calls_follow_their_transcript_when_directories_differ(
 def test_side_call_of_a_transcript_under_two_accounts_is_not_guessed():
     directories = [("a@example.com", "local", {"s"}), ("b@example.com", "local", {"s", "t"})]
 
-    assert sidecar._route_side_calls(directories) == (
+    assert _route_side_calls(directories) == (
         "default",
         "default",
         {"t": ("b@example.com", "local")},
