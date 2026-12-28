@@ -352,14 +352,12 @@ export function SystemSection() {
 
 function CleanupDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const [clearCache, setClearCache] = useState(true);
-  const [pruneSnapshots, setPruneSnapshots] = useState('');
   const [removeSidecars, setRemoveSidecars] = useState('');
 
   const run = useMutation({
     mutationFn: () =>
       postCleanup({
         clear_cache: clearCache,
-        prune_snapshots_days: pruneSnapshots.trim() === '' ? null : Number(pruneSnapshots),
         remove_inactive_sidecars_days: removeSidecars.trim() === '' ? null : Number(removeSidecars),
       }),
     onSuccess: (r) => {
@@ -380,18 +378,6 @@ function CleanupDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
         <div className="flex items-center justify-between">
           <Label htmlFor="cl-cache">Clear collector cache</Label>
           <Switch id="cl-cache" checked={clearCache} onCheckedChange={setClearCache} />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="cl-snap">Prune snapshots older than (days)</Label>
-          <Input
-            id="cl-snap"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            value={pruneSnapshots}
-            onChange={(e) => setPruneSnapshots(e.target.value)}
-            placeholder="skip"
-          />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="cl-side">Remove sidecars inactive for (days)</Label>
