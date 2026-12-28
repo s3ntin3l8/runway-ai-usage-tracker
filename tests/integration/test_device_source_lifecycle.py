@@ -603,11 +603,15 @@ def test_cleanup_of_inactive_sidecar_revokes_its_device(setup):
 def test_cleanup_removes_no_sidecar_when_one_removal_fails(setup, monkeypatch):
     client, session, local = setup
     _pair_stale_device(client, session, local)
-    session.add(SidecarRegistry(sidecar_id="zz-broken", last_seen=datetime(2020, 1, 1, tzinfo=UTC)))
+    # Newer than the device row, so the device is removed before the failure.
+    last_seen = datetime.now(UTC) - timedelta(days=95)
+    session.add(SidecarRegistry(sidecar_id="zz-broken", last_seen=last_seen))
     session.commit()
     real = CredentialTagRepo.delete_for_sidecar
+    attempted = []
 
     def fail_on_broken(session, *, sidecar_id):
+        attempted.append(sidecar_id)
         if sidecar_id == "zz-broken":
             raise RuntimeError("synthetic failure")
         return real(session, sidecar_id=sidecar_id)
@@ -620,6 +624,7 @@ def test_cleanup_removes_no_sidecar_when_one_removal_fails(setup, monkeypatch):
     )
 
     assert response.status_code == 500
+    assert attempted == [sidecar_devices.registry_id(local["device_id"]), "zz-broken"]
     session.expire_all()
     assert len(session.exec(select(SidecarRegistry)).all()) == 2
     assert not session.get(SidecarDevice, local["device_id"]).revoked

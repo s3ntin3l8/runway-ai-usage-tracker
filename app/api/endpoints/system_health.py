@@ -428,6 +428,7 @@ async def cleanup_database(
 ) -> dict[str, Any]:
     """Maintenance: cleanup stale usage records and inactive sidecars."""
     results = {}
+    removed_ids: list[str] = []
 
     try:
 
@@ -456,12 +457,16 @@ async def cleanup_database(
                     select(SidecarRegistry.sidecar_id).where(SidecarRegistry.last_seen < threshold)
                 ).all()
                 # One commit for all of them: a failure on any id removes none.
-                results["sidecars_removed"] = sum(
-                    fleet_registry.delete_sidecar(sidecar_id, session, commit=False)
+                removed_ids.extend(
+                    sidecar_id
                     for sidecar_id in stale_ids
+                    if fleet_registry.delete_sidecar(sidecar_id, session, commit=False)
                 )
+                results["sidecars_removed"] = len(removed_ids)
 
             session.commit()
+            for sidecar_id in removed_ids:
+                logger.info(f"Deleted sidecar from registry: '{scrub_log(sidecar_id)}'")
 
         await asyncio.to_thread(_cleanup_rows)
         operations = []  # the prune options are no-ops and change nothing
