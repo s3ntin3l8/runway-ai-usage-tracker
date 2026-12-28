@@ -7,6 +7,13 @@ import yaml
 
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 
+# Jobs of the shared workflows the release calls, which are not in this checkout.
+EXTERNAL_JOBS = {
+    "docker-publish.yml": ["prepare", "build", "merge"],
+    "release-please.yml": ["release-please"],
+    "verify-release-assets.yml": ["verify"],
+}
+
 
 def load(name: str) -> dict:
     return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
@@ -26,8 +33,8 @@ def job_names(workflow: dict, job_id: str) -> list[str]:
     if target.startswith("./"):
         called = load(Path(target).name)
         return [f"{name} / {inner}" for i in called["jobs"] for inner in job_names(called, i)]
-    # The one external workflow `verify-sidecar` reaches has a single job, `verify`.
-    return [f"{name} / verify"]
+    external = target.split("@")[0].rsplit("/", 1)[-1]
+    return [f"{name} / {inner}" for inner in EXTERNAL_JOBS[external]]
 
 
 def test_trigger_names_the_release_workflow():
@@ -49,8 +56,22 @@ def test_ignore_jobs_covers_verify_sidecar_and_nothing_else():
     assert sorted(verify) == ["verify-sidecar / expected", "verify-sidecar / verify / verify"]
     assert all(ignored(name) for name in verify)
 
-    others = [job_id for job_id in release["jobs"] if job_id != "verify-sidecar"]
-    assert not any(ignored(job_id) or ignored(f"{job_id} / build") for job_id in others)
+    others = [
+        job_name
+        for job_id in release["jobs"]
+        if job_id != "verify-sidecar"
+        for job_name in job_names(release, job_id)
+    ]
+    # A matrix job's name carries its leg: `build-sidecar / build (macos-latest, ...)`.
+    others += [f"{job_name} (leg)" for job_name in others]
+    assert not [job_name for job_name in others if ignored(job_name)]
+
+
+def test_reruns_the_failed_release_run_with_the_shared_workflow():
+    job = load("release-retry.yml")["jobs"]["rerun"]
+    assert job["if"] == "${{ github.event.workflow_run.conclusion != 'success' }}"
+    assert job["uses"] == "s3ntin3l8/.github/.github/workflows/rerun-unacquired-jobs.yml@main"
+    assert job["with"]["run-id"] == "${{ github.event.workflow_run.id }}"
 
 
 def test_grants_only_what_the_rerun_needs():
