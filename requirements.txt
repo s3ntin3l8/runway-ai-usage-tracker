@@ -11,7 +11,7 @@
 #
 # These are the versions a fresh install resolves to today. To move one, let
 # Dependabot propose it, or edit the pin and run `make install`.
-fastapi==0.168.3
+fastapi==0.168.4
 uvicorn[standard]==0.58.0
 httpx==0.29.0
 # `httpx` requires `certifi`, but only with a floor -- so without this the
