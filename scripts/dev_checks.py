@@ -42,6 +42,13 @@ REQUIREMENTS_FILES = {
 }
 
 
+#: The sidecar package's type check, as arguments to the interpreter. `mypy .`
+#: excludes scripts/, so the package needs its own run.
+#: tests/unit/test_sidecar_pkg_types.py runs the same command, which is how the
+#: required CI check covers it.
+SIDECAR_MYPY_ARGS = ("-m", "mypy", "--explicit-package-bases", "-p", "scripts.sidecar_pkg")
+
+
 def _interpreter(venv: Path) -> Path:
     return venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
@@ -463,8 +470,7 @@ def check(
         execute([python, "-m", "pip_audit", "-r", "requirements.txt"])
     elif task == "mypy":
         execute([python, "-m", "mypy", "."])
-        # `mypy .` excludes scripts/; the sidecar package needs its own run.
-        execute([python, "-m", "mypy", "--explicit-package-bases", "-p", "scripts.sidecar_pkg"])
+        execute([python, *SIDECAR_MYPY_ARGS])
     elif task in {"test", "unit"}:
         with isolated_environment() as (root, isolated_paths):
             args = ["tests/unit/", "-q"] if task == "unit" else []
