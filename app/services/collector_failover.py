@@ -201,9 +201,15 @@ class CollectorFailover:
         smart: "SmartCollector",
         provider_id: str,
         renewal_candidate: dict[str, Any] | None,
+        attempted: bool,
     ) -> None:
         """Keep a cycle that published nothing from reading as a complete snapshot."""
-        if renewal_candidate is not None:
+        if attempted:
+            # A rejected or unusable attempt proves nothing about which cards still exist.
+            # Any other state is the attempt's own, and says more than a skipped source.
+            if smart.last_collection_state == "complete":
+                smart.set_collection_state("failed", "no credential source returned usable data")
+        elif renewal_candidate is not None:
             # Nothing ran. Say "skipped" so the poller keeps the last good cards, and the
             # server-credential stamping leaves rows alone.
             smart.set_collection_state(
@@ -211,9 +217,8 @@ class CollectorFailover:
                 "login expired — "
                 + await self._renewal_wait_reason(provider_id, renewal_candidate),
             )
-        elif smart.last_collection_state == "complete":
-            # A rejected or unusable attempt proves nothing about which cards still exist.
-            smart.set_collection_state("failed", "no credential source returned usable data")
+        else:
+            smart.set_collection_state("failed", "source time budget exhausted")
 
     def forget_source_memory(self, key: str | None = None) -> None:
         """Let the next collection fetch at once: no poll interval, no 429 backoff.
@@ -537,7 +542,5 @@ class CollectorFailover:
         limited = self._rate_limited_result(smart, memory, candidates, last_kept_failure_result)
         if limited is not None:
             return limited
-        await self._settle_unpublished_state(
-            smart, provider_id, renewal_candidate if last_kept_failure_result is None else None
-        )
+        await self._settle_unpublished_state(smart, provider_id, renewal_candidate, bool(attempted))
         return last_kept_failure_result or []

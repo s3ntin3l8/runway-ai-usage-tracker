@@ -47,7 +47,7 @@ The collector checks the JWT expiry before calling. An expired token with no ref
 
 Interactive TUI sessions on Windows have been reported to write no `updates.jsonl`, only `chat_history.jsonl`, `events.jsonl` and `signals.json` ([#701](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/701)). Such sessions produce no usage events, because neither of the other two logs carries token counts. Inspected on Windows with Grok CLI 1.0.62 only (macOS and Linux were not):
 
-- `chat_history.jsonl`: `type`, `content` and `synthetic_reason` on system and user records; assistant records add `model_id`, `model_fingerprint` and `reasoning_effort`; reasoning records hold `id`, `status`, `summary` and `encrypted_content`. User records may carry `prompt_index`. No input, output, cache or reasoning token counts and no cost.
+- `chat_history.jsonl`: `type` and `content` on system records; user records add `synthetic_reason` and may carry `prompt_index`; assistant records add `model_id`, `model_fingerprint` and `reasoning_effort`; reasoning records hold `id`, `status`, `summary` and `encrypted_content`. No input, output, cache or reasoning token counts and no cost.
 - `events.jsonl`: `ts` and `type`; `turn_started` adds `session_id`, `turn_number` and `model_id`, `turn_ended` adds `outcome`. No token counts and no cost.
 
 The inspected host held no TUI session with a completed turn: its one directory without `updates.jsonl` had no assistant reply and an empty `events.jsonl`, so the assistant, reasoning and turn fields above come from a headless session. Grok's bundled session guide describes `updates.jsonl` as the authoritative conversation log, without distinguishing modes.

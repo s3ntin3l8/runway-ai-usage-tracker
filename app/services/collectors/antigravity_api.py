@@ -289,7 +289,7 @@ class AntigravityApiMixin(_MixinBase):
             if email:
                 self.account_id = email
                 self.account_label = email
-                self.account_label_cache = email  # type: ignore[attr-defined]
+                self.account_label_cache = email
 
         # When account_id is already a resolved email (durable seeding) but no
         # label was carried — the agy token has no id_token and the sidecar push
@@ -301,7 +301,7 @@ class AntigravityApiMixin(_MixinBase):
             and (not self.account_label or self.account_label == "Default")
         ):
             self.account_label = self.account_id
-            self.account_label_cache = self.account_id  # type: ignore[attr-defined]
+            self.account_label_cache = self.account_id
 
         state = {
             "token": token,

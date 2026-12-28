@@ -58,3 +58,12 @@ def test_patched_decrypt_reaches_extractor(monkeypatch):
     # BrowserCookieExtractor.get_cookie resolves its decrypt call through this lookup.
     assert cookie_extractor._sidecar_attr("decrypt_chromium_cookie")(b"x") == "patched"
     assert seen
+
+
+def test_hostless_schema_24_cookie_needs_no_keyring(monkeypatch):
+    def unexpected(_browser):
+        raise AssertionError("keyring must not be asked")
+
+    monkeypatch.setattr(cookie_extractor, "_linux_keyring_secrets", unexpected)
+
+    assert cookie_extractor._decrypt_linux_cookie(b"v11" + bytes(16), "chrome", None, 24) is None

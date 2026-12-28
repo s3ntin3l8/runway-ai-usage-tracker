@@ -140,8 +140,6 @@ def test_snapshot_model_stores_per_model_data(session: Session):
     assert result.tokens_cache_read == 100.0
     assert result.tokens_total == 3200.0
 
-    # Model record still exists after deleting snapshot - must delete explicitly
-
 
 def test_snapshot_model_multiple_models_per_snapshot(session: Session):
     """A snapshot can have multiple model records (one per model)."""
