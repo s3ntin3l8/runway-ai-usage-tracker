@@ -294,9 +294,9 @@ describe('endpoints', () => {
     expect(init.method).toBe('POST');
   });
 
-  it('postWake swallows errors and never rejects', async () => {
+  it('postWake rejects when the request fails', async () => {
     mockFetch().mockRejectedValue(new TypeError('failed to fetch'));
-    await expect(postWake()).resolves.toBeUndefined();
+    await expect(postWake()).rejects.toThrow('unable to reach server');
   });
 
   // --- PATCH wrapper with body + interpolated id ---

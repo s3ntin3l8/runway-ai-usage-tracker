@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { patchSidecar } from '@/api/endpoints';
@@ -15,20 +15,42 @@ export function GeneralForm({ sidecar }: { sidecar: Sidecar }) {
       .map((t) => t.trim())
       .filter(Boolean);
 
+  // Refs, not `isPending`: they have to be current the moment a save settles.
+  const saving = useRef(false);
+  const queued = useRef<{ custom_name: string; tags: string[] } | null>(null);
+
   const save = useMutation({
-    mutationFn: () => patchSidecar(sidecar.sidecar_id, { custom_name: name.trim(), tags: parseTags(tags) }),
+    mutationFn: (body: { custom_name: string; tags: string[] }) =>
+      patchSidecar(sidecar.sidecar_id, body),
     onSuccess: () => {
       toast.success('Sidecar updated');
-      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      // Awaited so `sidecar` is fresh before the next edit is compared with it.
+      return queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
     },
     onError: (err) => toast.error(err.message),
+    onSettled: (_data, _error, sent) => {
+      const next = queued.current;
+      queued.current = null;
+      saving.current = false;
+      if (next && JSON.stringify(next) !== JSON.stringify(sent)) send(next);
+    },
   });
+  const send = (body: { custom_name: string; tags: string[] }) => {
+    saving.current = true;
+    save.mutate(body);
+  };
   // Saved on blur (or Enter) when something actually changed; there is no Save button.
+  // An edit made while a save is running is sent once that save ends.
   const commit = () => {
+    const body = { custom_name: name.trim(), tags: parseTags(tags) };
+    if (saving.current) {
+      queued.current = body;
+      return;
+    }
     const unchanged =
-      name.trim() === (sidecar.custom_name ?? '') &&
-      JSON.stringify(parseTags(tags)) === JSON.stringify(sidecar.tags ?? []);
-    if (!unchanged && !save.isPending) save.mutate();
+      body.custom_name === (sidecar.custom_name ?? '') &&
+      JSON.stringify(body.tags) === JSON.stringify(sidecar.tags ?? []);
+    if (!unchanged) send(body);
   };
 
   return (
