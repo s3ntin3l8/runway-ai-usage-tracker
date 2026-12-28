@@ -21,6 +21,14 @@ def _cache_tokens(provider: str, account_id: str) -> dict:
     return entry[0] if entry else {}
 
 
+def _source_tokens(provider: str, account_id: str, source: str) -> dict:
+    """Tokens cached for one credential source (empty dict when absent)."""
+    from app.services.token_cache import token_cache
+
+    entry = token_cache._source_cache.get(provider, {}).get(account_id, {}).get(source)
+    return entry[0] if entry else {}
+
+
 def test_clear_api_key_wipes_encrypted_blob(client: TestClient):
     """Setting ``clear_api_key=True`` on the explicit PUT wipes the stored
     key. The next GET reports ``api_key_set=false``."""
@@ -283,6 +291,31 @@ def test_clear_session_cookie_wipes_and_clears_oai_sc_companion(client: TestClie
     chatgpt = next(p for p in listing if p["provider_id"] == "chatgpt")
     default = next(a for a in chatgpt["accounts"] if a["account_id"] == "default")
     assert default["session_cookie_set"] is False
+
+
+def test_empty_string_session_cookie_clear_evicts_cache(client: TestClient):
+    """The documented ``session_cookie: ""`` clear evicts the cached cookie and
+    ChatGPT's oai-sc companion, not only the stored columns."""
+    url = "/api/v1/system/provider-config/chatgpt/default"
+    cookie_paste = (
+        "__Secure-next-auth.session-token=eyJ.hbGc.payload; oai-sc=eyJzZWNyZXQ.b64.signature"
+    )
+    r = client.put(url, json={"session_cookie": cookie_paste}, headers=_admin_headers())
+    assert r.status_code == 200
+    cached = _cache_tokens("chatgpt", "default")
+    assert cached["session_cookie"] == "eyJ.hbGc.payload"
+    assert cached["cookie_oai-sc"] == "eyJzZWNyZXQ.b64.signature"
+    source = "config:chatgpt:default"
+    assert _source_tokens("chatgpt", "default", source)["session_cookie"] == "eyJ.hbGc.payload"
+
+    r = client.put(url, json={"session_cookie": ""}, headers=_admin_headers())
+    assert r.status_code == 200
+
+    for tokens in (
+        _cache_tokens("chatgpt", "default"),
+        _source_tokens("chatgpt", "default", source),
+    ):
+        assert not [key for key in tokens if "session" in key.lower() or "oai-sc" in key]
 
 
 def test_setting_api_key_while_clearing_cookie_keeps_same_account_key(
