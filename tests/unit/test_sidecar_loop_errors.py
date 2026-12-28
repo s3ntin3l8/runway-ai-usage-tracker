@@ -136,3 +136,25 @@ def test_sync_accepts_a_malformed_withdrawals_value(value, tmp_path) -> None:
     assert source_protocol.sync(config, tmp_path / "state.json", source_settings.report) is False
     assert source_protocol.CLIENT is not None
     assert source_protocol.CLIENT.sync_reason == "network"
+
+
+def test_raising_status_callback_keeps_the_cycle_error(monkeypatch) -> None:
+    def _collect(_cfg: dict[str, Any], providers: list[str] | None = None) -> Any:
+        raise OSError("collection failed")
+
+    def _on_status(status: str) -> None:
+        raise ValueError("callback failed")
+
+    monkeypatch.setattr(sidecar, "run_collection", _collect)
+    runner = sidecar.DaemonRunner(dict(_CONFIG), on_status_change=_on_status)
+
+    assert runner.run_once() is False
+    assert runner.last_error == "collection failed"
+
+
+def test_unconfirmed_withdrawal_generation_is_reported_pending() -> None:
+    config = {**_CONFIG, "keychain_withdrawals": {"anthropic.claude-code": 2}}
+
+    rows = {row["id"]: row for row in source_settings.report(config)["sources"]}
+
+    assert rows["anthropic.claude-code"]["state"] == "Withdrawal pending"

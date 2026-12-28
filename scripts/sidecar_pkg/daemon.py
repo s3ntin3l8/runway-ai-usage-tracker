@@ -609,9 +609,12 @@ class DaemonRunner:
     # ------------------------------------------------------------------
 
     def _fire_status_change(self) -> None:
-        """Invoke on_status_change callback if provided."""
+        """Invoke on_status_change callback if provided; never raises."""
         if self.on_status_change is not None:
-            self.on_status_change(self.status)
+            try:
+                self.on_status_change(self.status)
+            except Exception:
+                logging.warning("Status change callback failed", exc_info=True)
 
     def _apply_ingest_instructions(
         self,
@@ -724,10 +727,7 @@ class DaemonRunner:
             self.last_cycle_at = time.time()
             self.last_error = str(exc) or type(exc).__name__
             self._status_reason = "error"
-        try:
-            self._fire_status_change()
-        except Exception:
-            logging.warning("Status change callback failed", exc_info=True)
+        self._fire_status_change()
 
     def _loop(self) -> None:
         """Background thread: heartbeat the server until stopped.
