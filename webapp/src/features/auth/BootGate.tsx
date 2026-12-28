@@ -66,7 +66,12 @@ export function BootGate({ children }: { children: React.ReactNode }) {
       });
   }, [queryClient]);
 
-  if (settings.isPending || appConfig.isPending) {
+  // A failed app-config query is pending again on each refetch. Once the app has
+  // rendered, going back to the splash would unmount the page that asked for it,
+  // whose remount asks again: an endless loop that hides its error and retry.
+  const [entered, setEntered] = useState(false);
+
+  if (settings.isPending || (appConfig.isPending && !entered)) {
     return (
       <div className="flex min-h-dvh items-center justify-center">
         <RunwayMark className="size-8 animate-pulse" />
@@ -118,6 +123,7 @@ export function BootGate({ children }: { children: React.ReactNode }) {
 
   const locked = settings.data.admin_auth_required && !settings.data.is_authenticated;
   if (locked) return <AuthScreen />;
+  if (!entered) setEntered(true);
 
   return <>{children}</>;
 }

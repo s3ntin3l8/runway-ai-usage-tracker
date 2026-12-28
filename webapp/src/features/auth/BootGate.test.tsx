@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { BootGate } from './BootGate';
 import { fetchAppConfig, fetchSettings, login } from '@/api/endpoints';
@@ -63,6 +63,20 @@ function renderGate(child: ReactNode = <div>dashboard-content</div>) {
 }
 
 describe('BootGate', () => {
+  it('keeps the page mounted while it refetches a failed app config', async () => {
+    mockSettings.mockResolvedValue({ admin_auth_required: false, is_authenticated: true });
+    mockAppConfig.mockRejectedValue(new Error('boom'));
+    function Page() {
+      const config = useQuery({ queryKey: ['system', 'app-config'], queryFn: fetchAppConfig });
+      return <div>{config.isError ? 'page-error' : 'page-loading'}</div>;
+    }
+    renderGate(<Page />);
+
+    expect(await screen.findByText('page-error')).toBeTruthy();
+    // Boot plus the page's own mount: no more.
+    expect(mockAppConfig).toHaveBeenCalledTimes(2);
+  });
+
   it('shows backend-unreachable when settings fails to load', async () => {
     mockSettings.mockRejectedValue(new Error('offline'));
     mockAppConfig.mockResolvedValue({});
