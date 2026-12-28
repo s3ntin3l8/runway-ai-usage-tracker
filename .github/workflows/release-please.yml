@@ -62,19 +62,40 @@ jobs:
 
   publish-sidecar:
     needs: [release-please, build-sidecar]
-    # A failed or cancelled leg fails build-sidecar, so gate on the signed set.
-    if: ${{ !cancelled() && needs.release-please.outputs.release_created == 'true' && needs.build-sidecar.outputs.assets-ready == 'true' }}
+    # Publish whatever built. A cancelled leg leaves build-sidecar's outputs
+    # unusable, so this gate reads nothing from it; the first step looks for the
+    # signed set itself, which sidecar-build's attest job uploads only after
+    # signing and verifying it. `!cancelled()` keeps a run cancelled as a whole
+    # from publishing.
+    if: ${{ always() && !cancelled() && needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-latest
     permissions:
+      actions: read  # list this run's artifacts
       contents: write
     steps:
+      - name: Look for the signed asset set
+        id: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=sidecar-release-assets" \
+            --jq '[.artifacts[] | select(.expired | not)] | length')
+          if [ "$count" -gt 0 ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No signed asset set in this run; nothing is uploaded to the release."
+            echo "Nothing published: this run has no signed \`sidecar-release-assets\` set." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Download signed asset set
+        if: steps.assets.outputs.found == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: sidecar-release-assets
           path: release-assets
 
       - name: Upload to GitHub Release
+        if: steps.assets.outputs.found == 'true'
         # .dmg / -setup.exe installers, .zip / .tar.gz self-update payloads,
         # per-asset .sha256, SHA256SUMS.txt and Sigstore .sigstore.json bundles.
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
