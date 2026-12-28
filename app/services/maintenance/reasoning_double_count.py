@@ -5,13 +5,19 @@ extractors used to store that count unchanged, and the server prices reasoning o
 output, so those tokens were billed twice. Fixed extractors send disjoint buckets; this
 repair does the same to the events stored before.
 
+The OpenCode console log counts the same way. Its events (id prefix ``opencode-console|``)
+are written by the server, which marks them ``SPLIT`` since it subtracts, so every unmarked
+one is raw, whatever its client or ingest time. One with more reasoning than output cannot
+be inclusive and is left alone, as the ingest does.
+
 Which rows are lowered is decided by ``usage_events.reasoning_split``, never by the counts
 (raw and corrected counts can look alike):
 
 - ``SPLIT``: already disjoint (a fixed sidecar, or this repair). Never touched.
 - ``RAW``: provably sent by a sidecar that keeps reasoning inside output. Lowered.
 - ``REBUILD_PENDING``: lowered by this repair, rollups and windows not yet rebuilt.
-- ``NULL``: stored without proof either way. Raw only if ingested before ``FIX_EPOCH``,
+- ``NULL``: except for console events, stored without proof either way. Raw only if
+  ingested before ``FIX_EPOCH``,
   when no sidecar could split yet; otherwise left alone, because a source or edge build
   may already have split it.
 
@@ -43,6 +49,7 @@ from app.services.maintenance.retry import (
     retry_on_lock,
 )
 from app.services.maintenance.windows import rebuild_windows_overlapping
+from app.services.opencode_console_coverage import EVENT_ID_PREFIX as _CONSOLE_PREFIX
 from app.services.period_rollups import rebuild_rollups_for_pairs
 
 logger = logging.getLogger(__name__)
@@ -84,17 +91,31 @@ def _affected_producer() -> ColumnElement[bool]:
     )
 
 
+def _console_event() -> ColumnElement[bool]:
+    return col(UsageEvent.event_id).startswith(_CONSOLE_PREFIX, autoescape=True)
+
+
 def raw_where() -> list[ColumnElement[bool]]:
     """Stored events whose output still includes their reasoning."""
     return [
         col(UsageEvent.kind) == "message",
         col(UsageEvent.tokens_reasoning) > 0,
-        _affected_producer(),
         or_(
-            col(UsageEvent.reasoning_split) == RAW,
             and_(
+                _console_event(),
                 col(UsageEvent.reasoning_split).is_(None),
-                col(UsageEvent.ingested_at) < FIX_EPOCH,
+                col(UsageEvent.tokens_reasoning) <= col(UsageEvent.tokens_output),
+            ),
+            and_(
+                ~_console_event(),
+                _affected_producer(),
+                or_(
+                    col(UsageEvent.reasoning_split) == RAW,
+                    and_(
+                        col(UsageEvent.reasoning_split).is_(None),
+                        col(UsageEvent.ingested_at) < FIX_EPOCH,
+                    ),
+                ),
             ),
         ),
     ]
@@ -146,6 +167,7 @@ def plan_reasoning_double_count(session: Session, *, sample_size: int = 5) -> Re
             col(UsageEvent.kind) == "message",
             col(UsageEvent.tokens_reasoning) > 0,
             _affected_producer(),
+            ~_console_event(),
             col(UsageEvent.reasoning_split).is_(None),
             col(UsageEvent.ingested_at) >= FIX_EPOCH,
         )

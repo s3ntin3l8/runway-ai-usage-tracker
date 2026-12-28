@@ -44,7 +44,7 @@ logger = logging.getLogger(__name__)
 CONSOLE_SIDECAR_ID = coverage_mod.CONSOLE_SIDECAR_ID
 ACCOUNT_SOURCE = "console"
 PROVIDER_ID = "opencode"
-EVENT_ID_PREFIX = "opencode-console|"
+EVENT_ID_PREFIX = coverage_mod.EVENT_ID_PREFIX
 
 _BASE_URL = "https://opencode.ai/console/api"
 PAGE_SIZE = 100  # the endpoint answers 400 above this

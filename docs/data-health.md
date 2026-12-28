@@ -61,7 +61,7 @@ applied until it's fixed — the dependency order below reflects that.
 | `orphan_gauge_series` · Warn | Quota history belongs to an inactive account | A quota series with no config or activity for 30 days. | Merge into a configured account or delete. |
 | `superseded_default_cards` · Warn | A stale generic card sits next to the live one | Cards under `default` not refreshed for an hour while a real account has a healthy card from the last hour. A provider with an active (enabled, not archived) `default` account is left alone. | Delete the stale cards (history and events stay). |
 | `misidentified_gauge_series` · Error | Gauge data has no supporting evidence | Quota history for an account with no events, credentials or config. | Merge or delete the series. |
-| `reasoning_double_count` · Warn | Reasoning tokens counted twice | Codex, Hermes and MiniMax Code events whose output tokens still include their reasoning tokens (stored by a sidecar from before the [token buckets](collection_logic.md#token-buckets) were split). | Subtract reasoning from output, reprice (reported costs are kept), rebuild the affected rollups and closed windows. |
+| `reasoning_double_count` · Warn | Reasoning tokens counted twice | Codex, Hermes, MiniMax Code and OpenCode console events whose output tokens still include their reasoning tokens (stored by a sidecar or server from before the [token buckets](collection_logic.md#token-buckets) were split). | Subtract reasoning from output, reprice (reported costs are kept), rebuild the affected rollups and closed windows. |
 | `unpriced_models` · Warn | Some token usage has no reliable cost | Token-bearing events with zero stored cost (free-tier ids are never listed). | Recompute once a rate exists, or add a pricing seed. |
 | `stale_priced_models` · Warn | Some stored cost estimates use an outdated rate | Estimates that differ from the rate in effect at the event's date. | Recompute the estimates. |
 | `fallback_priced_events` · Warn | Old usage was billed through a family price | Events priced through a family fallback row. | Re-price against the exact row. |
@@ -99,7 +99,11 @@ UTC) are raw too. Any other unmarked event (from an edge or source build, or
 stored between the fix and this server version) may already be corrected: it is
 left alone and counted as `left_unproven`. Sidecars can be updated before or
 after the fix; a sidecar still on `3.3.2` produces new findings until it is
-updated. An interrupted run is finished by running it again.
+updated. OpenCode console events (ids starting `opencode-console|`) are written by
+the server, which marks every one it has already split, so an unmarked one is
+corrected whatever its client app or ingest time. One with more reasoning than
+output cannot include it and is left as it is. An interrupted run is finished by
+running it again.
 
 **Pricing rule behind `stale_priced_models`.** A real price change is a new
 `provider_pricing` row with a new `effective_from`; editing a row in place is only

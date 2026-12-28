@@ -335,3 +335,69 @@ def test_a_held_back_event_keeps_the_proof_of_its_counts(age, expected):
         _promote_pending_event_rows(None, session, rows, "chatgpt", ACCOUNT, record_audit=False)
         apply_reasoning_double_count(session)
         assert _events(session)[push.event_id].tokens_output == expected
+
+
+def test_unmarked_console_events_are_lowered_once_whatever_their_client_or_age():
+    def push(name, output=300, source_app="opencode", **kw):
+        return _make_push(
+            f"opencode-console|{name}",
+            TS.isoformat(),
+            provider_id="opencode",
+            source_app=source_app,
+            model_id="deepseek-v4.1-flash",
+            account_id=ACCOUNT,
+            tokens_output=output,
+            tokens_reasoning=200,
+            cost_usd=0.5,
+            **kw,
+        )
+
+    raw = [f"{app}-{age}" for app in ("opencode", "hermes") for age in ("old", "new")]
+    with _seeded_session() as session:
+        _ingest(
+            session,
+            [push(name, source_app=name.split("-")[0]) for name in raw]
+            + [
+                push("split", output=100, reasoning_split=True),
+                push("disjoint-old", output=50, source_app="hermes"),
+                push("disjoint-new", output=50),
+            ],
+            version=None,
+            sidecar_id="opencode-console",
+        )
+        for event_id, event in _events(session).items():
+            age = -1 if event_id.endswith("-old") else 1
+            event.ingested_at = FIX_EPOCH + timedelta(seconds=age)
+            session.add(event)
+        session.commit()
+        close_window(
+            session,
+            provider_id="opencode",
+            account_id=ACCOUNT,
+            window_type="session",
+            window_start=TS - timedelta(hours=1),
+            window_end=TS + timedelta(hours=4),
+            limit_value=100.0,
+            pct_used=40.0,
+        )
+        session.commit()
+        before = {k: (e.tokens_output, e.cost_usd) for k, e in _events(session).items()}
+
+        plan = plan_reasoning_double_count(session)
+        assert (plan.events, plan.tokens, plan.unproven) == (4, 800, 0)
+
+        result = apply_reasoning_double_count(session)
+        assert (result.events_updated, result.rollup_pairs_rebuilt) == (4, 1)
+        assert result.windows_rebuilt == 1
+        events = _events(session)
+        for name in raw:
+            event = events[f"opencode-console|{name}"]
+            assert (event.tokens_output, event.cost_reported_usd) == (100, 0.5)
+            assert event.cost_usd < before[event.event_id][1]
+        for name in ("split", "disjoint-old", "disjoint-new"):
+            event = events[f"opencode-console|{name}"]
+            assert (event.tokens_output, event.cost_usd) == before[event.event_id]
+        assert _derived(session)[0] == 4 * 100 + 100 + 50 + 50
+
+        assert apply_reasoning_double_count(session).events_updated == 0
+        assert plan_reasoning_double_count(session).work == 0
