@@ -123,9 +123,12 @@ def event_from_item(item: dict[str, Any], account_id: str) -> UsageEventPush | N
     # The log's outputTokens includes reasoningTokens, and usage event buckets are disjoint.
     # Evidence: 130,598 of 130,600 real rows (deepseek-v4.1-flash) have a ``cost`` equal to the
     # list rates, full or half, with output billed once; adding reasoning on top matches 1,937
-    # of the 116,269 that have any. Other models rest on the upstream contract
-    # (anomalyco/opencode, packages/ai/src/schema/events.ts: reasoningTokens is a subset of
-    # outputTokens). A row with more reasoning than output cannot be inclusive: left as is.
+    # of the 116,269 that have any. Other models rest on the console's own provider
+    # normalisers (anomalyco/opencode at v1.19.6,
+    # packages/console/app/src/routes/zen/util/provider/): openai.ts, openai-compatible.ts and
+    # google.ts store inclusive outputTokens, anthropic.ts leaves reasoningTokens undefined.
+    # openai.ts subtracted reasoning up to v1.14.42, older than the log's 30-day retention.
+    # A row with more reasoning than output cannot be inclusive: left as is.
     output = _int(item.get("outputTokens"))
     reasoning = _int(item.get("reasoningTokens"))
     if reasoning <= output:

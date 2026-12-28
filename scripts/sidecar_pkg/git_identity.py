@@ -50,8 +50,14 @@ _PERSIST_LIMIT = 4096
 _STATE_VERSION = 1
 
 #: A remote with a scheme, optionally behind a `<helper>::` prefix. A scheme has
-#: two characters or more, so a Windows drive letter never counts as one.
-_SCHEME_URL = re.compile(r"(?:[\w+.-]+::)?(?P<url>[A-Za-z][A-Za-z0-9+.-]+://.*)", re.DOTALL)
+#: two characters or more, so a Windows drive letter never counts as one. "_" is
+#: not legal in a scheme but still marks a URL. `url` is what follows the scheme,
+#: because `urlsplit` does not recognise such a one.
+_SCHEME_URL = re.compile(r"(?:[\w+.-]+::)?[A-Za-z][A-Za-z0-9+._-]+:(?P<url>//.*)", re.DOTALL)
+
+#: The scp-like form, `[user@]host:path`. The host has two characters or more, so
+#: a Windows drive letter never counts as one.
+_SCP_URL = re.compile(r"(?P<host>(?:[^/@]*@)?[^/@:]{2,}:)(?P<path>.*)", re.DOTALL)
 
 _cache: dict[str, str | None] = {}
 
@@ -121,7 +127,7 @@ def repo_name_from_url(url: str | None) -> str | None:
     `ssh://git@host/owner/repo` → `repo`
 
     The host, the owner and any credentials in the URL are dropped here and
-    never returned. A URL with a scheme names the repository in its path only:
+    never returned, and neither is a query or fragment. A URL with a scheme names the repository in its path only:
     with no path, a name containing `@` (what is left of an unescaped password)
     or a URL that cannot be parsed, the answer is None.
     """
@@ -133,6 +139,12 @@ def repo_name_from_url(url: str | None) -> str | None:
         try:
             candidate = urlsplit(match["url"]).path
         except ValueError:
+            return None
+    elif scp := _SCP_URL.fullmatch(candidate):
+        # A query or fragment can carry a token. A local folder name may contain
+        # "#" or "?", so only a remote's path is cut.
+        candidate = scp["host"] + re.split(r"[?#]", scp["path"], maxsplit=1)[0]
+        if candidate == scp["host"]:
             return None
     # A trailing "/" and the conventional ".git" suffix are not part of the name.
     candidate = candidate.rstrip("/")

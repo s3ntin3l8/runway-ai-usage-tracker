@@ -178,7 +178,7 @@ subtracts it (`max(output - reasoning, 0)`).
 |---|---|---|
 | Codex | Yes, subtracted | `total_tokens = input_tokens + output_tokens` |
 | Grok (xAI CLI) | Yes, subtracted | `event_extractors/xai.py` |
-| OpenCode console log | Yes, subtracted | billed `cost` matches the list rates with output counted once (`opencode_console_events.py`) |
+| OpenCode console log | Yes, subtracted (a row with more reasoning than output is left unchanged, as already disjoint) | billed `cost` matches the list rates with output counted once (`opencode_console_events.py`) |
 | Hermes | Yes, subtracted | `agent/usage_pricing.py` keeps the provider's output count; its Gemini adapter adds thoughts into it |
 | MiniMax Code | Yes, subtracted | ledger `totalTokens` is input + output + cache; reasoning is zero so far |
 | OpenCode (local database) | No, copied | `tokens.total` = input + output + reasoning + cache |

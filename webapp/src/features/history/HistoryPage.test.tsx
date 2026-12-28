@@ -105,7 +105,6 @@ function primeDefaults() {
   vi.mocked(api.fetchHistoryWindows).mockResolvedValue({
     windows: [windowRow()],
     total: 1,
-    page: 1,
   });
   vi.mocked(api.fetchHistoryWindowDetail).mockResolvedValue({
     fill_series: [],
@@ -171,7 +170,7 @@ describe('HistoryPage', () => {
   });
 
   it('shows the empty windows state when none are returned', async () => {
-    vi.mocked(api.fetchHistoryWindows).mockResolvedValue({ windows: [], total: 0, page: 1 });
+    vi.mocked(api.fetchHistoryWindows).mockResolvedValue({ windows: [], total: 0 });
     renderWithProviders(<HistoryPage />);
     expect(await screen.findByText(/no windows in this range/i)).toBeInTheDocument();
   });
@@ -208,7 +207,6 @@ describe('HistoryPage', () => {
     vi.mocked(api.fetchHistoryWindows).mockResolvedValue({
       windows: [windowRow()],
       total: 51,
-      page: 1,
     });
     renderWithProviders(<HistoryPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Older' }));

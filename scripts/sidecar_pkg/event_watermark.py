@@ -201,12 +201,16 @@ class EventWatermark:
 
         A ts in the future is stored as the time this watermark was opened. Its
         event is sent again each cycle until the clock passes it, and the server
-        deduplicates it. After :meth:`start_scan`, ts is limited to that scan's cap.
+        deduplicates it. For a far-future ts (a bogus year after an RTC reset) that
+        means every cycle until the log rotates or the entry is fixed.
+        After :meth:`start_scan`, ts is limited to that scan's cap.
         """
         if ts.tzinfo is None:
             ts = ts.replace(tzinfo=UTC)
-        if ts > datetime.now(UTC):
-            ts = self._opened
+        now = datetime.now(UTC)
+        if ts > now:
+            # The clock may have stepped back since this watermark was opened.
+            ts = min(self._opened, now)
         cap = self._caps.get(provider_id)
         if cap is not None:
             ts = min(ts, cap)

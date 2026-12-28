@@ -71,3 +71,15 @@ def test_stored_future_time_is_reset_once_on_load(tmp_path: Path) -> None:
     assert before <= first <= datetime.now(UTC)
     # Saved, so later loads do not move it to their own start.
     assert EventWatermark(path).last_pushed("xai", "default") == first
+
+
+def test_future_time_after_a_backward_clock_step_is_not_stored(tmp_path: Path) -> None:
+    watermark = EventWatermark(tmp_path / "wm.json")
+    # The host clock stepped back an hour after the watermark was opened.
+    watermark._opened = datetime.now(UTC) + timedelta(hours=1)
+
+    watermark.advance("xai", "default", datetime.now(UTC) + timedelta(days=2))
+
+    stored = watermark.last_pushed("xai", "default")
+    assert stored is not None
+    assert stored <= datetime.now(UTC)
