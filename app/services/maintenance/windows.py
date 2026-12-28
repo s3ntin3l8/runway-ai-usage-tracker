@@ -15,12 +15,12 @@ because the account-merge journal names the rows it moved by id.
 from __future__ import annotations
 
 from datetime import datetime
-from math import isclose
 
 from sqlmodel import Session, col, delete, select
 
 from app.models.db import UsageWindow
 from app.services.maintenance.retry import INITIAL_BACKOFF, MAX_RETRIES, retry_on_lock
+from app.services.period_rollups import totals_match
 from app.services.window_closer import close_window, window_totals
 
 _WindowKey = tuple[str, str, str, datetime, datetime, str, str]
@@ -189,7 +189,7 @@ def _matches_events(session: Session, key: _WindowKey, rows: list[UsageWindow]) 
     )
     stored = {(w.model_id, w.sidecar_id): w for w in rows}
     return stored.keys() == expected.keys() and all(
-        isclose(value, getattr(stored[grain], name), abs_tol=1e-6)
+        totals_match(name, value, getattr(stored[grain], name))
         for grain, totals in expected.items()
         for name, value in totals.items()
     )

@@ -245,10 +245,19 @@ def _grain_selects() -> list[str]:
     return selects
 
 
+def totals_match(column: str, a: float, b: float) -> bool:
+    """Compare one stored total with its recomputed value: counts and tokens
+    exactly, costs with a tolerance."""
+    if column.startswith("cost_"):
+        return isclose(a, b, abs_tol=_TOLERANCE)
+    return a == b
+
+
 def rollups_match_events(session: Session, provider_id: str, account_id: str) -> bool:
     """Whether the pair's rollup rows are what ``rebuild_rollups_for_pairs`` would
     write. Read-only. Rows subtracted down to zero count as absent; costs are
-    compared with a tolerance, since summing order changes the last bits."""
+    compared with a tolerance (`totals_match`), since summing order changes the
+    last bits."""
     params = {"p": provider_id, "a": account_id}
 
     def _rows(statements: list[str]) -> dict[tuple, tuple]:
@@ -268,7 +277,7 @@ def rollups_match_events(session: Session, provider_id: str, account_id: str) ->
     )
     expected = _rows(_grain_selects())
     return stored.keys() == expected.keys() and all(
-        isclose(a, b, abs_tol=_TOLERANCE)
+        totals_match(column, a, b)
         for key, values in expected.items()
-        for a, b in zip(values, stored[key], strict=True)
+        for column, a, b in zip(_VALUE_COLUMNS, values, stored[key], strict=True)
     )

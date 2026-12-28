@@ -12,8 +12,9 @@ from app.models.db import UsageEvent, UsagePeriodRollup, UsageWindow
 from app.services.maintenance import rebuild
 from app.services.maintenance.event_reassign import apply_reassign_default
 from app.services.maintenance.legacy_retag import apply_legacy_retag
+from app.services.maintenance.windows import rebuild_stale_windows
 from app.services.period_rollups import rebuild_rollups_for_pairs, rollups_match_events
-from app.services.window_closer import close_window
+from app.services.window_closer import close_window, window_totals
 
 _DAYS = (1, 2)
 
@@ -72,17 +73,23 @@ def _interrupt(monkeypatch: pytest.MonkeyPatch, apply) -> None:
 def _assert_matches_events(session: Session, *pairs: tuple[str, str]) -> None:
     for pair in pairs:
         assert rollups_match_events(session, *pair), pair
-    windows = session.exec(
-        select(UsageWindow).where(UsageWindow.model_id == "", UsageWindow.sidecar_id == "")
-    ).all()
-    stored = {(w.provider_id, w.account_id, w.window_start.day): w.msgs for w in windows}
-    expected: dict[tuple[str, str, int], int] = {}
-    for ev in session.exec(select(UsageEvent)):
-        key = (ev.provider_id, ev.account_id, ev.ts.day)
-        expected[key] = expected.get(key, 0) + 1
-    # A window is never created by a repair, only corrected or removed.
-    assert stored == {key: n for key, n in expected.items() if key in stored}
-    assert all(key in expected for key in stored)
+    identities: dict[tuple, dict[tuple[str, str], UsageWindow]] = {}
+    for w in session.exec(select(UsageWindow)):
+        key = (w.provider_id, w.account_id, w.window_start, w.window_end)
+        identities.setdefault(key, {})[(w.model_id, w.sidecar_id)] = w
+    for (provider_id, account_id, start, end), stored in identities.items():
+        expected = window_totals(
+            session,
+            provider_id=provider_id,
+            account_id=account_id,
+            window_start=start,
+            window_end=end,
+        )
+        assert stored.keys() == expected.keys(), (provider_id, account_id, start)
+        for grain, totals in expected.items():
+            actual = {name: getattr(stored[grain], name) for name in totals}
+            # Costs are float sums; counts and tokens must be exact.
+            assert actual == totals | {"cost_usd": pytest.approx(totals["cost_usd"])}, grain
 
 
 def _snapshot(session: Session) -> list:
@@ -175,3 +182,19 @@ def test_legacy_retag_rerun_completes_an_interrupted_run(monkeypatch):
     again = apply_legacy_retag(session, "opencode-xai")
     assert (again.rollups_rebuilt_pairs, again.windows_rebuilt) == (0, 0)
     assert _snapshot(session) == before
+
+
+def test_one_token_of_drift_is_stale_at_large_totals():
+    session = _session()
+    _event(session, "1", *_A, tokens_input=2_000_000_000)
+    _seed_derived(session, _A)
+    assert rollups_match_events(session, *_A)
+    assert rebuild_stale_windows(session, providers=["minimax"]) == 0
+
+    event = session.exec(select(UsageEvent)).one()
+    event.tokens_input += 1
+    session.add(event)
+    session.commit()
+
+    assert not rollups_match_events(session, *_A)
+    assert rebuild_stale_windows(session, providers=["minimax"]) == 1
