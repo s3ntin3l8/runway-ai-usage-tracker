@@ -22,24 +22,41 @@ def load_floors(pyproject: Path = PYPROJECT) -> dict[str, float]:
         return tomllib.load(handle)["tool"]["runway"]["coverage_floors"]
 
 
-def group_of(path: str) -> str:
-    """The floor a measured file counts towards; ``path`` is relative to the repo."""
-    return "server" if path.replace("\\", "/").startswith("app/") else "sidecar"
+def group_of(path: str) -> str | None:
+    """The floor a measured file counts towards; ``path`` is relative to the repo.
+
+    ``None`` for a file that belongs to neither half.
+    """
+    path = path.replace("\\", "/")
+    if path.startswith("app/"):
+        return "server"
+    if path == "scripts/sidecar.py" or path.startswith(("sidecar_app/", "scripts/sidecar_pkg/")):
+        return "sidecar"
+    return None
 
 
 def check_floors(files: dict, floors: dict[str, float]) -> list[tuple[bool, str]]:
     """Compare each group's line coverage with its floor.
 
     ``files`` is the ``files`` mapping of coverage's JSON report. Returns one
-    ``(passed, message)`` per floor. A group with nothing measured fails.
+    ``(passed, message)`` per floor. A group with nothing measured fails, and
+    so does a measured file that no group claims: a new source needs a decision
+    in ``group_of``.
     """
     totals = {name: [0, 0] for name in floors}
+    unclaimed = []
     for path, data in files.items():
-        total = totals[group_of(path)]
+        group = group_of(path)
+        if group is None:
+            unclaimed.append(path)
+            continue
+        total = totals[group]
         total[0] += data["summary"]["covered_lines"]
         total[1] += data["summary"]["num_statements"]
 
     results = []
+    if unclaimed:
+        results.append((False, f"FAIL coverage: no floor claims {', '.join(sorted(unclaimed))}"))
     for name, floor in floors.items():
         covered, statements = totals[name]
         if not statements:

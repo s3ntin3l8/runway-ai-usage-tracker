@@ -55,7 +55,7 @@ and lockfiles, and the code was already tested on the way to `main`.
   (`[tool.runway.coverage_floors]`, enforced by `scripts/coverage_floors.py`).
   Subprocesses are not measured, and the suite runs on Linux only here, so code
   for Windows and macOS counts as far as mocks reach it. `make test-cov` measures
-  the same sources.
+  the same sources and enforces the same floors.
 - **`test-frontend`**: the shared `ci-node.yml` against `webapp/`: typecheck,
   Vite build, vitest coverage (floor 85%).
 - **`windows`**: ruff, mypy and pip-audit on a native Windows runner.

@@ -270,6 +270,7 @@ source_pkgs = ["scripts.sidecar"]
 # else listed above. Enforced by `scripts/coverage_floors.py` on every run that
 # passes `--cov-fail-under`, as CI does. When the sidecar floor was set it
 # measured 87.1% on Linux (CI) and 85.8% on native Windows.
+# The floors are set for CI, so a full run on Windows falls just short of it.
 [tool.runway.coverage_floors]
 server = 85
 sidecar = 86

@@ -1,7 +1,10 @@
 """Python coverage measures the server and the sidecar, each with its own floor."""
 
 import json
+import os
 import re
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from types import SimpleNamespace
@@ -47,6 +50,8 @@ def test_make_test_cov_uses_the_configured_sources():
     recipe = makefile.split("\ntest-cov:", 1)[1].splitlines()[1]
     assert "--cov " in recipe
     assert "--cov=" not in recipe
+    # Without a threshold the plugin does not check the per-half floors.
+    assert "--cov-fail-under=85" in recipe
 
 
 def test_floors():
@@ -63,6 +68,7 @@ def test_floors():
         ("sidecar_app/__main__.py", "sidecar"),
         ("scripts/sidecar.py", "sidecar"),
         ("scripts\\sidecar_pkg\\daemon.py", "sidecar"),
+        ("scripts/coverage_floors.py", None),
     ],
 )
 def test_group_of(path, group):
@@ -79,6 +85,17 @@ def test_each_half_is_held_to_its_own_floor():
 def test_a_half_with_nothing_measured_fails():
     results = check_floors({"app/main.py": measured(1, 1)}, {"server": 85, "sidecar": 80})
     assert [passed for passed, _ in results] == [True, False]
+
+
+def test_a_file_that_neither_half_claims_fails():
+    files = {
+        "app/main.py": measured(1, 1),
+        "sidecar_app/tray.py": measured(1, 1),
+        "tools/new.py": measured(1, 1),
+    }
+    results = check_floors(files, {"server": 85, "sidecar": 80})
+    assert [passed for passed, _ in results] == [False, True, True]
+    assert results[0][1] == "FAIL coverage: no floor claims tools/new.py"
 
 
 def run_loop(files: dict, *, fail_under: int | None) -> int:
@@ -114,3 +131,47 @@ def test_met_floors_leave_the_run_alone():
 
 def test_a_run_without_a_threshold_is_not_checked():
     assert run_loop({}, fail_under=None) == 0
+
+
+def test_the_suite_registers_the_plugin(request):
+    plugin = request.config.pluginmanager.get_plugin("runway-coverage-floors")
+    assert isinstance(plugin, CoverageFloors)
+
+
+def test_the_floors_see_the_combined_data_of_an_xdist_run(tmp_path):
+    """A real run: the check has to come after pytest-cov combines the workers."""
+    files = {
+        "pytest.ini": "[pytest]\n",
+        "conftest.py": (
+            "from scripts.coverage_floors import CoverageFloors\n"
+            "def pytest_configure(config):\n"
+            "    config.pluginmanager.register(CoverageFloors())\n"
+        ),
+        "app/__init__.py": "",
+        "app/used.py": "def f():\n" + "    x = 1\n" * 50 + "    return x\n",
+        "sidecar_app/__init__.py": "",
+        "sidecar_app/unused.py": "def f():\n    x = 1\n    return x\n",
+        "test_one.py": "from app.used import f\ndef test_f():\n    assert f() == 1\n",
+        "test_two.py": "import sidecar_app.unused\ndef test_import():\n    pass\n",
+    }
+    for name, content in files.items():
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(content, encoding="utf-8")
+    # Nothing of the outer run's pytest or coverage settings may leak in.
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("COV", "PYTEST"))}
+    env["PYTHONPATH"] = os.pathsep.join([str(tmp_path), str(ROOT)])
+
+    run = subprocess.run(
+        [sys.executable, "-m", "pytest", "-n", "2", "--dist", "loadfile"]
+        + ["--cov=app", "--cov=sidecar_app", "--cov-fail-under=50"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+    # The combined total passes, so only the sidecar floor can fail this run.
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "server coverage: 100.00%" in run.stdout
+    assert "FAIL sidecar coverage:" in run.stdout
