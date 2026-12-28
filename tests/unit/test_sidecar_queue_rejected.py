@@ -51,8 +51,9 @@ def test_rejected_entries_are_moved_once_and_not_sent_again(queue, monkeypatch, 
 
     assert sidecar.queue_flush("http://x", "k") == 0
     assert posted == payloads
+    posted.clear()
     assert sidecar.queue_flush("http://x", "k") == 0
-    assert posted == payloads  # the second flush sent nothing
+    assert posted == []  # the second flush sent nothing
 
     assert not list(queue.glob("*.jsonl"))
     assert _dead_letters(queue) == payloads
