@@ -29,8 +29,7 @@ sigstore==4.6.0
 pystray==0.19.5
 Pillow==13.0.0
 # `mypy` is in the lint set and not here, on purpose: only
-# `tests/unit/test_mypy_gitignore_exclusion.py` needs it, and it guards its
-# import with `importorskip`, so that test skips rather than fails on the
-# jobs that install this set. It still runs on Linux, where the shared
-# workflow installs the union -- and the `dist/` abort it guards is a
-# local-checkout problem anyway.
+# `tests/unit/test_mypy_gitignore_exclusion.py` and
+# `tests/unit/test_sidecar_pkg_types.py` need it, and both guard it with
+# `importorskip`, so they skip rather than fail on the jobs that install this
+# set. They still run on Linux, where the shared workflow installs the union.
