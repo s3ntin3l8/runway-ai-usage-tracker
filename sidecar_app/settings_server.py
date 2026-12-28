@@ -116,11 +116,15 @@ class _Handler(BaseHTTPRequestHandler):
             from scripts.sidecar_pkg.source_settings import report
 
             config = self.server.get_config()
-            self._send_json(
-                source_protocol.synced_report(
+            try:
+                sources = source_protocol.synced_report(
                     config, get_sidecar_dir() / "source-control.json", report
                 )
-            )
+            except Exception:
+                logger.exception("Source report failed")
+                self._send_json({"ok": False, "error": "Could not build the source report"}, 500)
+                return
+            self._send_json(sources)
         elif path == "/status":
             self._serve_status()
         elif path == "/logs":
