@@ -58,13 +58,9 @@ export const forceCollect = () =>
     method: 'POST',
   });
 
-// Silently wake the poller (resumes normal interval if dormant).
+// Wake the poller (resumes normal interval if dormant).
 export async function postWake(): Promise<void> {
-  try {
-    await api('/api/v1/system/wake', { method: 'POST' });
-  } catch {
-    // background optimization — never surface
-  }
+  await api('/api/v1/system/wake', { method: 'POST' });
 }
 
 export interface CleanupRequest {

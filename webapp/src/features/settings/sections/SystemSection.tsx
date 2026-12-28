@@ -64,9 +64,12 @@ export function SystemSection() {
   const [claudeTelemetryDefault, setClaudeTelemetryDefault] = useState(false);
   const [cleanupOpen, setCleanupOpen] = useState(false);
 
-  const [previousConfig, setPreviousConfig] = useState<typeof appConfig.data>(undefined);
-  if (appConfig.data !== previousConfig) {
-    setPreviousConfig(appConfig.data);
+  // Reset only when a value this form holds changed on the server: saving another
+  // card (worktree patterns) refetches the config and must not drop edits here.
+  const storedKey = appConfig.data && JSON.stringify(formValues(appConfig.data));
+  const [previousKey, setPreviousKey] = useState<string | undefined>(undefined);
+  if (storedKey !== previousKey) {
+    setPreviousKey(storedKey);
     if (appConfig.data) {
       const stored = formValues(appConfig.data);
       setTimezone(stored.timezone);
@@ -115,6 +118,7 @@ export function SystemSection() {
   const wake = useMutation({
     mutationFn: postWake,
     onSuccess: () => toast.success('Poller woken'),
+    onError: (err) => toast.error(err.message),
   });
 
   // Drives whether the Session card renders — nothing to sign out of on an

@@ -4,6 +4,7 @@ import type { AppConfig } from '@/api/types';
 import { renderWithProviders } from '@/test/utils';
 import { SystemSection } from './SystemSection';
 import * as api from '@/api/endpoints';
+import { toast } from 'sonner';
 
 vi.mock('@/api/endpoints');
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -229,6 +230,38 @@ describe('SystemSection', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /wake poller/i }));
     expect(api.postWake).toHaveBeenCalled();
+  });
+
+  it('shows an error, not success, when waking the poller fails', async () => {
+    vi.mocked(api.fetchAppConfig).mockResolvedValue(appConfig());
+    vi.mocked(api.postWake).mockRejectedValue(new Error('Too Many Requests'));
+    renderWithProviders(<SystemSection />);
+
+    await userEvent.click(await screen.findByRole('button', { name: /wake poller/i }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Too Many Requests'));
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('keeps unsaved edits when the worktree patterns are saved', async () => {
+    vi.mocked(api.fetchAppConfig)
+      .mockResolvedValueOnce(appConfig())
+      .mockResolvedValue(appConfig({ worktree_patterns: ['*-wt'] }));
+    vi.mocked(api.putAppConfig).mockResolvedValue({ status: 'ok' });
+    renderWithProviders(<SystemSection />);
+
+    const poll = await screen.findByLabelText(/default poll interval/i);
+    await userEvent.clear(poll);
+    await userEvent.type(poll, '900');
+    await userEvent.type(screen.getByLabelText(/extra worktree directories/i), '*-wt{Enter}');
+    await userEvent.click(screen.getByRole('button', { name: /save patterns/i }));
+
+    // The refetched patterns are in once there is nothing left to save.
+    await waitFor(() => expect(api.fetchAppConfig).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /save patterns/i })).toBeDisabled(),
+    );
+    expect(poll).toHaveValue(900);
   });
 
   it('runs database cleanup through the dialog', async () => {
