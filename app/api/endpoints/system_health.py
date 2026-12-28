@@ -424,7 +424,7 @@ async def cleanup_database(
     session: Session = Depends(get_session),
     _auth: None = Depends(require_admin_key),
 ) -> dict[str, Any]:
-    """Maintenance: cleanup stale usage records and inactive sidecars."""
+    """Maintenance: clear the cached live-usage cards and remove inactive sidecars."""
     results = {}
     removed_ids: list[str] = []
 

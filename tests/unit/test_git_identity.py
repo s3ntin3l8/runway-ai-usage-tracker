@@ -96,6 +96,8 @@ class TestRepoNameFromUrl:
             "hg::https://user:s3cr3t@host",  # pragma: allowlist secret
             "https://host:8080",
             "https://host/?private_token=s3cr3t",
+            "my_scheme://user:s3cr3t@host/",  # pragma: allowlist secret
+            "git@host:?private_token=s3cr3t",
         ],
     )
     def test_a_url_without_a_usable_path_names_nothing(self, url):
@@ -114,10 +116,18 @@ class TestRepoNameFromUrl:
             "hg::https://host/owner/repo?private_token=s3cr3t",
             "file:///srv/git/repo.git",
             r"file://C:\Projects\repo",
+            "my_scheme://user:s3cr3t@host/owner/repo",  # pragma: allowlist secret
+            "git@host:owner/repo.git?private_token=s3cr3t",
+            "git@host:repo.git#s3/cr3t",
+            "host:owner/repo?private_token=s3cr3t",
         ],
     )
     def test_only_the_path_of_a_url_names_the_repository(self, url):
         assert git_identity.repo_name_from_url(url) == "repo"
+
+    @pytest.mark.parametrize("path", ["/home/u/C#", "D:/Projects/C#"])
+    def test_a_folder_name_keeps_its_hash(self, path):
+        assert git_identity.repo_name_from_url(path) == "C#"
 
 
 class TestResolveRepoName:

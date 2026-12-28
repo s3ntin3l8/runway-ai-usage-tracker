@@ -45,7 +45,7 @@ TOKEN_VERSION = 1
 
 
 class CredentialTokenError(ValueError):
-    """Raised when a credential token is malformed, expired, or unverifiable."""
+    """Raised when :func:`issue_credential_token` rejects its inputs."""
 
 
 def _b64url_encode(raw: bytes) -> str:

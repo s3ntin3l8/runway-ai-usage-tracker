@@ -10,6 +10,7 @@ import { reloadPage } from '@/lib/reload';
 import { setTzConfig } from '@/lib/tz';
 import { SKIP_AUTH_REDIRECT_GUARD_META, clearAuthReloadCount } from '@/lib/authRedirect';
 import { RunwayMark } from '@/components/layout/RunwayMark';
+import { loadFailed } from '@/components/ui/queryState';
 
 export function BootGate({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
@@ -84,7 +85,7 @@ export function BootGate({ children }: { children: React.ReactNode }) {
   // A failed background refetch keeps the cached data, and the app stays mounted
   // so open forms survive a redeploy. An expired proxy login still takes over:
   // only the reload on that card gets the user back in.
-  if (settings.isError && (authExpired || !settings.data)) {
+  if (settings.isError && (authExpired || loadFailed(settings))) {
     // An upstream forward-auth proxy (Authentik/oauth2-proxy/Authelia in front
     // of Runway) bounced the settings probe to its login page — the session
     // with *that* proxy is gone, not the Runway backend. Reloading the page is
@@ -126,7 +127,8 @@ export function BootGate({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const locked = settings.data.admin_auth_required && !settings.data.is_authenticated;
+  // Data is set here: the query is not pending and did not fail without any.
+  const locked = settings.data?.admin_auth_required && !settings.data.is_authenticated;
   if (locked) return <AuthScreen />;
   if (!entered) setEntered(true);
 
