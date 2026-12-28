@@ -8,12 +8,15 @@ import pytest
 from sqlmodel import Session, SQLModel, create_engine, select
 from sqlmodel.pool import StaticPool
 
-from app.models.db import UsageEvent, UsagePeriodRollup
+from app.models.db import UsageEvent, UsagePeriodRollup, UsageWindow
+from app.services.maintenance import event_reassign
 from app.services.maintenance.event_reassign import (
     ReassignPlan,
     apply_reassign_default,
     plan_reassign_default,
 )
+from app.services.period_rollups import rebuild_rollups_for_pairs
+from app.services.window_closer import close_window
 
 
 def _session() -> Session:
@@ -176,3 +179,43 @@ def test_reassign_plan_defaults_are_empty():
     plan = ReassignPlan()
     assert plan.count == 0
     assert plan.samples == []
+
+
+def test_apply_rebuilds_rollups_and_windows_when_the_first_rebuild_raises(monkeypatch):
+    session = _session()
+    _event(session, event_id="1")
+    _event(session, event_id="2", account_id="alice@example.com", attribution_source="tag")
+    rebuild_rollups_for_pairs(session, {("minimax", "default"), ("minimax", "alice@example.com")})
+    for account_id in ("default", "alice@example.com"):
+        close_window(
+            session,
+            provider_id="minimax",
+            account_id=account_id,
+            window_type="daily",
+            window_start=datetime(2026, 9, 1, tzinfo=UTC),
+            window_end=datetime(2026, 9, 2, tzinfo=UTC),
+        )
+    session.commit()
+
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(event_reassign, "rebuild_rollups_for_pairs", _boom)
+
+    with pytest.raises(RuntimeError, match="database is locked"):
+        apply_reassign_default(
+            session, provider_id="minimax", source="default", target="alice@example.com"
+        )
+
+    lifetime = session.exec(
+        select(UsagePeriodRollup).where(
+            UsagePeriodRollup.period_type == "lifetime",
+            UsagePeriodRollup.model_id == "",
+            UsagePeriodRollup.sidecar_id == "",
+        )
+    ).all()
+    assert [(r.account_id, r.msgs) for r in lifetime] == [("alice@example.com", 2)]
+    windows = session.exec(
+        select(UsageWindow).where(UsageWindow.model_id == "", UsageWindow.sidecar_id == "")
+    ).all()
+    assert [(w.account_id, w.msgs) for w in windows] == [("alice@example.com", 2)]
