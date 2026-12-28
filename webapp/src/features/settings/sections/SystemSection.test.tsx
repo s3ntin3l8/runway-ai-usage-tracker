@@ -26,6 +26,21 @@ describe('SystemSection', () => {
     expect(container.querySelector('[class*="animate-shimmer"]')).toBeTruthy();
   });
 
+  it('offers no Save button when the config request fails, and retries', async () => {
+    vi.mocked(api.fetchAppConfig).mockRejectedValue(new Error('boom'));
+    renderWithProviders(<SystemSection />);
+
+    expect(await screen.findByText('Could not load the system settings')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /save/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/timezone/i)).not.toBeInTheDocument();
+
+    vi.mocked(api.fetchAppConfig).mockResolvedValue(appConfig());
+    await userEvent.click(screen.getByRole('button', { name: /retry/i }));
+
+    expect(await screen.findByLabelText(/timezone/i)).toHaveValue('Europe/Berlin');
+    expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled();
+  });
+
   it('populates the form fields from the loaded config', async () => {
     vi.mocked(api.fetchAppConfig).mockResolvedValue(appConfig());
     renderWithProviders(<SystemSection />);
@@ -51,7 +66,7 @@ describe('SystemSection', () => {
     expect(timezone).toHaveFocus();
   });
 
-  it('saves edited config via putAppConfig', async () => {
+  it('sends only the field the user changed', async () => {
     vi.mocked(api.fetchAppConfig).mockResolvedValue(appConfig());
     vi.mocked(api.putAppConfig).mockResolvedValue({ status: 'ok' });
     renderWithProviders(<SystemSection />);
@@ -62,14 +77,8 @@ describe('SystemSection', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
-    expect(api.putAppConfig).toHaveBeenCalledWith({
+    expect(vi.mocked(api.putAppConfig).mock.calls[0][0]).toStrictEqual({
       user_timezone: 'America/New_York',
-      default_poll_interval_seconds: 120,
-      browser_preference: 'firefox',
-      sidecar_update_channel: 'stable',
-      sidecar_auto_update: false,
-      sidecar_keep_alive_default: false,
-      sidecar_claude_telemetry_default: false,
     });
   });
 
@@ -85,7 +94,7 @@ describe('SystemSection', () => {
     await userEvent.clear(await screen.findByLabelText(label));
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
-    expect(vi.mocked(api.putAppConfig).mock.calls[0][0]).toMatchObject(expected);
+    expect(vi.mocked(api.putAppConfig).mock.calls[0][0]).toStrictEqual(expected);
   });
 
   it('does not ask to clear fields that were already empty', async () => {
@@ -101,10 +110,7 @@ describe('SystemSection', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /^save$/i }));
 
-    const body = vi.mocked(api.putAppConfig).mock.calls[0][0];
-    expect(body.user_timezone).toBeNull();
-    expect(body.default_poll_interval_seconds).toBeUndefined();
-    expect(body.browser_preference).toBeNull();
+    expect(vi.mocked(api.putAppConfig).mock.calls[0][0]).toStrictEqual({});
   });
 
   it('turns the Claude Code telemetry default on and saves it', async () => {
@@ -176,19 +182,16 @@ describe('SystemSection', () => {
     });
   });
 
-  it('reflects a loaded edge channel and keeps it on save (read-back regression)', async () => {
+  it('reflects a loaded edge channel and leaves it alone on save', async () => {
     // Guards the "channel resets on reload" bug: a config loaded as edge must
-    // render as edge and survive a save unchanged.
+    // render as edge, and saving without touching it must not send a channel.
     vi.mocked(api.fetchAppConfig).mockResolvedValue(appConfig({ sidecar_update_channel: 'edge' }));
     vi.mocked(api.putAppConfig).mockResolvedValue({ status: 'ok' });
     renderWithProviders(<SystemSection />);
 
-    // Save without touching the selector: if the loaded 'edge' weren't read
-    // into state, this would send the 'stable' useState default.
-    await userEvent.click(await screen.findByRole('button', { name: /^save$/i }));
-    expect(vi.mocked(api.putAppConfig).mock.calls[0][0]).toMatchObject({
-      sidecar_update_channel: 'edge',
-    });
+    expect(await screen.findByRole('combobox')).toHaveTextContent(/edge/i);
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    expect(vi.mocked(api.putAppConfig).mock.calls[0][0]).toStrictEqual({});
   });
 
   it('triggers a force collect', async () => {

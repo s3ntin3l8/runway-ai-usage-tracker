@@ -12,9 +12,11 @@ import {
   putAppConfig,
   revokeAllSessions,
 } from '@/api/endpoints';
+import type { AppConfig, SidecarChannel } from '@/api/types';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { HelperText, Input, Label } from '@/components/ui/Input';
+import { LoadError } from '@/components/ui/QueryBoundary';
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog';
 import {
   Select,
@@ -32,6 +34,22 @@ import { keepAliveLoginsText } from '@/lib/keepAlive';
 import { setTzConfig } from '@/lib/tz';
 import { WorktreePatternsCard } from './WorktreePatternsCard';
 
+/** The stored config as the form holds it: what edits are compared against. */
+const formValues = (config: AppConfig | undefined) => ({
+  timezone: config?.user_timezone ?? '',
+  pollInterval:
+    config?.default_poll_interval_seconds != null
+      ? String(config.default_poll_interval_seconds)
+      : '',
+  browserPref: config?.browser_preference?.trim() ?? '',
+  channel: (config?.sidecar_update_channel === 'beta' || config?.sidecar_update_channel === 'edge'
+    ? config.sidecar_update_channel
+    : 'stable') as SidecarChannel,
+  autoUpdate: config?.sidecar_auto_update === true,
+  keepAliveDefault: config?.sidecar_keep_alive_default === true,
+  claudeTelemetryDefault: config?.sidecar_claude_telemetry_default === true,
+});
+
 export function SystemSection() {
   const queryClient = useQueryClient();
   const appConfig = useQuery({ queryKey: ['system', 'app-config'], queryFn: fetchAppConfig });
@@ -39,7 +57,7 @@ export function SystemSection() {
   const [timezone, setTimezone] = useState('');
   const [pollInterval, setPollInterval] = useState('');
   const [browserPref, setBrowserPref] = useState('');
-  const [channel, setChannel] = useState<'stable' | 'beta' | 'edge'>('stable');
+  const [channel, setChannel] = useState<SidecarChannel>('stable');
   const [autoUpdate, setAutoUpdate] = useState(false);
   const [keepAliveDefault, setKeepAliveDefault] = useState(false);
   const [claudeTelemetryDefault, setClaudeTelemetryDefault] = useState(false);
@@ -49,41 +67,40 @@ export function SystemSection() {
   if (appConfig.data !== previousConfig) {
     setPreviousConfig(appConfig.data);
     if (appConfig.data) {
-      setTimezone(appConfig.data.user_timezone ?? '');
-      setPollInterval(
-        appConfig.data.default_poll_interval_seconds != null
-          ? String(appConfig.data.default_poll_interval_seconds)
-          : '',
-      );
-      setBrowserPref(appConfig.data.browser_preference ?? '');
-      setChannel(appConfig.data.sidecar_update_channel === 'beta' || appConfig.data.sidecar_update_channel === 'edge'
-        ? appConfig.data.sidecar_update_channel
-        : 'stable');
-      setAutoUpdate(appConfig.data.sidecar_auto_update === true);
-      setKeepAliveDefault(appConfig.data.sidecar_keep_alive_default === true);
-      setClaudeTelemetryDefault(appConfig.data.sidecar_claude_telemetry_default === true);
+      const stored = formValues(appConfig.data);
+      setTimezone(stored.timezone);
+      setPollInterval(stored.pollInterval);
+      setBrowserPref(stored.browserPref);
+      setChannel(stored.channel);
+      setAutoUpdate(stored.autoUpdate);
+      setKeepAliveDefault(stored.keepAliveDefault);
+      setClaudeTelemetryDefault(stored.claudeTelemetryDefault);
     }
   }
 
+  // Only what the user changed: the server reads an omitted field as "no change"
+  // and ""/0 as "clear".
+  const changedFields = () => {
+    const stored = formValues(appConfig.data);
+    const body: Partial<AppConfig> = {};
+    if (timezone.trim() !== stored.timezone) body.user_timezone = timezone.trim();
+    if (pollInterval.trim() !== stored.pollInterval) {
+      body.default_poll_interval_seconds = Number(pollInterval); // Number('') is 0
+    }
+    if (browserPref.trim() !== stored.browserPref) body.browser_preference = browserPref.trim();
+    if (channel !== stored.channel) body.sidecar_update_channel = channel;
+    if (autoUpdate !== stored.autoUpdate) body.sidecar_auto_update = autoUpdate;
+    if (keepAliveDefault !== stored.keepAliveDefault) {
+      body.sidecar_keep_alive_default = keepAliveDefault;
+    }
+    if (claudeTelemetryDefault !== stored.claudeTelemetryDefault) {
+      body.sidecar_claude_telemetry_default = claudeTelemetryDefault;
+    }
+    return body;
+  };
+
   const save = useMutation({
-    mutationFn: () =>
-      putAppConfig({
-        // The server reads null/omitted as "no change" and ""/0 as "clear", so only a
-        // field that held a value and was emptied may send the clear value.
-        user_timezone: timezone.trim() || (appConfig.data?.user_timezone ? '' : null),
-        default_poll_interval_seconds:
-          pollInterval.trim() !== ''
-            ? Number(pollInterval)
-            : appConfig.data?.default_poll_interval_seconds != null
-              ? 0
-              : undefined,
-        browser_preference:
-          browserPref.trim() || (appConfig.data?.browser_preference ? '' : null),
-        sidecar_update_channel: channel,
-        sidecar_auto_update: autoUpdate,
-        sidecar_keep_alive_default: keepAliveDefault,
-        sidecar_claude_telemetry_default: claudeTelemetryDefault,
-      }),
+    mutationFn: () => putAppConfig(changedFields()),
     onSuccess: () => {
       toast.success('System settings saved');
       setTzConfig({ user_timezone: timezone.trim() || null });
@@ -126,136 +143,143 @@ export function SystemSection() {
 
   return (
     <div className="flex max-w-2xl flex-col gap-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>Configuration</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              save.mutate();
-            }}
-            className="flex flex-col gap-4"
-          >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="sys-tz">Timezone (IANA)</Label>
-                <Input
-                  id="sys-tz"
-                  value={timezone}
-                  onChange={(e) => setTimezone(e.target.value)}
-                  placeholder={appConfig.data?.env_timezone || 'auto-detect'}
-                />
-                <HelperText>
-                  Drives "this month" buckets, heatmaps and chart labels. Empty = TZ env var, then
-                  browser.
-                </HelperText>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="sys-poll">Default poll interval (s)</Label>
-                <Input
-                  id="sys-poll"
-                  type="number"
-                  inputMode="numeric"
-                  min={30}
-                  value={pollInterval}
-                  onChange={(e) => setPollInterval(e.target.value)}
-                />
-              </div>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="sys-browser">Browser preference</Label>
-              <Input
-                id="sys-browser"
-                value={browserPref}
-                onChange={(e) => setBrowserPref(e.target.value)}
-                placeholder="e.g. firefox, chrome (cookie extraction)"
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="sys-channel">Sidecar update channel</Label>
-              {/* Guard the spurious empty-string Radix emits when the controlled
-                  value updates while the (portalled) items aren't mounted — it
-                  was clobbering a loaded "edge" back to "" on every reload. */}
-              <Select
-                value={channel}
-                onValueChange={(v) => {
-                  if (v) setChannel(v as 'stable' | 'beta' | 'edge');
+      {/* Without the stored config the form would show built-in defaults as if saved. */}
+      {appConfig.data === undefined ? (
+        <LoadError queries={[appConfig]} title="Could not load the system settings" />
+      ) : (
+        <>
+          <Card>
+            <CardHeader>
+              <CardTitle>Configuration</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  save.mutate();
                 }}
+                className="flex flex-col gap-4"
               >
-                <SelectTrigger id="sys-channel" className="w-full sm:max-w-xs" label="Update channel">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="stable">Stable</SelectItem>
-                  <SelectItem value="beta">Beta (prereleases and stable)</SelectItem>
-                  <SelectItem value="edge">Edge (rolling prerelease)</SelectItem>
-                </SelectContent>
-              </Select>
-              <HelperText>
-                Which release sidecars compare against for the "update available" check. Beta tracks
-                the newest numbered prerelease or stable release; Edge tracks the rolling build.
-              </HelperText>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-3">
-                <Label htmlFor="sys-auto-update">Auto-install updates</Label>
-                <Switch
-                  id="sys-auto-update"
-                  checked={autoUpdate}
-                  onCheckedChange={setAutoUpdate}
-                />
-              </div>
-              <HelperText>
-                When on, sidecars self-install available updates on their next check. A sidecar's
-                explicit local <code>auto_update</code> config overrides this. Packaged builds only —
-                from-source and Docker sidecars never self-update.
-              </HelperText>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-3">
-                <Label htmlFor="sys-keep-alive-default">Keep logins alive on all sidecars</Label>
-                <Switch
-                  id="sys-keep-alive-default"
-                  checked={keepAliveDefault}
-                  onCheckedChange={setKeepAliveDefault}
-                />
-              </div>
-              <HelperText>
-                When on, every sidecar renews the {keepAliveLoginsText()} logins itself, so they
-                don't lapse while the CLI is idle. A sidecar's own Fleet switch overrides this, and
-                a sidecar started with <code>--keep-alive</code> stays on either way. The tray app
-                doesn't support keep-alive.
-              </HelperText>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-3">
-                <Label htmlFor="sys-claude-telemetry-default">
-                  Capture Claude Code side calls (OpenTelemetry)
-                </Label>
-                <Switch
-                  id="sys-claude-telemetry-default"
-                  checked={claudeTelemetryDefault}
-                  onCheckedChange={setClaudeTelemetryDefault}
-                />
-              </div>
-              <HelperText>
-                Captures Claude Code side calls (summaries, compaction, prompt suggestions, hook
-                prompts, session titles) that transcripts omit, by writing OpenTelemetry settings to{' '}
-                <code>~/.claude/settings.json</code> for the sidecar&apos;s local receiver. Only
-                Claude Code sessions started afterwards are covered. Can be overridden per sidecar
-                in Fleet.
-              </HelperText>
-            </div>
-            <Button type="submit" variant="primary" className="self-start" loading={save.isPending}>
-              Save
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="sys-tz">Timezone (IANA)</Label>
+                    <Input
+                      id="sys-tz"
+                      value={timezone}
+                      onChange={(e) => setTimezone(e.target.value)}
+                      placeholder={appConfig.data?.env_timezone || 'auto-detect'}
+                    />
+                    <HelperText>
+                      Drives "this month" buckets, heatmaps and chart labels. Empty = TZ env var, then
+                      browser.
+                    </HelperText>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="sys-poll">Default poll interval (s)</Label>
+                    <Input
+                      id="sys-poll"
+                      type="number"
+                      inputMode="numeric"
+                      min={30}
+                      value={pollInterval}
+                      onChange={(e) => setPollInterval(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="sys-browser">Browser preference</Label>
+                  <Input
+                    id="sys-browser"
+                    value={browserPref}
+                    onChange={(e) => setBrowserPref(e.target.value)}
+                    placeholder="e.g. firefox, chrome (cookie extraction)"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="sys-channel">Sidecar update channel</Label>
+                  {/* Guard the spurious empty-string Radix emits when the controlled
+                      value updates while the (portalled) items aren't mounted — it
+                      was clobbering a loaded "edge" back to "" on every reload. */}
+                  <Select
+                    value={channel}
+                    onValueChange={(v) => {
+                      if (v) setChannel(v as SidecarChannel);
+                    }}
+                  >
+                    <SelectTrigger id="sys-channel" className="w-full sm:max-w-xs" label="Update channel">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="stable">Stable</SelectItem>
+                      <SelectItem value="beta">Beta (prereleases and stable)</SelectItem>
+                      <SelectItem value="edge">Edge (rolling prerelease)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <HelperText>
+                    Which release sidecars compare against for the "update available" check. Beta tracks
+                    the newest numbered prerelease or stable release; Edge tracks the rolling build.
+                  </HelperText>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <Label htmlFor="sys-auto-update">Auto-install updates</Label>
+                    <Switch
+                      id="sys-auto-update"
+                      checked={autoUpdate}
+                      onCheckedChange={setAutoUpdate}
+                    />
+                  </div>
+                  <HelperText>
+                    When on, sidecars self-install available updates on their next check. A sidecar's
+                    explicit local <code>auto_update</code> config overrides this. Packaged builds only —
+                    from-source and Docker sidecars never self-update.
+                  </HelperText>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <Label htmlFor="sys-keep-alive-default">Keep logins alive on all sidecars</Label>
+                    <Switch
+                      id="sys-keep-alive-default"
+                      checked={keepAliveDefault}
+                      onCheckedChange={setKeepAliveDefault}
+                    />
+                  </div>
+                  <HelperText>
+                    When on, every sidecar renews the {keepAliveLoginsText()} logins itself, so they
+                    don't lapse while the CLI is idle. A sidecar's own Fleet switch overrides this, and
+                    a sidecar started with <code>--keep-alive</code> stays on either way. The tray app
+                    doesn't support keep-alive.
+                  </HelperText>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <Label htmlFor="sys-claude-telemetry-default">
+                      Capture Claude Code side calls (OpenTelemetry)
+                    </Label>
+                    <Switch
+                      id="sys-claude-telemetry-default"
+                      checked={claudeTelemetryDefault}
+                      onCheckedChange={setClaudeTelemetryDefault}
+                    />
+                  </div>
+                  <HelperText>
+                    Captures Claude Code side calls (summaries, compaction, prompt suggestions, hook
+                    prompts, session titles) that transcripts omit, by writing OpenTelemetry settings to{' '}
+                    <code>~/.claude/settings.json</code> for the sidecar&apos;s local receiver. Only
+                    Claude Code sessions started afterwards are covered. Can be overridden per sidecar
+                    in Fleet.
+                  </HelperText>
+                </div>
+                <Button type="submit" variant="primary" className="self-start" loading={save.isPending}>
+                  Save
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
 
-      <WorktreePatternsCard config={appConfig.data} />
+          <WorktreePatternsCard config={appConfig.data} />
+        </>
+      )}
 
       <Card>
         <CardHeader>

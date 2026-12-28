@@ -18,6 +18,11 @@
 // #1774). No real window is that narrow, so observer callbacks are skipped while it lasts: they run again when
 // the viewport is back, and a chart that never shrank has nothing to recover from.
 export async function beforeScene({ context, scene }) {
+  if (scene.name === "settings-system-load-error") {
+    await context.route("**/api/v1/system/app-config", (route) =>
+      route.fulfill({ status: 500, json: { detail: "Database is locked" } }),
+    );
+  }
   if (scene.name === "fleet-safari-access" || scene.name === "fleet-safari-access-stale") {
     await context.route("**/api/v1/fleet/sidecars", async (route) => {
       const response = await route.fetch();
