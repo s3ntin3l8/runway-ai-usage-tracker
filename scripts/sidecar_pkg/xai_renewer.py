@@ -299,6 +299,11 @@ def write_back(login: Login, token_response: dict[str, Any]) -> str:
 _RENEW_LOCK = threading.Lock()
 
 
+def _key(path: Path) -> str:
+    """One file reached through two paths (a symlinked data dir) is one login."""
+    return os.path.realpath(path)
+
+
 class XaiRenewer:
     """Renews the xAI login in OpenCode's / the Grok CLI's auth file."""
 
@@ -308,6 +313,9 @@ class XaiRenewer:
         self._paths = paths
         self._rejected: dict[Path, str] = {}  # path -> refresh token the endpoint refused
         self._v2_noted: set[Path] = set()  # opencode v2 dirs already logged as skipped
+        # file -> (the refresh and access token it held, the response we could not save yet):
+        # retry the *save* next tick, the spent refresh token cannot be exchanged again.
+        self._unsaved: dict[str, tuple[str, str, dict[str, Any]]] = {}
 
     def _targets(self) -> list[tuple[Path, str]]:
         if self._paths is not None:
@@ -350,9 +358,16 @@ class XaiRenewer:
             # A re-login (new refresh token) lifts the block; the same dead one stays blocked.
             if login is not None and self._rejected.get(path) == login.refresh:
                 continue
-            if login is not None and login_due(login):
+            if login is not None and (self._pending(login) is not None or login_due(login)):
                 logins.append(login)
         return logins
+
+    def _pending(self, login: Login) -> dict[str, Any] | None:
+        """The unsaved response for this login, unless the CLI has replaced it since."""
+        entry = self._unsaved.get(_key(login.path))
+        if entry is None or entry[:2] != (login.refresh, login.access):
+            return None
+        return entry[2]
 
     def due(self) -> bool:
         return bool(self._due_logins())
@@ -389,6 +404,17 @@ class XaiRenewer:
     def _renew_due_logins(self) -> bool:
         ok = True
         for login in self._due_logins():
+            pending = self._pending(login)
+            if pending is not None:
+                outcome = write_back(login, pending)  # don't spend another token
+                if outcome == "failed":
+                    ok = False
+                    continue
+                del self._unsaved[_key(login.path)]
+                if outcome == "written":
+                    logger.info("xAI keep-alive: saved the renewed login to %s (retry)", login.path)
+                continue
+            self._unsaved.pop(_key(login.path), None)  # the login moved on: response is stale
             try:
                 response = self._refresh(login)
             except RefreshRejectedError as exc:
@@ -411,10 +437,11 @@ class XaiRenewer:
             elif outcome == "superseded":
                 logger.info("xAI keep-alive: %s changed while renewing; left as is", login.path)
             else:
-                # The refresh succeeded but could not be saved; if xAI rotated the refresh
-                # token the CLI's copy may now be dead. Back off rather than burn another.
+                # The refresh succeeded but could not be saved: keep the response and retry.
+                self._unsaved[_key(login.path)] = (login.refresh, login.access, response)
                 logger.warning(
-                    "xAI keep-alive: could not write the renewed login to %s", login.path
+                    "xAI keep-alive: could not write the renewed login to %s; will retry saving it",
+                    login.path,
                 )
                 ok = False
         return ok
