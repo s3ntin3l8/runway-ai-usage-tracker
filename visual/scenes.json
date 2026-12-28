@@ -80,6 +80,11 @@
       "tags": ["presentation", "check", "audit"]
     },
     {
+      "name": "settings-system-load-error",
+      "path": "/settings/system",
+      "tags": ["check"]
+    },
+    {
       "name": "settings-api-keys",
       "path": "/settings/api-keys",
       "tags": ["check", "audit"]
