@@ -11,6 +11,7 @@ import {
   splitChartSeries,
   useChartTokens,
 } from '@/components/charts/theme';
+import { zonedTimeAxis } from '@/components/charts/timeAxis';
 import { formatAxisCost, formatCost, formatTokens } from '@/lib/format';
 import { formatLocalDateTime } from '@/lib/tz';
 import type { Metric } from './queries';
@@ -68,11 +69,11 @@ export function HistoryChart({
           textStyle: { color: t.fgMuted, fontSize: 11, fontFamily: t.fontFamily },
         },
         grid: { left: 40, right: 16, top: 12, bottom: 40 },
-        xAxis: {
+        xAxis: zonedTimeAxis({
           type: 'time' as const,
           ...baseAxisStyle(t),
           splitLine: { show: false },
-        },
+        }),
         yAxis: {
           type: 'value' as const,
           max: 100,
@@ -84,6 +85,8 @@ export function HistoryChart({
     }
 
     // tokens / cost: stacked buckets per label
+    const bucketLabel = (ts: string) =>
+      formatLocalDateTime(ts, { month: 'short', day: 'numeric', hour: '2-digit' });
     const bars = data.bars ?? [];
     const categories = bars.map((b) => b.ts);
     const dropCache = excludeCache && (metric === 'tokens' || metric === 'cost');
@@ -158,8 +161,11 @@ export function HistoryChart({
           color: t.axis,
           fontSize: 10,
           fontFamily: t.fontFamily,
-          formatter: (value: string) =>
-            formatLocalDateTime(value, { month: 'short', day: 'numeric', hour: '2-digit' }),
+          formatter: bucketLabel,
+        },
+        // Also the tooltip header, which otherwise shows the raw UTC string.
+        axisPointer: {
+          label: { formatter: ({ value }: { value: string }) => bucketLabel(value) },
         },
       },
       yAxis: {

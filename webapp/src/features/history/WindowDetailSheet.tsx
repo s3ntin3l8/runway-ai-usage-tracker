@@ -9,6 +9,7 @@ import {
   splitChartSeries,
   useChartTokens,
 } from '@/components/charts/theme';
+import { zonedTimeAxis } from '@/components/charts/timeAxis';
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
@@ -100,7 +101,11 @@ function DetailBody({ row }: { row: HistoryWindowRow }) {
           textStyle: { color: t.fgMuted, fontSize: 11, fontFamily: t.fontFamily },
         },
         grid: { left: 36, right: 12, top: 12, bottom: 40 },
-        xAxis: { type: 'time' as const, ...baseAxisStyle(t), splitLine: { show: false } },
+        xAxis: zonedTimeAxis({
+          type: 'time' as const,
+          ...baseAxisStyle(t),
+          splitLine: { show: false },
+        }),
         yAxis: {
           type: 'value' as const,
           max: 100,
