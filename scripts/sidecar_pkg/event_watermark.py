@@ -49,6 +49,9 @@ class EventWatermark:
         self._dirty = False
         self._server_changed = False
         self._caps: dict[str, datetime] = {}
+        # Replaces a time in the future. Taken before any log is read, so a
+        # turn written during this cycle is still later than it.
+        self._opened = datetime.now(UTC)
         self._load()
 
     def _load(self) -> None:
@@ -79,6 +82,22 @@ class EventWatermark:
             if ckey not in self._data or _parse(ts) > _parse(self._data[ckey]):
                 self._data[ckey] = ts
         self._bind_server(stored_url, loaded)
+        self._clamp_future()
+
+    def _clamp_future(self) -> None:
+        """Replace stored times in the future (the host clock ran ahead) with now."""
+        future = [key for key, ts in self._data.items() if _parse(ts) > self._opened]
+        if not future:
+            return
+        for key in future:
+            self._data[key] = self._opened.isoformat()
+        # Saved at once: clamping again on every load would move the watermark
+        # to each new cycle's start and skip the turns in between.
+        try:
+            self._save()
+        except OSError as e:
+            self._dirty = True
+            logger.warning(f"Could not reset a future time in the event watermark: {e}")
 
     def _bind_server(self, stored_url: object, loaded: bool) -> None:
         if self._server_url is None:
@@ -180,8 +199,14 @@ class EventWatermark:
     ) -> None:
         """Move the watermark forward to ts (no-op if ts is not later than current).
 
-        After :meth:`start_scan`, ts is limited to that scan's cap.
+        A ts in the future is stored as the time this watermark was opened. Its
+        event is sent again each cycle until the clock passes it, and the server
+        deduplicates it. After :meth:`start_scan`, ts is limited to that scan's cap.
         """
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=UTC)
+        if ts > datetime.now(UTC):
+            ts = self._opened
         cap = self._caps.get(provider_id)
         if cap is not None:
             ts = min(ts, cap)
