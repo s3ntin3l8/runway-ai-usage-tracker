@@ -96,3 +96,19 @@ def test_signatures_distinct_under_frozen_clock(monkeypatch):
     timestamps = [transport.signing_timestamp() for _ in range(20)]
     assert len(set(timestamps)) == 20
     assert timestamps == sorted(timestamps)
+
+
+def test_timestamp_follows_the_clock_after_it_steps_back(monkeypatch):
+    real_ns = 1_700_000_000_000_000_000
+    clock = {"ns": real_ns + 3600 * 1_000_000_000}
+    monkeypatch.setattr(transport.time, "time_ns", lambda: clock["ns"])
+    monkeypatch.setattr(transport, "_LAST_TIMESTAMP_US", 0)
+    transport.signing_timestamp()
+
+    clock["ns"] = real_ns
+    timestamps = [transport.signing_timestamp() for _ in range(20)]
+
+    # The server's window: -60 s to +300 s of skew (now - timestamp).
+    assert all(-60 <= real_ns / 1e9 - float(ts) <= 300 for ts in timestamps)
+    assert len(set(timestamps)) == 20
+    assert timestamps == sorted(timestamps)

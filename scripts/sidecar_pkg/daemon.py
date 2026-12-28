@@ -481,14 +481,14 @@ class DaemonRunner:
 
                 return True
 
-            # Check for clock skew error (400 timestamp_expired). Note that
+            # Check for clock skew error (400 timestamp_expired/_future). Note that
             # `result["detail"]` is a dict only for the structured clock-skew
             # response — validation errors return a plain string there.
             detail = result.get("detail") if isinstance(result, dict) else None
             if (
                 code == 400
                 and isinstance(detail, dict)
-                and detail.get("error") == "timestamp_expired"
+                and detail.get("error") in ("timestamp_expired", "timestamp_future")
             ):
                 skew = detail.get("skew_seconds", "?")
                 logging.error("=" * 60)
@@ -709,9 +709,9 @@ class DaemonRunner:
 
     def _interruptible_sleep(self, seconds: float) -> None:
         """Sleep for up to *seconds*, but wake immediately on stop or trigger."""
-        deadline = time.time() + seconds
+        deadline = time.monotonic() + seconds
         while not self._stop_event.is_set() and not self._trigger_event.is_set():
-            remaining = deadline - time.time()
+            remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break
             self._stop_event.wait(timeout=min(remaining, 1.0))
