@@ -7,6 +7,7 @@ error in ``scripts/sidecar_pkg`` fail a required check.
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 
@@ -27,3 +28,7 @@ def test_sidecar_package_type_checks():
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+    # mypy also exits 0 when an ``exclude`` in pyproject.toml hides the modules.
+    checked = re.search(r"no issues found in (\d+) source file", result.stdout)
+    modules = list((dc.ROOT / "scripts" / "sidecar_pkg").rglob("*.py"))
+    assert checked and int(checked[1]) >= len(modules), result.stdout
