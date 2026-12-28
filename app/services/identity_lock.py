@@ -15,6 +15,7 @@ _Locks = weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]
 
 _identity: _Locks = weakref.WeakKeyDictionary()
 _manual_config: _Locks = weakref.WeakKeyDictionary()
+_collection: _Locks = weakref.WeakKeyDictionary()
 
 
 def _for_loop(locks: _Locks) -> asyncio.Lock:
@@ -37,3 +38,12 @@ def manual_config_lock() -> asyncio.Lock:
     and before any database transaction.
     """
     return _for_loop(_manual_config)
+
+
+def collection_lock() -> asyncio.Lock:
+    """Serialise whole collect-and-store cycles: a poll and a manual "collect now".
+
+    Without it a poll that fetched before the manual collection could store its older
+    cards after it. Taken before ``identity_lock``.
+    """
+    return _for_loop(_collection)

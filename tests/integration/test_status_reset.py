@@ -61,7 +61,7 @@ async def test_collect_provider_clears_response_cache(client):
 
     cache_set("fleet", {"stale": True}, ttl_seconds=60.0)
     with patch(
-        "app.api.endpoints.usage_overview.manager.collect_one", new_callable=AsyncMock
+        "app.api.endpoints.usage_overview.poller.collect_now", new_callable=AsyncMock
     ) as mock_collect:
         mock_collect.return_value = []
         response = client.post("/api/v1/usage/collect/anthropic")
@@ -106,7 +106,7 @@ def test_collect_provider_requires_admin_key(client, monkeypatch):
         monkeypatch.setattr(f"{dotted}.APP_HOST", "0.0.0.0")
 
     with patch(
-        "app.api.endpoints.usage_overview.manager.collect_one", new_callable=AsyncMock
+        "app.api.endpoints.usage_overview.poller.collect_now", new_callable=AsyncMock
     ) as mock_collect:
         mock_collect.return_value = []
         response = client.post("/api/v1/usage/collect/anthropic")

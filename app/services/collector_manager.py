@@ -15,11 +15,11 @@ from typing import Any
 import httpx
 
 from app.core.utils import IdentityExtractor, has_refresh_credential, scrub_log
+from app.services.collection_outcome import collection_outcome
 from app.services.collector_claude_identity import CollectorClaudeIdentity
 from app.services.collector_failover import (
     IDENTITY_VERIFIER_SUFFIX,
     CollectorFailover,
-    is_verifier_key,
 )
 from app.services.collectors.anthropic import AnthropicCollector
 from app.services.collectors.anthropic_console import AnthropicConsoleCollector
@@ -659,55 +659,12 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
 
         flattened = []
         outcomes: list[dict[str, Any]] = []
-        for i, res in enumerate(results):
-            key = active_keys[i]
-            smart = self.smart_collectors.get(key)
-            provider_id = getattr(getattr(smart, "collector", None), "PROVIDER_ID", None)
-            account_id = getattr(getattr(smart, "collector", None), "account_id", None) or "default"
-            failed = isinstance(res, (Exception, asyncio.CancelledError))
-            state = "failed" if failed else (smart.last_collection_state if smart else "failed")
-            # A pending verifier has no proven account identity yet. Its
-            # failure must not be attributed to the shared server:<provider>
-            # contribution under `default` (which may belong to another
-            # credential or an archived account).
-            if is_verifier_key(key) and account_id == "default":
-                if failed:
-                    logger.debug(
-                        "Identity-pending collection failed for %s; no account outcome recorded",
-                        scrub_log(provider_id),
-                    )
-                continue
-            # The verifier is not the server's own credential: once it has adopted a proven
-            # email its state must not be recorded against that account's server outcome.
-            if not is_verifier_key(key):
-                outcomes.append(
-                    {
-                        "provider_id": provider_id,
-                        "account_id": account_id,
-                        # The *contribution* source ("the server collected this card"), which
-                        # LatestUsageContribution/accumulator key on. Not a credential id: which
-                        # credential answered is stamped on its CredentialSource row
-                        # (last_success_at / is_active), see ``_record_source_health``.
-                        "source_id": f"server:{provider_id}",
-                        "state": state,
-                        # The accounts the cards name, which can differ from the collector's.
-                        "card_accounts": sorted(
-                            {str(c.get("account_id")) for c in res if c.get("account_id")}
-                        )
-                        if isinstance(res, list)
-                        else [],
-                        # Why a failed/skipped source goes stale; shown on the card.
-                        "reason": (
-                            "collection timed out"
-                            if isinstance(res, asyncio.CancelledError)
-                            else f"collection raised {type(res).__name__}"
-                            if failed
-                            else (smart.last_collection_reason if smart else "")
-                        ),
-                    }
-                )
-            if failed:
-                logger.error(f"Unexpected error from collector {active_keys[i]}: {res}")
+        for key, res in zip(active_keys, results, strict=True):
+            outcome = collection_outcome(key, self.smart_collectors.get(key), res)
+            if outcome is not None:
+                outcomes.append(outcome)
+            if isinstance(res, (Exception, asyncio.CancelledError)):
+                logger.error(f"Unexpected error from collector {key}: {res}")
                 continue
             if isinstance(res, list):
                 flattened.extend(res)
@@ -1254,9 +1211,16 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
         return {"collectors": [sc.get_stats() for sc in self.smart_collectors.values()]}
 
     async def collect_one(
-        self, provider_id: str, account_id: str | None = None
+        self,
+        provider_id: str,
+        account_id: str | None = None,
+        *,
+        outcomes: list[dict[str, Any]] | None = None,
     ) -> list[dict[str, Any]]:
-        """Reset and immediately re-collect a single provider."""
+        """Reset and immediately re-collect a single provider.
+
+        Appends each collector's outcome to *outcomes*, for a caller that stores the cards.
+        """
         target_prefix = f"{provider_id}:"
         results: list[dict[str, Any]] = []
         client = await self._get_client()
@@ -1274,12 +1238,16 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
                         continue
                     self.forget_source_memory(key)
                     await sc.reset()
+                    res: list[dict[str, Any]] | Exception
                     try:
                         res = await self._collect_with_semaphore(key, client)
-                        if isinstance(res, list):
-                            results.extend(res)
+                        results.extend(res)
                     except Exception as e:
                         logger.error(f"Error collecting {key}: {e}")
+                        res = e
+                    outcome = collection_outcome(key, sc, res)
+                    if outcomes is not None and outcome is not None:
+                        outcomes.append(outcome)
 
         return results
 
