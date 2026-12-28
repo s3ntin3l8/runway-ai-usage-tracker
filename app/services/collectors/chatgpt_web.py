@@ -67,6 +67,9 @@ class ChatGPTWebMixin(_MixinBase):
         def _adopt_pending_identity(self, email: str | None) -> None:
             raise NotImplementedError
 
+        def _drop_refreshed_bearer(self) -> None:
+            raise NotImplementedError
+
     async def _fetch_api_data(
         self,
         client: httpx.AsyncClient,
@@ -101,6 +104,9 @@ class ChatGPTWebMixin(_MixinBase):
         usage_resp = await http_request_with_retry(
             client, "GET", "https://chatgpt.com/backend-api/wham/usage", headers=headers, timeout=10
         )
+
+        if usage_resp.status_code in (401, 403):
+            self._drop_refreshed_bearer()
 
         if usage_resp.status_code != 200:
             logger.warning(

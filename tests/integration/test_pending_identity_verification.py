@@ -444,9 +444,13 @@ async def test_the_exchanged_bearer_is_never_written_into_a_sidecars_bundle(worl
     )
     collector = chatgpt.ChatGPTCollector(account_id=BOB)
 
-    async with cache.using_source("chatgpt", BOB, source_id):
-        await collector._store_refreshed_bearer(CHATGPT_BEARER, "sidecar")
+    async with (
+        cache.using_source("chatgpt", BOB, source_id),
+        httpx.AsyncClient(transport=httpx.MockTransport(_chatgpt([]))) as client,
+    ):
+        auth = await collector._get_auth_data(client)
 
+    assert auth["token"] == CHATGPT_BEARER
     bundle = cache._source_cache["chatgpt"][BOB][source_id][0]
     assert "oauth_token" not in bundle
 
