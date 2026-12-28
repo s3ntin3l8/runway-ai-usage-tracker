@@ -96,6 +96,41 @@ class TestGitHubCollector:
         assert cards[0]["reset_at"].startswith("2026-11-01")
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("payload", "date_key"),
+        [
+            (
+                {"quota_snapshots": {"chat": {"remaining": 40, "entitlement": 50}}},
+                "quota_reset_date_utc",
+            ),
+            (
+                {"limited_user_quotas": {"chat": 40}, "monthly_quotas": {"chat": 50}},
+                "limited_user_reset_date",
+            ),
+        ],
+        ids=["quota_snapshots", "limited_quotas"],
+    )
+    @pytest.mark.parametrize("date", [None, "not-a-date"], ids=["missing", "unparseable"])
+    async def test_cards_survive_an_unknown_reset_date(
+        self, mock_http_client, payload, date_key, date
+    ):
+        """``collect`` validates against LimitCard, whose ``reset`` is a required string."""
+        if date is not None:
+            payload = {**payload, date_key: date}
+        collector = GitHubCollector(account_id="s3ntin3l8", account_label="s3ntin3l8")
+        request = AsyncMock(return_value=self._resp(200, payload))
+        with (
+            patch.object(collector, "_get_token", new_callable=AsyncMock, return_value="gho_x"),
+            patch("app.services.collectors.github.http_request_with_retry", request),
+        ):
+            (card,) = await collector.collect(mock_http_client)
+
+        assert card["variant"] == "Chat"
+        assert card["remaining"] == "40"
+        assert card["reset"] == "Unknown"
+        assert card["reset_at"] is None
+
+    @pytest.mark.asyncio
     async def test_null_limited_quotas_for_paid_plans_do_not_crash(self, mock_http_client):
         cards = await self._collect_with_user_payload(
             mock_http_client,

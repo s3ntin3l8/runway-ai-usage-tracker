@@ -432,7 +432,7 @@ class GitHubCollector(BaseCollector):
                     "icon": "🐙",
                     "remaining": f"{val:,}",
                     "unit": (f"/ {monthly_val:,.0f}" if known_total else "remaining"),
-                    "reset": reset_at.isoformat() if reset_at else None,
+                    "reset": reset_at.isoformat() if reset_at else "Unknown",
                     "health": HealthCalculator.from_remaining(val, monthly_val)
                     if known_total
                     else "warning",
@@ -508,7 +508,7 @@ class GitHubCollector(BaseCollector):
                         "icon": "🐙",
                         "remaining": f"{rem:,}",
                         "unit": f"/ {ent:,}",
-                        "reset": reset_at.isoformat() if reset_at else None,
+                        "reset": reset_at.isoformat() if reset_at else "Unknown",
                         "health": HealthCalculator.from_remaining(rem, ent),
                         "pace": pace,
                         "detail": f"{pct_used:.1f}% used • {plan} [Pro Tier]",
