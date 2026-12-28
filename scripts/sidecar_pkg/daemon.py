@@ -62,6 +62,8 @@ def _set_sidecar_attr(name: str, value: Any) -> None:
 class DaemonRunner:
     """Owns the daemon lifecycle: collection loop, status tracking, threading."""
 
+    _STOP_JOIN_TIMEOUT: float = 30
+
     def __init__(
         self,
         config: dict[str, Any],
@@ -184,6 +186,8 @@ class DaemonRunner:
     def _run_once_impl(self, providers: list[str] | None = None) -> bool:
         """Inner implementation of run_once (called only when no cycle is running)."""
         cycle_config = dict(self._config)
+        # Held for the whole cycle: a later start() replaces self._stop_event.
+        stop_event = self._stop_event
         from scripts.sidecar_pkg import source_protocol
         from scripts.sidecar_pkg.hermes_attempts import confirm_hermes_events
         from scripts.sidecar_pkg.source_settings import report
@@ -240,7 +244,7 @@ class DaemonRunner:
             _sidecar_attr("queue_flush")(
                 api_url,
                 api_key,
-                stop_event=self._stop_event,
+                stop_event=stop_event,
                 config=self._config,
                 on_upload=self._record_upload,
             )
@@ -315,7 +319,7 @@ class DaemonRunner:
                     api_key,
                     max_attempts=self._config.get("retry_attempts", 3),
                     backoff_seconds=self._config.get("retry_backoff_seconds", 5),
-                    stop_event=self._stop_event,
+                    stop_event=stop_event,
                     config=self._config,
                 )
                 if not success:
@@ -565,8 +569,12 @@ class DaemonRunner:
         from scripts.sidecar_pkg.otel_receiver import start_receiver
 
         start_receiver()  # a taken port costs one warning, never the sidecar
-        self._stop_event.clear()
-        self._thread = threading.Thread(target=self._loop, name="DaemonRunner", daemon=True)
+        # A new event per loop: a loop that outlived stop()'s join keeps its
+        # own, already set, and ends after its cycle.
+        self._stop_event = threading.Event()
+        self._thread = threading.Thread(
+            target=self._loop, args=(self._stop_event,), name="DaemonRunner", daemon=True
+        )
         self._thread.start()
 
     def stop(self) -> None:
@@ -579,9 +587,11 @@ class DaemonRunner:
 
         close_keychain_client()
         if self._thread is not None:
-            self._thread.join(timeout=30)
+            self._thread.join(timeout=self._STOP_JOIN_TIMEOUT)
             if self._thread.is_alive():
-                logging.warning("DaemonRunner thread did not exit within 30s")
+                logging.warning(
+                    f"DaemonRunner thread did not exit within {self._STOP_JOIN_TIMEOUT}s"
+                )
             self._thread = None
 
     def pause(self) -> None:
@@ -710,15 +720,16 @@ class DaemonRunner:
             if poll_providers:
                 logging.info(f"Server requested targeted poll: {poll_providers}")
 
-    def _interruptible_sleep(self, seconds: float) -> None:
+    def _interruptible_sleep(self, seconds: float, stop_event: threading.Event) -> None:
         """Sleep for up to *seconds*, but wake immediately on stop or trigger."""
         deadline = time.monotonic() + seconds
-        while not self._stop_event.is_set() and not self._trigger_event.is_set():
+        while not stop_event.is_set() and not self._trigger_event.is_set():
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break
-            self._stop_event.wait(timeout=min(remaining, 1.0))
-        self._trigger_event.clear()
+            stop_event.wait(timeout=min(remaining, 1.0))
+        if not stop_event.is_set():  # a trigger belongs to the loop that is still running
+            self._trigger_event.clear()
 
     def _record_cycle_crash(self, exc: Exception) -> None:
         """Surface an exception that escaped a cycle; never raises."""
@@ -729,7 +740,7 @@ class DaemonRunner:
             self._status_reason = "error"
         self._fire_status_change()
 
-    def _loop(self) -> None:
+    def _loop(self, stop_event: threading.Event) -> None:
         """Background thread: heartbeat the server until stopped.
 
         Each iteration is short (default 60s). What runs on each heartbeat
@@ -740,10 +751,10 @@ class DaemonRunner:
           * trigger=true also resets to None and wakes the sleep early.
         """
         _thread_facade.sidecar = self._sidecar_facade
-        while not self._stop_event.is_set():
+        while not stop_event.is_set():
             if self._paused:
                 # While paused, sleep in short bursts so stop() is responsive
-                self._stop_event.wait(timeout=1)
+                stop_event.wait(timeout=1)
                 continue
 
             with self._lock:
@@ -756,11 +767,11 @@ class DaemonRunner:
                 # stays up, so no supervisor would restart it.
                 self._record_cycle_crash(e)
 
-            if self._stop_event.is_set():
+            if stop_event.is_set():
                 break
 
             # Short heartbeat sleep — wakes early on stop or remote trigger.
-            self._interruptible_sleep(self._heartbeat)
+            self._interruptible_sleep(self._heartbeat, stop_event)
 
         logging.info("DaemonRunner loop exited.")
 

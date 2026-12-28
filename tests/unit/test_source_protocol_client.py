@@ -568,5 +568,5 @@ def test_daemon_runner_syncs_before_first_collection(tmp_path, monkeypatch):
         transport, "urlopen", lambda *_a, **_kw: (_ for _ in ()).throw(OSError("stop"))
     )
 
-    runner._loop()
+    runner._loop(runner._stop_event)
     assert order == ["sync", "collect"]
