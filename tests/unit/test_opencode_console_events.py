@@ -275,7 +275,7 @@ class TestCollectAccount:
         pages = {None: {"items": [item(outputTokens=output, reasoningTokens=reasoning)]}}
         async with client_for(pages, []) as client:
             await console.collect_account(client, FakeCollector())
-        (event,), _state = stored(engine)
+        (event,) = stored(engine)[0]
         assert (event.tokens_output, event.tokens_reasoning) == (stored_output, reasoning)
         assert event.reasoning_split == 1
         assert event.cost_reported_usd == pytest.approx(0.0012)
