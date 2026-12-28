@@ -66,7 +66,8 @@ class TestMapping:
         )
         assert event.event_id == "opencode-console|req_1"
         assert event.kind == "message"
-        assert (event.tokens_input, event.tokens_output, event.tokens_reasoning) == (1969, 78, 5)
+        assert (event.tokens_input, event.tokens_output, event.tokens_reasoning) == (1969, 73, 5)
+        assert event.reasoning_split is True
         assert (event.tokens_cache_read, event.tokens_cache_create) == (278272, 7)
         assert event.cost_usd == pytest.approx(0.0012)
         assert (event.model_id, event.effort, event.stop_reason) == (
@@ -258,6 +259,26 @@ class TestCollectAccount:
         assert sum(e.tokens_input for e in events) == 2 * 1969
         assert state.high_water_ms == NOW_MS - 1000 + 0 and state.last_outcome == "ok"
         assert state.cycles == 2 and state.consecutive_failures == 0
+
+    @pytest.mark.parametrize(
+        ("output", "reasoning", "stored_output"),
+        [
+            (78, 5, 73),  # inside output: subtracted
+            (78, 78, 0),  # all of the output was reasoning
+            (5, 78, 5),  # more reasoning than output: already disjoint
+            (78, 0, 78),
+        ],
+    )
+    async def test_stored_buckets_are_disjoint_and_the_cost_is_kept(
+        self, engine, output, reasoning, stored_output
+    ):
+        pages = {None: {"items": [item(outputTokens=output, reasoningTokens=reasoning)]}}
+        async with client_for(pages, []) as client:
+            await console.collect_account(client, FakeCollector())
+        (event,), _state = stored(engine)
+        assert (event.tokens_output, event.tokens_reasoning) == (stored_output, reasoning)
+        assert event.reasoning_split == 1
+        assert event.cost_reported_usd == pytest.approx(0.0012)
 
     async def test_the_next_cycle_reads_from_the_mark_with_an_overlap(self, engine):
         calls: list[httpx.Request] = []
