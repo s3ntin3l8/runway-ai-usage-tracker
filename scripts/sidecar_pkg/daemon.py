@@ -188,13 +188,13 @@ class DaemonRunner:
         from scripts.sidecar_pkg.hermes_attempts import confirm_hermes_events
         from scripts.sidecar_pkg.source_settings import report
 
-        source_protocol.sync(
-            cycle_config, _sidecar_attr("get_sidecar_dir")() / "source-control.json", report
-        )
-        api_url = cycle_config["api_url"]
-        api_key = cycle_config["api_key"]
-
         try:
+            source_protocol.sync(
+                cycle_config, _sidecar_attr("get_sidecar_dir")() / "source-control.json", report
+            )
+            api_url = cycle_config["api_url"]
+            api_key = cycle_config["api_key"]
+
             if providers is None:
                 logging.info("Starting full collection cycle...")
             elif not providers:
@@ -717,6 +717,18 @@ class DaemonRunner:
             self._stop_event.wait(timeout=min(remaining, 1.0))
         self._trigger_event.clear()
 
+    def _record_cycle_crash(self, exc: Exception) -> None:
+        """Surface an exception that escaped a cycle; never raises."""
+        logging.error("Collection cycle failed", exc_info=exc)
+        with self._lock:
+            self.last_cycle_at = time.time()
+            self.last_error = str(exc) or type(exc).__name__
+            self._status_reason = "error"
+        try:
+            self._fire_status_change()
+        except Exception:
+            logging.warning("Status change callback failed", exc_info=True)
+
     def _loop(self) -> None:
         """Background thread: heartbeat the server until stopped.
 
@@ -737,7 +749,12 @@ class DaemonRunner:
             with self._lock:
                 providers = self._next_poll_providers
 
-            self.run_once(providers=providers)
+            try:
+                self.run_once(providers=providers)
+            except Exception as e:
+                # An escaping exception would end this thread while the process
+                # stays up, so no supervisor would restart it.
+                self._record_cycle_crash(e)
 
             if self._stop_event.is_set():
                 break
