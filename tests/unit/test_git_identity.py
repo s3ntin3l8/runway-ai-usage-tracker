@@ -86,6 +86,39 @@ class TestRepoNameFromUrl:
         assert name is not None
         assert len(name) == 128
 
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://user:s3cr3t@host/",  # pragma: allowlist secret
+            "https://user:s3cr3t@host",  # pragma: allowlist secret
+            "https://user:s3/cr3t@host/",  # pragma: allowlist secret
+            "https://user:s3#cr3t@host/repo",  # pragma: allowlist secret
+            "hg::https://user:s3cr3t@host",  # pragma: allowlist secret
+            "https://host:8080",
+            "https://host/?private_token=s3cr3t",
+        ],
+    )
+    def test_a_url_without_a_usable_path_names_nothing(self, url):
+        assert git_identity.repo_name_from_url(url) is None
+
+    @pytest.mark.parametrize("url", ["https://[host/owner/repo", "https://host]/owner/repo"])
+    def test_a_malformed_url_names_nothing(self, url):
+        assert git_identity.repo_name_from_url(url) is None
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://host/owner/repo.git?private_token=s3cr3t",
+            "https://host/owner/repo?private_token=s3/cr3t",
+            "https://host/owner/repo.git#s3cr3t",
+            "hg::https://host/owner/repo?private_token=s3cr3t",
+            "file:///srv/git/repo.git",
+            r"file://C:\Projects\repo",
+        ],
+    )
+    def test_only_the_path_of_a_url_names_the_repository(self, url):
+        assert git_identity.repo_name_from_url(url) == "repo"
+
 
 class TestResolveRepoName:
     def _stub(self, monkeypatch, *, top="/home/u/repo", remote="https://github.com/o/repo.git"):
@@ -168,6 +201,27 @@ class TestAnnotateProjectRefs:
 
         assert git_identity.annotate_project_refs(events) == 0
         assert "project_ref" not in events[0]
+
+    @pytest.mark.parametrize(
+        ("remote", "expected"),
+        [
+            # No path: the folder's name stands in.
+            ("https://user:s3cr3t@host/", "checkout"),  # pragma: allowlist secret
+            ("https://host/owner/repo.git?private_token=s3cr3t", "repo"),
+        ],
+    )
+    def test_credentials_and_query_never_reach_the_event(self, monkeypatch, remote, expected):
+        monkeypatch.setattr(git_identity.shutil, "which", lambda name: "/usr/bin/git")
+        monkeypatch.setattr(git_identity.os.path, "isdir", lambda path: True)
+        monkeypatch.setattr(
+            git_identity,
+            "_git",
+            lambda args, cwd: "/home/u/checkout" if "rev-parse" in args else remote,
+        )
+        events = [{"cwd": "/home/u/checkout"}]
+
+        assert git_identity.annotate_project_refs(events) == 1
+        assert events[0]["project_ref"] == expected
 
 
 def _git_available() -> bool:
