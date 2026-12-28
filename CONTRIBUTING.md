@@ -116,8 +116,8 @@ make lint && make test && make web-lint && make web-test
   prefix (`feat:`, `fix:`, `chore:`, `docs:`, ...). PRs are squash-merged and
   Release Please parses the PR title, so an unprefixed title drops out of the
   changelog.
-- CI must pass: the required checks and coverage floors (85% Python, 85%
-  frontend) are listed in [docs/ci-cd.md](docs/ci-cd.md).
+- CI must pass: the required checks and coverage floors (Python, server and
+  sidecar each; 85% frontend) are listed in [docs/ci-cd.md](docs/ci-cd.md).
 - Schema changes are forward-safe (no Alembic): new columns go into the
   idempotent `ALTER TABLE` list in `app/core/db.py`.
 - Describe why the change exists, not just what changed.

@@ -64,8 +64,9 @@ Before pushing, run the full lint/typecheck/test/format gate.
 - The full gate is `make lint && make test && make web-lint && make web-test`
   (native Windows: `python scripts/dev_checks.py gate`). `make install` wires
   the same checks into git hooks — pre-commit runs ruff, mypy, detect-secrets
-  and the unit tests, pre-push the full suite. Coverage floors: 85% Python,
-  85% frontend.
+  and the unit tests, pre-push the full suite. Coverage floors: Python (server
+  and sidecar) 85% combined, each half also held to its own floor in
+  `pyproject.toml`; 85% frontend.
 - A fresh clone needs `make install` first (native Windows:
   `python scripts/dev_checks.py install`). A worktree without its own `.venv`
   runs the Python checks with the main checkout's, so it needs only

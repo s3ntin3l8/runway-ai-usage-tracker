@@ -48,7 +48,14 @@ and lockfiles, and the code was already tested on the way to `main`.
   ruff check and format; `type-and-test` runs mypy, detect-secrets against
   `.secrets.baseline` (changed files only), pip-audit and pytest with Codecov,
   in four workers with `--dist loadfile`. `strict-checks: true` makes mypy and
-  pip-audit hard gates. Coverage floor 85%.
+  pip-audit hard gates. Python coverage measures `app/`, `sidecar_app/`,
+  `scripts/sidecar_pkg/` and `scripts/sidecar.py`, listed once in
+  `pyproject.toml` (`[tool.coverage.run]`). The combined total has an 85% floor,
+  and the server (`app/`) and the sidecar (the rest) each have their own
+  (`[tool.runway.coverage_floors]`, enforced by `scripts/coverage_floors.py`).
+  Subprocesses are not measured, and the suite runs on Linux only here, so code
+  for Windows and macOS counts as far as mocks reach it. `make test-cov` measures
+  the same sources.
 - **`test-frontend`**: the shared `ci-node.yml` against `webapp/`: typecheck,
   Vite build, vitest coverage (floor 85%).
 - **`windows`**: ruff, mypy and pip-audit on a native Windows runner.

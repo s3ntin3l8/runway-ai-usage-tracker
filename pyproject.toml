@@ -255,3 +255,21 @@ ignore_errors = true
 module = ["app.core.*", "app.api.endpoints.*"]
 disallow_untyped_defs = true
 check_untyped_defs = true
+
+# The one list of what Python coverage measures: the server and the sidecar.
+# `source_dirs` and `source_pkgs`, not `source`: a `--cov=<name>` on the command
+# line (the shared CI workflow always passes one) replaces `source` and leaves
+# these two alone. `scripts/sidecar.py` is a single file, so it is named as a
+# module.
+[tool.coverage.run]
+source_dirs = ["app", "sidecar_app", "scripts/sidecar_pkg"]
+source_pkgs = ["scripts.sidecar"]
+
+# Separate line-coverage floors, so that neither half can hide a drop in the
+# other behind the combined total. `server` is `app/`, `sidecar` is everything
+# else listed above. Enforced by `scripts/coverage_floors.py` on every run that
+# passes `--cov-fail-under`, as CI does. When the sidecar floor was set it
+# measured 87.1% on Linux (CI) and 85.8% on native Windows.
+[tool.runway.coverage_floors]
+server = 85
+sidecar = 86
