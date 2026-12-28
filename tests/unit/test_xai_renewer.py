@@ -306,6 +306,25 @@ class TestReviewFixes:
             renewer.renew()
             assert calls == ["r-old", cli_refresh]
 
+    def test_queued_save_is_due_even_when_the_login_no_longer_looks_expiring(
+        self, tmp_path, monkeypatch
+    ):
+        f = tmp_path / "a.json"
+        entry = {"access": "opaque", "refresh": "r-old", "expires": 0}
+        f.write_text(json.dumps({"xai": entry}))
+        calls = _respond(monkeypatch, {"access_token": "renewed", "refresh_token": "r-new"})
+        renewer = XaiRenewer([(f, "opencode")])
+        with monkeypatch.context() as m:
+            m.setattr(xai_renewer, "write_back", lambda *a: "failed")
+            assert renewer.renew() is False
+
+        entry["expires"] = int((time.time() + 3600) * 1000)  # same tokens, no longer due
+        f.write_text(json.dumps({"xai": entry}))
+        assert renewer.due() is True
+        assert renewer.renew() is True
+        assert calls == ["r-old"]
+        assert json.loads(f.read_text(encoding="utf-8"))["xai"]["refresh"] == "r-new"
+
     def test_symlinked_auth_file_stays_a_symlink(self, tmp_path, monkeypatch, make_symlink):
         real = _opencode(tmp_path / "real.json", time.time() - 10)
         link = tmp_path / "auth.json"

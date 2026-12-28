@@ -358,6 +358,8 @@ class XaiRenewer:
             # A re-login (new refresh token) lifts the block; the same dead one stays blocked.
             if login is not None and self._rejected.get(path) == login.refresh:
                 continue
+            # A queued save is due even if the unchanged tokens no longer look expiring
+            # (an opaque access token whose expiry field moved).
             if login is not None and (self._pending(login) is not None or login_due(login)):
                 logins.append(login)
         return logins

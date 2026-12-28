@@ -52,3 +52,17 @@ def test_keeps_the_mode_and_leaves_no_temp_file(tmp_path: Path) -> None:
     assert [p.name for p in tmp_path.iterdir()] == ["auth.json"]
     if os.name != "nt":
         assert target.stat().st_mode & 0o777 == 0o600
+
+
+def test_reports_failure_when_the_temp_file_cannot_be_created(tmp_path: Path, monkeypatch) -> None:
+    """Returns False instead of raising, so a renewer can keep the response and retry."""
+
+    def disk_full(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(oauth_renewal.tempfile, "mkstemp", disk_full)
+    target = tmp_path / "auth.json"
+    target.write_text("{}")
+
+    assert oauth_renewal.atomic_replace_json(target, {"a": 1}, 0o600) is False
+    assert target.read_text() == "{}"
