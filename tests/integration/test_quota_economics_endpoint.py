@@ -135,7 +135,8 @@ def test_coarse_series_is_flagged(session):
 
 def test_per_model_series_is_kept_apart_from_the_aggregate(session):
     _windows(session, [1000, 1000, 1000])
-    _windows(session, [400, 400, 400], series_model_id="sonnet")
+    _windows(session, [900, 900, 900], series_model_id="sonnet")
+    _windows(session, [400, 400, 400], series_model_id="sonnet", model_id="sonnet-4.6")
 
     aggregate, sonnet = _series()
 
@@ -144,7 +145,37 @@ def test_per_model_series_is_kept_apart_from_the_aggregate(session):
     assert sonnet["with_cache"]["tokens_per_pct"] == 400
 
 
-def test_breakdown_rows_do_not_change_the_result(session):
+def test_per_model_series_counts_only_its_models(session):
+    # The total row also holds the Opus tokens; only Sonnet's spend this quota.
+    _windows(session, [1000, 1000, 1000], series_model_id="sonnet")
+    _windows(session, [300, 300, 300], series_model_id="sonnet", model_id="sonnet-4.6")
+    _windows(session, [600, 600, 600], series_model_id="sonnet", model_id="opus-4.8")
+    _windows(session, [100, 100, 100], series_model_id="sonnet", model_id="sonnet-5")
+    # A host's share of a model is already in that model's all-host row.
+    _windows(
+        session,
+        [200, 200, 200],
+        series_model_id="sonnet",
+        model_id="sonnet-4.6",
+        sidecar_id="host-a",
+    )
+
+    [series] = _series()
+
+    assert series["with_cache"]["tokens_per_pct"] == 400
+    assert series["without_cache"]["tokens_per_pct"] == 40
+    assert series["points"][0]["tokens"] == 20_000
+
+
+@pytest.mark.parametrize("series_model_id", ["fable", "oauth_apps"])
+def test_per_model_series_matching_no_breakdown_row_has_no_rate(session, series_model_id):
+    _windows(session, [1000, 1000, 1000], series_model_id=series_model_id)
+    _windows(session, [600, 600, 600], series_model_id=series_model_id, model_id="opus-4.8")
+
+    assert _series() == []
+
+
+def test_breakdown_rows_do_not_change_the_aggregate(session):
     _windows(session, [1000, 1000, 1000])
     before = _series()
 

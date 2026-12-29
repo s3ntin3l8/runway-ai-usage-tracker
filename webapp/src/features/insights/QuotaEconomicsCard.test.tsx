@@ -86,7 +86,6 @@ describe('QuotaEconomicsCard', () => {
     expect(await screen.findByText(/this range has 1\./)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Anthropic · weekly · sonnet' })).toBeInTheDocument();
     expect(screen.getByText('Coarse steps')).toBeInTheDocument();
-    expect(screen.getByText(/tokens of all models/)).toBeInTheDocument();
   });
 
   it('follows the cache switch', async () => {

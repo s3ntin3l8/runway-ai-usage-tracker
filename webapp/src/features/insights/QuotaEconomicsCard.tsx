@@ -104,7 +104,6 @@ function SeriesRow({
         </div>
         <p className="truncate text-[11px] text-fg-subtle">
           {series.account_id} · {series.windows} {series.windows === 1 ? 'window' : 'windows'}
-          {series.series_model_id && ' · tokens of all models'}
           {summary.session_pct_of_week !== null &&
             ` · one full session uses ${Math.round(summary.session_pct_of_week)}% of the week`}
         </p>
