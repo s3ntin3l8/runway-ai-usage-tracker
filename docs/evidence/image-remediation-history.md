@@ -714,6 +714,11 @@ exceptions. With the new document, each architecture's 67 entries match exactly
 its 67 Critical/High findings. The scan holds all 12 tuples of
 `CANDIDATE_POINT_RELEASE_EXCEPTIONS`, which is now empty.
 
+The `Unknown` row of the 2026-12-16 table is gone because all six of those
+`perl-base` findings now have a severity: CVE-2026-151128 and CVE-2026-151129
+are Critical, and CVE-2026-139841, CVE-2026-139842, CVE-2026-139843 and
+CVE-2026-139845 are Medium.
+
 Exposure of the two advisories was checked on that index by reading every layer
 of both platform images from the registry; the images were not run. `perl-base`
 is the only Perl package installed. No layer holds a `Module/Load*` path, and no
