@@ -1,11 +1,12 @@
 """Tokens one percent of a quota window buys, per quota series.
 
-Reads only the total rows (``model_id == ""`` and ``sidecar_id == ""``) of
-closed windows in ``usage_windows``. The breakdown rows carry the same
-window-level ``pct_used``, so a rate from them would be meaningless.
+Reads closed windows in ``usage_windows``. The percentage is always the one of the
+total row (``model_id == ""`` and ``sidecar_id == ""``); the breakdown rows carry
+the same window-level ``pct_used``, so a rate per row would be meaningless.
 
-The total row's tokens are every event of the account in the window, also for a
-per-model quota series.
+The total row's tokens are every event of the account in the window. A per-model
+quota series therefore takes its tokens from the per-model breakdown rows
+(``model_id != ""``, ``sidecar_id == ""``) of the models it covers.
 """
 
 from collections.abc import Sequence
@@ -18,6 +19,7 @@ from sqlmodel import Session, col, select
 from app.models.db import UsageWindow
 from app.models.utc_datetime import iso_utc
 from app.services.forecast_trend import is_coarse_quantized
+from app.services.queries.quota_series_models import series_covers_model
 from app.services.queries.snapshots import dedup_closed_windows
 
 # Below this a window's percentage is mostly rounding, and the rate with it.
@@ -25,10 +27,24 @@ MIN_PCT_USED = 5.0
 MIN_WINDOWS = 3
 
 
-def _point(w: UsageWindow, pct: float) -> dict[str, Any]:
+def _window_key(w: UsageWindow) -> tuple[str, str, str, datetime, datetime, str, str]:
+    """What the total row and the breakdown rows of one closed window share."""
+    return (
+        w.provider_id,
+        w.account_id,
+        w.window_type,
+        w.window_start,
+        w.window_end,
+        w.series_model_id,
+        w.series_variant,
+    )
+
+
+def _point(w: UsageWindow, pct: float, rows: Sequence[UsageWindow]) -> dict[str, Any]:
+    """One window's rate: ``w``'s percentage, the tokens of ``rows``."""
     # Same five components as the window totals on the History page.
-    no_cache = w.tokens_input + w.tokens_output + w.tokens_reasoning
-    tokens = no_cache + w.tokens_cache_read + w.tokens_cache_create
+    no_cache = sum(r.tokens_input + r.tokens_output + r.tokens_reasoning for r in rows)
+    tokens = no_cache + sum(r.tokens_cache_read + r.tokens_cache_create for r in rows)
     return {
         "window_end": iso_utc(w.window_end),
         "pct_used": pct,
@@ -88,17 +104,25 @@ def query_quota_economics(
     session: Session, *, since: datetime, until: datetime | None = None
 ) -> list[dict[str, Any]]:
     """One entry per quota series with a closed window ending in ``[since, until)``."""
+    in_range = [UsageWindow.window_end >= since, UsageWindow.sidecar_id == ""]
+    if until is not None:
+        in_range.append(UsageWindow.window_end < until)
     stmt = select(UsageWindow).where(
-        UsageWindow.window_end >= since,
+        *in_range,
         UsageWindow.model_id == "",
-        UsageWindow.sidecar_id == "",
         # Rows from before the series columns existed may belong to any of the
         # account's quotas, so they cannot be given a rate.
         UsageWindow.series_variant != "",
         col(UsageWindow.pct_used).is_not(None),
     )
-    if until is not None:
-        stmt = stmt.where(UsageWindow.window_end < until)
+    breakdown: dict[tuple[str, str, str, datetime, datetime, str, str], list[UsageWindow]] = {}
+    for row in session.exec(
+        select(UsageWindow).where(
+            *in_range, UsageWindow.model_id != "", UsageWindow.series_model_id != ""
+        )
+    ):
+        if series_covers_model(row.provider_id, row.series_model_id, row.model_id):
+            breakdown.setdefault(_window_key(row), []).append(row)
 
     grouped: dict[tuple[str, str, str, str, str], list[UsageWindow]] = {}
     for w in dedup_closed_windows(session.exec(stmt).all()):
@@ -112,7 +136,8 @@ def query_quota_economics(
         for w in sorted(grouped[key], key=lambda w: w.window_end):
             if w.pct_used is None or w.pct_used < MIN_PCT_USED:
                 continue
-            point = _point(w, w.pct_used)
+            rows = breakdown.get(_window_key(w), []) if series_model_id else [w]
+            point = _point(w, w.pct_used, rows)
             # A used quota with no recorded tokens was spent somewhere Runway
             # does not see (a web chat, say); it says nothing about the rate.
             if point["tokens"]:
