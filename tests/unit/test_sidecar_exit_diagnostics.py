@@ -29,17 +29,15 @@ def sidecar_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(sidecar, "_pid_is_alive", lambda pid: False)
     monkeypatch.setattr(sys, "excepthook", sys.excepthook)
     monkeypatch.setattr(threading, "excepthook", threading.excepthook)
-    monkeypatch.setattr(exit_diagnostics, "_fault_file", None)
-    monkeypatch.setattr(exit_diagnostics, "_exit_logged", False)
-    monkeypatch.setattr(exit_diagnostics, "_last_seen", None)
+    monkeypatch.setattr(exit_diagnostics, "_state", exit_diagnostics._State())
     root = logging.getLogger()
     handlers, level = root.handlers[:], root.level
     faults_were_on = faulthandler.is_enabled()
     yield tmp_path
     sidecar.remove_pid_file()
     faulthandler.disable()
-    if exit_diagnostics._fault_file is not None:
-        exit_diagnostics._fault_file.close()
+    if exit_diagnostics._state.fault_fd is not None:
+        os.close(exit_diagnostics._state.fault_fd)
     if faults_were_on:
         faulthandler.enable()
     for handler in root.handlers:
@@ -129,7 +127,7 @@ def test_last_seen_falls_back_to_the_rotated_log(tmp_path):
 
 
 def test_only_the_first_exit_reason_is_logged(monkeypatch, caplog):
-    monkeypatch.setattr(exit_diagnostics, "_exit_logged", False)
+    monkeypatch.setattr(exit_diagnostics, "_state", exit_diagnostics._State())
     caplog.set_level(logging.INFO)
     exit_diagnostics.log_exit("first")
     exit_diagnostics.log_exit("second")
@@ -140,7 +138,7 @@ def test_only_the_first_exit_reason_is_logged(monkeypatch, caplog):
 
 
 def test_uncaught_main_thread_exception_is_logged_with_a_reason(monkeypatch, caplog):
-    monkeypatch.setattr(exit_diagnostics, "_exit_logged", False)
+    monkeypatch.setattr(exit_diagnostics, "_state", exit_diagnostics._State())
     error = ValueError("broken")
     exit_diagnostics._log_uncaught(ValueError, error, None)
     assert "Uncaught exception" in caplog.text
@@ -241,7 +239,7 @@ lock = threading.Lock(); lock.acquire(); lock.acquire()
 def test_appkit_terminate_is_logged(monkeypatch, caplog):
     """pystray's Ctrl-C and a macOS logout end the process without running atexit."""
     foundation = pytest.importorskip("Foundation")
-    monkeypatch.setattr(exit_diagnostics, "_exit_logged", False)
+    monkeypatch.setattr(exit_diagnostics, "_state", exit_diagnostics._State())
     caplog.set_level(logging.INFO)
     center = MagicMock()
     monkeypatch.setattr(foundation, "NSNotificationCenter", center)

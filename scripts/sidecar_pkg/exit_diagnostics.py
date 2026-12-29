@@ -20,18 +20,28 @@ import signal
 import sys
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
-from typing import Any, TextIO
+from typing import Any
 
 FAULT_LOG_NAME = "faulthandler.log"
 
 _LOG_TIMESTAMP = re.compile(rb"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}")
 _TAIL_BYTES = 64 * 1024
 
-_fault_file: TextIO | None = None
-_last_seen: str | None = None
-_exit_logged = False
+
+@dataclass
+class _State:
+    """What this process has to remember between the calls below."""
+
+    # A raw descriptor, open for the life of the process: faulthandler writes to it.
+    fault_fd: int | None = None
+    last_seen: str | None = None
+    exit_logged: bool = False
+
+
+_state = _State()
 
 
 def _last_log_timestamp(log_path: Path) -> str | None:
@@ -51,39 +61,39 @@ def _last_log_timestamp(log_path: Path) -> str | None:
 
 def install(log_path: Path) -> None:
     """Install the crash hooks. Call before this run writes its first log line."""
-    global _fault_file, _last_seen, _exit_logged
     # Read now: once this run logs, the newest line is no longer the previous run's.
-    _last_seen = _last_log_timestamp(log_path)
-    _exit_logged = False
+    _state.last_seen = _last_log_timestamp(log_path)
+    _state.exit_logged = False
     sys.excepthook = _log_uncaught
     threading.excepthook = _log_uncaught_in_thread
     try:
         fault_path = log_path.with_name(FAULT_LOG_NAME)
         fd = os.open(str(fault_path), os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
-        # Held open for the life of the process: faulthandler writes to the descriptor.
-        fault_file = os.fdopen(fd, "a", encoding="utf-8")
-        faulthandler.enable(file=fault_file, all_threads=True)
-    except (OSError, RuntimeError):
+    except OSError:
         logging.warning("Could not enable faulthandler", exc_info=True)
         return
-    if _fault_file is not None:
-        _fault_file.close()
-    _fault_file = fault_file
+    try:
+        faulthandler.enable(file=fd, all_threads=True)
+    except (OSError, RuntimeError):
+        os.close(fd)
+        logging.warning("Could not enable faulthandler", exc_info=True)
+        return
+    if _state.fault_fd is not None:
+        os.close(_state.fault_fd)
+    _state.fault_fd = fd
 
 
 def log_exit(reason: str, *, level: int = logging.INFO) -> None:
     """Log why the process is about to stop. Only the first reason is written."""
-    global _exit_logged
-    if _exit_logged:
+    if _state.exit_logged:
         return
-    _exit_logged = True
+    _state.exit_logged = True
     logging.log(level, "Sidecar exiting: %s", reason)
 
 
 def exit_aborted() -> None:
     """The exit announced by ``log_exit`` did not happen; log the next one again."""
-    global _exit_logged
-    _exit_logged = False
+    _state.exit_logged = False
 
 
 def log_fatal(exc: BaseException) -> None:
@@ -117,7 +127,7 @@ def warn_unclean_exit(old_pid: int) -> None:
     logging.warning(
         "The previous sidecar run (PID %d) did not exit cleanly; last seen in the log at %s",
         old_pid,
-        _last_seen or "an unknown time",
+        _state.last_seen or "an unknown time",
     )
 
 
