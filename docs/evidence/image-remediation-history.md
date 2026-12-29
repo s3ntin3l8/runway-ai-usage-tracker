@@ -677,3 +677,54 @@ beyond `C`, `C.utf8` and `POSIX`, no setuid or setgid file and none of the
 excepted Perl modules; it runs as UID 1000, and importing the server loads no
 `libstdc++`. The `runway` compose service has no privileged mode, added
 capability or Docker socket.
+
+#### Re-recorded 2026-12-29 with the perl `Module::Load` entries
+
+The renewal above left the fixture on the 2026-12-16 scan because recording a
+newer one needed a decision about CVE-2026-151128 and CVE-2026-151129 (#1900).
+The maintainer chose exact entries, as for CVE-2026-148636. Four were added, for
+`perl-base` `5.40.1-6+deb13u1` on amd64 and arm64, with the shared
+`2027-01-27T12:00:00Z` expiry. The document went from 130 entries to 134; no
+other entry changed.
+
+The fixture moved to the release audit of the `edge` index published from
+`d5eacaaa` (CI run 52453561383):
+
+| Reference | Digest |
+| --- | --- |
+| Published index (`edge`) | `sha256:6b73e31e28f12628c5b3fe602b787625f94c1ba2f56defe9786eb6603afe16ec` |
+| linux/amd64 manifest | `sha256:c4c9c0b1d330c8ed7fda1d4c577d8db28fd01b92c597542d5823769a2ab5969f` |
+| linux/arm64 manifest | `sha256:49a30ea8064ac3928757dc7a88df91f42a338293489e3a41769d1735b48cd117` |
+
+| | amd64 | arm64 |
+| --- | --- | --- |
+| passed | true | true |
+| blocked | 0 | 0 |
+| expired exceptions | 0 | 0 |
+| Critical | 2 | 2 |
+| High | 65 | 65 |
+| Medium | 98 | 98 |
+| Low | 13 | 13 |
+| Negligible | 55 | 55 |
+
+Scanned at `2026-12-29T05:11:41Z` against the database built
+`2026-12-28T06:27:11Z`. That audit ran before the four entries existed, so it
+lists the two perl advisories as unfixed base-image findings rather than as
+exceptions. With the new document, each architecture's 67 entries match exactly
+its 67 Critical/High findings. The scan holds all 12 tuples of
+`CANDIDATE_POINT_RELEASE_EXCEPTIONS`, which is now empty.
+
+The `Unknown` row of the 2026-12-16 table is gone because all six of those
+`perl-base` findings now have a severity: CVE-2026-151128 and CVE-2026-151129
+are Critical, and CVE-2026-139841, CVE-2026-139842, CVE-2026-139843 and
+CVE-2026-139845 are Medium.
+
+Exposure of the two advisories was checked on that index by reading every layer
+of both platform images from the registry; the images were not run. `perl-base`
+is the only Perl package installed. No layer holds a `Module/Load*` path, and no
+file defines or mentions `Module::Load`. The image does ship the `perl` binary
+and Debian maintenance scripts that use it, but its command and health check
+start Python, `app/` names no Perl command (its one subprocess call runs `git`),
+and no installed Python package starts Perl. The Debian tracker, read on
+2026-12-29, lists trixie as vulnerable to both and unstable as fixed in
+`5.44.0-4`.

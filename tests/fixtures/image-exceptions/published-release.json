@@ -2,13 +2,13 @@
   "architectures": {
     "amd64": {
       "counts": {
-        "High": 59,
+        "Critical": 2,
+        "High": 65,
         "Low": 13,
-        "Medium": 63,
-        "Negligible": 55,
-        "Unknown": 6
+        "Medium": 98,
+        "Negligible": 55
       },
-      "image": "ghcr.io/s3ntin3l8/runway@sha256:ff4fd01fea075e8780b44d67d18d8cfcc696178e310017122ff289f69c95d31f",
+      "image": "ghcr.io/s3ntin3l8/runway@sha256:c4c9c0b1d330c8ed7fda1d4c577d8db28fd01b92c597542d5823769a2ab5969f",
       "matches": [
         {
           "artifact": {
@@ -36,6 +36,81 @@
               "state": "not-fixed"
             },
             "id": "CVE-2026-148636",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "perl-base",
+            "type": "deb",
+            "version": "5.40.1-6+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "not-fixed"
+            },
+            "id": "CVE-2026-151129",
+            "namespace": "debian:distro:debian:13",
+            "severity": "Critical"
+          }
+        },
+        {
+          "artifact": {
+            "name": "perl-base",
+            "type": "deb",
+            "version": "5.40.1-6+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "not-fixed"
+            },
+            "id": "CVE-2026-151128",
+            "namespace": "debian:distro:debian:13",
+            "severity": "Critical"
+          }
+        },
+        {
+          "artifact": {
+            "name": "libssl3t64",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-120664",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-120664",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "openssl-provider-legacy",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-120664",
             "namespace": "debian:distro:debian:13",
             "severity": "High"
           }
@@ -87,6 +162,21 @@
         },
         {
           "artifact": {
+            "name": "libsqlite3-0",
+            "type": "deb",
+            "version": "3.46.1-7+deb13u2"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-154740",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
             "name": "perl-base",
             "type": "deb",
             "version": "5.40.1-6+deb13u1"
@@ -96,6 +186,21 @@
               "state": "wont-fix"
             },
             "id": "CVE-2026-82560",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "perl-base",
+            "type": "deb",
+            "version": "5.40.1-6+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-9538",
             "namespace": "debian:distro:debian:13",
             "severity": "High"
           }
@@ -162,21 +267,6 @@
         },
         {
           "artifact": {
-            "name": "perl-base",
-            "type": "deb",
-            "version": "5.40.1-6+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-9538",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
             "name": "gcc-14-base",
             "type": "deb",
             "version": "14.2.0-19"
@@ -222,6 +312,51 @@
         },
         {
           "artifact": {
+            "name": "libsqlite3-0",
+            "type": "deb",
+            "version": "3.46.1-7+deb13u2"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-154739",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "libsqlite3-0",
+            "type": "deb",
+            "version": "3.46.1-7+deb13u2"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-119374",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "libsqlite3-0",
+            "type": "deb",
+            "version": "3.46.1-7+deb13u2"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-119373",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
             "name": "libc-bin",
             "type": "deb",
             "version": "2.41-12+deb13u6"
@@ -260,7 +395,7 @@
             "fix": {
               "state": "wont-fix"
             },
-            "id": "CVE-2026-119373",
+            "id": "CVE-2026-159452",
             "namespace": "debian:distro:debian:13",
             "severity": "High"
           }
@@ -417,21 +552,6 @@
         },
         {
           "artifact": {
-            "name": "libsqlite3-0",
-            "type": "deb",
-            "version": "3.46.1-7+deb13u2"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-119374",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
             "name": "bsdutils",
             "type": "deb",
             "version": "1:2.41.5-0+deb13u1"
@@ -696,141 +816,6 @@
               "state": "wont-fix"
             },
             "id": "CVE-2026-78409",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "bsdutils",
-            "type": "deb",
-            "version": "1:2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "libblkid1",
-            "type": "deb",
-            "version": "2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "liblastlog2-2",
-            "type": "deb",
-            "version": "2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "libmount1",
-            "type": "deb",
-            "version": "2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "libsmartcols1",
-            "type": "deb",
-            "version": "2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "libuuid1",
-            "type": "deb",
-            "version": "2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "login",
-            "type": "deb",
-            "version": "1:4.16.0-2+really2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "mount",
-            "type": "deb",
-            "version": "2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "util-linux",
-            "type": "deb",
-            "version": "2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
             "namespace": "debian:distro:debian:13",
             "severity": "High"
           }
@@ -861,6 +846,141 @@
               "state": "wont-fix"
             },
             "id": "CVE-2026-146838",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "bsdutils",
+            "type": "deb",
+            "version": "1:2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "libblkid1",
+            "type": "deb",
+            "version": "2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "liblastlog2-2",
+            "type": "deb",
+            "version": "2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "libmount1",
+            "type": "deb",
+            "version": "2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "libsmartcols1",
+            "type": "deb",
+            "version": "2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "libuuid1",
+            "type": "deb",
+            "version": "2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "login",
+            "type": "deb",
+            "version": "1:4.16.0-2+really2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "mount",
+            "type": "deb",
+            "version": "2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "util-linux",
+            "type": "deb",
+            "version": "2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
             "namespace": "debian:distro:debian:13",
             "severity": "High"
           }
@@ -899,13 +1019,13 @@
     },
     "arm64": {
       "counts": {
-        "High": 59,
+        "Critical": 2,
+        "High": 65,
         "Low": 13,
-        "Medium": 63,
-        "Negligible": 55,
-        "Unknown": 6
+        "Medium": 98,
+        "Negligible": 55
       },
-      "image": "ghcr.io/s3ntin3l8/runway@sha256:6bad9008a16b5ee95af54bd1a5c331ff15fba47b8796989c641edfe764e92e15",
+      "image": "ghcr.io/s3ntin3l8/runway@sha256:49a30ea8064ac3928757dc7a88df91f42a338293489e3a41769d1735b48cd117",
       "matches": [
         {
           "artifact": {
@@ -933,6 +1053,81 @@
               "state": "not-fixed"
             },
             "id": "CVE-2026-148636",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "perl-base",
+            "type": "deb",
+            "version": "5.40.1-6+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "not-fixed"
+            },
+            "id": "CVE-2026-151129",
+            "namespace": "debian:distro:debian:13",
+            "severity": "Critical"
+          }
+        },
+        {
+          "artifact": {
+            "name": "perl-base",
+            "type": "deb",
+            "version": "5.40.1-6+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "not-fixed"
+            },
+            "id": "CVE-2026-151128",
+            "namespace": "debian:distro:debian:13",
+            "severity": "Critical"
+          }
+        },
+        {
+          "artifact": {
+            "name": "libssl3t64",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-120664",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-120664",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "openssl-provider-legacy",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-120664",
             "namespace": "debian:distro:debian:13",
             "severity": "High"
           }
@@ -984,6 +1179,21 @@
         },
         {
           "artifact": {
+            "name": "libsqlite3-0",
+            "type": "deb",
+            "version": "3.46.1-7+deb13u2"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-154740",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
             "name": "perl-base",
             "type": "deb",
             "version": "5.40.1-6+deb13u1"
@@ -993,6 +1203,21 @@
               "state": "wont-fix"
             },
             "id": "CVE-2026-82560",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "perl-base",
+            "type": "deb",
+            "version": "5.40.1-6+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-9538",
             "namespace": "debian:distro:debian:13",
             "severity": "High"
           }
@@ -1059,21 +1284,6 @@
         },
         {
           "artifact": {
-            "name": "perl-base",
-            "type": "deb",
-            "version": "5.40.1-6+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-9538",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
             "name": "gcc-14-base",
             "type": "deb",
             "version": "14.2.0-19"
@@ -1119,6 +1329,51 @@
         },
         {
           "artifact": {
+            "name": "libsqlite3-0",
+            "type": "deb",
+            "version": "3.46.1-7+deb13u2"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-154739",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "libsqlite3-0",
+            "type": "deb",
+            "version": "3.46.1-7+deb13u2"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-119374",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "libsqlite3-0",
+            "type": "deb",
+            "version": "3.46.1-7+deb13u2"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-119373",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
             "name": "libc-bin",
             "type": "deb",
             "version": "2.41-12+deb13u6"
@@ -1157,7 +1412,7 @@
             "fix": {
               "state": "wont-fix"
             },
-            "id": "CVE-2026-119373",
+            "id": "CVE-2026-159452",
             "namespace": "debian:distro:debian:13",
             "severity": "High"
           }
@@ -1314,21 +1569,6 @@
         },
         {
           "artifact": {
-            "name": "libsqlite3-0",
-            "type": "deb",
-            "version": "3.46.1-7+deb13u2"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-119374",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
             "name": "bsdutils",
             "type": "deb",
             "version": "1:2.41.5-0+deb13u1"
@@ -1593,141 +1833,6 @@
               "state": "wont-fix"
             },
             "id": "CVE-2026-78409",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "bsdutils",
-            "type": "deb",
-            "version": "1:2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "libblkid1",
-            "type": "deb",
-            "version": "2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "liblastlog2-2",
-            "type": "deb",
-            "version": "2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "libmount1",
-            "type": "deb",
-            "version": "2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "libsmartcols1",
-            "type": "deb",
-            "version": "2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "libuuid1",
-            "type": "deb",
-            "version": "2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "login",
-            "type": "deb",
-            "version": "1:4.16.0-2+really2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "mount",
-            "type": "deb",
-            "version": "2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
-            "namespace": "debian:distro:debian:13",
-            "severity": "High"
-          }
-        },
-        {
-          "artifact": {
-            "name": "util-linux",
-            "type": "deb",
-            "version": "2.41.5-0+deb13u1"
-          },
-          "vulnerability": {
-            "fix": {
-              "state": "wont-fix"
-            },
-            "id": "CVE-2026-78410",
             "namespace": "debian:distro:debian:13",
             "severity": "High"
           }
@@ -1758,6 +1863,141 @@
               "state": "wont-fix"
             },
             "id": "CVE-2026-146838",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "bsdutils",
+            "type": "deb",
+            "version": "1:2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "libblkid1",
+            "type": "deb",
+            "version": "2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "liblastlog2-2",
+            "type": "deb",
+            "version": "2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "libmount1",
+            "type": "deb",
+            "version": "2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "libsmartcols1",
+            "type": "deb",
+            "version": "2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "libuuid1",
+            "type": "deb",
+            "version": "2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "login",
+            "type": "deb",
+            "version": "1:4.16.0-2+really2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "mount",
+            "type": "deb",
+            "version": "2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
+            "namespace": "debian:distro:debian:13",
+            "severity": "High"
+          }
+        },
+        {
+          "artifact": {
+            "name": "util-linux",
+            "type": "deb",
+            "version": "2.41.5-0+deb13u1"
+          },
+          "vulnerability": {
+            "fix": {
+              "state": "wont-fix"
+            },
+            "id": "CVE-2026-78410",
             "namespace": "debian:distro:debian:13",
             "severity": "High"
           }
@@ -1796,10 +2036,10 @@
     }
   },
   "database": {
-    "built": "2026-12-16T06:19:50Z",
-    "checksum": "sha256:b652f900ed9d0be778d34dd788c8fbb4f0f4930feb44163492fee811181e3170"
+    "built": "2026-12-28T06:27:11Z",
+    "checksum": "sha256:665f6193d355fce3dfcd9c3c11777fa38a7726f38a8d6b9c2524a9df8ca9455e"
   },
-  "image": "ghcr.io/s3ntin3l8/runway@sha256:175207e7bd3b2c0a9dbda95951c39a1a6a248c15494785b5b0b28966799b777b",
-  "scanned_at": "2026-12-16T21:30:14.083446+00:00",
+  "image": "ghcr.io/s3ntin3l8/runway@sha256:6b73e31e28f12628c5b3fe602b787625f94c1ba2f56defe9786eb6603afe16ec",
+  "scanned_at": "2026-12-29T05:11:41.892997+00:00",
   "schema_version": 1
 }

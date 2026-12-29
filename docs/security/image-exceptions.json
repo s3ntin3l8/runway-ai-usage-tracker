@@ -1250,6 +1250,58 @@
       "expires_at": "2027-01-27T12:00:00Z"
     },
     {
+      "id": "CVE-2026-151128",
+      "namespace": "debian:distro:debian:13",
+      "package": "perl-base",
+      "version": "5.40.1-6+deb13u1",
+      "architecture": "amd64",
+      "reason": "Affected component is the Perl module Module::Load (load_remote, autoload_remote). The image ships perl-base only, which does not contain that module, and the server executes no Perl.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-151128",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1647",
+      "reviewed_at": "2026-12-29T05:13:26Z",
+      "expires_at": "2027-01-27T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-151128",
+      "namespace": "debian:distro:debian:13",
+      "package": "perl-base",
+      "version": "5.40.1-6+deb13u1",
+      "architecture": "arm64",
+      "reason": "Affected component is the Perl module Module::Load (load_remote, autoload_remote). The image ships perl-base only, which does not contain that module, and the server executes no Perl.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-151128",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1647",
+      "reviewed_at": "2026-12-29T05:13:26Z",
+      "expires_at": "2027-01-27T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-151129",
+      "namespace": "debian:distro:debian:13",
+      "package": "perl-base",
+      "version": "5.40.1-6+deb13u1",
+      "architecture": "amd64",
+      "reason": "Affected component is the Perl module Module::Load (load, autoload). The image ships perl-base only, which does not contain that module, and the server executes no Perl.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-151129",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1647",
+      "reviewed_at": "2026-12-29T05:13:26Z",
+      "expires_at": "2027-01-27T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-151129",
+      "namespace": "debian:distro:debian:13",
+      "package": "perl-base",
+      "version": "5.40.1-6+deb13u1",
+      "architecture": "arm64",
+      "reason": "Affected component is the Perl module Module::Load (load, autoload). The image ships perl-base only, which does not contain that module, and the server executes no Perl.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-151129",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1647",
+      "reviewed_at": "2026-12-29T05:13:26Z",
+      "expires_at": "2027-01-27T12:00:00Z"
+    },
+    {
       "id": "CVE-2026-95619",
       "namespace": "debian:distro:debian:13",
       "package": "gcc-14-base",
