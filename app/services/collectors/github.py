@@ -130,6 +130,7 @@ class GitHubCollector(BaseCollector):
             age = (now - self._last_fetch).total_seconds()
             if age < self._cache_ttl:
                 logger.debug("GitHub collector: returning cached results (age=%.0fs)", age)
+                self.verified_subject = self._login
                 return self._cached_results
 
         try:
@@ -191,7 +192,14 @@ class GitHubCollector(BaseCollector):
             if scoped_with_label and not identity:
                 identity = self.account_label
 
-            if (not login or not identity) and not scoped_with_label:
+            # A sidecar's credential is also checked against its login before it
+            # is published under a tagged account (``collector_github_identity``).
+            check_login = (
+                not login
+                and user_resp.status_code == 200
+                and self.current_input_source == "sidecar"
+            )
+            if check_login or ((not login or not identity) and not scoped_with_label):
                 try:
                     # Use clean headers for standard endpoints (avoid futuristic Copilot API version)
                     std_headers = {
@@ -234,6 +242,7 @@ class GitHubCollector(BaseCollector):
                 except Exception as e:
                     logger.debug(f"GitHub /user identity fetch failed: {e}")
 
+            self.verified_subject = login
             if login:
                 self._login = login
             if identity:

@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import Any
 
 from scripts.sidecar_pkg import local_paths
+from scripts.sidecar_pkg.entry_credentials import entry_candidates, entry_origin
+from scripts.sidecar_pkg.identity import is_entry_keyed_origin
 from scripts.sidecar_pkg.local_paths import split_dirs
 from scripts.sidecar_pkg.offline_queue import _FacadeAttr, _sidecar_attr
 from scripts.sidecar_pkg.opencode_credentials import load_auth_view
@@ -311,26 +313,32 @@ class GenericCollector:
                                     # Anthropic stores this as milliseconds since epoch,
                                     # matching IdentityExtractor.exp_from_tokens.
                                     candidate_tokens["expiry_date"] = str(int(expires_at))
-                            # Two files can hold one token (copilot's apps.json and the
-                            # older hosts.json, or gh's hosts.yml): one credential.
-                            duplicate_key = candidate_tokens.get("api_key")
-                            is_duplicate = bool(duplicate_key) and any(
-                                c.get("api_key") == duplicate_key for c, _, _ in token_candidates
+                            # ``every_entry``: each matching entry is its own credential,
+                            # scoped by its key once the file holds more than one.
+                            found: list[tuple[str | None, dict[str, Any]]] = (
+                                list(entry_candidates(data, mapping))
+                                if rule.get("every_entry")
+                                else [(None, candidate_tokens)]
+                                if candidate_tokens
+                                else []
                             )
-                            if candidate_tokens and not is_duplicate:
-                                token_candidates.append(
-                                    (
-                                        candidate_tokens,
-                                        _sidecar_attr("fingerprinted_credential_origin")(
-                                            f"path:{Path(path).resolve()}",
-                                            provider_id,
-                                            candidate_tokens,
-                                        ),
-                                        "file",
-                                    )
+                            for entry_key, tokens in found:
+                                # Two entries or files can hold one token (copilot's apps.json
+                                # and the older hosts.json, or gh's hosts.yml): one credential.
+                                duplicate_key = tokens.get("api_key")
+                                if duplicate_key and any(
+                                    c.get("api_key") == duplicate_key
+                                    for c, _, _ in token_candidates
+                                ):
+                                    continue
+                                origin = _sidecar_attr("fingerprinted_credential_origin")(
+                                    f"path:{Path(path).resolve()}", provider_id, tokens
                                 )
+                                if entry_key is not None and len(found) > 1:
+                                    origin = entry_origin(origin, entry_key)
+                                token_candidates.append((tokens, origin, "file"))
                                 logging.info(f"  [{provider_id}] token file matched: {path}")
-                            elif not candidate_tokens and not rule.get("keyless_ok"):
+                            if not found and not rule.get("keyless_ok"):
                                 # A readable file with none of the mapped keys fails silently
                                 # (a logged-out CLI, a moved token). Say so once per file;
                                 # key names only, never values. ``keyless_ok`` rules point at
@@ -905,6 +913,10 @@ class GenericCollector:
                 #      disagrees never inherits another account's identity.
                 # Anything still unresolved blocks and surfaces as Untagged.
                 base_origin, fingerprint = split_keyed_origin(origin)
+                # An entry-scoped suffix names one of several accounts in a file: a
+                # tag on the plain origin must not reach any of them (steps 2 and 3).
+                if is_entry_keyed_origin(provider_id, origin):
+                    fingerprint = None
                 hint_account_id = provider_hints.get(origin)
                 if hint_account_id is not None:
                     source_identity_strong = True

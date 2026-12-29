@@ -66,16 +66,19 @@ def live_sidecar_ids(session: Session) -> list[str]:
     )
 
 
-def origin_candidates(credential_origin: str) -> list[str]:
+def origin_candidates(credential_origin: str, *, provider_id: str) -> list[str]:
     """The origins whose tags apply to *credential_origin*, most specific first.
 
     A key-scoped origin (``env:ZAI_API_KEY#<fp>``) is also covered by a tag written
     against its plain origin (``env:ZAI_API_KEY``): tags made before the origin was
     fingerprinted must keep applying, exactly as the sidecar's own hint lookup does.
+    Except for an entry-keyed origin, whose suffix names another account.
     """
-    from app.services.account_identity import split_keyed_origin
+    from app.services.account_identity import is_entry_keyed_origin, split_keyed_origin
 
-    if credential_origin.startswith(("cookie:anthropic/", "cookie:anthropic_console/")):
+    if is_entry_keyed_origin(provider_id, credential_origin) or credential_origin.startswith(
+        ("cookie:anthropic/", "cookie:anthropic_console/")
+    ):
         return [credential_origin]
     base, fingerprint = split_keyed_origin(credential_origin)
     return [credential_origin, base] if fingerprint else [credential_origin]
@@ -242,7 +245,7 @@ class CredentialTagRepo:
         ``sidecar_id=None``: only deployment-wide rows match (the view
         an unidentified requester gets).
         """
-        for origin in origin_candidates(credential_origin):
+        for origin in origin_candidates(credential_origin, provider_id=provider_id):
             stmt = select(CredentialTag).where(
                 CredentialTag.provider_id == provider_id,
                 CredentialTag.credential_origin == origin,
@@ -355,6 +358,7 @@ class CredentialTagRepo:
             row.target_provider_id = target_provider_id
             row.set_by = set_by
             row.set_at = datetime.now(UTC)
+            row.verified_subject = None  # a re-saved mapping vouches for whoever is there now
         session.flush()
         return row
 
@@ -400,9 +404,16 @@ class CredentialTagRepo:
         it with their own actor — after that it is indistinguishable from a
         mapping they made by hand (only ``set_at`` is history).
         """
-        from app.services.account_identity import canonical_account_id, split_keyed_origin
+        from app.services.account_identity import (
+            canonical_account_id,
+            is_entry_keyed_origin,
+            split_keyed_origin,
+        )
 
-        if credential_origin.startswith(("cookie:anthropic/", "cookie:anthropic_console/")):
+        # An entry-keyed suffix is a sibling account, not a rotation.
+        if is_entry_keyed_origin(provider_id, credential_origin) or credential_origin.startswith(
+            ("cookie:anthropic/", "cookie:anthropic_console/")
+        ):
             return None
         base, fingerprint = split_keyed_origin(credential_origin)
         if fingerprint is None:

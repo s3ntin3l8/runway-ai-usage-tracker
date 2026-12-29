@@ -63,7 +63,7 @@ def test_claude_cookie_origins_never_inherit_base_tags():
     from app.services.credential_tags import origin_candidates
 
     origin = "cookie:anthropic/chrome/Default/claude.ai#abcdef123456"
-    assert origin_candidates(origin) == [origin]
+    assert origin_candidates(origin, provider_id="anthropic") == [origin]
 
 
 def test_console_pending_sources_have_separate_slots():

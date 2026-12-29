@@ -328,8 +328,8 @@ class TestPostCredentialManifest:
 
         cards, _ = sidecar.GenericCollector.collect_provider("github", self._copilot_config())
 
-        (card,) = [c for c in cards if c.get("remaining") == "Token"]
-        assert card["metadata"]["api_key"] == "ghu_known"  # pragma: allowlist secret
+        tokens = [c["metadata"]["api_key"] for c in cards if c.get("remaining") == "Token"]
+        assert tokens == ["ghu_known", "ghu_new"]
 
     def test_strip_jsonc_leaves_string_contents_alone(self):
         text = '// c\n{"u": "https://github.com:me", /* x */ "q": "a \\" // b"}'

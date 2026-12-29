@@ -341,6 +341,7 @@ _DEFERRED_COLUMNS: list[tuple[str, str, str]] = [
     ("pending_credential_tags", "source_detail", "TEXT"),
     ("pending_credential_tags", "source_remedy", "TEXT"),
     ("credential_tags", "target_provider_id", "VARCHAR"),
+    ("credential_tags", "verified_subject", "VARCHAR"),
     ("credential_sources", "verified_subject", "TEXT"),
     ("credential_sources", "verified_subject_account", "TEXT"),
     ("credential_sources", "consecutive_failures", "INTEGER NOT NULL DEFAULT 0"),

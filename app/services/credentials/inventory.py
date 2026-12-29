@@ -117,7 +117,7 @@ def resolve_tag(
     # fingerprinted). Within one origin the machine-scoped tag beats the deployment-wide
     # one, so a deployment-wide tag on the exact origin still beats a machine-scoped tag
     # on the plain one. Same order as the tag repo and the sidecar.
-    for origin in origin_candidates(row.credential_origin or ""):
+    for origin in origin_candidates(row.credential_origin or "", provider_id=row.provider_id):
         tag = pick_effective_tag(tags.get((row.provider_id, origin), []), row.sidecar_id)
         if tag is not None:
             return tag

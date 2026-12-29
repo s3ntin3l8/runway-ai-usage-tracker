@@ -93,6 +93,16 @@ FINGERPRINTED_ORIGIN_PROVIDERS: frozenset[str] = frozenset(
     }
 )
 
+# Providers whose ``path:…#<12 hex>`` origin names one entry of a file holding
+# several accounts (#536), not a rotation of one credential. A tag on the plain
+# origin, or on a sibling entry, never applies to such an origin.
+ENTRY_KEYED_ORIGIN_PROVIDERS: frozenset[str] = frozenset({"github"})
+
+
+def is_entry_keyed_origin(provider_id: str, origin: str) -> bool:
+    """True when *origin*'s suffix, if it has one, names another account's entry."""
+    return provider_id in ENTRY_KEYED_ORIGIN_PROVIDERS and origin.startswith("path:")
+
 
 def credential_fingerprint(value: str | None) -> str | None:
     """Stable, non-reversible 12-hex fingerprint of a credential.

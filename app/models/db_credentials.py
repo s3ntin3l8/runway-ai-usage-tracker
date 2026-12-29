@@ -248,6 +248,9 @@ class CredentialTag(SQLModel, table=True):  # type: ignore[call-arg]
     # (e.g. Gemini usage assigned to an Antigravity account). NULL = same
     # provider; events are rewritten to this provider at ingest.
     target_provider_id: str | None = Field(default=None)
+    # The GitHub login this tag was first used with (#536). Another login behind
+    # the same origin is another account. NULL = not yet seen.
+    verified_subject: str | None = Field(default=None)
 
 
 class PendingCredentialTag(SQLModel, table=True):  # type: ignore[call-arg]

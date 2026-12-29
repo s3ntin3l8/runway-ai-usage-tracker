@@ -125,6 +125,7 @@ a = Analysis(
         "scripts.sidecar_pkg.event_extractors.xai",
         "scripts.sidecar_pkg.event_watermark",
         "scripts.sidecar_pkg.sqlite_cursor",
+        "scripts.sidecar_pkg.entry_credentials",
         "scripts.sidecar_pkg.identity",
         "scripts.sidecar_pkg.runtime_cleanup",
         "scripts.sidecar_pkg.self_update",
