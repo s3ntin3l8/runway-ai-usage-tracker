@@ -541,3 +541,52 @@ class TestUpdateOauthValue:
             oc_dir / "b", [_xai_row("a", "r-a", 1, updated=2), _xai_row("b", "r-b", 1, updated=3)]
         )
         assert oc.read_oauth_row(db2, "xai") is None
+
+
+class TestXaiRecoveryOnV2:
+    """A renewed login that could not be written to ``opencode.db`` survives a restart."""
+
+    @pytest.fixture
+    def pending(self, tmp_path, monkeypatch):
+        from scripts.sidecar_pkg import xai_renewer as xr
+
+        monkeypatch.setenv("RUNWAY_CONFIG_DIR", str(tmp_path / "runway"))
+        db = _make_db(tmp_path, [_xai_row(_jwt(1), "db-old", 1000)])
+        calls: list[str] = []
+
+        def refresh(token):
+            calls.append(token)
+            return {"access_token": _jwt(time.time() + 3600), "refresh_token": "db-new"}
+
+        monkeypatch.setattr(xr, "request_refresh", refresh)
+        with monkeypatch.context() as m:
+            m.setattr(xr, "update_oauth_value", lambda *a: "failed")
+            assert XaiRenewer([(db, "opencode-db")]).renew() is False
+        return db, calls
+
+    def test_new_renewer_saves_it_without_a_second_request(self, pending):
+        db, calls = pending
+        assert XaiRenewer([(db, "opencode-db")]).renew() is True
+        assert calls == ["db-old"]
+        assert _xai_value(db)["refresh"] == "db-new"
+        assert XaiRenewer([(db, "opencode-db")]).due() is False
+
+    def test_logged_out_row_discards_it(self, pending):
+        db, _ = pending
+        conn = sqlite3.connect(db)
+        conn.execute("DELETE FROM credential")
+        conn.commit()
+        conn.close()
+        assert XaiRenewer([(db, "opencode-db")]).due() is False
+
+    def test_unreadable_database_keeps_it(self, pending, monkeypatch):
+        from scripts.sidecar_pkg import xai_renewer as xr
+
+        db, calls = pending
+
+        def busy(*args):
+            raise OSError("busy")
+
+        monkeypatch.setattr(xr, "read_row_value", busy)
+        assert XaiRenewer([(db, "opencode-db")]).renew() is False
+        assert calls == ["db-old"]

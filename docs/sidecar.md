@@ -236,17 +236,21 @@ Safety rules:
 
 ## Keep-alive for Antigravity, Claude Code, Codex, MiniMax Code and xAI (opt-in)
 
-These logins are renewed only by their own CLI, so on a host where that CLI runs rarely the quota card goes stale. With keep-alive the sidecar renews them and writes the new tokens back into the CLI's own credential file, touching only the renewed entry and keeping file mode:
+These logins are renewed only by their own CLI, so on a host where that CLI runs rarely the quota card goes stale. With keep-alive the sidecar renews them and writes the new tokens back into the CLI's own credential file, touching only the renewed entry and keeping file mode (for the Grok CLI's file also its Windows access list):
 
 | Login | What the sidecar does |
 |---|---|
 | Antigravity | When the token has lapsed, runs `agy models`, which renews it in place. |
-| xAI (Grok) | Refreshes shortly before expiry and writes `~/.grok/auth.json` or OpenCode's `auth.json` (opencode v2: the `credential` row in `opencode.db`, compare-and-swap). |
+| xAI (Grok) | Refreshes shortly before expiry and writes `~/.grok/auth.json` (under Grok's own lock) or OpenCode's `auth.json` (opencode v2: the `credential` row in `opencode.db`, compare-and-swap). |
 | Claude Code | Refreshes about 15 minutes before expiry into `~/.claude/.credentials.json` and every `CLAUDE_CONFIG_DIR` / `claude_config_dirs` login. |
 | Codex (ChatGPT) | Refreshes a day before expiry into `~/.codex/auth.json` and every `CODEX_HOME` / `codex_home` login. |
 | MiniMax Code | Refreshes 90 minutes before expiry into the CLI's own `~/.minimax/auth/<env>/<region>/mcode-public/auth.json`, and keeps its `auth-state.json` in step (compare-and-swap on the refresh token and the generation). |
 
 The server never refreshes a login a sidecar pushed, because these providers rotate refresh tokens and a server-side refresh would sign the CLI out. If a CLI refreshed first, the sidecar drops its result; a rejected refresh token is logged once, and you fix it by logging in again with the CLI. Claude Code logins held in the macOS Keychain are renewed only with `claude_keychain_renewal` (above). Provider details: [Antigravity](collectors/antigravity.md#token-lifetime--keep-alive), [Claude](collectors/claude.md), [ChatGPT](collectors/chatgpt.md), [MiniMax](collectors/minimax.md), [xAI](collectors/xai.md).
+
+**xAI (Grok).** For `~/.grok/auth.json` the sidecar takes the lock the Grok CLI uses, `auth.json.lock` (never deleted), before it asks for a new token, and holds it until the login is written. Under the lock it reads the login again and does nothing if it changed or is no longer due. If another process still holds the lock after five seconds, that login is skipped until the next check, without a token request. Besides the tokens it updates the entry's `expires_at`, in the format already there, and on Windows the new file gets the old file's access list.
+
+The answer from xAI is saved to `recovery/` in the sidecar's config directory (`~/.config/runway/sidecar`, `%APPDATA%\runway\sidecar` on Windows, or under `RUNWAY_CONFIG_DIR`), readable by the owner only, before the CLI's file or database is touched. If the write fails or the sidecar stops, the save is finished on the next check, before any new token request. The file holds live tokens; it is removed after the write, or once the CLI's login has moved on. This covers the OpenCode logins too.
 
 **MiniMax Code.** The MiniMax Code access token lives twelve hours, and only the CLI or the desktop app renews it — when one of them next runs. The sidecar refreshes it at the account service of the login's region (`account.minimax.io` for `en`, `account.minimax.cn` for `cn`) with the CLI's own request, and writes the result back into the app's store. The app keeps that store in two files, `auth.json` and `auth-state.json`, whose `generation` counters must stay equal — the app answers "login error" when they do not — so the sidecar updates only the token, the expiry and the status — never the generation. If the app is refreshing at the same moment, the sidecar stands down (the state says so, or a credential is staged in `refresh/`) and drops its own result when the app got there first. A login whose `auth-state.json` says `storeKind: "os-keyring"` is skipped and not renewed; in the legacy `schemaVersion` 1 form that MiniMax Code still reads, the app signs it out when it next starts ([details](collectors/minimax.md#os-keyring-logins-checked-2026-11-15-1307)).
 

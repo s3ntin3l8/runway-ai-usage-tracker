@@ -201,6 +201,24 @@ def read_oauth_row(db_path: Path, integration: str) -> tuple[str, dict[str, Any]
     return None
 
 
+def read_row_value(db_path: Path, row_id: str) -> dict[str, Any] | None:
+    """The value of one credential row, None once it is gone.
+
+    Raises ``OSError`` when the database cannot be read, so a busy database is never
+    taken for a removed login.
+    """
+    try:
+        conn = _connect_ro(db_path)
+        try:
+            row = conn.execute("SELECT value FROM credential WHERE id = ?", (row_id,)).fetchone()
+        finally:
+            conn.close()
+        value = json.loads(row[0]) if row else None
+    except _EXPECTED_DB_ERRORS as exc:
+        raise OSError("credential row unreadable") from exc
+    return value if isinstance(value, dict) else None
+
+
 _WRITE_ATTEMPTS = 3
 _WRITE_RETRY_SECONDS = 2.0
 

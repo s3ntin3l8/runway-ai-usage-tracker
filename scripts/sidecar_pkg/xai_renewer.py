@@ -8,6 +8,9 @@ out because the new token never reaches its file. So the machine renews it
 itself: this renewer refreshes the token and **writes the result back to the
 CLI's own auth file**, which keeps the CLI logged in whether or not xAI rotates.
 
+The Grok CLI's file is renewed under Grok's own lock (``grok_lock``), and every
+renewed login is kept in a recovery file (``renewal_recovery``) until it is written.
+
 ``XaiRenewer`` plugs into ``KeepAliveThread`` (``--keep-alive`` /
 ``"keep_alive": true``). It only touches the xAI entry of a file, atomically,
 and never logs token material.
@@ -18,22 +21,28 @@ import contextlib
 import json
 import logging
 import os
+import re
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from scripts.sidecar_pkg.expiry import expiry_seconds
+from scripts.sidecar_pkg.grok_lock import HeldLock, grok_auth_lock
 from scripts.sidecar_pkg.oauth_renewal import RefreshRejectedError, atomic_replace_json
 from scripts.sidecar_pkg.opencode_credentials import (
     read_oauth_row,
+    read_row_value,
     update_oauth_value,
     v2_db_for_auth,
 )
+from scripts.sidecar_pkg.renewal_recovery import RecoveryStore, digest, login_key
 
 __all__ = ["RefreshRejectedError", "XaiRenewer", "grok_scope_entry"]
 
@@ -81,7 +90,8 @@ class Login:
     access: str
     refresh: str
     expires_ms: float | None  # the file's own expiry field, when it has one
-    row_id: str | None = None  # opencode-db: the credential row to compare-and-swap
+    # What to write back into: the opencode-db credential row, or the Grok scope key.
+    row_id: str | None = None
     # opencode-db: the newer refresh token left in the superseded auth.json, if any.
     fallback_refresh: str | None = None
 
@@ -152,6 +162,7 @@ def read_login(path: Path, kind: str) -> Login | None:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    scope = None
     if kind == "opencode":
         entry = data.get("xai") if isinstance(data, dict) else None
         if not isinstance(entry, dict):
@@ -164,6 +175,7 @@ def read_login(path: Path, kind: str) -> Login | None:
             return None
         access, refresh = entry.get("key"), entry.get("refresh_token")
         expires = None
+        scope = next(key for key, value in data.items() if value is entry)
     if not isinstance(access, str) or not isinstance(refresh, str) or not refresh:
         return None
     return Login(
@@ -172,6 +184,7 @@ def read_login(path: Path, kind: str) -> Login | None:
         access=access,
         refresh=refresh,
         expires_ms=float(expires) if isinstance(expires, int | float) else None,
+        row_id=scope,
     )
 
 
@@ -225,6 +238,49 @@ def request_refresh(refresh_token: str) -> dict[str, Any]:
     return data
 
 
+def _new_expiry(token_response: dict[str, Any]) -> float | None:
+    """When the renewed access token lapses: its ``exp``, else what the endpoint said."""
+    exp = jwt_expiry_epoch(str(token_response["access_token"]))
+    if exp is None:
+        exp = expiry_seconds(token_response.get("expires_epoch"))
+    if exp is None and token_response.get("expires_in"):
+        with contextlib.suppress(TypeError, ValueError, OverflowError):
+            exp = expiry_seconds(time.time() + float(token_response["expires_in"]))
+    return exp
+
+
+_RFC3339 = re.compile(r"\d{4}-\d\d-\d\d([T ])\d\d:\d\d:\d\d(\.\d+)?(Z|z|[+-]\d\d:?\d\d)?")
+
+
+def _expiry_like(current: Any, epoch: float) -> Any:
+    """*epoch* written the way *current* is; a value that is no timestamp stays as it is."""
+    if isinstance(current, bool) or not isinstance(current, int | float | str):
+        return current
+    number: float
+    if isinstance(current, str):
+        match = _RFC3339.fullmatch(current)
+        if match or not current.isdigit():
+            separator, fraction, zone = match.groups() if match else ("T", None, "Z")
+            moment = datetime.fromtimestamp(epoch, UTC)
+            text = moment.strftime(f"%Y-%m-%d{separator}%H:%M:%S")
+            if fraction:
+                digits = len(fraction) - 1
+                text += "." + f"{moment.microsecond:06d}".ljust(digits, "0")[:digits]
+            if zone in ("Z", "z"):
+                return text + zone
+            if zone:  # a numeric offset: the time above is UTC, so say so
+                return text + ("+00:00" if ":" in zone else "+0000")
+            return text
+        number = int(current)
+    else:
+        number = current
+    scale = next((s for limit, s in ((1e17, 1e9), (1e14, 1e6), (1e11, 1e3)) if number >= limit), 1)
+    value = epoch * scale
+    if isinstance(current, str):
+        return str(int(value))
+    return int(value) if isinstance(current, int) else value
+
+
 def _write_back_v2(login: Login, token_response: dict[str, Any]) -> str:
     """Compare-and-swap the renewed tokens into opencode v2's credential row.
 
@@ -242,9 +298,7 @@ def _write_back_v2(login: Login, token_response: dict[str, Any]) -> str:
         "access": new_access,
         "refresh": str(token_response.get("refresh_token") or login.refresh),
     }
-    exp = jwt_expiry_epoch(new_access)
-    if exp is None and token_response.get("expires_in"):
-        exp = time.time() + float(token_response["expires_in"])
+    exp = _new_expiry(token_response)
     if exp is not None:
         updates["expires"] = int(exp * 1000)
     return update_oauth_value(login.path, row_id, login.refresh, updates)
@@ -256,7 +310,8 @@ def write_back(login: Login, token_response: dict[str, Any]) -> str:
 
     The file is re-read first: if its refresh token is no longer the one we
     exchanged, the CLI renewed concurrently and our result is stale — drop it.
-    Only the xAI entry changes; every other key survives, and the file keeps its mode.
+    Only the xAI entry changes; every other key survives, and the file keeps its mode
+    (the Grok file also its Windows access list).
     """
     if login.kind == "opencode-db":
         return _write_back_v2(login, token_response)
@@ -269,8 +324,13 @@ def write_back(login: Login, token_response: dict[str, Any]) -> str:
         entry = data.get("xai") if isinstance(data, dict) else None
         current = entry.get("refresh") if isinstance(entry, dict) else None
     else:
-        entry = _grok_entry(data)
-        current = entry.get("refresh_token") if entry else None
+        if login.row_id is None:
+            entry = _grok_entry(data)
+        else:
+            entry = data.get(login.row_id) if isinstance(data, dict) else None
+        current = entry.get("refresh_token") if isinstance(entry, dict) else None
+        if isinstance(entry, dict) and entry.get("key") != login.access:
+            current = None
     if entry is None or current != login.refresh:
         return "superseded"
 
@@ -279,17 +339,21 @@ def write_back(login: Login, token_response: dict[str, Any]) -> str:
     if login.kind == "opencode":
         entry["access"] = new_access
         entry["refresh"] = new_refresh
-        exp = jwt_expiry_epoch(new_access)
-        if exp is None and token_response.get("expires_in"):
-            exp = time.time() + float(token_response["expires_in"])
+        exp = _new_expiry(token_response)
         if exp is not None:
             entry["expires"] = int(exp * 1000)
     else:
         entry["key"] = new_access
         entry["refresh_token"] = new_refresh
+        exp = _new_expiry(token_response)
+        if exp is not None and "expires_at" in entry:
+            entry["expires_at"] = _expiry_like(entry["expires_at"], exp)
 
     # Replaces the real file (not a dotfile-manager symlink), atomically, keeping its mode.
-    return "written" if atomic_replace_json(login.path, data, mode, prefix=".auth-") else "failed"
+    written = atomic_replace_json(
+        login.path, data, mode, prefix=".auth-", keep_acl=login.kind == "grok"
+    )
+    return "written" if written else "failed"
 
 
 # One renewal at a time, process-wide: a keep-alive toggled off and on quickly can leave the
@@ -297,11 +361,6 @@ def write_back(login: Login, token_response: dict[str, Any]) -> str:
 # concurrent refreshes of the same token would race; serialised, the second finds the login
 # already renewed (no longer due) and does nothing.
 _RENEW_LOCK = threading.Lock()
-
-
-def _key(path: Path) -> str:
-    """One file reached through two paths (a symlinked data dir) is one login."""
-    return os.path.realpath(path)
 
 
 class XaiRenewer:
@@ -313,9 +372,9 @@ class XaiRenewer:
         self._paths = paths
         self._rejected: dict[Path, str] = {}  # path -> refresh token the endpoint refused
         self._v2_noted: set[Path] = set()  # opencode v2 dirs already logged as skipped
-        # file -> (the refresh and access token it held, the response we could not save yet):
-        # retry the *save* next tick, the spent refresh token cannot be exchanged again.
-        self._unsaved: dict[str, tuple[str, str, dict[str, Any]]] = {}
+        # Renewed logins not yet written: retry the *save*, the spent refresh token cannot
+        # be exchanged again.
+        self._store = RecoveryStore(self.name)
 
     def _targets(self) -> list[tuple[Path, str]]:
         if self._paths is not None:
@@ -358,26 +417,108 @@ class XaiRenewer:
             # A re-login (new refresh token) lifts the block; the same dead one stays blocked.
             if login is not None and self._rejected.get(path) == login.refresh:
                 continue
-            # A queued save is due even if the unchanged tokens no longer look expiring
-            # (an opaque access token whose expiry field moved).
-            if login is not None and (self._pending(login) is not None or login_due(login)):
+            if login is not None and login_due(login):
                 logins.append(login)
         return logins
 
-    def _pending(self, login: Login) -> dict[str, Any] | None:
-        """The unsaved response for this login, unless the CLI has replaced it since."""
-        entry = self._unsaved.get(_key(login.path))
-        if entry is None or entry[:2] != (login.refresh, login.access):
-            return None
-        return entry[2]
+    def _record_state(self, record: dict[str, Any]) -> tuple[str, Login | None]:
+        """Does a pending record still belong to the CLI's login?
+
+        ``("match", login)``, ``("gone", None)`` (the file moved on: the record is stale) or
+        ``("unknown", None)`` (unreadable right now: keep the record).
+        """
+        path, kind, row_id = Path(record["path"]), record.get("kind"), record.get("row_id")
+        try:
+            path.stat()
+            if kind == "opencode-db":
+                entry = read_row_value(path, str(row_id))
+                access_key, refresh_key = "access", "refresh"
+            else:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                scope = "xai" if kind == "opencode" else str(row_id)
+                entry = data.get(scope) if isinstance(data, dict) else None
+                access_key, refresh_key = (
+                    ("access", "refresh") if kind == "opencode" else ("key", "refresh_token")
+                )
+        except FileNotFoundError:
+            return "gone", None
+        except (OSError, ValueError):
+            return "unknown", None
+        if not isinstance(entry, dict):
+            return "gone", None
+        access, refresh = entry.get(access_key), entry.get(refresh_key)
+        if not isinstance(access, str) or not isinstance(refresh, str):
+            return "gone", None
+        if (digest(access), digest(refresh)) != (record.get("access"), record.get("refresh")):
+            return "gone", None
+        return "match", Login(
+            path=path,
+            kind=str(kind),
+            access=access,
+            refresh=refresh,
+            expires_ms=None,
+            row_id=row_id,
+        )
+
+    def _pending_records(self) -> list[dict[str, Any]]:
+        """The records still waiting to be written; stale ones are removed."""
+        pending = []
+        for record in self._store.records():
+            if self._record_state(record)[0] == "gone":
+                self._store.discard(login_key(Path(record["path"])))
+            else:
+                pending.append(record)
+        return pending
 
     def due(self) -> bool:
-        return bool(self._due_logins())
+        # A queued save is due even if the unchanged tokens no longer look expiring.
+        return bool(self._pending_records()) or bool(self._due_logins())
 
     def renew(self) -> bool:
         """Renew every due login; True unless one failed. Nothing due is not a failure."""
         with _RENEW_LOCK:
-            return self._renew_due_logins()
+            # Pending saves come first: their refresh tokens are already spent.
+            saved = [self._finish(record) for record in self._pending_records()]
+            renewed = [self._renew_one(login) for login in self._due_logins()]
+        return all(saved + renewed)
+
+    @contextlib.contextmanager
+    def _locked(self, path: Path, kind: str) -> Iterator[HeldLock | None | bool]:
+        """Grok's lock for its own file; the other files have none (``True``)."""
+        if kind != "grok":
+            yield True
+            return
+        with grok_auth_lock(path) as lock:
+            if lock is None:
+                logger.info(
+                    "xAI keep-alive: %s is locked by another process; skipping this round", path
+                )
+            yield lock
+
+    @staticmethod
+    def _still_locked(lock: HeldLock | bool) -> bool:
+        return lock.held() if isinstance(lock, HeldLock) else lock
+
+    def _finish(self, record: dict[str, Any]) -> bool:
+        """Write a pending renewal into the CLI's file, without another token request."""
+        path = Path(record["path"])
+        with self._locked(path, str(record.get("kind"))) as lock:
+            if lock is None:
+                return True
+            state, login = self._record_state(record)  # as it is now, under the lock
+            if login is None:
+                if state == "gone":
+                    self._store.discard(login_key(path))
+                return state == "gone"
+            if not self._still_locked(lock):
+                return False
+            outcome = write_back(login, record["response"])
+            if outcome == "failed":
+                return False
+            self._store.discard(login_key(path))
+            if outcome == "written":
+                logger.info("xAI keep-alive: saved the renewed login to %s (retry)", path)
+        return True
 
     def _refresh(self, login: Login) -> dict[str, Any]:
         """Exchange the login's refresh token, healing a split v2 lineage once.
@@ -403,20 +544,23 @@ class XaiRenewer:
         )
         return response
 
-    def _renew_due_logins(self) -> bool:
-        ok = True
-        for login in self._due_logins():
-            pending = self._pending(login)
-            if pending is not None:
-                outcome = write_back(login, pending)  # don't spend another token
-                if outcome == "failed":
-                    ok = False
-                    continue
-                del self._unsaved[_key(login.path)]
-                if outcome == "written":
-                    logger.info("xAI keep-alive: saved the renewed login to %s (retry)", login.path)
-                continue
-            self._unsaved.pop(_key(login.path), None)  # the login moved on: response is stale
+    def _renew_one(self, login: Login) -> bool:
+        key = login_key(login.path)
+        with self._locked(login.path, login.kind) as lock:
+            if lock is None:
+                return True
+            if login.kind == "grok":
+                # Grok may have renewed it while we waited for the lock.
+                current = read_login(login.path, login.kind)
+                if (
+                    current is None
+                    or (current.refresh, current.access) != (login.refresh, login.access)
+                    or not login_due(current)
+                ):
+                    return True
+            # A save still pending (ours, or another sidecar's) means the token is spent.
+            if self._store.get(key) is not None or not self._still_locked(lock):
+                return True
             try:
                 response = self._refresh(login)
             except RefreshRejectedError as exc:
@@ -427,23 +571,40 @@ class XaiRenewer:
                     login.path,
                     exc,
                 )
-                ok = False
-                continue
+                return False
             except OSError as exc:
                 logger.warning("xAI keep-alive: refresh failed for %s: %s", login.path, exc)
-                ok = False
-                continue
-            outcome = write_back(login, response)
-            if outcome == "written":
-                logger.info("xAI keep-alive renewed the %s login in %s", login.kind, login.path)
-            elif outcome == "superseded":
-                logger.info("xAI keep-alive: %s changed while renewing; left as is", login.path)
-            else:
-                # The refresh succeeded but could not be saved: keep the response and retry.
-                self._unsaved[_key(login.path)] = (login.refresh, login.access, response)
+                return False
+            renewed = {
+                "access_token": str(response["access_token"]),
+                "refresh_token": str(response.get("refresh_token") or login.refresh),
+                "expires_epoch": _new_expiry(response),
+            }
+            record = {
+                "path": str(login.path),
+                "kind": login.kind,
+                "row_id": login.row_id,
+                "access": digest(login.access),
+                "refresh": digest(login.refresh),
+                "response": renewed,
+            }
+            if not self._store.save(key, record):
+                logger.warning(
+                    "xAI keep-alive: could not save a recovery copy for %s; "
+                    "keeping it in memory only",
+                    login.path,
+                )
+            outcome = write_back(login, renewed) if self._still_locked(lock) else "failed"
+            if outcome == "failed":
+                # The refresh succeeded but could not be saved: the record is retried.
                 logger.warning(
                     "xAI keep-alive: could not write the renewed login to %s; will retry saving it",
                     login.path,
                 )
-                ok = False
-        return ok
+                return False
+            self._store.discard(key)
+            if outcome == "written":
+                logger.info("xAI keep-alive renewed the %s login in %s", login.kind, login.path)
+            else:
+                logger.info("xAI keep-alive: %s changed while renewing; left as is", login.path)
+        return True
