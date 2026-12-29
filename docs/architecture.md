@@ -252,6 +252,13 @@ Gemini and Grok logs from the old account's watermark, not the bootstrap window.
 The server also keeps a `local` row on its account when a `local` push names a
 different one. Operator tags and `default` → a real identity still move rows.
 
+**Unreadable Codex and Gemini logs.** A log file that cannot be opened or read is
+kept in `unread_files` in `event-watermark.json` with the position it still has to
+be read from, per account, while the watermark moves on with the other files. The
+entry is dropped once the server accepted a push after the file was read, when the
+file is deleted, or a week after its position left the bootstrap window. After a
+login switch the old account's entry ends at its watermark.
+
 **Account-switch detection.** Collectors whose provider reports the account's
 email (Claude via `/api/account`, ChatGPT via the usage endpoint, Ollama via the
 page header) set `verified_identity`. If it resolves to a different account than

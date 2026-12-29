@@ -31,6 +31,7 @@ from app.models.schemas import UsageEventPush  # noqa: E402
 from app.services.model_normalization import (
     normalize_gemini_model as _normalize_gemini_model,  # noqa: E402,E501
 )
+from scripts.sidecar_pkg.unread_files import FileReads  # noqa: E402
 
 logger = logging.getLogger("runway.sidecar.gemini")
 
@@ -59,14 +60,17 @@ def parse_gemini_events(
     jsonl_paths: list[Path],
     account_id: str,
     since: datetime,
+    reads: FileReads | None = None,
 ) -> list[UsageEventPush]:
     """Extract UsageEventPush records from Gemini CLI JSONL session files.
 
-    Filters to gemini-type records with tokens and ts > since.
+    Filters to gemini-type records with tokens and ts > since, or still owed from
+    a file in ``reads``, which also collects the files that could not be read.
     Deduplicates by event_id (record's "id" field, or synthetic stem|line_N).
     """
     events: list[UsageEventPush] = []
     seen: set[str] = set()
+    reads = reads or FileReads()
 
     for fp in jsonl_paths:
         skipped = 0
@@ -114,7 +118,7 @@ def parse_gemini_events(
                             ts = datetime.fromisoformat(str(ts_raw).replace("Z", "+00:00"))
                         except ValueError:
                             continue
-                        if ts <= since:
+                        if ts <= since and not reads.covers(fp, ts):
                             continue
 
                         # event_id: prefer record's own "id"; fall back to synthetic
@@ -162,8 +166,8 @@ def parse_gemini_events(
                         seen.add(event_id)
                     except Exception:
                         skipped += complete
-        except Exception:
-            pass
+        except Exception as e:
+            reads.failed(fp, e, logger)
         if skipped:
             logger.warning("Skipped %d unreadable record(s) in %s", skipped, fp.name)
 

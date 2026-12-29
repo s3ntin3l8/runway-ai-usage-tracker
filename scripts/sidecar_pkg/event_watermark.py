@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import tempfile
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ from typing import Any
 from app.core.source_apps import CODEX, GEMINI_CLI
 from scripts.sidecar_pkg.identity import canonical_account_id
 from scripts.sidecar_pkg.local_paths import get_sidecar_dir, is_default_sidecar_dir
+from scripts.sidecar_pkg.unread_files import FileReads, UnreadFiles
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +48,7 @@ class EventWatermark:
         self._logins: dict[str, str] = {}
         self._transcripts: dict[str, dict[str, Any]] = {}
         self._pending_transcripts: dict[str, dict[str, Any]] = {}
+        self._unread = UnreadFiles()
         self._dirty = False
         self._server_changed = False
         self._caps: dict[str, datetime] = {}
@@ -69,6 +72,7 @@ class EventWatermark:
             logins = data.get("logins")
             if isinstance(logins, dict):
                 self._logins = {k: v for k, v in logins.items() if isinstance(v, str)}
+            self._unread = UnreadFiles(data.get("unread_files"))
         except (FileNotFoundError, json.JSONDecodeError, AttributeError):
             raw = {}
         # Fold keys written before account ids were canonicalized (e.g.
@@ -106,6 +110,7 @@ class EventWatermark:
             logger.info("Server URL changed: reading the bootstrap window of events again")
             self._data = {}
             self._transcripts = {}
+            self._unread = UnreadFiles()
             # Saved by the next commit, i.e. once the new server accepted a push.
             self._server_changed = True
             self._dirty = True
@@ -130,6 +135,8 @@ class EventWatermark:
                     "anthropic_transcripts": self._transcripts,
                     "logins": self._logins,
                 }
+                if self._unread.data:
+                    state["unread_files"] = self._unread.data
                 if self._server_url:
                     state["server_url"] = self._server_url
                 json.dump(state, file)
@@ -148,6 +155,9 @@ class EventWatermark:
         """Save the accepted cycle's timestamps and scan positions together."""
         if self._pending_transcripts:
             self._transcripts.update(self._pending_transcripts)
+            self._dirty = True
+        if self._unread.pending:
+            self._unread.commit()
             self._dirty = True
         if self._dirty:
             self._save()
@@ -180,11 +190,37 @@ class EventWatermark:
         self._logins[slot] = account
         if previous and (boundary := self.last_pushed(provider_id, previous)):
             self.advance(provider_id, account, boundary, persist=False)
+            directory = slot.partition("|path:")[2] or None
+            self._unread.close(_key(provider_id, previous), boundary, directory)
         # Saved at once: a failed push must not make the next cycle forget the switch.
         # Not while a server change waits for its first push: saving would drop the
         # old server's positions, and the next cycle detects the switch again.
         if not self._server_changed:
             self._save()
+
+    def begin_read(
+        self,
+        provider_id: str,
+        account_id: str,
+        paths: Iterable[Path],
+        since: datetime,
+        bootstrap_days: int,
+    ) -> FileReads:
+        """The files of one parser run; hand the result to :meth:`finish_read`."""
+        window_start = datetime.now(UTC) - timedelta(days=bootstrap_days)
+        if self._unread.prune(provider_id, window_start):
+            self._dirty = True
+        return self._unread.begin(_key(provider_id, account_id), paths, max(since, window_start))
+
+    def finish_read(self, reads: FileReads) -> None:
+        """Remember what could not be read, before the watermark can move past it.
+
+        Files read this time are forgotten by :meth:`commit`.
+        """
+        # Not while a server change waits for its first push (see note_login).
+        if self._unread.finish(reads) and not self._server_changed:
+            self._save()
+            self._dirty = False
 
     def start_scan(self, provider_id: str) -> None:
         """Call before reading a provider's logs; limits how far :meth:`advance` can go.

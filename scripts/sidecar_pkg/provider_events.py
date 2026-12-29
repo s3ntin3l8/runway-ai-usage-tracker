@@ -296,11 +296,14 @@ def _extract_directory_events(
             watermark.start_scan(provider_id)
             paths = list(dict.fromkeys(path.resolve() for path in logs.glob("**/*.jsonl")))
             transcripts.update(path.stem for path in paths)
-            events = (
-                poll_anthropic_events(paths, account_id, since, watermark)
-                if claude
-                else parse_chatgpt_events(paths, account_id=account_id, since=since)
-            )
+            if claude:
+                events = poll_anthropic_events(paths, account_id, since, watermark)
+            else:
+                reads = watermark.begin_read(provider_id, account_id, paths, since, bootstrap_days)
+                events = parse_chatgpt_events(
+                    paths, account_id=account_id, since=since, reads=reads
+                )
+                watermark.finish_read(reads)
             before = len(out_events)
             for event in events:
                 key = (account_id, event.event_id)
@@ -367,6 +370,10 @@ def _route_side_calls(
     return "default", "default", by_session
 
 
+# Readers that keep a position for a file they could not read.
+_REMEMBERS_UNREAD = frozenset({"chatgpt", "gemini"})
+
+
 def _make_account_extractor(parser: Any, paths_finder: Any, *, with_watermark: bool = False) -> Any:
     """Bind a parser to a path-discovery callable so we can pass ``account_id``."""
 
@@ -380,7 +387,9 @@ def _make_account_extractor(parser: Any, paths_finder: Any, *, with_watermark: b
         provider_id = __extract_provider_id(parser)
         watermark.start_scan(provider_id)
         paths = paths_finder()
-        if not paths:
+        # Also without paths, so that expired entries are dropped.
+        remembers = provider_id in _REMEMBERS_UNREAD
+        if not paths and not remembers:
             return []
         # Path-list parsers take the whole ``list[Path]`` — passing one
         # ``Path`` at a time made the parser iterate a PosixPath and raise
@@ -390,7 +399,12 @@ def _make_account_extractor(parser: Any, paths_finder: Any, *, with_watermark: b
             datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=bootstrap_days)
         )
         parser_options = {"watermark": watermark} if with_watermark else {}
+        if remembers:
+            reads = watermark.begin_read(provider_id, account_id, paths_list, since, bootstrap_days)
+            parser_options["reads"] = reads
         all_evts = parser(paths_list, account_id=account_id, since=since, **parser_options)
+        if remembers:
+            watermark.finish_read(reads)
         # Deduplicate by event_id across paths (the same session file can be
         # reachable via overlapping discovery roots).
         seen: set[str] = set()
