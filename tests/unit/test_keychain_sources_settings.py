@@ -1299,3 +1299,79 @@ if (!/renewal/i.test(renewalText) || /click authorize/i.test(renewalText)) {
         encoding="utf-8",
         check=True,
     )
+
+
+def test_settings_page_states_the_renewal_limit_next_to_the_checkbox(
+    settings, tmp_path, monkeypatch
+):
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+
+    server, _config = settings
+    html = send(server, "GET", "/")[1].decode()
+    script_file = tmp_path / "page.js"
+    script_file.write_text(html.rsplit("<script>", 1)[1].split("</script>", 1)[0], encoding="utf-8")
+
+    _home, _apps, source_settings = _patch_darwin_dirs(monkeypatch, tmp_path)
+    off = source_settings.report({})
+    on = json.loads(json.dumps(off))
+    next(s for s in on["sources"] if s["id"] == "anthropic.claude-code")["read"] = True
+    reports_file = tmp_path / "reports.json"
+    reports_file.write_text(json.dumps([off, on]), encoding="utf-8")
+
+    probe = """
+const vm = require('vm');
+const fs = require('fs');
+const reports = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
+function makeEl(tagName) {
+  return {
+    tagName, id: '', textContent: '', style: {}, children: [],
+    setAttribute() {},
+    append(...nodes) {
+      this.children.push(...nodes.map(n => typeof n === 'string' ? {textContent: n, children: []} : n));
+    },
+    replaceChildren(...nodes) { this.children = []; this.append(...nodes); },
+    get firstChild() { return this.children[0] || null; },
+  };
+}
+const body = makeEl('div');
+const ctx = {
+  document: {
+    getElementById: id => id === 'sources-body' ? body : makeEl('div'),
+    createElement: makeEl,
+    createTextNode: t => ({textContent: String(t), children: []}),
+  },
+  window: { addEventListener() {} },
+  fetch: async () => ({ ok: true, json: async () => ({}) }),
+  setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0,
+  URLSearchParams, Map, Set, Math, JSON,
+};
+vm.runInNewContext(fs.readFileSync(process.argv[2], 'utf8'), ctx);
+const text = n => (n.textContent || '') + (n.children || []).map(text).join(' ');
+const find = n => (n.children || []).some(c => c.id === 'keychain-renewal')
+  ? n : (n.children || []).map(find).find(Boolean);
+console.log(JSON.stringify(reports.map(report => {
+  ctx.renderSources(report);
+  const label = find(body);
+  const box = label.children.find(c => c.id === 'keychain-renewal');
+  return {text: text(label), checked: box.checked, disabled: box.disabled};
+})));
+"""
+    res = subprocess.run(
+        [node, "-e", probe, str(reports_file), str(script_file)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    without_read, with_read = json.loads(res.stdout)
+    assert "Runway cannot renew a protected login" in without_read["text"]
+    assert "Claude Code renews it when it is used" in without_read["text"]
+    assert "only has an effect for an unprotected Keychain item" in without_read["text"]
+    assert "also needs keep-alive" in without_read["text"]
+    assert (without_read["checked"], without_read["disabled"]) == (False, True)
+    assert (with_read["checked"], with_read["disabled"]) == (False, False)
