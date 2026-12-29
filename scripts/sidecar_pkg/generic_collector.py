@@ -18,6 +18,12 @@ from typing import Any
 
 from scripts.sidecar_pkg import local_paths
 from scripts.sidecar_pkg.entry_credentials import entry_candidates, entry_origin
+from scripts.sidecar_pkg.grok_login import (
+    grok_credential_origin,
+    grok_login_entry,
+    is_cursor_token,
+    is_unified_entry,
+)
 from scripts.sidecar_pkg.identity import is_entry_keyed_origin
 from scripts.sidecar_pkg.local_paths import split_dirs
 from scripts.sidecar_pkg.offline_queue import _FacadeAttr, _sidecar_attr
@@ -575,6 +581,7 @@ class GenericCollector:
                             with open(path, encoding="utf-8") as f:
                                 data = json.load(f)
                             oidc_block = _grok_auth_scope_entry(data)
+                            unified = is_unified_entry(data, oidc_block)
                             if oidc_block is None:
                                 continue
                             candidate_tokens: dict[str, Any] = {}
@@ -582,7 +589,8 @@ class GenericCollector:
                             refresh_token = oidc_block.get("refresh_token")
                             if key:
                                 candidate_tokens["xai_access"] = key
-                            if refresh_token:
+                            # A unified login's refresh token never leaves the machine.
+                            if refresh_token and not unified:
                                 candidate_tokens["xai_refresh"] = refresh_token
                             identity = _grok_account_identity(data)
                             if identity:
@@ -598,11 +606,7 @@ class GenericCollector:
                                 token_candidates.append(
                                     (
                                         candidate_tokens,
-                                        _sidecar_attr("fingerprinted_credential_origin")(
-                                            f"path:{Path(path).resolve()}",
-                                            provider_id,
-                                            candidate_tokens,
-                                        ),
+                                        grok_credential_origin(path, unified, candidate_tokens),
                                         "file",
                                     )
                                 )
@@ -806,7 +810,12 @@ class GenericCollector:
                         tokens["expiry_date"] = str(int(float(exp) * 1000))
                         from scripts.sidecar_pkg.keep_alive import is_enabled
 
-                        if float(exp) <= time.time() and not is_enabled(provider_id):
+                        if is_cursor_token(tokens["xai_access"]):
+                            if float(exp) <= time.time():
+                                logging.warning(
+                                    f"  [{provider_id}] unified login expired — run `grok login`"
+                                )
+                        elif float(exp) <= time.time() and not is_enabled(provider_id):
                             logging.warning(
                                 f"  [{provider_id}] local login expired — it renews when the "
                                 "CLI next runs, or start the sidecar with --keep-alive"
@@ -976,9 +985,17 @@ class GenericCollector:
                     logging.info(f"  [{provider_id}] token card stamped via server hint")
                 else:
                     resolved_account_id = None
+                # A unified Grok login without an account is verified by the server too.
+                # Other xAI tokens are not: nothing there can name their account.
+                server_verifiable = provider_id in _sidecar_attr("_SERVER_IDENTITY_PROVIDERS") or (
+                    provider_id == "xai" and is_cursor_token(tokens.get("xai_access"))
+                )
                 if resolved_account_id is None or not source_identity_strong:
                     blocked_entry = {"provider_id": provider_id, "credential_origin": origin}
-                    if provider_id in _sidecar_attr("_SERVER_IDENTITY_PROVIDERS"):
+                    if server_verifiable:
+                        if provider_id not in _sidecar_attr("_SERVER_IDENTITY_PROVIDERS"):
+                            # The server infers "withheld" from a missing reason here.
+                            blocked_entry["reason"] = "identity_pending"
                         logging.warning(
                             f"  [{provider_id}] token card blocked — "
                             "no strong identity resolved; sharing only for exact-source "
@@ -1021,9 +1038,7 @@ class GenericCollector:
                     # server can show quota for that credential.
                     tokens.pop("account_id", None)
                     tokens.pop("account_label", None)
-                if not identity_pending or provider_id in _sidecar_attr(
-                    "_SERVER_IDENTITY_PROVIDERS"
-                ):
+                if not identity_pending or server_verifiable:
                     results.append(
                         {
                             "service_name": name,
@@ -1146,14 +1161,15 @@ def _discover_opencode_db_path() -> Path | None:
 
 
 def _grok_auth_scope_entry(data: Any) -> dict[str, Any] | None:
-    """Select the Grok OAuth scope entry used by both cards and events."""
-    from scripts.sidecar_pkg.xai_renewer import grok_scope_entry
-
-    return grok_scope_entry(data)
+    """Select the Grok login entry used by both cards and events."""
+    return grok_login_entry(data)
 
 
 def _grok_account_identity(data: Any | None = None) -> str | None:
-    """Return email, then user ID, from Grok CLI's selected OAuth scope."""
+    """Return email, then user ID, from Grok CLI's selected login.
+
+    A unified login is named by its email only: its user id is not the account.
+    """
     try:
         if data is None:
             grok_home = os.environ.get("GROK_HOME") or "~/.grok"
@@ -1165,7 +1181,9 @@ def _grok_account_identity(data: Any | None = None) -> str | None:
         entry = _grok_auth_scope_entry(data)
         if entry is None:
             return None
-        identity = entry.get("email") or entry.get("user_id")
+        identity = entry.get("email")
+        if not identity and not is_unified_entry(data, entry):
+            identity = entry.get("user_id")
         return str(identity).strip() if identity else None
     except (OSError, json.JSONDecodeError, TypeError, ValueError):
         return None

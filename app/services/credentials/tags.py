@@ -410,6 +410,10 @@ class CredentialTagRepo:
             split_keyed_origin,
         )
 
+        # A unified Grok login (``file:`` origin) is fingerprinted on its user, so a
+        # new fingerprint is another person, who must be verified, not inherited.
+        if provider_id == "xai" and credential_origin.startswith("file:"):
+            return None
         # An entry-keyed suffix is a sibling account, not a rotation.
         if is_entry_keyed_origin(provider_id, credential_origin) or credential_origin.startswith(
             ("cookie:anthropic/", "cookie:anthropic_console/")
