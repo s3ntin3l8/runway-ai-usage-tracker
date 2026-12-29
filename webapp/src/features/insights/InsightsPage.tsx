@@ -1,6 +1,6 @@
 // Insights: cross-provider aggregates — lifetime global stats plus the Top
-// Models / Projects / Tools / Sessions / Hosts rankings over the shared time
-// range. Unlike History, nothing here keys off a single account.
+// Models / Projects / Tools / Sessions / Hosts rankings and the quota rates
+// over the shared time range. Unlike History, nothing here keys off a single account.
 
 import { PageHeader, PageHeaderTitle } from '@/components/layout/PageHeader';
 import { SidecarFilter } from '@/components/ui/SidecarFilter';
@@ -10,6 +10,7 @@ import { useRangeParam } from '@/hooks/useRangeParam';
 import { formatRangeLabel } from '@/lib/timeRange';
 import { GlobalInsights } from './GlobalInsights';
 import { OverallChartCard } from './OverallChartCard';
+import { QuotaEconomicsCard } from './QuotaEconomicsCard';
 import { TopHostsCard } from './TopHostsCard';
 import { TopModelsCard } from './TopModelsCard';
 import { TopProjectsCard } from './TopProjectsCard';
@@ -77,6 +78,8 @@ export function InsightsPage() {
         <OverallChartCard range={range} />
 
         <TopModelsCard range={range} />
+
+        <QuotaEconomicsCard range={range} />
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <TopProjectsCard range={range} />

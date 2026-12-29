@@ -11,7 +11,8 @@ The data goes through Runway's own code paths wherever they exist:
   `upsert_latest_usage` as a sidecar would (server-collected cards would be
   marked stale by the poller after an hour).
 - Usage events go through `EventIngestor`, which prices them and maintains the
-  period rollups; past quota windows are closed with `close_window`.
+  period rollups; past quota windows (weekly and session) are closed with
+  `close_window`.
 - Only the backdated quota history is inserted directly (`QuotaSnapshot` via
   its SQLModel class), because the write path stamps it with the current time.
 """
@@ -53,7 +54,7 @@ from app.services.collectors.opencode import OpenCodeCollector  # noqa: E402
 from app.services.data_health.jobs import _scan_sync  # noqa: E402
 from app.services.event_ingestor import EventIngestor  # noqa: E402
 from app.services.fleet_registry import fleet_registry  # noqa: E402
-from app.services.window_closer import close_window  # noqa: E402
+from app.services.window_closer import close_window, window_totals  # noqa: E402
 
 # Fictional identities only: these render in public screenshots.
 EMAIL = "dev@example.com"
@@ -472,6 +473,53 @@ def close_past_windows(session: Session, cards: list[dict[str, Any]]) -> None:
     session.commit()
 
 
+# Tokens one percent of a demo session window buys, per provider. Set so a
+# typical working window lands somewhere in the middle of the scale.
+SESSION_TOKENS_PER_PCT = {"anthropic": 120_000, "chatgpt": 80_000}
+SESSION_HISTORY = timedelta(days=7)
+
+
+def close_session_windows(session: Session, cards: list[dict[str, Any]]) -> None:
+    """Closed session windows for the Insights page's tokens-per-1% card.
+
+    Unlike the weekly ones, the percentage follows the window's own tokens, with
+    some noise and a lower rate for the newest days, so the rate reads like a
+    measurement rather than a random number.
+    """
+    for card in cards:
+        per_pct = SESSION_TOKENS_PER_PCT.get(card["provider_id"])
+        if per_pct is None or card.get("window_type") != "session" or not card.get("reset_at"):
+            continue
+        rng = card_rng("closed-sessions", card)
+        reset = datetime.fromisoformat(str(card["reset_at"]).replace("Z", "+00:00"))
+        for k in range(1, SESSION_HISTORY // WINDOW["session"] + 1):
+            end = reset - k * WINDOW["session"]
+            start = end - WINDOW["session"]
+            totals = window_totals(
+                session,
+                provider_id=card["provider_id"],
+                account_id=card["account_id"],
+                window_start=start,
+                window_end=end,
+            ).get(("", ""))
+            if totals is None:
+                continue
+            tokens = sum(v for name, v in totals.items() if name.startswith("tokens_"))
+            drift = 0.85 if NOW - end < timedelta(days=3) else 1.0
+            close_window(
+                session,
+                provider_id=card["provider_id"],
+                account_id=card["account_id"],
+                window_type="session",
+                window_start=start,
+                window_end=end,
+                series_variant="default",
+                limit_value=100.0,
+                pct_used=round(min(tokens / (per_pct * drift * rng.uniform(0.85, 1.15)), 99.0), 1),
+            )
+    session.commit()
+
+
 def canonical(card: dict[str, Any]) -> dict[str, Any]:
     """Key a card to its real identity, as upsert_latest_usage would.
 
@@ -527,6 +575,7 @@ def main() -> None:
                 upsert_latest_usage(s, card, sidecar_id_override=SIDECAR)
         s.commit()
         close_past_windows(s, cards)
+        close_session_windows(s, cards)
     verify()
     print(f"seed_demo: {len(cards)} cards, {HISTORY_DAYS} days of history and events")
 

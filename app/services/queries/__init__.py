@@ -27,6 +27,7 @@ from app.services.queries.history import (
     query_history_grouped,
     query_history_raw,
 )
+from app.services.queries.quota_economics import query_quota_economics
 from app.services.queries.sessions import (
     count_sessions,
     query_session_filter_options,
@@ -67,6 +68,7 @@ __all__ = [
     "query_history_grouped",
     "query_history_raw",
     "query_projects",
+    "query_quota_economics",
     "query_session_filter_options",
     "query_sessions",
     "query_sessions_paginated",

@@ -703,3 +703,39 @@ export interface GlobalStatsResponse {
   busiest_hour: GlobalBusiestHour | null;
   generated_at: string;
 }
+
+export interface QuotaEconomicsPoint {
+  window_end: string;
+  pct_used: number;
+  tokens: number; // input + output + cache read + cache create + reasoning
+  tokens_no_cache: number;
+  tokens_per_pct: number;
+  tokens_per_pct_no_cache: number;
+}
+
+/** Every field is null when the series has too few windows. */
+export interface QuotaRateSummary {
+  tokens_per_pct: number | null; // median over the windows
+  full_window_tokens: number | null;
+  change_pct: number | null; // newest half against the earlier windows
+  session_pct_of_week: number | null; // session series only
+}
+
+export interface QuotaEconomicsSeries {
+  provider_id: string;
+  account_id: string;
+  window_type: string;
+  series_model_id: string;
+  series_variant: string;
+  windows: number; // usable windows
+  coarse: boolean;
+  points: QuotaEconomicsPoint[]; // oldest first
+  with_cache: QuotaRateSummary;
+  without_cache: QuotaRateSummary;
+}
+
+export interface QuotaEconomicsResponse {
+  series: QuotaEconomicsSeries[];
+  min_windows: number;
+  generated_at: string;
+}

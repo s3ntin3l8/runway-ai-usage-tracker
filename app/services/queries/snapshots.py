@@ -118,7 +118,7 @@ def _window_tokens(w: UsageWindow) -> int:
     )
 
 
-def _dedup_closed_windows(windows: Sequence[UsageWindow]) -> list[UsageWindow]:
+def dedup_closed_windows(windows: Sequence[UsageWindow]) -> list[UsageWindow]:
     """Collapse reset-time jitter: one logical window can have several stored rows.
 
     Rows of the same quota series whose `window_end` lies within half a window of
@@ -198,7 +198,7 @@ def query_windows(
         stmt = stmt.where(UsageWindow.window_type == window_type)
 
     rows: list[dict] = []
-    for w in _dedup_closed_windows(session.exec(stmt).all()):
+    for w in dedup_closed_windows(session.exec(stmt).all()):
         rows.append(
             {
                 "provider_id": w.provider_id,

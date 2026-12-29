@@ -176,6 +176,7 @@ them. An older server ignores the field and an older sidecar omits it.
 | `GET` | `/api/v1/usage/top-models` | Usage read | Cross-provider Top Models ranked by `metric=tokens\|cost`, optionally scoped by `sidecar_id` |
 | `GET` | `/api/v1/usage/top-sessions` | Usage read | Cross-provider Top Sessions ranked by `metric=tokens\|cost`, optionally scoped by `provider_id`/`sidecar_id` — the sessions behind a usage spike, across every provider |
 | `GET` | `/api/v1/usage/top-hosts` | Usage read | Cross-provider Top Hosts ranked by `metric=tokens\|cost`, optionally scoped by `provider_id`/`sidecar_id` — the machines that pushed the events |
+| `GET` | `/api/v1/usage/quota-economics` | Usage read | Tokens one percent of each quota series buys, from closed windows; range via `days` or `since`/`until` ([details](#quota-economics)) |
 | `GET` | `/api/v1/usage/source-apps` | Usage read | Client apps that produced events, ranked by `metric=tokens\|cost`; several apps can share one provider, so this is what says which app spent the quota. Optionally scoped by `provider_id`/`account_id`/`sidecar_id` |
 | `GET` | `/api/v1/usage/global-stats` | Usage read | Global cross-provider snapshot; optional `sidecar_id` and `exclude_cache` filters |
 | `GET` | `/api/v1/usage/cost-forecast` | Usage read | MTD cost + 7-day burn (the seven complete UTC days before today) extrapolated to EOM; `previous_month` holds last month's total and both months over the same completed days, `null` when last month is not fully tracked; optional `exclude_cache` |
@@ -208,6 +209,31 @@ Every ranking response (`/usage/top-models`, `/usage/top-projects`,
 `total` — the number of ranked groups before `limit` truncated the result —
 and the `limit` that was applied, so a capped ranking can still say how many
 groups it left out.
+
+### Quota economics
+
+`/usage/quota-economics` relates the tokens of each closed quota window to how
+full the window got. It takes `days`, or `since`/`until` (upper bound
+exclusive), selects windows by their end, and defaults to the current month like
+the rankings. There is one `series` per `(provider_id, account_id, window_type,
+series_model_id, series_variant)`.
+
+- `points` holds one entry per usable window: `window_end`, `pct_used`,
+  `tokens` (input + output + cache read + cache create + reasoning),
+  `tokens_no_cache`, and both divided by `pct_used` (`tokens_per_pct`,
+  `tokens_per_pct_no_cache`). A window below 5% used, or with no recorded
+  tokens, is not usable.
+- `with_cache` and `without_cache` each hold `tokens_per_pct` (median),
+  `full_window_tokens` (100 × the median), `change_pct` (median of the newest
+  half of the windows against the earlier ones) and, on a session series with a
+  matching weekly one, `session_pct_of_week`. All are `null` below
+  `min_windows` (3) usable windows.
+- `coarse` marks a series whose `pct_used` moves in large steps.
+
+The token totals are the account's whole usage in the window, also for a
+per-model quota series. Windows recorded before quota series were tracked are
+left out. A change in the rate can come from the provider or from your own model
+mix.
 
 ## Fleet / Ingestion
 
