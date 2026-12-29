@@ -244,6 +244,7 @@ __REGISTRY__: dict[str, Any] = {
                 {
                     "type": "file",
                     "format": "json",
+                    "every_entry": True,
                     "paths": [
                         "~/.config/github-copilot/apps.json",
                         "~/.config/github-copilot/hosts.json",
@@ -259,6 +260,7 @@ __REGISTRY__: dict[str, Any] = {
                 {
                     "type": "file",
                     "format": "jsonc",
+                    "every_entry": True,
                     "keyless_ok": True,
                     "paths": [
                         "~/.copilot/config.json",

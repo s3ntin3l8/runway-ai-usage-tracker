@@ -22,9 +22,21 @@ The collector uses the first one the server finds: Settings key, then env, then 
 | Sign in with GitHub (device flow) | server | Button in the GitHub account dialog. The token is stored encrypted at `<config dir>/github_oauth.json` (`GITHUB_OAUTH_PATH`), counts as evidence for the account while the file exists, and Disconnect deletes it. Sidecars never ship this file. |
 | `gh` CLI `hosts.yml` | sidecar | `~/.config/gh/hosts.yml` (Linux/macOS) or `%APPDATA%\GitHub CLI\hosts.yml`. |
 | `gh` CLI keyring | sidecar | `gh auth token`, for `gh` 2.40 and later, which keeps the token in the OS keyring. Skipped when it returns a token already found. On macOS the sidecar does not run `gh`: it reads the `gh:github.com` Keychain item itself once the **GitHub CLI** Keychain source is authorized. gh keeps one item per logged-in account plus an account-less copy of the active token, and the sidecar reads that active-token item, the one `gh auth token` returns. |
-| Editor Copilot sign-in files | sidecar | `apps.json` / `hosts.json` under `~/.config/github-copilot` (or the platform data dir), written by JetBrains, Neovim, Xcode and Zed. `github.com` entries only; the known client ids are tried first. The same token in several files counts once. |
-| Copilot CLI plaintext token | sidecar | `~/.copilot/config.json` (`authTokens` / `copilotTokens` for `https://github.com:<login>`). Holds a token only on a machine without an OS keychain. `$COPILOT_HOME/config.json` is read too, when the sidecar's own environment sets `COPILOT_HOME` (a service-run sidecar does not inherit your shell). |
+| Editor Copilot sign-in files | sidecar | `apps.json` / `hosts.json` under `~/.config/github-copilot` (or the platform data dir), written by JetBrains, Neovim, Xcode and Zed. `github.com` entries only; the known client ids are tried first. See [Several accounts in one file](#several-accounts-in-one-file). |
+| Copilot CLI plaintext token | sidecar | `~/.copilot/config.json` (`authTokens` / `copilotTokens` for `https://github.com:<login>`). Holds a token only on a machine without an OS keychain; each logged-in account is its own credential. `$COPILOT_HOME/config.json` is read too, when the sidecar's own environment sets `COPILOT_HOME` (a service-run sidecar does not inherit your shell). |
 | Windows Credential Manager | sidecar | Target `git:https://github.com`. |
+
+### Several accounts in one file
+
+The editor files and the Copilot CLI's `config.json` can hold tokens for several accounts. The sidecar sends one credential per distinct token, and the server identifies each through `/user`.
+
+- A file with one token has the origin `path:<file>`, so existing tags stay valid.
+- A file with several has one origin per entry, `path:<file>#<12 hex>`. The suffix hashes the entry's key, not the token, so refreshing a token keeps the origin. The key and the login in it are never sent or logged.
+- A tag on the plain origin does not apply to the suffixed ones, and a new entry never inherits a sibling's tag. Tag each entry if the server cannot identify it.
+- Going from one account to several (or back) changes the origin form, so a tag written for the other form stops applying. A tag on the plain origin applies again to whichever account is left.
+- The same token under two entries, or in several files, is one credential.
+
+Upgrade the server before the sidecars: an older server applies a tag on the plain origin to the suffixed ones.
 
 Not detected: the VS Code Copilot extension (encrypted secret storage), the Copilot CLI keychain entry, GitHub Enterprise Cloud (`*.ghe.com`) sign-ins, browser cookies.
 

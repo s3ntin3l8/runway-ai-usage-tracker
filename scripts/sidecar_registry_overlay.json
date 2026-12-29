@@ -95,10 +95,11 @@
       ],
       "add_rules": [
         {
-          "reason": "Editor Copilot sign-ins (JetBrains, Neovim copilot.vim/lua, Xcode, Zed; VS Code uses encrypted SecretStorage and writes no file) store a GitHub App user token in apps.json (newer, keyed `<host>:<appId>`) or hosts.json (older). The app ids differ per client, hence the `|` chain; the final `github.com:*` alternative catches a client id we don't know yet (known ids win; with several entries the first by sorted key is used). Only github.com entries: the collector always calls api.github.com. Sidecar-only; `user` is deliberately not mapped to account_id.",
+          "reason": "Editor Copilot sign-ins (JetBrains, Neovim copilot.vim/lua, Xcode, Zed; VS Code uses encrypted SecretStorage and writes no file) store a GitHub App user token in apps.json (newer, keyed `<host>:<appId>`) or hosts.json (older). The app ids differ per client, hence the `|` chain; the final `github.com:*` alternative catches a client id we don't know yet (known ids come first; `every_entry` makes each distinct token its own credential). Only github.com entries: the collector always calls api.github.com. Sidecar-only; `user` is deliberately not mapped to account_id.",
           "rule": {
             "type": "file",
             "format": "json",
+            "every_entry": true,
             "paths": [
               "~/.config/github-copilot/apps.json",
               "~/.config/github-copilot/hosts.json",
@@ -117,6 +118,7 @@
           "rule": {
             "type": "file",
             "format": "jsonc",
+            "every_entry": true,
             "keyless_ok": true,
             "paths": [
               "~/.copilot/config.json",

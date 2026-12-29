@@ -102,9 +102,11 @@ def test_cookie_origins_stay_plain(monkeypatch):
 
 def test_origin_candidates_put_the_exact_origin_first_then_the_plain_one():
     keyed = keyed_credential_origin("env:ZAI_API_KEY", "0123456789ab")
-    assert origin_candidates(keyed) == [keyed, "env:ZAI_API_KEY"]
-    assert origin_candidates("env:ZAI_API_KEY") == ["env:ZAI_API_KEY"]
-    assert origin_candidates("path:/a#not-a-fingerprint") == ["path:/a#not-a-fingerprint"]
+    assert origin_candidates(keyed, provider_id="zai") == [keyed, "env:ZAI_API_KEY"]
+    assert origin_candidates("env:ZAI_API_KEY", provider_id="zai") == ["env:ZAI_API_KEY"]
+    assert origin_candidates("path:/a#not-a-fingerprint", provider_id="zai") == [
+        "path:/a#not-a-fingerprint"
+    ]
 
 
 def _tag(session, origin, account, sidecar_id=None):

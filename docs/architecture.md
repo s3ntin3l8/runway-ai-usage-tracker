@@ -329,7 +329,13 @@ between the `INJECTED REGISTRY` markers in `scripts/sidecar_pkg/registry_baked.p
   `tests/unit/test_mapping_resolver_parity.py` runs one table against both.
 - A `file` rule's `format` is `json` (default), `yaml` or `jsonc`.
   `keyless_ok: true` silences the "no credential keys found" log for a file that
-  normally holds none.
+  normally holds none. `every_entry: true` (overlay-only, on the two GitHub
+  Copilot file rules) makes every matching entry its own credential instead of
+  the first match winning. A file with one token keeps the plain `path:<file>`
+  origin; with several, each gets `path:<file>#<12 hex>`, a hash of the entry's
+  key. Use it only where the mapping yields one field, and list the provider in
+  `ENTRY_KEYED_ORIGIN_PROVIDERS` (sidecar and server) so a tag on the plain
+  origin never reaches the suffixed ones.
 
 ## Account lifecycle
 
