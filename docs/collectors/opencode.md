@@ -45,6 +45,10 @@ The tier-3 check compares the key with the CLI's own record of the active `openc
 
 To assign a key: paste it in Providers, opencode (tier 1b on the next cycle); tag its origin in Fleet, Untagged Credentials; or set `OPENCODE_ACCOUNT_LABEL=<email>` on a host whose CLI key always belongs to one account.
 
+### Browser account switches
+
+A cookie tag stays on its machine-scoped origin after the browser signs in as someone else. After a successful `web` collection with sidecar cookies, the collector reads the member's `userId` from `orgs/current` and the server compares it with the one recorded for the source: a different member drops the tag and the source goes back to pending ([account-switch detection](../architecture.md#credential-origins-and-operator-tags)). With several workspaces the id is used only when a second workspace names the same member, so selecting another workspace is not mistaken for a switch. A failed lookup changes nothing. The API key strategy and cookies pasted in Settings are not watched.
+
 ## Endpoints
 
 | Endpoint | Auth | Returns |

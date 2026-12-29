@@ -38,6 +38,7 @@ from app.models.schemas import UsageEventPush
 from app.services import opencode_console_coverage as coverage_mod
 from app.services.account_identity import canonical_account_id
 from app.services.event_ingestor import EventIngestor
+from app.services.opencode_member import fetch_member_id
 
 logger = logging.getLogger(__name__)
 
@@ -220,27 +221,6 @@ async def fetch_items(
     return items
 
 
-async def _member_id(
-    client: httpx.AsyncClient, headers: dict[str, str], workspace_id: str | None
-) -> str:
-    """The logged-in member, so a team workspace yields only that member's requests.
-
-    Without it the log would hold every member's requests and they would be credited to this
-    account, so a missing answer stops the cycle instead of reading unfiltered.
-    """
-    response = await client.get(
-        f"{_BASE_URL}/orgs/current",
-        headers={**headers, **({"x-org-id": workspace_id} if workspace_id else {})},
-        timeout=15.0,
-    )
-    response.raise_for_status()
-    body = response.json()
-    user_id = body.get("userId") if isinstance(body, dict) else None
-    if not isinstance(user_id, str) or not user_id:
-        raise LookupError("member_unknown")
-    return user_id
-
-
 def _covered_since(
     state: OpenCodeConsoleState,
     items: list[dict[str, Any]],
@@ -401,6 +381,10 @@ async def _authenticate(
 ) -> tuple[dict[str, str] | None, str | None, str]:
     """Headers, workspace id and member id for the first credential the console accepts.
 
+    The member id scopes the log: without it a team workspace would yield every member's
+    requests and they would be credited to this account, so a missing answer stops the cycle
+    instead of reading unfiltered.
+
     The account's ``oc_sk_`` key is tried first: it names its own workspace, so no workspace id is
     sent. A key the console refuses (401/403, for instance one created at account level rather
     than in the workspace) falls through to the console cookies. ``(None, None, "")`` when the
@@ -411,7 +395,7 @@ async def _authenticate(
         auth = key if key.lower().startswith("bearer ") else f"Bearer {key}"
         headers = {"Authorization": auth, "Accept": "application/json"}
         try:
-            return headers, None, await _member_id(client, headers, None)
+            return headers, None, await fetch_member_id(client, headers, None)
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code not in (401, 403):
                 raise
@@ -423,7 +407,7 @@ async def _authenticate(
     if cookie_headers is None:
         return None, None, ""
     workspace_id = await collector.console_workspace_id(client, cookie_headers)
-    return cookie_headers, workspace_id, await _member_id(client, cookie_headers, workspace_id)
+    return cookie_headers, workspace_id, await fetch_member_id(client, cookie_headers, workspace_id)
 
 
 async def _backfill(

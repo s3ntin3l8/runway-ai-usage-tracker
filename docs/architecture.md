@@ -259,9 +259,10 @@ a machine-scoped **cookie** tag names, `CollectorManager` drops the tag, takes t
 source out of the old account (nothing from that poll is published there), and the
 sidecar's next push files it as pending for the verifier. Providers that never
 reveal an email may set `verified_subject`, a stable opaque id (Kimi: the `sub` of
-the `kimi-auth` JWT; opencode is not watched, because its `subscriberUserId`
-names the workspace's subscriber); it is recorded on the source and a different
-subject for the same account counts as a switch. The first sighting is recorded,
+the `kimi-auth` JWT; OpenCode: the member `userId` from `orgs/current`, not
+`subscriberUserId`, which names the workspace's subscriber; with several
+workspaces only when two of them name the same member); it is recorded on the
+source and a different subject for the same account counts as a switch. The first sighting is recorded,
 not compared. Non-email accounts, deployment-wide tags and sources with no email
 or subject are never second-guessed. OAuth and keychain origins need none of this:
 the sidecar re-claims the account from the login on every push.

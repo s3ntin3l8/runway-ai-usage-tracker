@@ -32,6 +32,8 @@ from app.core.config import settings
 from app.core.utils import PaceCalculator, error_card, http_request_with_retry, scrub_log
 from app.services.collectors.base import BaseCollector, normalize_account_id
 from app.services.credential_provider import credential_provider
+from app.services.credentials.sources import is_sidecar_source
+from app.services.opencode_member import fetch_member_id
 from app.services.token_cache import token_cache
 
 logger = logging.getLogger(__name__)
@@ -482,7 +484,13 @@ class OpenCodeCollector(BaseCollector):
             account_id=self.credential_account_id,
         )
         if cookie_session:
-            input_source = "config"
+            # The helper returns the pinned source's own cookie, else the Settings one.
+            metadata = token_cache.current_source_metadata("opencode", self.credential_account_id)
+            input_source = (
+                self.INPUT_SOURCE_SIDECAR
+                if metadata and is_sidecar_source(metadata)
+                else self.INPUT_SOURCE_CONFIG
+            )
         else:
             cookie_session = tokens.get("cookie_session") or tokens.get("session_cookie")
         console_session = tokens.get("console_session")
@@ -564,7 +572,36 @@ class OpenCodeCollector(BaseCollector):
             self._set_error("parse_error")
         else:
             self._last_error_reason = "unknown"
+            if input_source == self.INPUT_SOURCE_SIDECAR:
+                await self._note_cookie_subject(client, headers, usable[0][0], workspaces)
         return cards
+
+    async def _note_cookie_subject(
+        self,
+        client: httpx.AsyncClient,
+        headers: dict[str, str],
+        workspace_id: str,
+        workspaces: list[tuple[str, str | None]],
+    ) -> None:
+        """Remember which member a *sidecar-reported* cookie logs in as, so a browser
+        switching users is noticed. It is never used to name an account.
+
+        With several workspaces a second one must name the same member: otherwise selecting
+        another workspace could look like an account switch. Best effort: any failure
+        leaves the subject unset.
+        """
+        others = [wid for wid, _ in workspaces if wid != workspace_id][:1]
+        try:
+            members = {
+                # A short timeout: this must not use up the time the quota cards have.
+                await fetch_member_id(client, headers, wid, timeout=5.0)
+                for wid in (workspace_id, *others)
+            }
+        except Exception as exc:
+            logger.debug("OpenCode: member lookup failed (%s)", type(exc).__name__)
+            return
+        if len(members) == 1:
+            self.verified_subject = members.pop()
 
     def _build_cookie_headers(
         self, cookie_session: str | None, console_session: str | None
