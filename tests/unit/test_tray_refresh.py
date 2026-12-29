@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from sidecar_app import tray
+from sidecar_app.daemon import TrayDaemon
 
 
 class RecordingIcon:
@@ -131,6 +132,53 @@ def test_render_failure_is_logged_and_the_next_refresh_succeeds(instance, monkey
     instance._apply_status_update("ok")
     assert icon.refreshed.is_set()
     assert icon.title == "Runway Sidecar — Healthy\n"
+
+
+def _long_stats_summary():
+    """The daemon's real summary with large counts and a long error."""
+    snapshot = {
+        "last_sync_at": time.time() - 90_000,
+        "last_upload_at": time.time() - 90_000,
+        "last_metrics_count": 1_000_000,
+        "last_events_count": 1_000_000,
+        "last_error": "upload failed: " + "x" * 200,
+    }
+    runner = SimpleNamespace(stats_snapshot=lambda: snapshot)
+    return TrayDaemon.stats_summary.fget(SimpleNamespace(_runner=runner))
+
+
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_long_title_is_shortened_only_on_windows(instance, monkeypatch, platform):
+    monkeypatch.setattr(tray.sys, "platform", platform)
+    stats = _long_stats_summary()
+    instance._daemon = SimpleNamespace(status="err", stats_summary=stats)
+    instance._update_available = True
+    icon = RecordingIcon()
+    instance._icon = icon
+
+    instance._apply_status_update("err")
+
+    full = f"Runway Sidecar — Error (update available)\n{stats}"
+    if platform == "win32":
+        assert len(icon.title.encode("utf-16-le")) // 2 == 127
+        assert icon.title == f"{full[:126]}…"
+    else:
+        assert icon.title == full
+    assert icon.refreshed.is_set(), "update_menu() must still run"
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("a" * 127, "a" * 127),
+        ("a" * 128, "a" * 126 + "…"),
+        # An astral character takes two UTF-16 units and must not be split.
+        ("a" * 125 + "😀" + "bb", "a" * 125 + "…"),
+    ],
+    ids=["at-limit", "over-limit", "surrogate-pair"],
+)
+def test_windows_title_limit_counts_utf16_units(title, expected):
+    assert tray._fit_windows_title(title) == expected
 
 
 def test_dispatch_failure_does_not_stop_the_drain_worker(instance, monkeypatch, caplog):
