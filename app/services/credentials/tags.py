@@ -358,6 +358,7 @@ class CredentialTagRepo:
             row.target_provider_id = target_provider_id
             row.set_by = set_by
             row.set_at = datetime.now(UTC)
+            row.verified_subject = None  # a re-saved mapping vouches for whoever is there now
         session.flush()
         return row
 

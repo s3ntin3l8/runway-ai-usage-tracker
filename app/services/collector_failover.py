@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 import httpx
 
 from app.core.utils import error_card, scrub_log
+from app.services.collector_github_identity import github_login_mismatch
 from app.services.credential_sources import is_sidecar_source
 from app.services.source_memory import SourceMemory, credential_fingerprint
 from app.services.source_outcome import source_outcome
@@ -394,6 +395,22 @@ class CollectorFailover:
             return self._discard_stale_source_result(smart, rejection_reason)
         return None
 
+    async def _switched_account(
+        self,
+        provider_id: str,
+        account_id: str,
+        candidate: dict[str, Any],
+        collector: Any,
+    ) -> str | None:
+        """Why nothing may be published under this account: the login behind it changed."""
+        if await self._cookie_switched_account(provider_id, account_id, candidate, collector):
+            # The browser now holds a different account than the one this source is tagged
+            # to: the tag is gone and the source is pending again.
+            return "the browser switched accounts"
+        if await github_login_mismatch(self, provider_id, account_id, candidate, collector):
+            return "the token belongs to another GitHub login"
+        return None
+
     async def _collect_with_source_failover(
         self,
         key: str,
@@ -508,13 +525,12 @@ class CollectorFailover:
                 health_updates[candidate["source_id"]] = "unavailable"
                 last_kept_failure_result = result or last_kept_failure_result
                 continue
-            if not identity_verification and await self._cookie_switched_account(
-                provider_id, account_id, candidate, collector
+            if not identity_verification and (
+                switched := await self._switched_account(
+                    provider_id, account_id, candidate, collector
+                )
             ):
-                # The browser now holds a different account than the one this source is tagged
-                # to: the tag is gone and the source is pending again. Publish nothing from
-                # this poll under the old account.
-                smart.set_collection_state("skipped", "the browser switched accounts")
+                smart.set_collection_state("skipped", switched)
                 continue
             if outcome == "healthy":
                 health_updates[candidate["source_id"]] = "healthy"

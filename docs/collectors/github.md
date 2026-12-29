@@ -33,7 +33,8 @@ The editor files and the Copilot CLI's `config.json` can hold tokens for several
 - A file with one token has the origin `path:<file>`, so existing tags stay valid.
 - A file with several has one origin per entry, `path:<file>#<12 hex>`. The suffix hashes the entry's key, not the token, so refreshing a token keeps the origin. The key and the login in it are never sent or logged.
 - A tag on the plain origin does not apply to the suffixed ones, and a new entry never inherits a sibling's tag. Tag each entry if the server cannot identify it.
-- Going from one account to several (or back) changes the origin form, so a tag written for the other form stops applying. A tag on the plain origin applies again to whichever account is left.
+- Going from one account to several (or back) changes the origin form, so a tag written for the other form stops applying. Sources split off a plain origin keep its on/off switch and priority.
+- An origin names a slot, not an account: signing another account into the same entry, or being left with one account in the file, can put a different account behind a tagged origin. The server keeps the `/user` login each tag was first used with. When another login appears, it re-tags that machine to the new login and publishes nothing under the old account.
 - The same token under two entries, or in several files, is one credential.
 
 Upgrade the server before the sidecars: an older server applies a tag on the plain origin to the suffixed ones.

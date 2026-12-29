@@ -635,6 +635,15 @@ async def _store_credentials_locked(  # noqa: PLR0915
             phantom_cache[provider_id] = phantom_accounts(session, provider_id=provider_id)
         return phantom_cache[provider_id]
 
+    from app.services.credential_sources import plain_origin_choices
+
+    split_from = await asyncio.to_thread(
+        plain_origin_choices,
+        session,
+        sidecar_id=payload.sidecar_id or "local",
+        bundles=[(bundle[0], bundle[4]) for bundle in tokens_to_store],
+    )
+
     for p_id, p_tokens, a_id, a_name, origin, identity_pending in tokens_to_store:
         sidecar_id = payload.sidecar_id or "local"
         from app.services.credential_sources import (
@@ -838,6 +847,7 @@ async def _store_credentials_locked(  # noqa: PLR0915
                 origin,
                 actual_acc_id,
                 prior_sources,
+                split_from.get((p_id, origin), []),
             )
         tokens_received_count += len(p_tokens)
         logger.info(
@@ -854,6 +864,7 @@ async def _retire_superseded_origins(
     origin: str,
     actual_acc_id: str,
     prior_sources: list[CredentialSource],
+    split_from: list[CredentialSource],
 ) -> None:
     """Retire the source rows this credential supersedes.
 
@@ -880,7 +891,8 @@ async def _retire_superseded_origins(
         session.commit()
         return rows
 
-    retired_rows = await asyncio.to_thread(_retire)
+    # A sibling entry may have retired the plain row already: inherit from its copy.
+    retired_rows = await asyncio.to_thread(_retire) or list(split_from)
     # Several stale rows can pile up there; the newest one carries the operator's
     # current choices, so it is the one the successor inherits from.
     retired_rows.sort(key=lambda row: row.last_seen, reverse=True)

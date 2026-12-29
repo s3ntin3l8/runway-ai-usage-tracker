@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -305,6 +305,34 @@ def retire_unkeyed_origin(
     for row in rows:
         session.delete(row)
     return rows
+
+
+def plain_origin_choices(
+    session: Session, *, sidecar_id: str, bundles: Iterable[tuple[str, str | None]]
+) -> dict[tuple[str, str], list[CredentialSource]]:
+    """The plain-origin rows each entry-scoped ``(provider_id, origin)`` splits off from.
+
+    Copies, taken before the first sibling retires the plain row, so that every
+    entry of the file inherits the operator's ``enabled`` / ``priority`` (#536).
+    """
+    from app.services.account_identity import is_entry_keyed_origin, split_keyed_origin
+
+    choices: dict[tuple[str, str], list[CredentialSource]] = {}
+    for provider_id, origin in bundles:
+        if not origin or not is_entry_keyed_origin(provider_id, origin):
+            continue
+        base, fingerprint = split_keyed_origin(origin)
+        if fingerprint is None:
+            continue
+        rows = session.exec(
+            select(CredentialSource).where(
+                CredentialSource.provider_id == provider_id,
+                CredentialSource.source_id == sidecar_source_id(sidecar_id, base),
+                CredentialSource.sidecar_id == sidecar_id,
+            )
+        ).all()
+        choices[(provider_id, origin)] = [CredentialSource(**row.model_dump()) for row in rows]
+    return choices
 
 
 # Providers whose one login at a given path/env var re-keys itself: the credential
