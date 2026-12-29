@@ -1,0 +1,39 @@
+{
+  "validation_date": "2026-12-29",
+  "scope": "real-item-metadata-only-guard-check",
+  "environment": {
+    "macos": "26.6.2 (25G83)",
+    "architecture": "arm64",
+    "claude_code": "2.1.358",
+    "installed_sidecar": "3.3.2",
+    "installed_sidecar_signature": "ad-hoc",
+    "source_commit": "030279b1",
+    "renewal_and_keychain_code_identical_to_source_commit": true,
+    "packaged_kc_helper_matches_golden_cdhash": true
+  },
+  "real_credential_reads": 0,
+  "real_credential_writes": 0,
+  "real_oauth_exchanges": 0,
+  "access_policy_changes": 0,
+  "log_check": {
+    "keychain_access": false,
+    "retained_log_start": "2026-12-25",
+    "claude_keychain_keep_alive_lines": 0,
+    "claude_keychain_block_lines": 0,
+    "outcome": "inconclusive"
+  },
+  "guard_check": {
+    "worker": "installed-packaged-renewal-worker",
+    "operations": ["copy-attributes-only", "check_update"],
+    "requests_sent": 2,
+    "retries": 0,
+    "item_found_unique": true,
+    "secret_returned": false,
+    "guard_supported": false,
+    "new_security_agent_process": false,
+    "worker_exited": true,
+    "outcome": "refused"
+  },
+  "renewal_attempted": false,
+  "renewal_acceptance": "not-passed"
+}
