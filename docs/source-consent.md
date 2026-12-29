@@ -21,9 +21,11 @@ Every scraper starts **off**:
 - Unknown ids, non-boolean values and mismatched revisions grant nothing.
 
 Renewal (writing a refreshed login back) is a separate permission and is off
-by default. Claude Code Keychain renewal needs read consent, a literal
-`claude_keychain_renewal: true` in the local config, effective keep-alive and
-a supported write path. Claude Desktop OAuth is read-only.
+by default. On current macOS the Claude Code login is normally protected, and
+Runway cannot renew a protected login; Claude Code renews it when it is used.
+The setting only has an effect for an unprotected Keychain item, where it also
+needs read consent, a literal `claude_keychain_renewal: true` in the local
+config and effective keep-alive. Claude Desktop OAuth is read-only.
 
 ## Granting consent locally
 

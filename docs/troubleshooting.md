@@ -136,6 +136,9 @@ past expiry (the MiniMax Code token lasts twelve hours). Turn on keep-alive:
 [sidecar.md](sidecar.md#keep-alive-for-antigravity-claude-code-codex-minimax-code-and-xai-opt-in).
 The tray app does not support it; use the headless CLI.
 
+On current macOS the Claude Code login is normally a protected Keychain item,
+which keep-alive cannot renew; Claude Code renews it when it is used.
+
 ## Dashboard cards or account attribution look wrong
 
 Check Settings → Data health first. A stale `default`-keyed config, an event

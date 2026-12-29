@@ -624,7 +624,7 @@ function renderSources(report) {
     box.type = 'checkbox'; box.id = 'keychain-renewal'; box.checked = code.renewal_requested; box.disabled = !code.read;
     box.onchange = () => sourceAction('renewal', null, box.checked);
     const text = kcEl('span', '', 'Allow Claude Code Keychain renewal / write-back');
-    text.append(document.createElement('br'), kcEl('span', 'field-hint', 'Also needs keep-alive and a verified compatible Keychain policy.'));
+    text.append(document.createElement('br'), kcEl('span', 'field-hint', 'On current macOS the Claude Code login is normally protected, and Runway cannot renew a protected login; Claude Code renews it when it is used. This setting only has an effect for an unprotected Keychain item, and also needs keep-alive.'));
     renewal.append(box, text);
     body.append(renewal);
   }

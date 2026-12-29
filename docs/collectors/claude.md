@@ -108,7 +108,7 @@ The 1h cache-write portion bills at `cache_create_1h_per_mtok` (falling back to 
 | Symptom | Fix |
 |---|---|
 | "No data", all sources exhausted | Log in with `claude login` and run the sidecar on that machine, set `CLAUDE_SESSION_TOKEN` on the server, or log in to claude.ai in a browser the sidecar can read. |
-| 401 Unauthorized | Start the sidecar with `--keep-alive` (or enable it in Fleet) so the login renews before it lapses; otherwise it renews the next time Claude Code runs. After `invalid_grant`, run `claude auth login`. |
+| 401 Unauthorized | Start the sidecar with `--keep-alive` (or enable it in Fleet) so the login renews before it lapses; otherwise it renews the next time Claude Code runs. A protected macOS Keychain login (the normal case) is renewed only by Claude Code, not by keep-alive. After `invalid_grant`, run `claude auth login`. |
 | Credential found but not attached | Its email matches no enabled account; assign it in Fleet. |
 | Browser cookie decryption fails on macOS | Grant Keychain access for the browser's Safe Storage item, then restart the sidecar. |
 | Console balance missing | Re-paste the `platform.claude.com` `sessionKey`; the claude.ai cookie does not work. |
