@@ -225,10 +225,31 @@ def test_web_test_arguments_are_forwarded_to_vitest(monkeypatch):
     commands = []
     monkeypatch.setattr(dc, "execute", commands.append)
     monkeypatch.setattr(dc, "npm_command", lambda: ["node", "npm-cli.js"])
+    monkeypatch.setattr(dc, "available_cores", lambda: 28)
+    monkeypatch.delenv("VITEST_MAX_WORKERS", raising=False)
     dc.check("web-test", ["--reporter=json"])
-    assert commands == [
-        ["node", "npm-cli.js", "--prefix", "webapp", "test", "--", "--reporter=json"]
-    ]
+    monkeypatch.setenv("VITEST_MAX_WORKERS", "12")
+    dc.check("web-test", [])
+    npm = ["node", "npm-cli.js", "--prefix", "webapp", "test"]
+    assert commands == [[*npm, "--", "--maxWorkers=4", "--reporter=json"], npm]
+
+
+@pytest.mark.parametrize(("cores", "workers"), [(1, 1), (2, 1), (4, 3), (5, 4), (28, 4)])
+def test_web_test_bounds_the_vitest_workers_by_the_cores(cores, workers):
+    assert dc.web_test_worker_args(cores, {}, []) == [f"--maxWorkers={workers}"]
+
+
+@pytest.mark.parametrize(
+    ("env", "extra"),
+    [
+        ({"VITEST_MAX_WORKERS": "12"}, []),
+        ({}, ["--maxWorkers=12"]),
+        ({}, ["--maxWorkers", "12"]),
+        ({}, ["--max-workers=12"]),
+    ],
+)
+def test_web_test_leaves_an_explicit_worker_count_in_charge(env, extra):
+    assert dc.web_test_worker_args(28, env, extra) == []
 
 
 def test_live_state_env_vars_name_every_path_the_suite_must_not_inherit():

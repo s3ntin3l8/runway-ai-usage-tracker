@@ -1134,10 +1134,13 @@ describe('AddProviderWizard — a Claude account before its credential (#725)', 
 
     await userEvent.click(screen.getByRole('button', { name: /connect a credential later/i }));
     const org = screen.getByLabelText(/console organization id/i);
-    await userEvent.type(org, 'org-name');
+    // Pasted, not typed: a re-render per key of the UUID ran past the deadline
+    // on a loaded machine, and only the finished value is under test.
+    await userEvent.click(org);
+    await userEvent.paste('org-name');
     expect(screen.getByRole('button', { name: /next/i })).toBeDisabled();
     await userEvent.clear(org);
-    await userEvent.type(org, '11111111-1111-4111-8111-111111111111');
+    await userEvent.paste('11111111-1111-4111-8111-111111111111');
 
     await userEvent.click(screen.getByRole('button', { name: /next/i }));
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
