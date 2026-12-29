@@ -1,7 +1,7 @@
 """A browser switching users behind a Kimi / opencode cookie tag is caught (#472).
 
 Those collectors never learn an email, but their login carries a stable subject (the Kimi
-cookie's JWT ``sub``, opencode's ``subscriberUserId``). The subject recorded for a tagged
+cookie's JWT ``sub``, opencode's member ``userId``; see ``test_opencode_cookie_member.py``). The subject recorded for a tagged
 source is compared on every poll: a different one for the same account drops the tag and puts
 the source back to pending, exactly like an email switch (#462).
 """
@@ -27,7 +27,6 @@ from tests.integration.test_cookie_account_switch import (
 ACCOUNT = "kimi-seat-1"
 KIMI_ORIGIN = "cookie:kimi_coding/kimi-auth"
 KIMI_SOURCE = f"sidecar:{SIDECAR}:{KIMI_ORIGIN}"
-OC_ORIGIN = "cookie:opencode/auth"
 USAGES = {
     "usages": [
         {
