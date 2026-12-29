@@ -55,7 +55,7 @@ def get_platform_config_dir(app_name: str) -> str:
 DEFAULT_INGEST_API_KEY = "sidecar-default-secret"
 
 # HS256 needs a key at least as long as its digest (RFC 7518 §3.2).
-MIN_FORWARD_AUTH_JWT_SECRET_LENGTH = 32
+MIN_FORWARD_AUTH_JWT_KEY_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -449,10 +449,9 @@ def _validate_forward_auth_jwt(s: Settings) -> None:
     if not secret:
         return
     problem = None
-    if len(secret) < MIN_FORWARD_AUTH_JWT_SECRET_LENGTH:
+    if len(secret) < MIN_FORWARD_AUTH_JWT_KEY_LENGTH:
         problem = (
-            "FORWARD_AUTH_JWT_SECRET must be at least "
-            f"{MIN_FORWARD_AUTH_JWT_SECRET_LENGTH} characters"
+            f"FORWARD_AUTH_JWT_SECRET must be at least {MIN_FORWARD_AUTH_JWT_KEY_LENGTH} characters"
         )
     elif not s.FORWARD_AUTH_JWT_ISSUER:
         problem = "FORWARD_AUTH_JWT_ISSUER must be set with FORWARD_AUTH_JWT_SECRET"
