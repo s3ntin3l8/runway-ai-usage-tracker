@@ -11,6 +11,7 @@ from app.models.db import CredentialSource, CredentialTag
 from app.services import collector_github_identity as identity
 from app.services.account_identity import credential_fingerprint, keyed_credential_origin
 from app.services.account_merge_journal import ProviderAccountMerge
+from app.services.collectors.base import normalize_account_id
 from app.services.credential_sources import describe_origin, sidecar_source_id, touch_source
 from app.services.credential_tags import CredentialTagRepo
 from app.services.token_cache import TokenCache
@@ -78,6 +79,26 @@ def test_an_automatic_tag_is_checked_before_any_login_was_recorded(db):
 
     assert _check("bob", "alice") == identity.SWITCHED
     assert _account(db) == "bob"
+
+
+@pytest.mark.parametrize(
+    "login", ["Torvalds", "A-Login-Longer-Than-Thirty-Two-Chars"], ids=["case", "hashed"]
+)
+def test_the_login_is_compared_in_the_form_the_account_is_filed_under(db, login):
+    account = normalize_account_id(login)
+    _tag(db, account, set_by="identity_verification")
+
+    assert _check(login, account) == identity.PUBLISH
+    assert _check(login, account) == identity.PUBLISH
+    assert _account(db) == account
+
+
+def test_a_switch_files_a_mixed_case_login_like_the_collector_does(db):
+    _tag(db, "alice", set_by="identity_verification")
+
+    assert _check("Bob", "alice") == identity.SWITCHED
+    assert _account(db) == "bob"
+    assert _check("Bob", "bob") == identity.PUBLISH
 
 
 def test_a_merged_login_is_not_a_switch(db):

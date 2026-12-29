@@ -217,3 +217,9 @@ def test_keep_alive_column_is_added_to_existing_sidecar_registries():
     from app.core.db import _DEFERRED_COLUMNS
 
     assert ("sidecar_registry", "keep_alive", "BOOLEAN") in _DEFERRED_COLUMNS
+
+
+def test_verified_subject_column_is_added_to_existing_credential_tags():
+    from app.core.db import _DEFERRED_COLUMNS
+
+    assert ("credential_tags", "verified_subject", "VARCHAR") in _DEFERRED_COLUMNS

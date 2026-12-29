@@ -14,8 +14,8 @@ from typing import Any
 from sqlmodel import Session
 
 from app.core.utils import scrub_log
-from app.services.account_identity import canonical_account_id
 from app.services.account_merge_journal import resolve_merged_account
+from app.services.collectors.base import normalize_account_id
 from app.services.credential_sources import is_sidecar_source
 from app.services.credential_tags import CredentialTagRepo
 from app.services.source_controls_rev import reserve_source_writes
@@ -41,12 +41,13 @@ def _check(provider_id: str, filed: str, origin: str, sidecar_id: str, login: st
         def resolve(account: str) -> str:
             return resolve_merged_account(session, provider_id, account)
 
-        login = canonical_account_id(login)
+        # The form the collector files accounts under: logins ignore case.
+        login = normalize_account_id(login)
         known = tag.verified_subject
         # An automatic tag's account *is* the login it was proved with.
         automatic = tag.set_by in ("identity_verification", "rotation")
         if known is None and automatic and resolve(tag.account_id) != resolve(login):
-            known = canonical_account_id(tag.account_id)
+            known = normalize_account_id(tag.account_id)
         if known is not None and known != login:
             # Scoped to this machine: a deployment-wide tag may still be right elsewhere.
             moved = CredentialTagRepo.set_tag(
