@@ -37,9 +37,10 @@ class HeldLock:
 
 def _try_lock(fd: int) -> bool:
     if sys.platform == "win32":  # pragma: no cover - Windows
-        import ctypes
+        import ctypes.wintypes
         import msvcrt
-        from ctypes import wintypes
+
+        wintypes = ctypes.wintypes
 
         class Overlapped(ctypes.Structure):
             _fields_ = [
@@ -87,11 +88,15 @@ def _acquire(path: Path, deadline: float) -> tuple[int, HeldLock] | None:
             fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
         except OSError:
             return None
-        if _try_lock(fd):
-            lock = HeldLock(fd, path)
-            if lock.held():
-                return fd, lock
-        os.close(fd)
+        lock = HeldLock(fd, path)
+        acquired = False
+        try:
+            acquired = _try_lock(fd) and lock.held()
+        finally:
+            if not acquired:
+                os.close(fd)
+        if acquired:
+            return fd, lock
         if time.monotonic() >= deadline:
             return None
         time.sleep(_POLL_SECONDS)

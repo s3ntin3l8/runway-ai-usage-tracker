@@ -180,6 +180,19 @@ class TestLock:
         assert int(pid) == os.getpid()
         assert abs(int(epoch) - time.time()) < 10
 
+    def test_lock_file_is_closed_when_locking_raises(self, tmp_path, monkeypatch):
+        opened: list[int] = []
+
+        def boom(fd):
+            opened.append(fd)
+            raise RuntimeError("no lock call")
+
+        monkeypatch.setattr(grok_lock, "_try_lock", boom)
+        with pytest.raises(RuntimeError), grok_lock.grok_auth_lock(tmp_path / "auth.json"):
+            pass
+        with pytest.raises(OSError):
+            os.fstat(opened[0])
+
     def test_unopenable_lock_is_skipped(self, tmp_path, monkeypatch):
         monkeypatch.setattr(grok_lock, "LOCK_WAIT_SECONDS", 0)
         with grok_lock.grok_auth_lock(tmp_path / "missing" / "auth.json") as lock:

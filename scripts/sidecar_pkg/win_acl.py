@@ -16,8 +16,9 @@ _OWNER_ONLY_SDDL = "D:P(A;;FA;;;OW)"
 
 
 def _advapi32() -> Any:  # pragma: no cover - Windows
-    import ctypes
-    from ctypes import wintypes
+    import ctypes.wintypes
+
+    wintypes = ctypes.wintypes
 
     lib = ctypes.WinDLL("advapi32", use_last_error=True)  # type: ignore[attr-defined,unused-ignore]
     lib.GetFileSecurityW.argtypes = [
@@ -42,8 +43,9 @@ def _advapi32() -> Any:  # pragma: no cover - Windows
 
 def _read_descriptor(path: Path) -> Any:  # pragma: no cover - Windows
     """The file's security descriptor (DACL only), or None if it cannot be read."""
-    import ctypes
-    from ctypes import wintypes
+    import ctypes.wintypes
+
+    wintypes = ctypes.wintypes
 
     lib = _advapi32()
     needed = wintypes.DWORD(0)
