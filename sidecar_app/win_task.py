@@ -16,10 +16,10 @@ import subprocess
 import tempfile
 from xml.sax.saxutils import escape
 
-from sidecar_app.relaunch import RELAUNCH_ARG
-
 logger = logging.getLogger(__name__)
 
+# What marks a launch as the task's own; read by ``sidecar_app/__main__.py``.
+RELAUNCH_ARG = "--relaunch"
 TASK_NAME_PREFIX = "Runway Sidecar"
 # Each launch unpacks the onefile build, so stay near the 10-minute promise.
 _INTERVAL = "PT9M"

@@ -48,7 +48,6 @@ from sidecar_app.config import (
 )
 from sidecar_app.daemon import TrayDaemon
 from sidecar_app.relaunch import (
-    RELAUNCH_ARG,
     acquire_lock_quietly,
     clear_quit,
     relaunch_suppressed,
@@ -62,6 +61,7 @@ from sidecar_app.url_events import (
     install_macos_url_handler,
     pair_url_from_argv,
 )
+from sidecar_app.win_task import RELAUNCH_ARG
 
 _FALLBACK_CONFIG: dict = {
     "api_url": "http://localhost:8765",

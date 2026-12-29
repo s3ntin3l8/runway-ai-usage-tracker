@@ -9,7 +9,6 @@ every few minutes, before logging and the desktop libraries are set up.
 import logging
 import pathlib
 
-RELAUNCH_ARG = "--relaunch"
 _QUIT_MARKER = "quit.marker"
 
 logger = logging.getLogger(__name__)
