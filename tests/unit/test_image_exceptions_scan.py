@@ -35,36 +35,7 @@ ARCHITECTURES = ("amd64", "arm64")
 # (`apt-get upgrade -y`) before a new published image is recorded in
 # `published-release.json`. Keep this empty unless a point release lands
 # between releases on a package with an active `wont-fix` exception (#1647).
-CANDIDATE_POINT_RELEASE_EXCEPTIONS: frozenset[tuple[str, str, str, str, str]] = frozenset(
-    {
-        # Published after the recorded scan; drop at the next renewal (#1647).
-        ("CVE-2026-154739", "debian:distro:debian:13", "libsqlite3-0", "3.46.1-7+deb13u2", "amd64"),
-        ("CVE-2026-154739", "debian:distro:debian:13", "libsqlite3-0", "3.46.1-7+deb13u2", "arm64"),
-        ("CVE-2026-154740", "debian:distro:debian:13", "libsqlite3-0", "3.46.1-7+deb13u2", "amd64"),
-        ("CVE-2026-154740", "debian:distro:debian:13", "libsqlite3-0", "3.46.1-7+deb13u2", "arm64"),
-        ("CVE-2026-159452", "debian:distro:debian:13", "libsqlite3-0", "3.46.1-7+deb13u2", "amd64"),
-        ("CVE-2026-159452", "debian:distro:debian:13", "libsqlite3-0", "3.46.1-7+deb13u2", "arm64"),
-        # OpenSSL advisory of 2026-12-22, after the recorded scan (#1647).
-        ("CVE-2026-120664", "debian:distro:debian:13", "libssl3t64", "3.5.10-1~deb13u1", "amd64"),
-        ("CVE-2026-120664", "debian:distro:debian:13", "libssl3t64", "3.5.10-1~deb13u1", "arm64"),
-        ("CVE-2026-120664", "debian:distro:debian:13", "openssl", "3.5.10-1~deb13u1", "amd64"),
-        ("CVE-2026-120664", "debian:distro:debian:13", "openssl", "3.5.10-1~deb13u1", "arm64"),
-        (
-            "CVE-2026-120664",
-            "debian:distro:debian:13",
-            "openssl-provider-legacy",
-            "3.5.10-1~deb13u1",
-            "amd64",
-        ),
-        (
-            "CVE-2026-120664",
-            "debian:distro:debian:13",
-            "openssl-provider-legacy",
-            "3.5.10-1~deb13u1",
-            "arm64",
-        ),
-    }
-)
+CANDIDATE_POINT_RELEASE_EXCEPTIONS: frozenset[tuple[str, str, str, str, str]] = frozenset()
 
 
 def _scan() -> dict:
