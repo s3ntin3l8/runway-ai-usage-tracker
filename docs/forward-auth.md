@@ -100,6 +100,37 @@ ADMIN_API_KEY=<strong secret>
 
 Restart Runway. Visiting the dashboard through the proxy now authenticates automatically — `BootGate` never renders the key-entry screen, and Settings → About shows `Auth methods: Forward Auth (SSO)` and `User: <your Authentik username>`.
 
+### Verify Authentik's signed token (recommended)
+
+With the settings above, Runway believes whatever the proxy puts in the identity headers, so every route has to strip client-sent ones. Authentik also sends the user's ID token in `X-authentik-jwt`, and Runway can check its signature itself. Only Authentik is supported.
+
+The token is signed with **HS256 and the provider's client secret** (a proxy provider has no asymmetric signing key, so there is no JWKS URL to use). **Anyone who holds the client secret can sign a token for any user and group.** Protect it like `ADMIN_API_KEY`; if it leaks, set a new one on the provider and in Runway.
+
+1. **Client id** (the token's `aud`): open the proxy provider in Authentik's admin interface; *Client ID* is on its overview page.
+2. **Client secret**: the admin interface does not show it for a proxy provider. Read it from the API as a user who may change the provider: `https://<authentik host>/api/v3/providers/oauth2/<provider id>/`, field `client_secret`. The provider id is the number in the provider's admin URL.
+3. **Issuer** (the token's `iss`): `https://<authentik host>/application/o/<application slug>/`, or `https://<authentik host>/` when the provider's issuer mode is global. Include the trailing slash: the value must match exactly. The `issuer` field of `https://<authentik host>/application/o/<application slug>/.well-known/openid-configuration` shows it.
+4. **Forward the header**: add `X-authentik-jwt` to the middleware's `authResponseHeaders`, or the equivalent in your proxy:
+
+```yaml
+      - "traefik.http.middlewares.authentik.forwardauth.authResponseHeaders=X-authentik-jwt,X-authentik-username,X-authentik-groups,X-authentik-email,X-authentik-uid,X-authentik-name"
+```
+
+5. Set on Runway, next to `TRUSTED_PROXY_IPS` and `FORWARD_AUTH_ENABLED=true`:
+
+```bash
+FORWARD_AUTH_JWT_SECRET=<client secret>   # setting this turns the check on
+FORWARD_AUTH_JWT_ISSUER=https://authentik.example.com/application/o/runway/
+FORWARD_AUTH_JWT_AUDIENCE=<client id>
+# FORWARD_AUTH_JWT_HEADER=X-authentik-jwt  # default
+```
+
+While the check is on:
+
+- A request gets proxy identity only with a valid HS256 signature, the configured issuer and audience, and an `exp` that has not passed (60 seconds of clock tolerance). `TRUSTED_PROXY_IPS` and the allow-lists still apply.
+- User, email and groups come from the `preferred_username`, `email` and `groups` claims. The `FORWARD_AUTH_*_HEADER` headers and `Remote-User` are ignored.
+- A missing or refused token only refuses proxy identity: a session cookie and `X-Admin-Key` keep working. The server logs the reason (never the token), at most once a minute per reason.
+- Startup fails if the secret is shorter than 32 characters, the issuer or audience is missing, or forward-auth is not in effect.
+
 ## 4. Verifying it works
 
 ```bash
@@ -111,7 +142,8 @@ curl -s https://runway.example.com/api/v1/system/settings | jq '.is_authenticate
 If `is_authenticated` is `false`:
 - If `auth_methods` lacks `forward_auth`, forward-auth is not in effect: see [above](#when-identity-headers-are-honoured).
 - Confirm `TRUSTED_PROXY_IPS` matches the actual source IP Runway sees for proxied requests (log it if unsure — a Docker network IP, not the proxy's public IP).
-- Confirm the outpost's `authResponseHeaders` (or nginx/Caddy equivalent) actually forwards the three headers — inspect them with `curl -v` against the outpost directly, or temporarily log request headers server-side.
+- With `FORWARD_AUTH_JWT_SECRET` set, look for `Forward-auth token refused: <reason>` in the server log. `no token in the request` means the proxy does not forward `X-authentik-jwt`.
+- Confirm the outpost's `authResponseHeaders` (or nginx/Caddy equivalent) actually forwards the identity headers (the three plain ones, or `X-authentik-jwt` when the token check is on) — inspect them with `curl -v` against the outpost directly, or temporarily log request headers server-side.
 - If `FORWARD_AUTH_ALLOWED_GROUPS`/`_USERS` is set, confirm your Authentik group name matches exactly (case-sensitive, split on `,` or `|`/whitespace).
 
 ## 5. Production hardening: split the Traefik router

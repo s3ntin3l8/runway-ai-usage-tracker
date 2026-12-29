@@ -30,7 +30,10 @@ every table names the scheme a route accepts.
   default, `Remote-User` as a fallback) — honoured only when
   [forward-auth is in effect](forward-auth.md#when-identity-headers-are-honoured),
   the request's source IP is in `TRUSTED_PROXY_IPS` and the asserted user passes
-  `FORWARD_AUTH_ALLOWED_USERS` / `FORWARD_AUTH_ALLOWED_GROUPS`;
+  `FORWARD_AUTH_ALLOWED_USERS` / `FORWARD_AUTH_ALLOWED_GROUPS`. With
+  `FORWARD_AUTH_JWT_SECRET` set, the identity comes only from the verified token
+  in `X-authentik-jwt` (header name: `FORWARD_AUTH_JWT_HEADER`) and the plain
+  identity headers are ignored;
 - localhost trust: a loopback client against a loopback-bound server is an
   administrator without any credential;
 - an instance with no `ADMIN_API_KEY` configured and a loopback bind, which is

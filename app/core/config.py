@@ -5,7 +5,7 @@ import platform
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, ValidationInfo, computed_field, field_validator
+from pydantic import Field, SecretStr, ValidationInfo, computed_field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.net import LOOPBACK_HOSTS
@@ -53,6 +53,9 @@ def get_platform_config_dir(app_name: str) -> str:
 
 
 DEFAULT_INGEST_API_KEY = "sidecar-default-secret"
+
+# HS256 needs a key at least as long as its digest (RFC 7518 §3.2).
+MIN_FORWARD_AUTH_JWT_KEY_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -165,6 +168,31 @@ class Settings(BaseSettings):
     # session cookie / admin key instead of a hard 403).
     FORWARD_AUTH_ALLOWED_GROUPS: str = ""
     FORWARD_AUTH_ALLOWED_USERS: str = ""
+
+    # Verification of the signed identity token from an Authentik forward-auth
+    # proxy (HS256 with the provider's client secret). Setting the secret turns
+    # it on: identity then comes only from the token's claims, never from the
+    # FORWARD_AUTH_*_HEADER values. See docs/forward-auth.md.
+    FORWARD_AUTH_JWT_SECRET: SecretStr = SecretStr("")
+    FORWARD_AUTH_JWT_ISSUER: str = ""
+    FORWARD_AUTH_JWT_AUDIENCE: str = ""
+    FORWARD_AUTH_JWT_HEADER: str = "X-authentik-jwt"
+
+    @field_validator(
+        "FORWARD_AUTH_JWT_SECRET",
+        "FORWARD_AUTH_JWT_ISSUER",
+        "FORWARD_AUTH_JWT_AUDIENCE",
+        "FORWARD_AUTH_JWT_HEADER",
+        mode="before",
+    )
+    @classmethod
+    def _strip_jwt_setting(cls, v: object, info: ValidationInfo) -> object:
+        if not isinstance(v, str):
+            return v
+        v = v.strip()
+        if not v and info.field_name == "FORWARD_AUTH_JWT_HEADER":
+            return cls.model_fields[info.field_name].default
+        return v
 
     # Operator's assertion that something in front of the server (nginx,
     # caddy, cloudflare, kube ingress, etc.) terminates TLS. Required to
@@ -375,6 +403,8 @@ def _validate_security_invariants(s: Settings) -> None:
         )
         raise RuntimeError("DB_ENCRYPTION_KEY must be set when ADMIN_API_KEY is configured")
 
+    _validate_forward_auth_jwt(s)
+
     if s.APP_HOST in LOOPBACK_HOSTS:
         return  # localhost binds are exempt from the multi-host gates
 
@@ -408,6 +438,33 @@ def _validate_security_invariants(s: Settings) -> None:
             "or set FORWARD_AUTH_ENABLED=true (with TRUSTED_PROXY_IPS) if a proxy "
             "authenticates users and strips client-sent identity headers. See docs/SECURITY.md."
         )
+
+
+def _validate_forward_auth_jwt(s: Settings) -> None:
+    """Refuse to start on an incomplete token check, on any bind.
+
+    No message may include the secret.
+    """
+    secret = s.FORWARD_AUTH_JWT_SECRET.get_secret_value()
+    if not secret:
+        return
+    problem = None
+    if len(secret) < MIN_FORWARD_AUTH_JWT_KEY_LENGTH:
+        problem = (
+            f"FORWARD_AUTH_JWT_SECRET must be at least {MIN_FORWARD_AUTH_JWT_KEY_LENGTH} characters"
+        )
+    elif not s.FORWARD_AUTH_JWT_ISSUER:
+        problem = "FORWARD_AUTH_JWT_ISSUER must be set with FORWARD_AUTH_JWT_SECRET"
+    elif not s.FORWARD_AUTH_JWT_AUDIENCE:
+        problem = "FORWARD_AUTH_JWT_AUDIENCE must be set with FORWARD_AUTH_JWT_SECRET"
+    elif not s.forward_auth_enabled:
+        problem = (
+            "FORWARD_AUTH_JWT_SECRET needs forward-auth in effect: set TRUSTED_PROXY_IPS "
+            "and FORWARD_AUTH_ENABLED=true. See docs/forward-auth.md"
+        )
+    if problem:
+        logger.error("SECURITY ERROR: %s.", problem)
+        raise RuntimeError(problem)
 
 
 def _warn_about_proxy_trust(s: Settings) -> None:

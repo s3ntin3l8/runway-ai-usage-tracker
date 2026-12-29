@@ -34,6 +34,7 @@ from sqlmodel import Session
 from app.core.body_limit import MAX_REQUEST_BODY_BYTES
 from app.core.config import settings
 from app.core.db import get_session
+from app.core.forward_auth_jwt import ProxyIdentity, verify_identity_token
 from app.core.net import LOOPBACK_HOSTS
 from app.core.rate_limit import attempt_admin_key, check_admin_key_rate_limit
 from app.core.replay import claim_signature
@@ -115,39 +116,67 @@ def _header_key_matches(header: str, secret: str) -> bool:
     return hmac.compare_digest(sent, secret.encode("utf-8", errors="surrogatepass"))
 
 
-def _proxy_meta(request: Request) -> dict[str, str] | None:
-    """Best-effort identity extras a forward-auth proxy may attach."""
+def _identity_from_headers(request: Request) -> ProxyIdentity | None:
+    """The identity a proxy asserts in plain headers.
+
+    The Remote-User fallback only applies when FORWARD_AUTH_USER_HEADER is
+    left at its default. Once an operator points it at a proxy-specific
+    header (e.g. X-authentik-username), Remote-User is no longer a header
+    that proxy is known to strip on its own bypass/unauthenticated routes
+    (docs/forward-auth.md §5) — honoring it there would let a request that
+    reaches the app without going through the configured header still
+    forge an identity via the CGI-convention fallback name.
+    """
+    user = request.headers.get(settings.FORWARD_AUTH_USER_HEADER)
+    if not user and settings.uses_default_forward_auth_user_header:
+        user = request.headers.get(_REMOTE_USER_FALLBACK_HEADER)
+    if not user:
+        return None
+    groups = request.headers.get(settings.FORWARD_AUTH_GROUPS_HEADER, "")
     meta: dict[str, str] = {}
     email = request.headers.get(settings.FORWARD_AUTH_EMAIL_HEADER)
-    groups = request.headers.get(settings.FORWARD_AUTH_GROUPS_HEADER)
     if email:
         meta["email"] = email
     if groups:
         meta["groups"] = groups
-    return meta or None
+    return ProxyIdentity(
+        user=user,
+        groups=frozenset(g for g in _GROUP_SPLIT_RE.split(groups) if g),
+        meta=meta or None,
+    )
 
 
-def _proxy_authorized(request: Request, proxy_user: str) -> bool:
+def _proxy_identity(request: Request) -> ProxyIdentity | None:
+    """Who a trusted proxy says the caller is.
+
+    With the token check on, only the verified token counts: no plain identity
+    header is read, so there is nothing to fall back to.
+    """
+    secret = settings.FORWARD_AUTH_JWT_SECRET.get_secret_value()
+    if not secret:
+        return _identity_from_headers(request)
+    return verify_identity_token(
+        request.headers.get(settings.FORWARD_AUTH_JWT_HEADER),
+        secret=secret,
+        issuer=settings.FORWARD_AUTH_JWT_ISSUER,
+        audience=settings.FORWARD_AUTH_JWT_AUDIENCE,
+    )
+
+
+def _proxy_authorized(identity: ProxyIdentity) -> bool:
     """Optional defense-in-depth allowlist on top of the IP trust gate.
 
     Empty allow-lists (the default) trust any user the proxy asserts — the
     IP allowlist plus the identity provider's own app binding is the only
     gate, matching pre-existing behavior. When either list is configured,
-    the asserted user must appear in ALLOWED_USERS or share a group (from
-    FORWARD_AUTH_GROUPS_HEADER) with ALLOWED_GROUPS.
+    the asserted user must appear in ALLOWED_USERS or share a group with
+    ALLOWED_GROUPS.
     """
     allowed_users = settings.forward_auth_allowed_users
     allowed_groups = settings.forward_auth_allowed_groups
     if not allowed_users and not allowed_groups:
         return True
-    if proxy_user in allowed_users:
-        return True
-    if allowed_groups:
-        raw = request.headers.get(settings.FORWARD_AUTH_GROUPS_HEADER, "")
-        asserted = {g for g in _GROUP_SPLIT_RE.split(raw) if g}
-        if asserted & allowed_groups:
-            return True
-    return False
+    return identity.user in allowed_users or bool(identity.groups & allowed_groups)
 
 
 def resolve_auth(
@@ -199,29 +228,19 @@ def resolve_auth(
 
     # 2. Reverse-proxy trust — only when forward-auth is in effect
     # (`Settings.forward_auth_enabled`), then gated by an IP allowlist so the
-    # user headers can't be forged by an arbitrary client, with an optional
+    # identity can't be forged by an arbitrary client, with an optional
     # group/user allowlist layered on top. Header names are configurable (defaults
     # match the previous X-Forwarded-User/Remote-User hardcoding) so an
-    # Authentik outpost's native X-authentik-* headers work directly.
-    #
-    # The Remote-User fallback only applies when FORWARD_AUTH_USER_HEADER is
-    # left at its default. Once an operator points it at a proxy-specific
-    # header (e.g. X-authentik-username), Remote-User is no longer a header
-    # that proxy is known to strip on its own bypass/unauthenticated routes
-    # (docs/forward-auth.md §5) — honoring it there would let a request that
-    # reaches the app without going through the configured header still
-    # forge an identity via the CGI-convention fallback name.
-    proxy_user = request.headers.get(settings.FORWARD_AUTH_USER_HEADER)
-    if not proxy_user and settings.uses_default_forward_auth_user_header:
-        proxy_user = request.headers.get(_REMOTE_USER_FALLBACK_HEADER)
+    # Authentik outpost's native X-authentik-* headers work directly. With
+    # FORWARD_AUTH_JWT_SECRET set, identity comes from the signed token instead.
     if (
         not remote_dev
         and settings.forward_auth_enabled
         and client_host in settings.trusted_proxy_ips
-        and proxy_user
-        and _proxy_authorized(request, proxy_user)
     ):
-        return AuthResult(True, "proxy", actor_id=proxy_user, actor_meta=_proxy_meta(request))
+        identity = _proxy_identity(request)
+        if identity and _proxy_authorized(identity):
+            return AuthResult(True, "proxy", actor_id=identity.user, actor_meta=identity.meta)
 
     # 3. Browser session cookie (admin key already exchanged at /auth/session).
     if verify_session(session_cookie):

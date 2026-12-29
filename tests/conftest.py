@@ -470,6 +470,10 @@ def setup_test_settings(monkeypatch):
         "FORWARD_AUTH_GROUPS_HEADER",
         "FORWARD_AUTH_ALLOWED_GROUPS",
         "FORWARD_AUTH_ALLOWED_USERS",
+        "FORWARD_AUTH_JWT_SECRET",
+        "FORWARD_AUTH_JWT_ISSUER",
+        "FORWARD_AUTH_JWT_AUDIENCE",
+        "FORWARD_AUTH_JWT_HEADER",
         # The encryption key is neutralised before the app import above, so the
         # singleton and the modules holding it stay keyless; resetting the
         # setting keeps the per-test state at the model default as well.
