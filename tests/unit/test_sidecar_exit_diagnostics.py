@@ -98,6 +98,19 @@ def test_headless_config_error_is_logged(sidecar_dir, monkeypatch):
     assert "Sidecar exiting: fatal error, unusable config file" in _log(sidecar_dir)
 
 
+@pytest.mark.parametrize("command", ["self-update", "rollback"])
+@pytest.mark.parametrize("ok", [True, False])
+def test_manual_update_commands_log_the_exit(sidecar_dir, monkeypatch, command, ok):
+    monkeypatch.setattr(sys, "argv", ["sidecar", f"--{command}"])
+    monkeypatch.setattr(sidecar, "load_config", lambda *a, **k: {})
+    target = f"scripts.sidecar_pkg.self_update.{command.replace('-', '_')}"
+    monkeypatch.setattr(target, lambda *a, **k: ok)
+    with pytest.raises(SystemExit) as exited:
+        sidecar.main()
+    assert exited.value.code == (0 if ok else 1)
+    assert _log(sidecar_dir).count(f"Sidecar exiting: {command} (manual CLI run)") == 1
+
+
 def test_stale_pid_file_warns_with_pid_and_last_seen(sidecar_dir, monkeypatch):
     (sidecar_dir / "sidecar.log").write_text(
         "2026-01-02 03:04:05,678 - root - INFO - last words\n  a traceback line\n",

@@ -921,11 +921,14 @@ def main():
 
         channel = os.environ.get("RUNWAY_UPDATE_CHANNEL") or _sidecar_attr("_UPDATE_CHANNEL")
         ok = self_update(_sidecar_attr("_SIDECAR_VERSION"), channel, restart=False)
+        exit_diagnostics.log_exit("self-update (manual CLI run)")
         sys.exit(0 if ok else 1)
     if args.rollback:
         from scripts.sidecar_pkg.self_update import rollback
 
-        sys.exit(0 if rollback(_sidecar_attr("_SIDECAR_VERSION"), restart=False) else 1)
+        ok = rollback(_sidecar_attr("_SIDECAR_VERSION"), restart=False)
+        exit_diagnostics.log_exit("rollback (manual CLI run)")
+        sys.exit(0 if ok else 1)
 
     # Tri-state local override: explicit true/false wins over the server flag;
     # absent (None) defers to the server's fleet-wide setting.
