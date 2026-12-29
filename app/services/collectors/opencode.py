@@ -32,6 +32,7 @@ from app.core.config import settings
 from app.core.utils import PaceCalculator, error_card, http_request_with_retry, scrub_log
 from app.services.collectors.base import BaseCollector, normalize_account_id
 from app.services.credential_provider import credential_provider
+from app.services.credentials.sources import is_sidecar_source
 from app.services.opencode_member import fetch_member_id
 from app.services.token_cache import token_cache
 
@@ -483,7 +484,13 @@ class OpenCodeCollector(BaseCollector):
             account_id=self.credential_account_id,
         )
         if cookie_session:
-            input_source = "config"
+            # The helper returns the pinned source's own cookie, else the Settings one.
+            metadata = token_cache.current_source_metadata("opencode", self.credential_account_id)
+            input_source = (
+                self.INPUT_SOURCE_SIDECAR
+                if metadata and is_sidecar_source(metadata)
+                else self.INPUT_SOURCE_CONFIG
+            )
         else:
             cookie_session = tokens.get("cookie_session") or tokens.get("session_cookie")
         console_session = tokens.get("console_session")

@@ -14,7 +14,9 @@ from tests.integration.test_cookie_account_switch import (
     SIDECAR,
     _poll,
     _tagged_source,
-    world,  # noqa: F401 — fixture
+)
+from tests.integration.test_cookie_account_switch import (
+    world as switch_world,  # noqa: F401 — fixture
 )
 
 ACCOUNT = "opencode-seat-1"
@@ -52,7 +54,14 @@ def _console(members: dict[str, str | int | None], go: str = "wrk_1"):
     return handler
 
 
-async def _source(world):  # noqa: F811
+@pytest.fixture
+def world(switch_world, monkeypatch):  # noqa: F811
+    """``credential_provider`` imports the cache late, so it needs the swap too, as in production."""
+    monkeypatch.setattr("app.services.token_cache.token_cache", switch_world[1])
+    return switch_world
+
+
+async def _source(world):
     await _tagged_source(
         world,
         ACCOUNT,
@@ -81,7 +90,7 @@ def _has_quota(result: list[dict]) -> bool:
 
 
 @pytest.mark.asyncio
-async def test_another_member_behind_the_cookie_drops_the_tag(world, caplog):  # noqa: F811
+async def test_another_member_behind_the_cookie_drops_the_tag(world, caplog):
     engine, cache = world
     await _source(world)
     caplog.set_level(logging.DEBUG)
@@ -101,7 +110,7 @@ async def test_another_member_behind_the_cookie_drops_the_tag(world, caplog):  #
 
 
 @pytest.mark.asyncio
-async def test_the_same_member_in_another_workspace_keeps_the_tag(world):  # noqa: F811
+async def test_the_same_member_in_another_workspace_keeps_the_tag(world):
     engine, _ = world
     await _source(world)
     await _poll(ACCOUNT, _console({"wrk_1": MEMBER_A}), "opencode")
@@ -115,7 +124,7 @@ async def test_the_same_member_in_another_workspace_keeps_the_tag(world):  # noq
 
 
 @pytest.mark.asyncio
-async def test_workspaces_naming_different_members_set_no_subject(world):  # noqa: F811
+async def test_workspaces_naming_different_members_set_no_subject(world):
     engine, _ = world
     await _source(world)
 
@@ -137,7 +146,7 @@ async def test_workspaces_naming_different_members_set_no_subject(world):  # noq
         {"wrk_1": MEMBER_B, "wrk_2": 500},
     ],
 )
-async def test_a_failing_member_lookup_keeps_the_cards_and_the_tag(world, members):  # noqa: F811
+async def test_a_failing_member_lookup_keeps_the_cards_and_the_tag(world, members):
     engine, _ = world
     await _source(world)
     await _poll(ACCOUNT, _console({"wrk_1": MEMBER_A}), "opencode")
@@ -150,23 +159,37 @@ async def test_a_failing_member_lookup_keeps_the_cards_and_the_tag(world, member
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("input_source", "expected"), [("config", None), ("sidecar", MEMBER_A)])
-async def test_only_a_sidecar_cookie_records_a_subject(monkeypatch, input_source, expected):
+@pytest.mark.parametrize(
+    ("metadata", "input_source", "subject"),
+    [
+        ({"sidecar_id": SIDECAR, "credential_origin": ORIGIN}, "sidecar", MEMBER_A),
+        ({"source_type": "config"}, "config", None),
+    ],
+)
+async def test_only_a_sidecar_cookie_records_a_subject(world, metadata, input_source, subject):
     """A cookie pasted in Settings must not be read as the sidecar source's member."""
     from app.services.collectors.opencode import OpenCodeCollector
 
-    collector = OpenCodeCollector(account_id="default")
-
-    async def headers():
-        return {"Cookie": "auth=fake"}, input_source
-
-    monkeypatch.setattr(collector, "console_session_headers", headers)
+    _, cache = world
+    await cache.store(
+        "opencode",
+        {"cookie_session": "fake-auth", "console_session": "fake-console"},
+        account_id=ACCOUNT,
+        source_id="source-1",
+        source=metadata.get("sidecar_id", "config"),
+        source_metadata=metadata,
+    )
+    collector = OpenCodeCollector(account_id=ACCOUNT)
+    collector.credential_account_id = ACCOUNT
     transport = httpx.MockTransport(_console({"wrk_1": MEMBER_A}))
-    async with httpx.AsyncClient(transport=transport) as client:
-        assert await collector._get_opencode_web(client)
+    async with (
+        cache.using_source("opencode", ACCOUNT, "source-1"),
+        httpx.AsyncClient(transport=transport) as client,
+    ):
+        cards = await collector._get_opencode_web(client)
 
-    assert collector.verified_subject == expected
-    assert collector._last_error_reason == "unknown"
+    assert {card["input_source"] for card in cards} == {input_source}
+    assert collector.verified_subject == subject
 
 
 @pytest.mark.asyncio
