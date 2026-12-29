@@ -21,6 +21,25 @@ from typing import Any
 from scripts.sidecar_pkg.offline_queue import _sidecar_attr
 from scripts.sidecar_pkg.opencode_credentials import key_binding as opencode_key_binding
 
+# Names other modules read.
+__all__ = [
+    "_CANONICAL_MAP_LOADERS",
+    "__extract_provider_id",
+    "_build_canonical_hints_for_provider",
+    "_directory_identity",
+    "_extract_directory_events",
+    "_extract_events_for_provider",
+    "_make_account_extractor",
+    "_make_account_extractor_antigravity",
+    "_make_account_extractor_hermes",
+    "_make_account_extractor_minimax_code",
+    "_make_account_extractor_opencode",
+    "_opencode_account_email",
+    "_opencode_account_json_paths",
+    "_opencode_local_key_binding",
+    "_route_side_calls",
+]
+
 
 def _extract_events_for_provider(
     provider_id: str,

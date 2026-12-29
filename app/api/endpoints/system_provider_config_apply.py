@@ -503,6 +503,4 @@ async def _apply_provider_config_update(  # noqa: PLR0915 — known-debt: per-fi
 apply_provider_config_update = _apply_provider_config_update
 drop_pasted_key_from_cache = _drop_pasted_key_from_cache
 row_exists = _row_exists
-store_manual_config_cache = _store_manual_config_cache
-touch_manual_config_source = _touch_manual_config_source
 update_credential_source_preferences = _update_credential_source_preferences

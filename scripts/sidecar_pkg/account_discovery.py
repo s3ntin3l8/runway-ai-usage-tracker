@@ -21,6 +21,40 @@ from typing import Any
 
 from scripts.sidecar_pkg.offline_queue import _facade, _sidecar_attr
 
+# Names other modules read.
+__all__ = [
+    "_ACCOUNT_IDENTITIES",
+    "_AG_PRE_EXPIRY_WARNING_SECONDS",
+    "_CREDENTIAL_CACHE",
+    "_CREDENTIAL_DISCOVERY_STATE",
+    "_EVENT_IDENTITY_PROVIDER",
+    "_EVENT_PROVIDERS",
+    "_EVENT_WATERMARK_ALIASES",
+    "_GLOBAL_RESET_ANCHORS",
+    "_IDENTITY_REPORT",
+    "_LEGACY_EVENT_ACCOUNT_DISCOVERY",
+    "_MINIMAX_CODE_STORES_READ",
+    "_PASS_THROUGH_EVENT_PROVIDERS",
+    "_PASS_THROUGH_PROVIDER_PREFIX",
+    "_SESSION_NAME_COLLECTORS",
+    "_ag_account_email",
+    "_claude_login_paths",
+    "_codex_account_email",
+    "_codex_login_paths",
+    "_collect_minimax_code_session_names",
+    "_collect_opencode_session_names",
+    "_collect_session_names_for_provider",
+    "_decode_id_token_email",
+    "_discover_antigravity_db_paths",
+    "_gemini_account_email",
+    "_get_credential_cache",
+    "_is_pass_through_provider",
+    "_minimax_code_login_paths",
+    "discover_anthropic_email",
+    "discover_anthropic_oauth_email",
+    "get_windows_credential",
+]
+
 
 def _claude_login_paths() -> list[Path]:
     """Every Claude Code credentials file the sidecar pushes, evaluated on each keep-alive tick.

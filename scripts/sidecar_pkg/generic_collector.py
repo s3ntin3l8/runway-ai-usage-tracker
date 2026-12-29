@@ -23,6 +23,26 @@ from scripts.sidecar_pkg.local_paths import split_dirs
 from scripts.sidecar_pkg.offline_queue import _FacadeAttr, _sidecar_attr
 from scripts.sidecar_pkg.opencode_credentials import load_auth_view
 
+# Names other modules read.
+__all__ = [
+    "GenericCollector",
+    "_SERVER_IDENTITY_PROVIDERS",
+    "_discover_anthropic_log_paths",
+    "_discover_codex_log_paths",
+    "_discover_gemini_log_paths",
+    "_discover_grok_updates_paths",
+    "_discover_hermes_db_paths",
+    "_discover_minimax_code_db_paths",
+    "_discover_opencode_db_path",
+    "_file_rule_paths_with_opencode_v2",
+    "_grok_account_identity",
+    "_grok_auth_scope_entry",
+    "_hermes_account_identity",
+    "_minimax_code_account_identity",
+    "_reset_minimax_cursor_state",
+    "custom_login_dirs",
+]
+
 os = _FacadeAttr("os")
 platform = _FacadeAttr("platform")
 

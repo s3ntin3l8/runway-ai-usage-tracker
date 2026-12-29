@@ -2,6 +2,13 @@
 
 from string import Template
 
+# Names other modules read.
+__all__ = [
+    "_CSS",
+    "_HTML",
+    "_PAIR_HTML",
+]
+
 # ---------------------------------------------------------------------------
 # HTML — self-contained, no external CDN, matches Runway dark aesthetic
 # ---------------------------------------------------------------------------

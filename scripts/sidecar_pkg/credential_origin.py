@@ -20,6 +20,27 @@ from typing import Any
 from scripts.sidecar_pkg.expiry import expiry_seconds
 from scripts.sidecar_pkg.offline_queue import _sidecar_attr
 
+# Names other modules read.
+__all__ = [
+    "_FINGERPRINT_KEY_FIELDS",
+    "_KEYLESS_FILES_LOGGED",
+    "_STABLE_SUBJECT_FIELDS",
+    "_expiry_seconds",
+    "_is_expiry_key",
+    "_key_glob",
+    "_log_keyless_file_once",
+    "_record_expiry",
+    "_strip_jsonc",
+    "credential_origin_for_provider",
+    "expand_file_rule_paths",
+    "expiry_seconds",
+    "fingerprinted_credential_origin",
+    "has_unexpired_token",
+    "parse_simple_yaml",
+    "read_kimi_cli_device_id",
+    "resolve_paths",
+]
+
 
 def resolve_paths(path_str: str) -> list[Path]:
     """Like ``resolve_path``, but ``{{ENV_DIRS:VAR}}`` fans out to one path per
