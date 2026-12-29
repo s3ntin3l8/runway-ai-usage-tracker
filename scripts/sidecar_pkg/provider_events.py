@@ -248,6 +248,9 @@ def _extract_directory_events(
     failures = 0
     manifest_complete = True
     seen: dict[tuple[str, str], int] = {}
+    if not claude:
+        # Outside the loop: entries must expire while no root is visible.
+        watermark.prune_unread(provider_id, bootstrap_days)
     for root in roots:
         logs = root / ("projects" if claude else "sessions")
         if not logs.is_dir():

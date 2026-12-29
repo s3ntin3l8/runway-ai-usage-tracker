@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import builtins
 import json
 import logging
@@ -210,6 +211,46 @@ def test_a_remembered_file_stays_with_its_account(host: Host) -> None:
     assert "unread_files" not in host.state()
 
 
+@pytest.mark.parametrize("unlocked_after_switch", [False, True])
+def test_a_switch_before_any_push_leaves_nothing_with_the_old_account(
+    host: Host, unlocked_after_switch: bool
+) -> None:
+    host.account = "a@example.com"
+    a = host.write("a", timedelta(minutes=30))
+    host.locked.add(a)
+    assert host.run() == []
+
+    host.account = "b@example.com"
+    if unlocked_after_switch:
+        assert host.run() == []
+    host.locked.clear()
+    assert host.run() == ["a"]
+    assert host.accounts[-1] == "b@example.com"
+    assert "unread_files" not in host.state()
+
+    host.account = "a@example.com"
+    assert host.run() == []
+
+
+def _codex_login(root: Path, email: str) -> None:
+    claims = base64.urlsafe_b64encode(json.dumps({"email": email}).encode()).decode()
+    (root / "auth.json").write_text(json.dumps({"tokens": {"id_token": f"x.{claims}.x"}}))
+
+
+def test_codex_positions_expire_while_no_root_is_visible(monkeypatch, tmp_path) -> None:
+    host = Host(monkeypatch, tmp_path, "chatgpt")
+    monkeypatch.setattr(sidecar, "custom_login_dirs", lambda env: [tmp_path / "away"])
+    old = (datetime.now(UTC) - timedelta(days=365)).isoformat()
+    state = sidecar.get_sidecar_dir() / "event-watermark.json"
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(
+        json.dumps({"unread_files": {"chatgpt|default": {str(tmp_path / "a"): [[old, None]]}}})
+    )
+
+    assert host.run() == []
+    assert "unread_files" not in host.state()
+
+
 def test_codex_directories_read_their_own_remembered_files(monkeypatch, tmp_path) -> None:
     host = Host(monkeypatch, tmp_path, "chatgpt")
     custom = tmp_path / "work"
@@ -219,13 +260,16 @@ def test_codex_directories_read_their_own_remembered_files(monkeypatch, tmp_path
         (sessions / f"{name}.jsonl").write_text(
             host.turn(name, datetime.now(UTC) - timedelta(minutes=age))
         )
+        _codex_login(root, f"{name}@example.com")
     a = (custom / "sessions" / "a.jsonl").resolve()
     monkeypatch.setattr(sidecar, "custom_login_dirs", lambda env: [custom])
     host.locked.add(a)
 
     assert host.run() == ["b"]
+    assert list(host.state()["unread_files"]) == ["chatgpt|a@example.com"]
     host.locked.clear()
     assert host.run() == ["a"]
+    assert host.accounts[-1] == "a@example.com"
     assert "unread_files" not in host.state()
 
 

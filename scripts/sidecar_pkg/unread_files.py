@@ -3,7 +3,8 @@
 The timestamp watermark moves on with the files that could be read, so each
 unreadable file keeps its own position (#1912). An entry holds ``[since, until]``
 ranges; ``until`` is ``None`` until the CLI login changes, after which later
-turns of that file belong to the other account.
+turns of that file belong to the other account. An account that never pushed
+anything hands its open ranges to the new one instead.
 """
 
 import logging
@@ -155,6 +156,22 @@ class UnreadFiles:
                     entry[1] = until.isoformat()
                     changed = True
         return changed
+
+    def hand_over(self, old_key: str, new_key: str, directory: str | None) -> None:
+        """Move the open ranges behind ``old_key`` to the account that replaced it."""
+        files = self.data.get(old_key, {})
+        for path in list(files):
+            if directory and not Path(path).is_relative_to(directory):
+                continue
+            moved = [entry for entry in files[path] if entry[1] is None]
+            if not moved:
+                continue
+            files[path] = [entry for entry in files[path] if entry[1] is not None]
+            if not files[path]:
+                del files[path]
+            self.data.setdefault(new_key, {}).setdefault(path, []).extend(moved)
+        if not files:
+            self.data.pop(old_key, None)
 
     @property
     def pending(self) -> bool:

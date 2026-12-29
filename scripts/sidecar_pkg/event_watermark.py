@@ -181,22 +181,38 @@ class EventWatermark:
         When it changes from one account to another, the new account's watermark
         moves up to the previous one's: what is older was made under that login.
         What is newer was never pushed, so it goes to the new account instead
-        of being lost. ``default`` is not a login and leaves the record alone.
+        of being lost. Without a previous watermark nothing was pushed, so the
+        old account's unread files go to the new one too. ``default`` is not a
+        login and leaves the record alone.
         """
         account = canonical_account_id(account_id)
         previous = self._logins.get(slot)
         if account == "default" or previous == account:
             return
         self._logins[slot] = account
-        if previous and (boundary := self.last_pushed(provider_id, previous)):
-            self.advance(provider_id, account, boundary, persist=False)
+        if previous:
+            old_key = _key(provider_id, previous)
             directory = slot.partition("|path:")[2] or None
-            self._unread.close(_key(provider_id, previous), boundary, directory)
+            if boundary := self.last_pushed(provider_id, previous):
+                self.advance(provider_id, account, boundary, persist=False)
+                self._unread.close(old_key, boundary, directory)
+            else:
+                self._unread.hand_over(old_key, _key(provider_id, account), directory)
         # Saved at once: a failed push must not make the next cycle forget the switch.
         # Not while a server change waits for its first push: saving would drop the
         # old server's positions, and the next cycle detects the switch again.
         if not self._server_changed:
             self._save()
+
+    def prune_unread(self, provider_id: str, bootstrap_days: int) -> datetime:
+        """Drop deleted and expired unread files; returns the bootstrap window's start.
+
+        Saved by the next :meth:`commit`.
+        """
+        window_start = datetime.now(UTC) - timedelta(days=bootstrap_days)
+        if self._unread.prune(provider_id, window_start):
+            self._dirty = True
+        return window_start
 
     def begin_read(
         self,
@@ -207,9 +223,7 @@ class EventWatermark:
         bootstrap_days: int,
     ) -> FileReads:
         """The files of one parser run; hand the result to :meth:`finish_read`."""
-        window_start = datetime.now(UTC) - timedelta(days=bootstrap_days)
-        if self._unread.prune(provider_id, window_start):
-            self._dirty = True
+        window_start = self.prune_unread(provider_id, bootstrap_days)
         return self._unread.begin(_key(provider_id, account_id), paths, max(since, window_start))
 
     def finish_read(self, reads: FileReads) -> None:

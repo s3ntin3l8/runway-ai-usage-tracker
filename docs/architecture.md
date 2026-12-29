@@ -257,7 +257,8 @@ kept in `unread_files` in `event-watermark.json` with the position it still has 
 be read from, per account, while the watermark moves on with the other files. The
 entry is dropped once the server accepted a push after the file was read, when the
 file is deleted, or a week after its position left the bootstrap window. After a
-login switch the old account's entry ends at its watermark.
+login switch the old account's entry ends at its watermark; an old account that
+never pushed anything hands its entry to the new one.
 
 **Account-switch detection.** Collectors whose provider reports the account's
 email (Claude via `/api/account`, ChatGPT via the usage endpoint, Ollama via the
