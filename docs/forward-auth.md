@@ -143,7 +143,7 @@ If `is_authenticated` is `false`:
 - If `auth_methods` lacks `forward_auth`, forward-auth is not in effect: see [above](#when-identity-headers-are-honoured).
 - Confirm `TRUSTED_PROXY_IPS` matches the actual source IP Runway sees for proxied requests (log it if unsure — a Docker network IP, not the proxy's public IP).
 - With `FORWARD_AUTH_JWT_SECRET` set, look for `Forward-auth token refused: <reason>` in the server log. `no token in the request` means the proxy does not forward `X-authentik-jwt`.
-- Confirm the outpost's `authResponseHeaders` (or nginx/Caddy equivalent) actually forwards the three headers — inspect them with `curl -v` against the outpost directly, or temporarily log request headers server-side.
+- Confirm the outpost's `authResponseHeaders` (or nginx/Caddy equivalent) actually forwards the identity headers (the three plain ones, or `X-authentik-jwt` when the token check is on) — inspect them with `curl -v` against the outpost directly, or temporarily log request headers server-side.
 - If `FORWARD_AUTH_ALLOWED_GROUPS`/`_USERS` is set, confirm your Authentik group name matches exactly (case-sensitive, split on `,` or `|`/whitespace).
 
 ## 5. Production hardening: split the Traefik router
