@@ -624,3 +624,56 @@ Exposure was re-checked rather than carried over: the Dockerfile still runs as
 `LANG=C.UTF-8`; `app/` imports neither `gzip` nor `ctypes`, defines no FTS5
 table and calls no `strfmon`; the `runway` compose service has no privileged
 mode, added capability or Docker socket.
+
+#### Renewed 2026-12-29 for the 2027-01-27 horizon
+
+All 130 entries were re-reviewed and moved to one new horizon,
+`2027-01-27T12:00:00Z`, with `reviewed_at` `2026-12-29T04:40:48Z`; the seven-day
+tripwire for the 2027-01-15 horizon was due on 2027-01-08. No entry was added or
+dropped.
+
+The review used the release audit of the `edge` index published from `030279b1`
+(CI run 52448025073):
+
+| Reference | Digest |
+| --- | --- |
+| Published index (`edge`) | `sha256:42d7d3bd8ca1632942b86ecc2bcbb5f47dd6c830c171fadec54e0cb05a688612` |
+| linux/amd64 manifest | `sha256:39c099bd3d964ad188338d01da277356ec445a4dd76e3a2399a60bebd6ac5c0f` |
+| linux/arm64 manifest | `sha256:11afbb81186f5f040a0b40eaba0e7347a14984519f7f67cbc612813c77c3b558` |
+
+| | amd64 | arm64 |
+| --- | --- | --- |
+| passed | true | true |
+| blocked | 0 | 0 |
+| expired exceptions | 0 | 0 |
+| Critical | 2 | 2 |
+| High | 65 | 65 |
+| Medium | 98 | 98 |
+| Low | 13 | 13 |
+| Negligible | 55 | 55 |
+
+Scanned at `2026-12-29T04:29:29Z` against the database built
+`2026-12-28T06:27:11Z`. Each architecture's 65 entries match exactly its 65 High
+findings, the candidate-only ones included. The two Critical findings are
+CVE-2026-151128 and CVE-2026-151129 (`perl-base`, `not-fixed`), which have no
+entry; the policy records them without blocking.
+
+The fixture still holds the 2026-12-16 scan, and
+`CANDIDATE_POINT_RELEASE_EXCEPTIONS` is unchanged. Recording any later audit that
+holds the candidate tuples would also record the two perl findings, and the
+document check requires an entry for each recorded finding. Adding exceptions or
+relaxing that check was outside this renewal.
+
+Fix status: the Debian tracker, read on 2026-12-29, lists no fixed trixie version
+for any advisory, and `apt list --upgradable` in the `edge` image was empty.
+
+Exposure was re-checked rather than carried over, in `app/` and by running the
+`edge` image (amd64). `app/` creates no virtual table, runs no `MATCH` query and
+opens only its own database, and Python's `sqlite3` exposes no changeset call.
+`app/` starts no Perl, `infocmp`, ACL, `mount` or `nsenter` process, and uses no
+C message-catalog or locale API. Python's `ssl` has no verify callback and
+`app/` changes no verification mode. The image has no `sqlite3` shell, no locale
+beyond `C`, `C.utf8` and `POSIX`, no setuid or setgid file and none of the
+excepted Perl modules; it runs as UID 1000, and importing the server loads no
+`libstdc++`. The `runway` compose service has no privileged mode, added
+capability or Docker socket.
