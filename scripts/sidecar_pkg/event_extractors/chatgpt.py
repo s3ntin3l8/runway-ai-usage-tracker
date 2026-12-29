@@ -28,6 +28,7 @@ if str(_REPO_ROOT) not in sys.path:
 from app.core.source_apps import CODEX  # noqa: E402
 from app.models.schemas import UsageEventPush  # noqa: E402
 from scripts.sidecar_pkg import session_names  # noqa: E402
+from scripts.sidecar_pkg.unread_files import FileReads  # noqa: E402
 
 logger = logging.getLogger("runway.sidecar.chatgpt")
 
@@ -80,6 +81,7 @@ def parse_chatgpt_events(
     jsonl_paths: list[Path],
     account_id: str,
     since: datetime,
+    reads: FileReads | None = None,
 ) -> list[UsageEventPush]:
     """Extract UsageEventPush records from Codex JSONL session files.
 
@@ -89,11 +91,13 @@ def parse_chatgpt_events(
     writes a record again unchanged, so one whose cumulative total_token_usage
     equals the previous record's in the same file is skipped.
 
-    Filters to events with ts > since. Deduplicates by (file_stem, line_number)
+    Filters to events with ts > since, or still owed from a file in ``reads``,
+    which also collects the files that could not be read. Deduplicates by (file_stem, line_number)
     because Codex doesn't emit a stable per-message ID.
     """
     events: list[UsageEventPush] = []
     seen: set[str] = set()
+    reads = reads or FileReads()
 
     for fp in jsonl_paths:
         skipped = 0
@@ -190,7 +194,7 @@ def parse_chatgpt_events(
                         previous_total = total_usage
                         if repeated:
                             continue
-                        if ts <= since:
+                        if ts <= since and not reads.covers(fp, ts):
                             continue
 
                         # Use last_token_usage for per-turn deltas (not cumulative totals).
@@ -250,8 +254,8 @@ def parse_chatgpt_events(
                         seen.add(event_id)
                     except Exception:
                         skipped += complete
-        except Exception:
-            pass
+        except Exception as e:
+            reads.failed(fp, e, logger)
         if skipped:
             logger.warning("Skipped %d unreadable record(s) in %s", skipped, fp.name)
 
