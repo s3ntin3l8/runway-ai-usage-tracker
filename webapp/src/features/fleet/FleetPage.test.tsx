@@ -661,8 +661,12 @@ describe('Fleet login directories', () => {
   it('saves directory lists and clears only Fleet additions', async () => {
     renderWithProviders(<FleetPage />, { route: '/fleet?settings=laptop' });
     const dialog = await screen.findByRole('dialog');
-    await userEvent.type(within(dialog).getByLabelText('Claude Code directories'), '~/work\n~/personal');
-    await userEvent.type(within(dialog).getByLabelText('Codex directories'), '~/codex');
+    // Pasted, not typed: a re-render per key ran past the deadline on a loaded
+    // machine, and only the finished lists are under test.
+    await userEvent.click(within(dialog).getByLabelText('Claude Code directories'));
+    await userEvent.paste('~/work\n~/personal');
+    await userEvent.click(within(dialog).getByLabelText('Codex directories'));
+    await userEvent.paste('~/codex');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save directories' }));
     await waitFor(() => expect(api.setSidecarSettings).toHaveBeenCalledWith('laptop', { claude_config_dirs: ['~/work', '~/personal'], codex_home: ['~/codex'] }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Clear Fleet additions' }));

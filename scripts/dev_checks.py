@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -187,6 +187,53 @@ def npm_command() -> list[str]:
             "Cannot locate npm-cli.js beside npm.cmd; use a standard Node.js install"
         )
     return [npm]
+
+
+#: The most Vitest workers ``web-test`` starts on its own. Vitest's default is one
+#: per core minus one. With other work on the host (often other agents' gates)
+#: those 27 workers on 28 cores starve each other until tests pass their 5 s
+#: deadline.
+#:
+#: Full suite (2043 tests), 28 cores. The load is 48 busy loops in 6 systemd
+#: scopes beside the session's own, one cgroup per "agent" as on a real host, on
+#: top of other sessions' work:
+#:
+#:   workers  load (1 min)  duration            timeouts
+#:        27        31-95   67s, 75s            20, 18
+#:         4        65-25   141s, 176s          0, 1
+#:         4        39-55   180s, 157s          0, 0  (after the fix below)
+#:
+#: The one timeout at 4, and one in an earlier run, were tests that typed long
+#: values key by key; they paste them now. Without the added load (1 min 10-15)
+#: 4, 8, 14 and 27 workers all took 16-18s with no timeouts.
+#:
+#: The limit is not a guarantee, and costs speed under load (about 2x above).
+#: One busy loop per core never caused a timeout at any count. With 112 loops in
+#: the session's own cgroup, where fewer workers also means a smaller CPU share,
+#: 27 workers gave 17 and 13 timeouts and 4 workers gave 1, 2 and 16.
+#: CI runs ``npm test`` directly and is not affected.
+WEB_TEST_MAX_WORKERS = 4
+
+
+def available_cores() -> int:
+    """The cores this process may run on."""
+    if hasattr(os, "sched_getaffinity"):
+        return len(os.sched_getaffinity(0))
+    return os.cpu_count() or 1
+
+
+def web_test_worker_args(cores: int, env: Mapping[str, str], extra: list[str]) -> list[str]:
+    """The Vitest arguments that bound ``web-test``'s worker count.
+
+    Empty when the caller chose a count, with ``VITEST_MAX_WORKERS`` or a
+    ``--maxWorkers`` argument. A small machine keeps Vitest's default of one
+    worker per core minus one.
+    """
+    if env.get("VITEST_MAX_WORKERS"):
+        return []
+    if any(arg.startswith(("--maxWorkers", "--max-workers")) for arg in extra):
+        return []
+    return [f"--maxWorkers={max(1, min(WEB_TEST_MAX_WORKERS, cores - 1))}"]
 
 
 def execute(
@@ -559,7 +606,8 @@ def check(
             write_weights(target, durations)
             print(f"Wrote {len(durations)} module durations to {target}")
     elif task == "web-test":
-        execute([*npm_command(), "--prefix", "webapp", "test", *(["--", *extra] if extra else [])])
+        args = [*web_test_worker_args(available_cores(), os.environ, extra), *extra]
+        execute([*npm_command(), "--prefix", "webapp", "test", *(["--", *args] if args else [])])
     elif task == "web-lint":
         # The frontend's lint. The shared CI workflow runs it inside the
         # required `test-frontend / lint-and-test` job, so a lint error blocks
@@ -572,7 +620,7 @@ def check(
     elif task == "gate":
         # Only the pytest step runs the suite, so only it is told how many
         # workers to use. `lint` runs ruff and mypy; `web-lint` runs eslint;
-        # `web-test` runs vitest, which has its own pool knob.
+        # `web-test` runs vitest, and bounds its own workers.
         check("lint", [])
         check("test", [], jobs=jobs)
         check("web-lint", [])
