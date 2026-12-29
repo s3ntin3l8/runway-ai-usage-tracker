@@ -96,9 +96,9 @@ def dacl_sddl(path: Path) -> str | None:
     """The file's access list in SDDL form (Windows only; the tests compare these)."""
     if sys.platform != "win32":
         return None
-    import ctypes  # pragma: no cover - Windows
-    from ctypes import wintypes  # pragma: no cover - Windows
+    import ctypes.wintypes  # pragma: no cover - Windows
 
+    wintypes = ctypes.wintypes  # pragma: no cover - Windows
     descriptor = _read_descriptor(path)  # pragma: no cover - Windows
     if descriptor is None:  # pragma: no cover - Windows
         return None
