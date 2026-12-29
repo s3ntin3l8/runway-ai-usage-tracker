@@ -6,8 +6,8 @@ Credit balance and on-demand usage of the consumer Grok subscription through xAI
 
 ## At a glance
 
-- **Strategy:** `api` only (OAuth bearer against the CLI chat proxy).
-- **Cards:** one credits card, `weekly` or `monthly` according to the billing response's `currentPeriod.type` (anything unrecognised is `monthly`), plus an optional USD on-demand card when `onDemandCap` is non-zero. The tier badge comes from a best-effort `/v1/settings` call.
+- **Strategy:** `api` only (OAuth bearer). The token's `iss` claim picks the backend: the CLI chat proxy, or Cursor's dashboard service for a [unified login](#unified-login-grok-build-2x).
+- **Cards:** one credits card, `weekly` or `monthly` according to the billing response's `currentPeriod.type` (anything unrecognised is `monthly`), plus an optional USD on-demand card when `onDemandCap` is non-zero. The tier badge comes from a best-effort `/v1/settings` call. A unified login gives the credits card only.
 - **Labels:** `data_source: api`; `input_source` is `sidecar`, `config` (pasted bearer) or `server` (environment variable). See [Card provenance labels](../collection_logic.md#card-provenance-labels).
 
 ## Credentials
@@ -18,12 +18,32 @@ The collector needs an access bearer (`xai_access`). A refresh token (`xai_refre
 |---|---|---|---|
 | OpenCode | `auth.json`, `xai.access` and `xai.refresh` | sidecar | On OpenCode v2 the same fields come from the `credential` table in `opencode.db` ([opencode.md](opencode.md)). |
 | Grok CLI | `~/.grok/auth.json` or `$GROK_HOME/auth.json`, an xAI OIDC scope entry: `key` is the access token, `refresh_token` the refresh token | sidecar | Account identity is the entry's email, then its user id; otherwise tag it in the usual flow. |
+| Grok CLI, unified | the same file, entry `cursor::session`: `key` is the access token | sidecar | Preferred over the xAI entry while it is valid. See [Unified login](#unified-login-grok-build-2x). |
 | Environment | `GROK_OAUTH_TOKEN` | sidecar or server | Access token only, no refresh. |
 | Settings paste | Providers, xAI | server | Stored as `provider_configs.api_key` and mirrored into the token cache's `xai_access`. |
 
 **Origins and tags.** Sidecar sources get key-scoped origins. Because xAI issues a new refresh token on every refresh and the access JWT lasts about six hours, the fingerprint is taken from a stable claim of the access JWT, not from either token. Details: [Credential origins and operator tags](../architecture.md#credential-origins-and-operator-tags).
 
 **Who refreshes.** xAI rotates its refresh token, so the server never refreshes a login a sidecar pushed; that would sign the CLI out. The login renews when the CLI next runs, or automatically when the sidecar runs with `--keep-alive`, which refreshes shortly before expiry and writes the result back to the CLI's own file (or the OpenCode v2 database). It renews the Grok CLI's file under Grok's `auth.json.lock`, so the two never spend one refresh token at once, and keeps the new login in a recovery file until it is written ([details](../sidecar.md#keep-alive-for-antigravity-claude-code-codex-minimax-code-and-xai-opt-in)). Logins configured on the server (Settings paste, environment) are refreshed by the server when a refresh token is present. See [Who refreshes an OAuth login](../architecture.md#who-refreshes-an-oauth-login) and [keep-alive](../sidecar.md#keep-alive-for-antigravity-claude-code-codex-minimax-code-and-xai-opt-in).
+
+## Unified login (Grok Build 2.x)
+
+Grok Build 2.x needs a unified plan and signs in through Cursor. `auth.json` then holds `cursor::session`, next to or instead of the xAI entry.
+
+- **Selection:** the sidecar uses `cursor::session` when it has a `key` and is not expired (the JWT `exp`, else `expires_at`), otherwise the xAI entry. The credential card and the usage events use the same choice. An expired unified login with no xAI entry is still sent, so the card can report that the sign-in expired.
+- **What leaves the machine:** the access token only, never its `refresh_token`.
+- **Account:** the entry's `email` is normally `null`, and its `user_id` is never used as an account. The sidecar sends the login without an account; the server asks `GetMe` for the email (only that field is read), as it does for other [identity-pending logins](../architecture.md#credential-origins-and-operator-tags). The same email as an xAI login gives one account and one card.
+- **Origin:** `file:<path>#<fingerprint of the user>`, apart from the xAI entry's `path:<path>#…`, so a tag on one never carries over to the other, and a new user is verified again rather than inheriting the old account.
+- **Usage events:** they carry that origin. Until the account is known they are held under "Unassigned usage"; the sidecar re-sends them once it receives the account.
+- **Never renewed by Runway:** neither `--keep-alive` nor the server touches it. An expired or refused login shows "run `grok login`".
+
+The same allowance is read from `https://api2.cursor.sh` (a constant; the file's `api_origin` is ignored). All calls are `POST` with body `{}`, `Authorization: Bearer <key>` and `Connect-Protocol-Version: 1`.
+
+| Endpoint (`/aiserver.v1.DashboardService/…`) | Purpose |
+|---|---|
+| `GetCurrentPeriodUsage` | `planUsage.totalPercentUsed` (absent in a valid period means 0) and `billingCycleEnd` (the reset), epoch milliseconds in strings |
+| `GetPlanInfo` | Plan name and `includedUsagePeriod`, best effort; without it a cycle of up to 8 days is `weekly`, else `monthly` |
+| `GetMe` | The account email, for identity verification only |
 
 ## Endpoints
 
@@ -59,6 +79,7 @@ To count these turns, Grok CLI would need to write `updates.jsonl` for TUI sessi
 | Symptom | Fix |
 |---|---|
 | "xAI session expired, re-login with the Grok or OpenCode CLI" | Token expired with no usable refresh token, or xAI rejected it. Log in again with the CLI. |
+| "xAI session expired, run `grok login`" | The unified login expired or was refused. |
 | "xAI token expired; it renews when the CLI next runs" | The CLI owns the login. Run the CLI, or start the sidecar with `--keep-alive`. |
 | "xAI quota response could not be parsed" | The billing payload changed shape; check the server log. |
 | Card stays stale after a timeout or network error | No error card is raised for those; the next cycle retries. |
@@ -71,9 +92,11 @@ To count these turns, Grok CLI would need to write `updates.jsonl` for TUI sessi
 | `app/services/collectors/xai.py` | Quota collector |
 | `scripts/sidecar.py` | Credential dispatch, identity selection, session discovery |
 | `scripts/sidecar_pkg/identity.py` | Origin fingerprinting (`jwt_stable_subject`) |
-| `scripts/sidecar_pkg/xai_renewer.py` | Keep-alive renewer |
+| `scripts/sidecar_pkg/xai_renewer.py` | Keep-alive renewer (xAI entries only) |
 | `scripts/sidecar_pkg/grok_lock.py` | Grok's `auth.json.lock` |
 | `scripts/sidecar_pkg/renewal_recovery.py` | Recovery file for a renewed login |
+| `scripts/sidecar_pkg/grok_login.py` | Which `auth.json` entry is used |
+| `app/services/collectors/xai_cursor.py` | Cursor calls for a unified login |
 | `scripts/sidecar_pkg/event_extractors/xai.py` | Completed-turn event extraction |
 | `scripts/sidecar_pkg/event_extractors/opencode.py` | OpenCode events retagged onto xAI |
 | `app/core/registry.json` (`providers.xai`) | Credential rules and UI help text |

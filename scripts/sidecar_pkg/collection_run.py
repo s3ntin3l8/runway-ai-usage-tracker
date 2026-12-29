@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from scripts.sidecar_pkg import transport as server_http
+from scripts.sidecar_pkg.grok_login import unresolved_unified_origin
 from scripts.sidecar_pkg.offline_queue import _FacadeAttr, _sidecar_attr
 from scripts.sidecar_pkg.provider_events import _directory_identity, _route_side_calls
 
@@ -588,6 +589,16 @@ def run_collection(config: dict[str, Any], providers: list[str] | None = None) -
                 event_hint = server_account_tag_hints.get(identity_provider_id, {}).get(
                     event_origin
                 )
+                # A unified Grok login names no account: its events follow the
+                # login's own origin, which the server's verification tags.
+                login_origin = unresolved_unified_origin() if provider_id == "xai" else None
+                if login_origin:
+                    login_hint = server_account_tag_hints.get(provider_id, {}).get(login_origin)
+                    if login_hint or not event_hint:
+                        event_origin, event_hint = login_origin, login_hint
+                    if login_hint:
+                        # A login switch: what the previous login made stays with it.
+                        _watermark.note_login(provider_id, provider_id, login_hint)
 
                 # PR #318 round-2 re-review (Hermes): the evidence gate below
                 # used a proxy (``scoped_accounts == [local or "default"]``
@@ -699,6 +710,10 @@ def run_collection(config: dict[str, Any], providers: list[str] | None = None) -
                     server_accounts_by_provider=server_accounts_by_provider,
                     account_source=identity_source,
                 )
+                if login_origin and event_origin == login_origin:
+                    for payload in all_events[pre_count:]:
+                        if payload.get("provider_id") == provider_id:
+                            payload["credential_origin"] = login_origin
                 error_count += extraction_failures or 0
                 if extraction_failures:
                     provider_cycle_complete = False

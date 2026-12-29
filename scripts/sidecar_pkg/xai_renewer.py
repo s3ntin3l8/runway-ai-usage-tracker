@@ -97,9 +97,9 @@ class Login:
 
 
 def grok_scope_entry(data: Any) -> dict[str, Any] | None:
-    """Select the Grok OAuth scope entry — the one source of truth for the sidecar's
-    credential card, its usage events *and* this renewer, so we renew the token that
-    is actually pushed."""
+    """Select the xAI OAuth scope entry. ``grok_login`` builds the card and the event
+    identity on it, and this renewer renews it. A unified ``cursor::session`` entry is
+    never selected here, so it is never renewed or changed."""
     if not isinstance(data, dict):
         return None
     entries = [

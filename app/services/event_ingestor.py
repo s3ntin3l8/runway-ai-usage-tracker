@@ -115,11 +115,27 @@ def _is_login_switch(existing: UsageEvent, incoming: UsageEvent) -> bool:
     """Both accounts were read from the host's own login, so neither corrects the other.
 
     An operator tag, and ``default`` becoming a real identity, still move the row.
+    A unified Grok login is a login of its own even though a tag names it: its
+    replay must not take over what the host's earlier login made.
     """
+    if existing.attribution_source != "local" or "default" in (
+        existing.account_id,
+        incoming.account_id,
+    ):
+        return False
+    if incoming.attribution_source == "local":
+        return True
+    origin = incoming.credential_origin or ""
     return (
-        existing.attribution_source == incoming.attribution_source == "local"
-        and "default" not in (existing.account_id, incoming.account_id)
+        incoming.provider_id == "xai"
+        and origin.startswith("file:")
+        and existing.credential_origin != origin
     )
+
+
+def _is_unified_grok(push: UsageEventPush) -> bool:
+    """An event of a unified Grok login, whose origin alone carries the ``file:`` scheme."""
+    return push.provider_id == "xai" and (push.credential_origin or "").startswith("file:")
 
 
 def _is_hermes_event(push: UsageEventPush) -> bool:
@@ -178,6 +194,10 @@ class EventIngestor:
         )
         if mapped_tag is not None and not parked.is_parked(mapped_tag):
             return mapped_tag.account_id, "tag"
+        # A unified Grok login (``file:`` origin) waits for its own verification:
+        # another login on the host does not answer for it.
+        if _is_unified_grok(push):
+            return None
         native = self._native_identity_account(push.provider_id, sidecar_id, parked, cache)
         if native:
             return native, "local"
@@ -490,6 +510,10 @@ class EventIngestor:
                             result.events_duplicate += 1
                             continue
                         account_id = existing.account_id
+                elif _is_unified_grok(push):
+                    # The sidecar's hint resolved it: drop the copy that was held
+                    # while the login was still being verified.
+                    self._drop_pending_copies(push)
 
                 if push.kind == "error":
                     ev = UsageEvent(

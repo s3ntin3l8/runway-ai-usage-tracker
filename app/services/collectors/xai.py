@@ -43,6 +43,8 @@ from typing import Any
 import httpx
 
 from app.core.utils import PaceCalculator, error_card, http_request_with_retry, scrub_log
+from app.services.account_identity import EMAIL_RE, canonical_account_id
+from app.services.collectors import xai_cursor
 from app.services.collectors.base import BaseCollector
 from app.services.token_cache import token_cache
 
@@ -110,6 +112,14 @@ class XaiCollector(BaseCollector):
         if not access:
             return []
         access = access.strip() if isinstance(access, str) else access
+
+        # The issuer picks the backend, so a token only reaches the host that
+        # issued it. A Cursor login is never refreshed here.
+        if xai_cursor.is_cursor_token(access):
+            if self._is_expired(access):
+                self._last_error_reason = "cursor_login"
+                return []
+            return await self._get_cursor_usage(client, access)
 
         # Token-status gate: emit an empty list (no quota cards) when the
         # access JWT is expired; ``BaseCollector.collect`` then runs the
@@ -220,6 +230,67 @@ class XaiCollector(BaseCollector):
         if not cards:
             self._last_error_reason = "parse_error"
         return cards
+
+    async def _get_cursor_usage(
+        self, client: httpx.AsyncClient, access: str
+    ) -> list[dict[str, Any]]:
+        """A unified (Cursor-issued) login: the same allowance, read from Cursor."""
+        await self._resolve_pending_identity(client, access)
+        try:
+            resp = await xai_cursor.post(client, xai_cursor.USAGE_URL, access)
+        except Exception as exc:
+            logger.warning("Grok usage fetch failed: %s", type(exc).__name__)
+            return []
+        if resp.status_code in (401, 403):
+            await token_cache.observe_response(resp)
+            self._last_error_reason = "cursor_login"
+            return []
+        if resp.status_code != 200:
+            return []
+        try:
+            period = xai_cursor.parse_period(resp.json())
+        except ValueError:
+            period = None
+        if period is None:
+            self._last_error_reason = "parse_error"
+            return []
+        plan = await xai_cursor.fetch_plan(client, access)
+        self._plan_tier = plan[0]
+        return [
+            self._build_credits_card(
+                pct=period.pct,
+                used_label="Credits used",
+                window_type=plan[1] or period.window_type,
+                reset_at=period.end,
+                now_iso=datetime.now(UTC).isoformat(),
+            )
+        ]
+
+    async def _resolve_pending_identity(self, client: httpx.AsyncClient, access: str) -> None:
+        """Learn the account of a unified login a sidecar sent without one.
+
+        Only for the identity-verification run, pinned to a pending source bundle.
+        ``CollectorManager`` then binds the email to that exact source. Only the
+        email is read from the response; nothing else is kept or logged.
+        """
+        if self.account_id and self.account_id.lower() != "default":
+            return
+        meta = token_cache.current_source_metadata("xai", self.account_id or "default")
+        if not meta or meta.get("identity_pending") is not True:
+            return
+        try:
+            resp = await xai_cursor.post(client, xai_cursor.ME_URL, access)
+            if resp.status_code != 200:
+                await token_cache.observe_response(resp)
+                return
+            body = resp.json()
+        except Exception as exc:
+            logger.debug("Grok account lookup failed: %s", type(exc).__name__)
+            return
+        email = body.get("email") if isinstance(body, dict) else None
+        if isinstance(email, str) and EMAIL_RE.match(email.strip()):
+            self.account_id = canonical_account_id(email)
+            self.account_label = self.account_id
 
     async def _fetch_plan_tier(
         self, client: httpx.AsyncClient, headers: dict[str, str]
@@ -456,6 +527,9 @@ class XaiCollector(BaseCollector):
         reason = self._last_error_reason
         if reason == "invalid_api_key":
             message = "xAI session expired — re-login with the Grok or OpenCode CLI"
+            error_type = "auth_failed"
+        elif reason == "cursor_login":
+            message = "xAI session expired — run `grok login`"
             error_type = "auth_failed"
         elif reason == "renewal_pending":
             message = (

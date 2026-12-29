@@ -138,6 +138,7 @@ a = Analysis(
         "scripts.sidecar_pkg.self_update_staging",
         "scripts.sidecar_pkg.self_update_supervisor",
         "scripts.sidecar_pkg.self_update_windows",
+        "scripts.sidecar_pkg.grok_login",
         "scripts.sidecar_pkg.xai_renewer",
         "scripts.sidecar_pkg.opencode_credentials",
         "scripts.sidecar_pkg.anthropic_renewer",
