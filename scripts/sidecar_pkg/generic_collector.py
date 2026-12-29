@@ -17,7 +17,11 @@ from pathlib import Path
 from typing import Any
 
 from scripts.sidecar_pkg import local_paths
-from scripts.sidecar_pkg.entry_credentials import entry_candidates, entry_origin
+from scripts.sidecar_pkg.entry_credentials import (
+    entry_candidates,
+    entry_origin,
+    windows_entry_candidates,
+)
 from scripts.sidecar_pkg.grok_login import (
     grok_credential_origin,
     grok_login_entry,
@@ -430,6 +434,23 @@ class GenericCollector:
                         logging.debug("Keychain credential unavailable")
 
                 # 4. Windows Credential Manager
+                elif (
+                    rule_type == "windows_credential"
+                    and "target_prefix" in rule
+                    and platform.system() == "Windows"
+                ):
+                    target = mapping.get("value")
+                    if target:
+                        matches = windows_entry_candidates(
+                            rule["target_prefix"],
+                            rule["target_suffix"],
+                            target,
+                            {c[target] for c, _, _ in token_candidates if c.get(target)},
+                        )
+                        token_candidates.extend(
+                            (tokens, origin, "keychain") for tokens, origin in matches
+                        )
+
                 elif rule_type == "windows_credential" and platform.system() == "Windows":
                     val = _sidecar_attr("get_windows_credential")(rule.get("target"))
                     if val:

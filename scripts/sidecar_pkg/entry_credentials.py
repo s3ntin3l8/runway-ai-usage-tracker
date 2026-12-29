@@ -1,7 +1,10 @@
-"""Every entry of one credential file as its own credential (#536).
+"""Every entry of one credential store as its own credential (#536).
 
 For a file rule flagged ``every_entry``: ``get_nested`` returns the first match of a
 wildcard, so a file holding several accounts would yield only one of them.
+
+The same holds for a Windows Credential Manager rule that names a target prefix
+and suffix instead of one target.
 
 An entry key can carry a login (``https://github.com:<login>``). It is used to
 tell entries apart and is hashed into the origin; never log or send it.
@@ -68,3 +71,27 @@ def entry_origin(base_origin: str, entry_key: str) -> str:
     """``base_origin`` scoped to one entry. Hashes the key, not the token, which rotates."""
     fingerprint = credential_fingerprint(entry_key)
     return keyed_credential_origin(base_origin, fingerprint) if fingerprint else base_origin
+
+
+def windows_entry_candidates(
+    prefix: str, suffix: str, field: str, seen: set[str]
+) -> list[tuple[dict[str, str], str]]:
+    """``({field: token}, origin)`` per Credential Manager entry ``<prefix>…<suffix>``.
+
+    ``seen`` holds the tokens already found, which are skipped. The origin names the
+    suffix and hashes the target, so it survives a renewed token and holds no login.
+    """
+    from scripts.sidecar_pkg.wincred import list_generic_targets, read_credential_text
+
+    base = "keychain:" + suffix.lstrip(".")
+    found: list[tuple[dict[str, str], str]] = []
+    for target in sorted(list_generic_targets(prefix)):
+        if len(target) <= len(prefix) + len(suffix):
+            continue
+        if not (target.startswith(prefix) and target.endswith(suffix)):
+            continue
+        token = read_credential_text(target)
+        if token and token not in seen:
+            seen.add(token)
+            found.append(({field: token}, entry_origin(base, target)))
+    return found

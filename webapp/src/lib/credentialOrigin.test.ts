@@ -118,6 +118,12 @@ describe('the shared origin fixture', () => {
 });
 
 describe('originTitleWithApp', () => {
+  it('does not repeat the Copilot CLI in front of its Credential Manager entry', () => {
+    const { label } = describeCredentialOrigin('keychain:copilot-cli#0123456789ab');
+    expect(label).toBe('Copilot CLI, Windows Credential Manager');
+    expect(originTitleWithApp('Copilot CLI', label)).toBe(label);
+  });
+
   it('names the app, unless it adds nothing', () => {
     expect(originTitleWithApp('Codex CLI', 'auth.json')).toBe('Codex CLI · auth.json');
     // A generic browser says nothing.

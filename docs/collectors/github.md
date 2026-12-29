@@ -24,7 +24,8 @@ The collector uses the first one the server finds: Settings key, then env, then 
 | `gh` CLI keyring | sidecar | `gh auth token`, for `gh` 2.40 and later, which keeps the token in the OS keyring. Skipped when it returns a token already found. On macOS the sidecar does not run `gh`: it reads the `gh:github.com` Keychain item itself once the **GitHub CLI** Keychain source is authorized. gh keeps one item per logged-in account plus an account-less copy of the active token, and the sidecar reads that active-token item, the one `gh auth token` returns. |
 | Editor Copilot sign-in files | sidecar | `apps.json` / `hosts.json` under `~/.config/github-copilot` (or the platform data dir), written by JetBrains, Neovim, Xcode and Zed. `github.com` entries only; the known client ids are tried first. See [Several accounts in one file](#several-accounts-in-one-file). |
 | Copilot CLI plaintext token | sidecar | `~/.copilot/config.json` (`authTokens` / `copilotTokens` for `https://github.com:<login>`). Holds a token only on a machine without an OS keychain; each logged-in account is its own credential. `$COPILOT_HOME/config.json` is read too, when the sidecar's own environment sets `COPILOT_HOME` (a service-run sidecar does not inherit your shell). |
-| Windows Credential Manager | sidecar | Target `git:https://github.com`. |
+| Windows Credential Manager | sidecar | Target `git:https://github.com` (Git Credential Manager). |
+| Copilot CLI, Windows Credential Manager | sidecar | One entry per account, `https://github.com:<login>.copilot-cli`, holding the bare token. Only the token is sent; each entry has its own origin, `keychain:copilot-cli#<12 hex>` (a hash of the target, so a renewed token keeps it). A token already found by another source is skipped. There is no entry when the CLI signs in through `gh`; the `gh` rows cover that machine. macOS and a Linux desktop keyring are not read. |
 
 ### Several accounts in one file
 
@@ -39,7 +40,7 @@ The editor files and the Copilot CLI's `config.json` can hold tokens for several
 
 Upgrade the server before the sidecars: an older server applies a tag on the plain origin to the suffixed ones.
 
-Not detected: the VS Code Copilot extension (encrypted secret storage), the Copilot CLI keychain entry, GitHub Enterprise Cloud (`*.ghe.com`) sign-ins, browser cookies.
+Not detected: the VS Code Copilot extension (encrypted secret storage), the Copilot CLI's entry in the macOS Keychain or a Linux desktop keyring (the Windows one is read), GitHub Enterprise Cloud (`*.ghe.com`) sign-ins, browser cookies.
 
 An OAuth token (from `gh auth login` or the device login) works best; a classic PAT may be rejected by the Copilot endpoints. The sidecar only forwards credentials and never calls the GitHub API; the server verifies the account with `/user`.
 

@@ -19,7 +19,7 @@ from app.services import sidecar_devices, source_controls
 from app.services.collector_manager import manager
 from app.services.credential_tags import CredentialTagRepo
 from app.services.token_cache import TokenCache
-from scripts.sidecar_pkg.source_catalog import catalog
+from scripts.sidecar_pkg.source_catalog import catalog, windows_source_for_origin
 from scripts.sidecar_pkg.source_protocol import signed_headers
 from scripts.sidecar_pkg.transport import signing_timestamp
 from tests.fixtures.test_client import TestClient
@@ -385,6 +385,7 @@ def test_nonmac_cookie_lifecycle_keeps_mapping_and_rejects_replay_after_revoke(s
     "provider,origin",
     [
         ("github", "keychain:git:https://github.com"),
+        ("github", "keychain:copilot-cli#0123456789ab"),
         ("antigravity", "keychain:gemini:antigravity"),
     ],
 )
@@ -425,7 +426,7 @@ def test_known_windows_credentials_keep_existing_collection_without_mac_consent(
         assert rows[0].origin == origin
         assert rows[0].provider_id == provider
         assert rows[0].payload_encrypted
-        source_id = provider + ".windows-credential"
+        source_id = windows_source_for_origin(provider, origin)
         assert rows[0].scraper_id == source_id
         path = "/api/v1/fleet/sidecars/" + sidecar_devices.registry_id(local["device_id"])
         listed = client.get(path + "/sources")
@@ -457,6 +458,7 @@ def test_known_windows_credentials_keep_existing_collection_without_mac_consent(
     "provider,origin",
     [
         ("github", "keychain:git:https://github.com"),
+        ("github", "keychain:copilot-cli#0123456789ab"),
         ("antigravity", "keychain:gemini:antigravity"),
     ],
 )
@@ -488,7 +490,7 @@ async def test_windows_idle_heartbeat_keeps_source_freshness_separate_from_colle
     response = post(client, local, "/api/v1/fleet/ingest", "ingest", credential_payload)
     assert response.status_code == 200 and response.json()["credentials_rejected"] == 0
     contribution = session.exec(select(SidecarSourceContribution)).one()
-    source_id = provider + ".windows-credential"
+    source_id = windows_source_for_origin(provider, origin)
     registry_id = sidecar_devices.registry_id(local["device_id"])
     old_report = datetime.now(UTC) - timedelta(days=1)
     source = source_controls.state(session, local["device_id"], source_id)

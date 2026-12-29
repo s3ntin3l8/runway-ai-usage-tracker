@@ -283,6 +283,14 @@ __REGISTRY__: dict[str, Any] = {
                         "value": "api_key",
                     },
                 },
+                {
+                    "type": "windows_credential",
+                    "target_prefix": "https://github.com:",
+                    "target_suffix": ".copilot-cli",
+                    "mapping": {
+                        "value": "api_key",
+                    },
+                },
             ],
         },
         "gemini": {
