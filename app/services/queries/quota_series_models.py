@@ -26,11 +26,18 @@ def _claude_model(model_id: str) -> tuple[str, str | None] | None:
     return family, version.replace("-", ".") if version else None
 
 
+def _gemini_model(model_id: str) -> str:
+    """A Gemini id in the spelling events carry; other strings only lowercased."""
+    cleaned = model_id.strip().lower()
+    return normalize_gemini_model(cleaned) if cleaned.startswith("gemini-") else cleaned
+
+
 def series_covers_model(provider_id: str, series_model_id: str, model_id: str) -> bool:
     """True when events of ``model_id`` certainly spend the ``series_model_id`` quota.
 
     A series that names a family (``sonnet``) covers all its versions, one that
-    names a version covers only that version. A series id or provider this
+    names a version covers only that version. A Gemini series outside the quota
+    classes covers only its own model. A series id or provider this
     cannot read (``oauth_apps``, say) covers nothing.
     """
     if provider_id == "anthropic":
@@ -39,9 +46,11 @@ def series_covers_model(provider_id: str, series_model_id: str, model_id: str) -
         if series is None or model is None:
             return False
         return series[0] == model[0] and series[1] in (None, model[1])
-    if provider_id == "gemini" and series_model_id in _GEMINI_CLASSES:
-        if model_id.startswith("gemini-"):
-            model_id = normalize_gemini_model(model_id)
-        match = _GEMINI_MODEL.fullmatch(model_id)
-        return match is not None and match.group(1) == series_model_id
+    if provider_id == "gemini":
+        series_id, model_id = _gemini_model(series_model_id), _gemini_model(model_id)
+        if series_id in _GEMINI_CLASSES:
+            match = _GEMINI_MODEL.fullmatch(model_id)
+            return match is not None and match.group(1) == series_id
+        # A series outside the classes is one model's own (a Gemini 4 codename).
+        return series_id.startswith("gemini-") and series_id == model_id
     return False

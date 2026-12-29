@@ -26,7 +26,12 @@ from app.services.queries.quota_series_models import series_covers_model
         ("gemini", "flash-lite", "flash-lite-3.1", True),
         ("gemini", "pro", "gemini-2.5-pro", True),
         ("gemini", "pro", "gemini-4-argon", False),
-        ("gemini", "gemini-4-argon", "gemini-4-argon", False),
+        ("gemini", "gemini-4-argon", "gemini-4-argon", True),
+        ("gemini", "gemini-4-argon-preview", "gemini-4-argon", True),
+        ("gemini", "Gemini-4-Argon", "gemini-4-argon", True),
+        ("gemini", "gemini-4-argon", "gemini-4-neon", False),
+        ("gemini", "gemini-4-argon", "pro-3.1-preview", False),
+        ("gemini", "flash", "Gemini-2.5-Flash", True),
         ("chatgpt", "gpt-5", "gpt-5", False),
     ],
 )

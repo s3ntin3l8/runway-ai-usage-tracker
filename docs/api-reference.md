@@ -234,11 +234,12 @@ The token totals are the account's whole usage in the window. A per-model quota
 series (`series_model_id` set) counts only the tokens of the models it covers: a
 Claude family (`sonnet`) covers all its versions, a versioned id only that
 version, and a Gemini class (`pro`, `flash`, `flash-lite`, `ultra`) its models.
-Its `pct_used` is still the quota's own. A series whose id cannot be matched to
-event models with certainty (`oauth_apps`, or another provider's) has no usable
-window and is left out. Windows recorded before quota series were tracked are
-left out too. A change in the rate can come from the provider or from your own model
-mix.
+A Gemini series outside those classes (`gemini-4-argon`) covers its own model
+only. Its `pct_used` is still the quota's own. A series whose id cannot be matched
+to event models with certainty (`oauth_apps`, or another provider's) has no
+usable window and is left out. Windows recorded before quota series were tracked
+are left out too. A change in the rate can come from the provider or from your own
+model mix.
 
 ## Fleet / Ingestion
 

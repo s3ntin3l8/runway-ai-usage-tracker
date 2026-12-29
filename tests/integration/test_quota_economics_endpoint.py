@@ -36,6 +36,7 @@ def _windows(
     *,
     pcts: list[float] | None = None,
     window_type: str = "weekly",
+    provider_id: str = "anthropic",
     series_model_id: str = "",
     series_variant: str = "default",
     model_id: str = "",
@@ -49,7 +50,7 @@ def _windows(
         total = int(rate * pct)
         session.add(
             UsageWindow(
-                provider_id="anthropic",
+                provider_id=provider_id,
                 account_id="acc-1",
                 window_type=window_type,
                 window_start=end - length,
@@ -173,6 +174,17 @@ def test_per_model_series_matching_no_breakdown_row_has_no_rate(session, series_
     _windows(session, [600, 600, 600], series_model_id=series_model_id, model_id="opus-4.8")
 
     assert _series() == []
+
+
+def test_unclassified_gemini_series_counts_its_own_model(session):
+    series = {"provider_id": "gemini", "series_model_id": "gemini-4-argon"}
+    _windows(session, [1000, 1000, 1000], **series)
+    _windows(session, [300, 300, 300], **series, model_id="gemini-4-argon")
+    _windows(session, [600, 600, 600], **series, model_id="pro-3.1-preview")
+
+    [argon] = _series()
+
+    assert argon["with_cache"]["tokens_per_pct"] == 300
 
 
 def test_breakdown_rows_do_not_change_the_aggregate(session):
