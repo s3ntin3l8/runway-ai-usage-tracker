@@ -179,7 +179,6 @@ describe('HistoryPage', () => {
     vi.mocked(api.fetchHistoryWindows).mockImplementation(async (params = {}) => ({
       windows: [windowRow({ top_model: `model-page-${params.page}` })],
       total: 51,
-      page: Number(params.page),
     }));
     renderWithProviders(<HistoryPage />);
     expect(await screen.findByText('model-page-1')).toBeInTheDocument();

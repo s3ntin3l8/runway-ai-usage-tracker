@@ -22,7 +22,10 @@ from app.services.source_controls_rev import reserve_source_writes
 
 logger = logging.getLogger(__name__)
 
-PUBLISH, WITHHOLD, SWITCHED = "publish", "withhold", "switched"
+PUBLISH, SWITCHED = "publish", "switched"
+# Why a result is withheld without the tag moving; both are also the reason shown.
+UNPROVEN = "the GitHub login behind the token could not be checked"
+STALE = "the token is still filed under its previous account"
 
 
 def _check(provider_id: str, filed: str, origin: str, sidecar_id: str, login: str | None) -> str:
@@ -36,7 +39,7 @@ def _check(provider_id: str, filed: str, origin: str, sidecar_id: str, login: st
         if tag is None or tag.set_by == "identity_claim":
             return PUBLISH
         if not login:
-            return WITHHOLD if tag.verified_subject else PUBLISH
+            return UNPROVEN if tag.verified_subject else PUBLISH
 
         def resolve(account: str) -> str:
             return resolve_merged_account(session, provider_id, account)
@@ -68,14 +71,14 @@ def _check(provider_id: str, filed: str, origin: str, sidecar_id: str, login: st
             session.commit()
         # Still filed under the previous account (a heartbeat with old hints).
         if filed != "default" and resolve(filed) != resolve(tag.account_id):
-            return WITHHOLD
+            return STALE
         return PUBLISH
 
 
-async def github_login_mismatch(
+async def github_withhold_reason(
     manager: Any, provider_id: str, account_id: str, candidate: dict[str, Any], collector: Any
-) -> bool:
-    """True when this poll's result must not be published under ``account_id``."""
+) -> str | None:
+    """Why this poll's result must not be published under ``account_id``, else ``None``."""
     origin = candidate.get("credential_origin")
     sidecar_id = candidate.get("sidecar_id")
     if (
@@ -85,15 +88,17 @@ async def github_login_mismatch(
         or not isinstance(origin, str)
         or not isinstance(sidecar_id, str)
     ):
-        return False
+        return None
     login = getattr(collector, "verified_subject", None)
     filed = str(candidate.get("account_slot") or account_id)
     verdict = await asyncio.to_thread(
         _check, provider_id, filed, origin, sidecar_id, login if isinstance(login, str) else None
     )
     if verdict == PUBLISH:
-        return False
+        return None
+    reason = verdict
     if verdict == SWITCHED:
+        reason = "the token belongs to another GitHub login"
         logger.warning(
             "The GitHub credential %s on %s now belongs to another login: re-tagged it",
             scrub_log(candidate["source_id"]),
@@ -102,4 +107,4 @@ async def github_login_mismatch(
     await manager.reconcile_token_cache_from_durable_tags(
         provider_id=provider_id, source_id=candidate["source_id"]
     )
-    return True
+    return reason

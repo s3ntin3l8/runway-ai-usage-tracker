@@ -170,6 +170,24 @@ class TestLock:
         with grok_lock.grok_auth_lock(auth) as lock:
             assert lock is not None
 
+    def test_lock_is_held_while_the_login_is_written(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(grok_lock, "LOCK_WAIT_SECONDS", 0)
+        auth = _grok(tmp_path / "auth.json")
+        during: list[bool] = []
+        real = xai_renewer.write_back
+
+        def probe(login, response):
+            with grok_lock.grok_auth_lock(auth) as lock:
+                during.append(lock is not None)
+            return real(login, response)
+
+        monkeypatch.setattr(xai_renewer, "write_back", probe)
+        _endpoint(monkeypatch)
+        assert XaiRenewer([(auth, "grok")]).renew() is True
+        assert during == [False]
+        with grok_lock.grok_auth_lock(auth) as lock:
+            assert lock is not None
+
     def test_holder_is_recorded_as_pid_and_epoch(self, tmp_path):
         auth = tmp_path / "auth.json"
         lock_file = tmp_path / "auth.json.lock"
@@ -331,6 +349,10 @@ class TestExpiresAt:
             ("2020-01-01T00:00:00.123456789Z", "2033-05-18T03:33:20.000000000Z"),
             ("2020-01-01T02:00:00.5+02:00", "2033-05-18T03:33:20.0+00:00"),
             ("2020-01-01 00:00:00", "2033-05-18 03:33:20"),
+            ("2020-01-01t00:00:00z", "2033-05-18t03:33:20z"),
+            ("never", "never"),
+            ("", ""),
+            ("1577836800.0", "1577836800.0"),
             (1_577_836_800, 2_000_000_000),
             (1_577_836_800_000, 2_000_000_000_000),
             ("1577836800", "2000000000"),

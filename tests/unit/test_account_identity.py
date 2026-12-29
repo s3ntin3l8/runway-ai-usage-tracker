@@ -3,10 +3,12 @@ import hashlib
 import pytest
 
 from app.services.account_identity import (
+    ENTRY_KEYED_ORIGIN_PROVIDERS,
     FINGERPRINTED_ORIGIN_PROVIDERS,
     account_config_provider_id,
     account_usage_provider_ids,
     credential_fingerprint,
+    is_entry_keyed_origin,
     keyed_credential_origin,
     normalize_sidecar_id,
     resolve_account_id,
@@ -288,6 +290,14 @@ class TestCredentialFingerprint:
         # suffix origins, the server to know which rows may answer a
         # ``provider:<pid>#<fp>`` hint. Divergent copies = dropped hints.
         assert FINGERPRINTED_ORIGIN_PROVIDERS == (sidecar_identity.FINGERPRINTED_ORIGIN_PROVIDERS)
+        # The entry-keyed set and its predicate are mirrored too: a one-sided change
+        # would let a plain-origin tag reach a sibling entry, or drop a valid one.
+        assert ENTRY_KEYED_ORIGIN_PROVIDERS == sidecar_identity.ENTRY_KEYED_ORIGIN_PROVIDERS
+        for pid in sorted(ENTRY_KEYED_ORIGIN_PROVIDERS | {"opencode"}):
+            for origin in ("path:/a", "path:/a#0123456789ab", "env:GITHUB_TOKEN"):
+                assert is_entry_keyed_origin(pid, origin) == (
+                    sidecar_identity.is_entry_keyed_origin(pid, origin)
+                )
         samples = ["oc_sk_test_key", "sk-or-v1-abc", "oc_sk_beta", None, ""]
         for s in samples:
             assert credential_fingerprint(s) == sidecar_identity.credential_fingerprint(s)

@@ -64,13 +64,13 @@ def test_another_login_behind_a_tag_moves_this_machine_only(db):
     _tag(db, "work", sidecar_id=None)  # a custom id: not comparable with a login
 
     assert _check("Alice", "work") == identity.PUBLISH
-    assert _check(None, "work") == identity.WITHHOLD
+    assert _check(None, "work") == identity.UNPROVEN
     assert _check("bob", "work", "desktop") == identity.SWITCHED
 
     assert _account(db, "desktop") == "bob"
     assert _account(db) == "work"
     # A heartbeat with old hints still files the token under the previous account.
-    assert _check("bob", "work", "desktop") == identity.WITHHOLD
+    assert _check("bob", "work", "desktop") == identity.STALE
     assert _check("bob", "bob", "desktop") == identity.PUBLISH
 
 

@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton, SkeletonRegion } from '@/components/ui/Skeleton';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
+import { maskAccountId } from '@/lib/accountDisplay';
 import { cn } from '@/lib/cn';
 import { formatTokens } from '@/lib/format';
 import { formatRangeLabel, type DateRangeValue } from '@/lib/timeRange';
@@ -103,7 +104,7 @@ function SeriesRow({
           {series.coarse && <Badge variant="warning">Coarse steps</Badge>}
         </div>
         <p className="truncate text-[11px] text-fg-subtle">
-          {series.account_id} · {series.windows} {series.windows === 1 ? 'window' : 'windows'}
+          {maskAccountId(series.account_id)} · {series.windows} {series.windows === 1 ? 'window' : 'windows'}
           {summary.session_pct_of_week !== null &&
             ` · one full session uses ${Math.round(summary.session_pct_of_week)}% of the week`}
         </p>

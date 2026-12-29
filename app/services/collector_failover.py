@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 import httpx
 
 from app.core.utils import error_card, scrub_log
-from app.services.collector_github_identity import github_login_mismatch
+from app.services.collector_github_identity import github_withhold_reason
 from app.services.credential_sources import is_sidecar_source
 from app.services.source_memory import SourceMemory, credential_fingerprint
 from app.services.source_outcome import source_outcome
@@ -402,14 +402,12 @@ class CollectorFailover:
         candidate: dict[str, Any],
         collector: Any,
     ) -> str | None:
-        """Why nothing may be published under this account: the login behind it changed."""
+        """Why nothing may be published under this account, else ``None``."""
         if await self._cookie_switched_account(provider_id, account_id, candidate, collector):
             # The browser now holds a different account than the one this source is tagged
             # to: the tag is gone and the source is pending again.
             return "the browser switched accounts"
-        if await github_login_mismatch(self, provider_id, account_id, candidate, collector):
-            return "the token belongs to another GitHub login"
-        return None
+        return await github_withhold_reason(self, provider_id, account_id, candidate, collector)
 
     async def _collect_with_source_failover(
         self,
