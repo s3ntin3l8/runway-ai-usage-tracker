@@ -17,6 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from scripts.sidecar_pkg import exit_diagnostics
 from scripts.sidecar_pkg.offline_queue import _facade
 from scripts.sidecar_pkg.offline_queue import _FacadeAttr as _BaseFacadeAttr
 
@@ -510,10 +511,11 @@ class DaemonRunner:
             # runtime. Runs on a background daemon thread, so sys.exit() alone
             # would only unwind this thread; os._exit() terminates the process.
             if code == 0 and _sidecar_attr("_frozen_runtime_missing")():
-                logging.critical(
-                    "Frozen runtime extraction dir is gone (%s) — exiting so "
-                    "the service supervisor can restart with a clean unpack.",
-                    getattr(sys, "_MEIPASS", "?"),
+                exit_diagnostics.log_exit(
+                    f"fatal error, frozen runtime extraction dir is gone "
+                    f"({getattr(sys, '_MEIPASS', '?')}); the service supervisor can "
+                    "restart with a clean unpack",
+                    level=logging.CRITICAL,
                 )
                 os._exit(70)  # EX_SOFTWARE
 
@@ -898,10 +900,18 @@ def main():
         # pairing is exactly what creates one.
         sys.exit(_sidecar_attr("_cli_pair")(args.pair, args.config))
 
-    config = _sidecar_attr("load_config")(args.config)
+    try:
+        config = _sidecar_attr("load_config")(args.config)
+    except SystemExit:
+        # load_config only prints; put the reason in the log file as well.
+        _sidecar_attr("setup_logging")("INFO", True)
+        exit_diagnostics.log_exit("fatal error, unusable config file", level=logging.ERROR)
+        raise
     _sidecar_attr("setup_logging")(
         config.get("log_level", "INFO"), config.get("log_file_enabled", True)
     )
+    _sidecar_attr("ensure_dirs")()
+    exit_diagnostics.install(_sidecar_attr("get_log_path")())
 
     # Manual self-update runs one synchronous download→verify→install and exits.
     # Handled before write_pid_file() so a running daemon's PID lock can't block
@@ -911,11 +921,14 @@ def main():
 
         channel = os.environ.get("RUNWAY_UPDATE_CHANNEL") or _sidecar_attr("_UPDATE_CHANNEL")
         ok = self_update(_sidecar_attr("_SIDECAR_VERSION"), channel, restart=False)
+        exit_diagnostics.log_exit("self-update (manual CLI run)")
         sys.exit(0 if ok else 1)
     if args.rollback:
         from scripts.sidecar_pkg.self_update import rollback
 
-        sys.exit(0 if rollback(_sidecar_attr("_SIDECAR_VERSION"), restart=False) else 1)
+        ok = rollback(_sidecar_attr("_SIDECAR_VERSION"), restart=False)
+        exit_diagnostics.log_exit("rollback (manual CLI run)")
+        sys.exit(0 if ok else 1)
 
     # Tri-state local override: explicit true/false wins over the server flag;
     # absent (None) defers to the server's fleet-wide setting.
@@ -929,6 +942,7 @@ def main():
     _sidecar_attr("_sync_claude_telemetry")()
 
     if not _sidecar_attr("write_pid_file")():
+        exit_diagnostics.log_exit("could not take the single-instance lock")
         sys.exit(1)
     from scripts.sidecar_pkg.self_update import reclaim_stale_state
 
@@ -1009,4 +1023,4 @@ def main():
             _sidecar_attr("_KEEP_ALIVE").stop()
             runner.stop()
 
-    logging.info("Sidecar stopping...")
+    exit_diagnostics.log_exit("run-once complete" if args.run_once else "collection loop ended")

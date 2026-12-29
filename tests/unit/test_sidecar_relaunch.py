@@ -173,5 +173,5 @@ def test_lock_refusal_is_silent_and_leaves_logging_unconfigured(monkeypatch):
         logging.error("Sidecar already running")
         return False
 
-    assert relaunch.acquire_lock_quietly(refuse) is False
+    assert relaunch.acquire_lock_quietly(refuse, pytest.fail) is False
     assert root.handlers == []

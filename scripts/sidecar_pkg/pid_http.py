@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 from urllib import error, request
 
+from scripts.sidecar_pkg import exit_diagnostics
 from scripts.sidecar_pkg import transport as server_http
 from scripts.sidecar_pkg.offline_queue import _facade, _sidecar_attr
 
@@ -197,6 +198,7 @@ def write_pid_file() -> bool:
                 except OSError:
                     return False
                 _write_pid_id_file(_pid_file_path)
+                exit_diagnostics.warn_unclean_exit(old_pid)
                 break
             if _sidecar_attr("_pid_is_alive")(old_pid):
                 recycled, reason = _pid_was_recycled(_pid_file_path, old_pid)
@@ -223,6 +225,7 @@ def write_pid_file() -> bool:
             except OSError:
                 return False
             _unlink_quietly(_pid_id_path(_pid_file_path))
+            exit_diagnostics.warn_unclean_exit(old_pid)
             continue
         else:
             with os.fdopen(fd, "wb") as f:
@@ -266,7 +269,7 @@ def cleanup() -> None:
 def signal_handler(signum, frame):
     """Handle shutdown signals gracefully."""
     sig_name = signal.Signals(signum).name
-    logging.info(f"Received {sig_name}, shutting down...")
+    exit_diagnostics.log_exit(f"received {sig_name}")
     _facade()._daemon_running = False
     sys.exit(0)
 

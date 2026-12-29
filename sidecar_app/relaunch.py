@@ -9,6 +9,7 @@ scope are already loaded by then.
 
 import logging
 import pathlib
+from logging.handlers import BufferingHandler
 
 _QUIT_MARKER = "quit.marker"
 
@@ -47,16 +48,21 @@ def relaunch_suppressed() -> bool:
     return _marker().exists() or not relaunch_allowed() or update_swap_in_progress()
 
 
-def acquire_lock_quietly(acquire) -> bool:
-    """Run *acquire* (``write_pid_file``) without it logging "already running".
+def acquire_lock_quietly(acquire, start_logging) -> bool:
+    """Run *acquire* (``write_pid_file``), logging nothing unless it wins the lock.
 
-    A handler on the root logger also stops the module-level ``logging`` calls
-    from installing their own, which would turn ``setup_logging`` into a no-op.
+    A refused lock stays silent. On success *start_logging* runs and then gets
+    what *acquire* logged, such as the warning about an unclean previous exit.
     """
     root = logging.getLogger()
-    swallow = logging.NullHandler()
-    root.addHandler(swallow)
+    held = BufferingHandler(100)
+    root.addHandler(held)
     try:
-        return acquire()
+        acquired = acquire()
     finally:
-        root.removeHandler(swallow)
+        root.removeHandler(held)
+    if acquired:
+        start_logging()
+        for record in held.buffer:
+            root.handle(record)
+    return acquired

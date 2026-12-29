@@ -1239,14 +1239,28 @@ class TestPreExecHooks:
         assert calls == ["second", "exec"]
         assert "Pre-exec hook" in caplog.text
 
-    def test_the_tray_relaunch_does_not_run_cli_hooks(self, monkeypatch, tmp_path):
+    def test_the_tray_relaunch_releases_the_pid_file_before_spawning(self, monkeypatch, tmp_path):
         ran: list[str] = []
         self_update.register_pre_exec_hook(lambda: ran.append("hook"))
         monkeypatch.setattr(self_update, "_release_lock", lambda: None)
-        monkeypatch.setattr(self_update.subprocess, "Popen", lambda *a, **k: None)
+        monkeypatch.setattr(self_update.subprocess, "Popen", lambda *a, **k: ran.append("spawn"))
         monkeypatch.setattr(self_update.os, "_exit", lambda code: ran.append("exit"))
         self_update._relaunch_posix("tray", tmp_path / "tray")
-        assert ran == ["exit"]
+        assert ran == ["hook", "spawn", "exit"]
+
+    def test_a_failed_tray_spawn_takes_the_pid_file_back(self, monkeypatch, tmp_path):
+        ran: list[str] = []
+        self_update.register_pre_exec_hook(
+            lambda: ran.append("hook"), on_failure=lambda: ran.append("undo")
+        )
+
+        def refuse(*args, **kwargs):
+            raise OSError("spawn refused")
+
+        monkeypatch.setattr(self_update.subprocess, "Popen", refuse)
+        with pytest.raises(OSError, match="spawn refused"):
+            self_update._relaunch_posix("tray", tmp_path / "tray")
+        assert ran == ["hook", "undo"]
 
     def test_the_sidecar_pid_file_is_gone_by_the_time_of_exec(self, monkeypatch, tmp_path):
         """End to end: the real remove_pid_file hook leaves nothing for the new image to trip on."""

@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw
 if sys.platform == "darwin":
     from PyObjCTools.AppHelper import callAfter as _call_after  # noqa: N813 — PyObjC API
 
+from scripts.sidecar_pkg import exit_diagnostics
 from sidecar_app.autostart import (
     ensure_relaunch_task,
     install_login_item,
@@ -537,6 +538,7 @@ class SidecarTray:
 
         def on_quit(icon: pystray.Icon, item: pystray.MenuItem) -> None:
             mark_quit()
+            exit_diagnostics.log_exit("tray Quit")
             icon.stop()
             self._daemon.stop()
 
