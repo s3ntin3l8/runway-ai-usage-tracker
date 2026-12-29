@@ -249,7 +249,7 @@ def _new_expiry(token_response: dict[str, Any]) -> float | None:
     return exp
 
 
-_RFC3339 = re.compile(r"\d{4}-\d\d-\d\d([T ])\d\d:\d\d:\d\d(\.\d+)?(Z|z|[+-]\d\d:?\d\d)?")
+_RFC3339 = re.compile(r"\d{4}-\d\d-\d\d([Tt ])\d\d:\d\d:\d\d(\.\d+)?(Z|z|[+-]\d\d:?\d\d)?")
 
 
 def _expiry_like(current: Any, epoch: float) -> Any:
@@ -259,8 +259,8 @@ def _expiry_like(current: Any, epoch: float) -> Any:
     number: float
     if isinstance(current, str):
         match = _RFC3339.fullmatch(current)
-        if match or not current.isdigit():
-            separator, fraction, zone = match.groups() if match else ("T", None, "Z")
+        if match:
+            separator, fraction, zone = match.groups()
             moment = datetime.fromtimestamp(epoch, UTC)
             text = moment.strftime(f"%Y-%m-%d{separator}%H:%M:%S")
             if fraction:
@@ -271,6 +271,8 @@ def _expiry_like(current: Any, epoch: float) -> Any:
             if zone:  # a numeric offset: the time above is UTC, so say so
                 return text + ("+00:00" if ":" in zone else "+0000")
             return text
+        if not current.isdigit():
+            return current
         number = int(current)
     else:
         number = current

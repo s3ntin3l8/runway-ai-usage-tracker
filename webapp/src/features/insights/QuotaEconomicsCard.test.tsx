@@ -88,6 +88,15 @@ describe('QuotaEconomicsCard', () => {
     expect(screen.getByText('Coarse steps')).toBeInTheDocument();
   });
 
+  it('masks an opaque hash account id', async () => {
+    const hash = 'ab'.repeat(32);
+    vi.mocked(api.fetchQuotaEconomics).mockResolvedValue(
+      response([{ ...session, account_id: hash }]),
+    );
+    render();
+    expect(await screen.findByText(/abababab…abab · 4 windows/)).toBeInTheDocument();
+  });
+
   it('follows the cache switch', async () => {
     localStorage.setItem('runway_exclude_cache', '1');
     render();

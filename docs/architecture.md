@@ -283,7 +283,9 @@ credentials file and signs that CLI out. Google does not rotate Gemini's.
   collectors, the Refresh action).
 - The server reads no CLI login file from its own host, so a rotating provider's
   CLI login always arrives as a machine-owned bundle, and the sidecar
-  [keep-alive](sidecar.md) (xAI, Claude Code, Codex, MiniMax Code, agy) renews it.
+  [keep-alive](sidecar.md) (xAI, Claude Code, Codex, MiniMax Code, agy) renews it,
+  except a protected macOS Keychain login (normal for Claude Code), which Runway cannot
+  renew ([limit](sidecar.md#keep-alive-for-antigravity-claude-code-codex-minimax-code-and-xai-opt-in)).
 - **MiniMax Code** is machine-owned and the sidecar's keep-alive renews it: the
   desktop app owns `~/.minimax/auth/<env>/<region>/mcode-public/auth.json` and
   renews the token in place (the stored `generation` counter increments) whenever it

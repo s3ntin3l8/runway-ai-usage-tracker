@@ -211,7 +211,7 @@ def npm_command() -> list[str]:
 #: One busy loop per core never caused a timeout at any count. With 112 loops in
 #: the session's own cgroup, where fewer workers also means a smaller CPU share,
 #: 27 workers gave 17 and 13 timeouts and 4 workers gave 1, 2 and 16.
-#: CI runs ``npm test`` directly and is not affected.
+#: CI runs ``npm run test:coverage`` directly and is not affected.
 WEB_TEST_MAX_WORKERS = 4
 
 
