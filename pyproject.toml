@@ -38,6 +38,7 @@ dependencies = [
     "cryptography==51.0.1",
     "secretstorage==3.5.0",
     "PyYAML==6.0.5",
+    "PyJWT==2.15.1",
     "slowapi==0.1.10",
     "sqlmodel==0.0.51",
     "tzdata==2026.6; sys_platform == 'win32'",

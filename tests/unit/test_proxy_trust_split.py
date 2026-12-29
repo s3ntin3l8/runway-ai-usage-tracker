@@ -20,11 +20,17 @@ STRIP = "runway-strip-identity"
 
 
 def _default_identity_headers() -> set[str]:
-    """Every header name the server reads identity from, at its default."""
+    """Every plain header the server reads identity from, at its default.
+
+    FORWARD_AUTH_JWT_HEADER is left out: its value is signature-checked, so a
+    client-sent one is worth nothing and the proxy need not strip it.
+    """
     configured = {
         field.default
         for name, field in Settings.model_fields.items()
-        if name.startswith("FORWARD_AUTH_") and name.endswith("_HEADER")
+        if name.startswith("FORWARD_AUTH_")
+        and name.endswith("_HEADER")
+        and name != "FORWARD_AUTH_JWT_HEADER"
     }
     return configured | {security._REMOTE_USER_FALLBACK_HEADER}
 
@@ -33,7 +39,7 @@ def test_identity_header_reads_are_all_accounted_for():
     """A header read added to security.py by any other name must be added to
     `_default_identity_headers` (and so to the proxy middleware)."""
     tree = ast.parse((ROOT / "app/core/security.py").read_text())
-    functions = {"resolve_auth", "_proxy_meta", "_proxy_authorized"}
+    functions = {"resolve_auth", "_identity_from_headers", "_proxy_identity", "_proxy_authorized"}
     reads = {
         ast.unparse(call.args[0])
         for node in tree.body
@@ -46,6 +52,7 @@ def test_identity_header_reads_are_all_accounted_for():
         "settings.FORWARD_AUTH_EMAIL_HEADER",
         "settings.FORWARD_AUTH_GROUPS_HEADER",
         "_REMOTE_USER_FALLBACK_HEADER",
+        "settings.FORWARD_AUTH_JWT_HEADER",  # a signed token, verified before use
         "'X-Runway-Dev-Remote'",  # only ever downgrades trust
     }
 
