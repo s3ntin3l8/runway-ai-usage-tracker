@@ -63,10 +63,11 @@ audit scans; they are not the per-platform build outputs recorded in the
 
 Scanned at `2026-12-16T21:30:14Z` against the database built
 `2026-12-16T06:19:50Z`. Every High match is covered by an exact, per-architecture
-exception. Regenerate the fixture with `python -m scripts.record_image_scan` in
-the same change that re-reviews the exception document (see
-[`image-policy.md`](image-policy.md)); when it moves, record the new index and
-architecture digests here.
+exception. A renewal
+normally regenerates the fixture with `python -m scripts.record_image_scan` in
+the same change (see [`image-policy.md`](image-policy.md)) and records the new
+index and architecture digests here. The 2026-12-29 renewal could not; the next
+section says why, and #1900 tracks it.
 
 ### Newest audit, not yet recorded
 
