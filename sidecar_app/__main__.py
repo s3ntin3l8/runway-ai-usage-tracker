@@ -24,6 +24,13 @@ if sys.argv[1:2] == ["--authorize-claude-keychain"]:
 
     authorization_command(sys.argv[1:])
 
+if sys.argv[1:] == ["--register-login-item"]:
+    # Run by the Windows installer, so both login mechanisms come from one place.
+    from sidecar_app.autostart import install_login_item
+
+    install_login_item()
+    raise SystemExit(0)
+
 if sys.argv[1:] == ["--runway-keychain-worker"]:
     from scripts.sidecar_pkg.keychain_worker import worker_main
 
@@ -31,6 +38,7 @@ if sys.argv[1:] == ["--runway-keychain-worker"]:
     raise SystemExit(0)
 
 from sidecar_app import __version__
+from sidecar_app.autostart import ensure_relaunch_task
 from sidecar_app.config import (
     get_config_path,
     load_config,
@@ -39,6 +47,11 @@ from sidecar_app.config import (
     write_template_config,
 )
 from sidecar_app.daemon import TrayDaemon
+from sidecar_app.relaunch import (
+    acquire_lock_quietly,
+    clear_quit,
+    relaunch_suppressed,
+)
 from sidecar_app.settings_server import SettingsServer
 from sidecar_app.tray import MOVE_TO_APPLICATIONS_MSG, SidecarTray, _notify, _open_in_editor
 from sidecar_app.updater import UpdateChecker
@@ -48,6 +61,7 @@ from sidecar_app.url_events import (
     install_macos_url_handler,
     pair_url_from_argv,
 )
+from sidecar_app.win_task import RELAUNCH_ARG
 
 _FALLBACK_CONFIG: dict = {
     "api_url": "http://localhost:8765",
@@ -94,9 +108,19 @@ def main() -> None:  # noqa: PLR0915 — known-debt: tray-app bootstrap entrypoi
     # carry.
     force_utf8_console()
 
+    # A launch by the Windows relaunch task stays silent unless it takes over:
+    # no log lines while the sidecar is running, was quit or is being updated.
+    relaunched = RELAUNCH_ARG in sys.argv[1:]
+    if relaunched:
+        if relaunch_suppressed():
+            return
+    else:
+        clear_quit()
+
     release_retired_runtime()
-    # 0. Enable logging to file
-    setup_logging(log_level="INFO", file_enabled=True)
+    # 0. Enable logging to file (a relaunch first has to win the lock below)
+    if not relaunched:
+        setup_logging(log_level="INFO", file_enabled=True)
 
     # 0b. Single-instance guard. Reuses the CLI daemon's battle-tested pid-file
     # lock (O_EXCL create + stale-pid cleanup) so a login-launched copy, a manual
@@ -108,7 +132,12 @@ def main() -> None:  # noqa: PLR0915 — known-debt: tray-app bootstrap entrypoi
     control_path = _sidecar.get_sidecar_dir() / CONTROL_FILE
     # A runway-sidecar:// link that launched us (Windows protocol handler).
     pending_pair_url = pair_url_from_argv(sys.argv)
-    if not _sidecar.write_pid_file():
+    if relaunched:
+        if not acquire_lock_quietly(_sidecar.write_pid_file):
+            return
+        setup_logging(log_level="INFO", file_enabled=True)
+        logging.info("Started by the relaunch task; the previous sidecar process was gone.")
+    elif not _sidecar.write_pid_file():
         if pending_pair_url and forward_to_running(control_path, pending_pair_url):
             logging.info("Handed the pairing link to the running sidecar.")
             return
@@ -121,6 +150,9 @@ def main() -> None:  # noqa: PLR0915 — known-debt: tray-app bootstrap entrypoi
     # running" and exits.
     register_pre_exec_hook(_sidecar.remove_pid_file, on_failure=_sidecar.write_pid_file)
     reclaim_stale_state()
+    # Not after a relaunch: the task exists, and this process is its running instance.
+    if not relaunched:
+        ensure_relaunch_task()
 
     # 1. Find config path
     config_path = get_config_path()

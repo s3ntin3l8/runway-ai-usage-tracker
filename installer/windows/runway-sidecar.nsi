@@ -17,6 +17,9 @@
 ; * The login item is the SAME HKCU Run value the tray's "Launch at Login"
 ;   toggle manages (sidecar_app/autostart.py:_WIN_REG_KEY), so the finish-page
 ;   checkbox and the tray menu always agree. A contract test pins the name.
+; * The tray also keeps a per-user scheduled task that relaunches a dead
+;   sidecar (sidecar_app/win_task.py). The installed exe registers it here
+;   (--register-login-item); the uninstaller deletes it by name.
 ; * Silent install: `setup.exe /S [/AUTOSTART=1] [/D=C:\path]`.
 
 Unicode True
@@ -46,6 +49,8 @@ SetCompressor /SOLID lzma
 ; Must equal sidecar_app/autostart.py:_WIN_REG_PATH / _WIN_REG_KEY.
 !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
 !define RUN_VALUE "Runway Sidecar"
+; Must equal sidecar_app/win_task.py:TASK_NAME_PREFIX (the user name is appended).
+!define TASK_NAME "Runway Sidecar"
 ; runway-sidecar://pair?… deep links from the dashboard (sidecar_app/url_events.py).
 ; Must match CFBundleURLSchemes in sidecar_app/spec/macos.spec (contract-tested).
 !define URL_SCHEME "runway-sidecar"
@@ -149,6 +154,7 @@ FunctionEnd
 Function EnableAutostart
     ; Quoted: the default install path contains a space.
     WriteRegStr HKCU "${RUN_KEY}" "${RUN_VALUE}" '"$INSTDIR\${EXE_NAME}"'
+    ExecWait '"$INSTDIR\${EXE_NAME}" --register-login-item'
 FunctionEnd
 
 ; --- Sections ---
@@ -216,6 +222,9 @@ Section "Uninstall"
     Call un.CheckExeNotRunning
 
     DeleteRegValue HKCU "${RUN_KEY}" "${RUN_VALUE}"
+    ReadEnvStr $0 "USERNAME"
+    nsExec::Exec '"$SYSDIR\schtasks.exe" /Delete /TN "${TASK_NAME} ($0)" /F'
+    Pop $0
     DeleteRegKey HKCU "${URL_KEY}"
 
     Delete "$INSTDIR\${EXE_NAME}"
