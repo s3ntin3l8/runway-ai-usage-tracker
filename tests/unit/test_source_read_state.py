@@ -1,6 +1,7 @@
 """Authorization follows secret-free read outcomes, including across restarts."""
 
 import contextlib
+import itertools
 import json
 import os
 import sys
@@ -344,6 +345,10 @@ def test_claude_candidate_scan_reports_source_outcome(local, tmp_path, monkeypat
     )
     from scripts.sidecar_pkg.keychain_protocol import KeychainError
 
+    # A block and the read after it can fall in one Windows clock tick (about 15 ms) and get
+    # the same timestamp; the order between them is asserted below, so every reading advances.
+    ticks = itertools.count(time.time())
+    monkeypatch.setattr(source_consent.time, "time", lambda: next(ticks))
     policy = source_consent.POLICY
     path = tmp_path / "reads.json"
     policy.configure_state(path)
