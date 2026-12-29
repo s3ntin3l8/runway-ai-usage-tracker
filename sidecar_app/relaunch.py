@@ -2,8 +2,9 @@
 
 The task (``sidecar_app/win_task.py``) starts the sidecar with ``--relaunch``.
 A tray Quit leaves a marker that keeps those launches away until a logon or
-manual start, which carry no flag and clear it. Imports stay light: this runs
-every few minutes, before logging and the desktop libraries are set up.
+manual start, which carry no flag and clear it. A suppressed launch returns
+before logging is set up; the desktop libraries ``__main__`` imports at module
+scope are already loaded by then.
 """
 
 import logging
