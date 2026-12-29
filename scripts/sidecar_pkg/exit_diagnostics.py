@@ -139,7 +139,8 @@ def watch_termination_signals(on_exit: Callable[[], None]) -> None:
     The interpreter's C handler writes the signal number to the wakeup pipe
     immediately, so a watcher thread can act on it. Must run on the main thread.
     """
-    if os.name == "nt":
+    # sys.platform, not os.name: mypy narrows on it, and Windows has no SIGHUP.
+    if sys.platform == "win32":
         return
     if sys.platform == "darwin":
         _watch_app_termination(on_exit)
