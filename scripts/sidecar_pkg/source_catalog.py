@@ -135,25 +135,27 @@ def catalog() -> dict[str, SourceDescriptor]:
 
 # Lifecycle metadata for existing Windows collectors; these are deliberately not
 # part of catalog(), the local macOS Keychain permission/authorization catalog.
+# ``(provider, origin without "keychain:" and suffix hash, source id suffix, label)``.
 _WINDOWS_CREDENTIALS = (
-    ("github", "git:https://github.com", "Git Credential Manager"),
-    ("antigravity", "gemini:antigravity", "Antigravity Credential Manager"),
+    ("github", "git:https://github.com", "windows-credential", "Git Credential Manager"),
+    ("github", "copilot-cli", "copilot-windows-credential", "Copilot CLI Credential Manager"),
+    ("antigravity", "gemini:antigravity", "windows-credential", "Antigravity Credential Manager"),
 )
 
 
 def windows_source_for_origin(provider: str, origin: str) -> str | None:
     base = origin.split("#", 1)[0]
-    for expected, target, _label in _WINDOWS_CREDENTIALS:
+    for expected, target, suffix, _label in _WINDOWS_CREDENTIALS:
         if provider == expected and base == "keychain:" + target:
-            return provider + ".windows-credential"
+            return f"{provider}.{suffix}"
     return None
 
 
 def control_catalog() -> dict[str, SourceDescriptor]:
     """All Fleet lifecycle sources; this never expands local Keychain consent."""
     result = catalog()
-    for provider, target, label in _WINDOWS_CREDENTIALS:
-        source_id = provider + ".windows-credential"
+    for provider, target, suffix, label in _WINDOWS_CREDENTIALS:
+        source_id = f"{provider}.{suffix}"
         revision = hashlib.sha256(
             json.dumps(["windows_credential", provider, target]).encode()
         ).hexdigest()

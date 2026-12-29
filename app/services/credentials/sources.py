@@ -177,6 +177,11 @@ def describe_origin_full(origin: str | None) -> OriginDisplay:
         if service.startswith("Claude Desktop/oauth/"):
             # The label names the app, so the composition never repeats it.
             return OriginDisplay("keychain", "Claude Desktop OAuth", app="Claude Desktop")
+        if service == "copilot-cli":
+            # One entry per account; the label says which store, the hash is dropped.
+            return OriginDisplay(
+                "keychain", "Copilot CLI, Windows Credential Manager", app="Copilot CLI"
+            )
         app = KEYCHAIN_ENTRY_APPS.get(service) or (
             "Claude Code" if service.startswith("Claude Code") else None
         )

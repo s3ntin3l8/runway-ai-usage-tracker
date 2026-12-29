@@ -144,6 +144,17 @@
               "value": "api_key"
             }
           }
+        },
+        {
+          "reason": "On Windows the GitHub Copilot CLI keeps each account's gho_ token in the Credential Manager, under `https://github.com:<login>.copilot-cli`, so the rule names the prefix and suffix instead of one target. The sidecar sends the token only; the target holds the login and is never sent. No entry is normal when the CLI signs in through gh. Sidecar-only, like every Credential Manager rule beyond the Git one.",
+          "rule": {
+            "type": "windows_credential",
+            "target_prefix": "https://github.com:",
+            "target_suffix": ".copilot-cli",
+            "mapping": {
+              "value": "api_key"
+            }
+          }
         }
       ],
       "drop_rules": [

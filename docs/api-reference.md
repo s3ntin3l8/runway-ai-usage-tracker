@@ -879,9 +879,10 @@ sidecar never falls back to the shared key.
 Linux and Windows browser cookies need no macOS Keychain consent but keep their
 scraper identity and server-owned generation, so pause and revoke still apply and
 replay cannot restore withdrawn credentials. The known Windows Credential Manager
-origins (`github` / `keychain:git:https://github.com`, `antigravity` /
-`keychain:gemini:antigravity`) have stable lifecycle ids
-(`github.windows-credential`, `antigravity.windows-credential`) with pause,
+origins (`github` / `keychain:git:https://github.com`, `github` /
+`keychain:copilot-cli#<12 hex>`, `antigravity` / `keychain:gemini:antigravity`)
+have stable lifecycle ids (`github.windows-credential`,
+`github.copilot-windows-credential`, `antigravity.windows-credential`) with pause,
 resume, revoke and replay enforcement; they are excluded from local Keychain
 opt-ins, and reconnecting a revoked one requires re-pairing. Unknown native
 origins are skipped.

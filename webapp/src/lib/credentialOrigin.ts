@@ -111,6 +111,9 @@ export function describeCredentialOrigin(origin: string): CredentialOriginDescri
       // The label names the app, so the composition never repeats it.
       return { kind: 'keychain', label: 'Claude Desktop OAuth' };
     }
+    if (service === 'copilot-cli') {
+      return { kind: 'keychain', label: 'Copilot CLI, Windows Credential Manager' };
+    }
     // The app name already identifies the entry ("Claude Code - Keychain
     // entry"); only an unnamed owner needs the service spelled out.
     const app =
@@ -167,7 +170,9 @@ export function originTitleWithApp(app: string | null | undefined, label: string
   // "Chromebook cookie" does not name "Chrome".
   const named = label.toLowerCase();
   const owner = app.toLowerCase();
-  if (named === owner || named.startsWith(`${owner} `)) return label;
+  if (named === owner || named.startsWith(`${owner} `) || named.startsWith(`${owner},`)) {
+    return label;
+  }
   return `${app} · ${label}`;
 }
 

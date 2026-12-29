@@ -3,8 +3,12 @@
 Some Windows CLIs keep their login in the Credential Manager rather than in a
 file: the agy (Antigravity) CLI stores its OAuth token under the target
 ``gemini:antigravity``, and Git Credential Manager stores the GitHub login
-under ``git:https://github.com``. The GitHub CLI keeps its own token under
-``gh:<host>`` and is not read from here.
+under ``git:https://github.com``. The GitHub Copilot CLI stores one entry per
+account under ``https://github.com:<login>.copilot-cli``, so those are found by
+listing. The GitHub CLI keeps its own token under ``gh:<host>`` and is not read
+from here.
+
+A target can carry a login, so no target is ever logged.
 
 Entries are read through ``CredReadW`` in ``advapi32`` - no PowerShell, no
 extra module, no console window. The earlier route shelled out to
@@ -101,8 +105,47 @@ def read_credential_bytes(target: str) -> bytes | None:
     except (AttributeError, OSError):
         # A failed lookup must not break a collection cycle: the entry is
         # simply treated as absent. The reason is logged for diagnosis.
-        logger.debug("Windows Credential Manager lookup failed for %r", target, exc_info=True)
+        logger.debug("Windows Credential Manager lookup failed", exc_info=True)
         return None
+
+
+def list_generic_targets(prefix: str) -> list[str]:
+    """Targets of the generic credentials starting with *prefix*; a failure is ``[]``.
+
+    Read through ``CredEnumerateW``. The targets can carry a login: use them to
+    read and tell entries apart, never log or send one.
+    """
+    if platform.system() != "Windows":
+        return []
+    try:
+        advapi = ctypes.WinDLL("Advapi32.dll", use_last_error=True)
+        advapi.CredEnumerateW.argtypes = [
+            ctypes.c_wchar_p,
+            ctypes.c_uint32,
+            ctypes.POINTER(ctypes.c_uint32),
+            ctypes.POINTER(ctypes.POINTER(ctypes.POINTER(_CredentialW))),
+        ]
+        advapi.CredEnumerateW.restype = ctypes.c_int
+        advapi.CredFree.argtypes = [ctypes.c_void_p]
+
+        count = ctypes.c_uint32()
+        creds = ctypes.POINTER(ctypes.POINTER(_CredentialW))()
+        # Fails with ERROR_NOT_FOUND when nothing matches.
+        if not advapi.CredEnumerateW(f"{prefix}*", 0, ctypes.byref(count), ctypes.byref(creds)):
+            return []
+        try:
+            targets = []
+            for index in range(count.value):
+                found = creds[index].contents
+                if found.Type == CRED_TYPE_GENERIC and found.TargetName:
+                    targets.append(str(found.TargetName))
+            return targets
+        finally:
+            # One block holds the array and every entry in it.
+            advapi.CredFree(creds)
+    except (AttributeError, OSError):
+        logger.debug("Windows Credential Manager listing failed", exc_info=True)
+        return []
 
 
 def decode_credential(raw: bytes) -> str:
@@ -136,7 +179,7 @@ def read_credential_text(target: str) -> str | None:
         return None
     text = decode_credential(raw)
     if _REPLACEMENT in text:
-        logger.debug("Windows Credential Manager entry %r did not decode cleanly", target)
+        logger.debug("A Windows Credential Manager entry did not decode cleanly")
         return None
     return text
 
