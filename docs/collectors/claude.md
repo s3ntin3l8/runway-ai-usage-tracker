@@ -30,7 +30,7 @@ The sidecar adds `data_source=local`, `input_source=sidecar` data: the statuslin
 | Claude Desktop OAuth cache | `config.json` under Claude Desktop's Application Support directory (`oauth:tokenCacheV2`, legacy `oauth:tokenCache`) | sidecar, macOS | Forwards access tokens and expiry, never refresh tokens. See [macOS](#macos). |
 | `sessionKey` cookie for `claude.ai` | Browser cookie stores, or Claude Desktop's cookie store on macOS | sidecar | Automatic discovery; the web strategy uses it when OAuth is unavailable. |
 | Manual cookie bundle | Settings → Providers | server | Paste the full Cookie header of a `claude.ai/settings/usage` request (see below). |
-| `sessionKey` cookie for `platform.claude.com` | Browser cookie stores, or pasted in Settings (Claude, Console API credits) | sidecar / server | Console only. A bare value or a full Cookie header is accepted. |
+| `sessionKey` cookie for `platform.claude.com` | Browser cookie stores ([by browser](../troubleshooting.md#claude-console-cookie-by-browser)), or pasted in Settings (Claude, Console API credits) | sidecar / server | Console only. A bare value or a full Cookie header is accepted. |
 | `~/.claude/statusline.json` | Claude Code statusline | sidecar | Used only when modified in the last 5 minutes; emits Session and Weekly cards tagged `local`. |
 
 A login on a machine's own `~/.claude` is never refreshed by the server (Anthropic's refresh tokens are single-use). With the sidecar's `--keep-alive` the sidecar renews it and writes it back; see [Keep-alive](../sidecar.md#keep-alive-for-antigravity-claude-code-codex-minimax-code-and-xai-opt-in). A login the server holds itself (Settings or env) is refreshed by the server.
@@ -62,6 +62,8 @@ A Claude credential the server holds without a sidecar (pasted in Settings, or `
 ## Claude Console
 
 Console credit is a separate connection (Claude, Console API credits). The quota cookie cannot read Console billing and the Console cookie cannot read subscription quotas, and API keys do not work for the balance endpoint, so keep each credential in its own connection. Console cookies are stored with the normal credential encryption and must be replaced when the session expires. With one accessible organization it is selected automatically; add another connection to track another organization.
+
+The sidecar discovers the Console cookie on macOS, Windows and Linux and sends one candidate per browser profile, each under its own origin (`cookie:anthropic_console/<browser>/<profile>/<store>#<fingerprint>`); a tag on one profile never applies to another. Outside macOS only the Console reads every profile; other providers still take the first cookie found. Chrome and Edge on Windows cannot be read (App-Bound Encryption and a locked store) and are reported as unavailable; see the [browser table](../troubleshooting.md#claude-console-cookie-by-browser).
 
 The card shows the full reported balance. Purchased credits and unexpired promotional grants explain the total; subscription credits carry `program_id=subscription_api_credit`. Grant expiry is shown as expiry. Credits can have product restrictions, shown in the connection overview. No token events or API spend are inferred from balance movements. A zero balance is valid. Auth, permission, transport and parse failures keep last-good data under the normal staleness policy and do not affect subscription quotas.
 

@@ -14,12 +14,14 @@ from __future__ import annotations
 import ctypes
 import logging
 import sqlite3
+import time
 from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from scripts.sidecar_pkg import browser_store
+from scripts.sidecar_pkg.expiry import expiry_seconds
 from scripts.sidecar_pkg.offline_queue import _facade, _FacadeAttr
 from scripts.sidecar_pkg.source_consent import cookie_request_scope
 
@@ -349,6 +351,66 @@ def _claude_desktop_candidates(provider: str, scan_outcomes: list) -> list[tuple
     ]
 
 
+def _chromium_profiles(base: Path, known: list[str], all_profiles: bool) -> list[str]:
+    """The profile directory names to look into: ``known``, or every one on disk."""
+    if not all_profiles:
+        return known
+    try:
+        return sorted(
+            entry.name
+            for entry in base.iterdir()
+            if entry.name == "Default" or entry.name.startswith("Profile ")
+        )
+    except OSError:
+        return []
+
+
+def _read_store_values(
+    probe: browser_store.StoreProbe, target: dict[str, Any], domains: list[str], name: str
+) -> tuple[list[str], bool]:
+    """The unexpired values of cookie ``name`` for ``domains`` in one store.
+
+    Also says whether one of them could not be read because it is app-bound.
+    """
+    conn = browser_store.open_store(probe)
+    if conn is None:
+        return [], False
+    chromium = target["type"] == "chromium"
+    query = (
+        "SELECT encrypted_value, host_key, expires_utc FROM cookies WHERE name = ? "
+        "AND (host_key = ? OR host_key = ? OR host_key LIKE ?)"
+        if chromium
+        else "SELECT value, host, expiry FROM moz_cookies WHERE name = ? "
+        "AND (host = ? OR host = ? OR host LIKE ?)"
+    )
+    values: list[str] = []
+    app_bound = False
+    with closing(conn):
+        cursor = conn.cursor()
+        schema_version = _cookie_schema_version(cursor) if chromium else 0
+        for domain in domains:
+            bare = domain.lstrip(".")
+            rows = cursor.execute(query, (name, bare, "." + bare, "%." + bare)).fetchall()
+            for stored, host, expires in rows:
+                if expires:  # 0 marks a cookie with no expiry
+                    # Chromium counts microseconds from 1601, Firefox from 1970.
+                    moment = (
+                        expires / 1_000_000 - 11644473600 if chromium else expiry_seconds(expires)
+                    )
+                    if moment is not None and moment <= time.time():
+                        continue
+                value = stored
+                if chromium:
+                    value = _sidecar_attr("decrypt_chromium_cookie")(
+                        stored, target["browser"], host, schema_version
+                    )
+                    if not value and browser_store.is_app_bound(stored):
+                        app_bound = True
+                if value and value not in values:
+                    values.append(value)
+    return values, app_bound
+
+
 def _cookie_schema_version(cursor: sqlite3.Cursor) -> int:
     """The store's schema version, or 0 when the store does not say."""
     try:
@@ -363,7 +425,12 @@ class BrowserCookieExtractor:
     """Unified extractor for cookies across multiple browsers."""
 
     @staticmethod
-    def get_all_paths():
+    def get_all_paths(*, all_profiles=False):
+        """The cookie stores on this machine.
+
+        Outside macOS only the first profiles of a browser are listed unless
+        ``all_profiles`` asks for every one; macOS always lists every profile.
+        """
         system = platform.system()
         home = Path.home()
         results = []
@@ -434,7 +501,9 @@ class BrowserCookieExtractor:
                                 }
                             )
                 else:
-                    for profile in ["Default", "Profile 1", "Profile 2"]:
+                    for profile in _chromium_profiles(
+                        base, ["Default", "Profile 1", "Profile 2"], all_profiles
+                    ):
                         for rel in [profile + "/Network/Cookies", profile + "/Cookies"]:
                             p = base / rel
                             if p.exists():
@@ -461,7 +530,9 @@ class BrowserCookieExtractor:
             for base in flatpak_bases:
                 if not base.exists():
                     continue
-                for profile in ["Default", "Profile 1", "Profile 2"]:
+                for profile in _chromium_profiles(
+                    base, ["Default", "Profile 1", "Profile 2"], all_profiles
+                ):
                     for rel in [profile + "/Network/Cookies", profile + "/Cookies"]:
                         p = base / rel
                         if p.exists():
@@ -486,7 +557,7 @@ class BrowserCookieExtractor:
                 if not base.exists():
                     continue
                 if "chromium" in str(base).lower():
-                    for profile in ["Default", "Profile 1"]:
+                    for profile in _chromium_profiles(base, ["Default", "Profile 1"], all_profiles):
                         p = base / profile / "Cookies"
                         if p.exists():
                             results.append(
@@ -499,7 +570,7 @@ class BrowserCookieExtractor:
                                 }
                             )
                 elif "firefox" in str(base).lower():
-                    for p in base.glob("*.default*"):
+                    for p in base.glob("*" if all_profiles else "*.default*"):
                         if (p / "cookies.sqlite").exists():
                             results.append(
                                 {
@@ -522,7 +593,7 @@ class BrowserCookieExtractor:
         for base in ff_dirs:
             if not base.exists():
                 continue
-            for p in base.glob("*.default*"):
+            for p in base.glob("*" if all_profiles else "*.default*"):
                 if (p / "cookies.sqlite").exists():
                     results.append(
                         {
@@ -653,6 +724,49 @@ class BrowserCookieExtractor:
                 source[1] if len(source) > 1 else "browser",
                 f" #{fingerprint}" if fingerprint else "",
             )
+        return candidates
+
+    @staticmethod
+    @cookie_request_scope
+    def get_store_candidates(provider, domains, name, mapping_value=None):
+        """One ``(value, origin)`` per browser profile, for Windows and Linux.
+
+        The counterpart of :meth:`get_macos_candidates` for the Claude Console,
+        whose profiles may be signed in to different organizations: each value
+        keeps the origin of the profile it came from. Stores are only read
+        through ``browser_store``; one that cannot be used is recorded as
+        blocked and the others are still read. Profile names stay out of the
+        log.
+        """
+        from scripts.sidecar_pkg.identity import credential_fingerprint, keyed_credential_origin
+
+        candidates = []
+        seen = set()  # (browser, profile, value): two stores of one profile
+        for target in BrowserCookieExtractor.get_all_paths(all_profiles=True):
+            browser = target["browser"]
+            try:
+                probe = browser_store.probe_store(target)
+                if not probe.readable:
+                    if probe.state is not browser_store.StoreState.MISSING:
+                        _record_cookie_store_block(probe, provider, mapping_value or "")
+                    continue
+                values, app_bound = _read_store_values(probe, target, domains, name)
+            except Exception as exc:
+                # The type only: a sqlite decoding error quotes the value itself.
+                logging.debug("Cookie read failed for %s (%s)", browser, type(exc).__name__)
+                continue
+            if app_bound:
+                probe = browser_store.mark_app_bound(probe)
+                _record_cookie_store_block(probe, provider, mapping_value or "")
+            for value in values:
+                key = (browser, probe.profile, value)
+                if key in seen:
+                    continue
+                seen.add(key)
+                fingerprint = credential_fingerprint(value)
+                origin = f"cookie:{provider}/{browser}/{probe.profile}/{probe.store}"
+                candidates.append((value, keyed_credential_origin(origin, fingerprint)))
+                logging.info("  [%s] cookie source: %s #%s", provider, browser, fingerprint)
         return candidates
 
     @staticmethod

@@ -94,6 +94,18 @@ DPAPI. Cross-check by signing in to the same provider in Safari (macOS) or
 Firefox and re-running a cycle: if the cookie is then found, encryption was the
 blocker.
 
+### Claude Console cookie, by browser
+
+The sidecar finds the Console `sessionKey` itself. Each profile that holds one is
+a separate credential, so profiles signed in to different organizations are never
+merged. Expired cookies are skipped.
+
+| Browser | macOS | Windows | Linux |
+|---|---|---|---|
+| Firefox | Read | Read | Read |
+| Chrome, Chromium, Edge | Read (Keychain access) | Not read for app-bound (`v20`) values or a locked store; reported as unavailable | Read (`v11` needs a keyring) |
+| Safari | Read (Full Disk Access) | — | — |
+
 ### What works
 
 - **macOS: Safari.** Its cookie store is unencrypted; sign in there, and grant Runway Sidecar **Full Disk Access** in **System Settings → Privacy & Security → Full Disk Access** (see [macOS permissions](source-consent.md#macos-permissions)). Safari fallback covers Claude, OpenCode, ChatGPT, Kimi and Ollama.
