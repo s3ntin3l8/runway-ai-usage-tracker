@@ -55,6 +55,7 @@ produces a newer file.
 |---|---|---|
 | [`claude-keychain-renewal-native-526.json`](acceptance/claude-keychain-renewal-native-526.json) / [`.md`](acceptance/claude-keychain-renewal-native-526.md) | #526 | Native renewal/write-back behaviour on macOS Keychain |
 | [`claude-keychain-tray-acceptance-548.json`](acceptance/claude-keychain-tray-acceptance-548.json) / [`.md`](acceptance/claude-keychain-tray-acceptance-548.md) | #548 | Tray build keep-alive acceptance, including the read-boundary proof |
+| [`claude-keychain-guard-check-750.json`](acceptance/claude-keychain-guard-check-750.json) / [`.md`](acceptance/claude-keychain-guard-check-750.md) | #750 | Metadata-only guard check of the real item on the 3.3.2 build: renewal refused |
 | [`claude-keychain-authorization-767.md`](acceptance/claude-keychain-authorization-767.md) | #767 | Authorization path for the foreground helper |
 | [`claude-keychain-renewal-followup-767.json`](acceptance/claude-keychain-renewal-followup-767.json) / [`.md`](acceptance/claude-keychain-renewal-followup-767.md) | #767 | Renewal follow-up measurements |
 | [`claude-keychain-isolation-773.json`](acceptance/claude-keychain-isolation-773.json) / [`.md`](acceptance/claude-keychain-isolation-773.md) | #773 | Isolation between creator and helper processes |
