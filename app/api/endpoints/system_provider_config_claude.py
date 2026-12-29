@@ -259,5 +259,4 @@ normalize_claude_session_cookie = _normalize_claude_session_cookie
 normalize_pasted_api_key = _normalize_pasted_api_key
 provable_claude_account = _provable_claude_account
 prove_pasted_claude_credential = _prove_pasted_claude_credential
-refuse_another_organization = _refuse_another_organization
 stored_claude_session_cookie = _stored_claude_session_cookie

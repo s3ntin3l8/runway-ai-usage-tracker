@@ -210,7 +210,6 @@ def test_query_windows_closed_history_survives_alongside_open_window(session):
     it was — since a closed window's window_end is always strictly before
     the current open window's boundary, they can never be the same
     instance and closed history should never be dropped."""
-    import json
 
     from app.models.db import LatestUsage
     from app.services.event_query import query_windows
@@ -260,7 +259,6 @@ def test_query_windows_open_row_falls_back_to_live_usage_events(session):
     percent-only Anthropic quota card) still gets tokens/cost/top_model
     filled in from a live aggregation over usage_events, instead of
     staying blank."""
-    import json
 
     from app.models.db import LatestUsage, UsageEvent
     from app.services.event_query import query_windows
@@ -318,7 +316,6 @@ def test_query_windows_open_row_unknown_window_type_does_not_error(session):
     """An open window with a provider-specific window_type not present in
     WINDOW_DURATION (e.g. a per-model weekly quota) must not raise — it
     just keeps the card-derived (possibly None) token/cost fields."""
-    import json
 
     from app.models.db import LatestUsage
     from app.services.event_query import query_windows
@@ -359,7 +356,6 @@ def test_query_windows_open_row_unknown_window_type_does_not_error(session):
 
 def test_query_windows_open_row_excluded_by_until(session):
     """An open window whose reset_at is >= until_dt should be excluded."""
-    import json
 
     from app.models.db import LatestUsage
     from app.services.event_query import query_windows

@@ -22,6 +22,18 @@ from scripts.sidecar_pkg.grok_login import unresolved_unified_origin
 from scripts.sidecar_pkg.offline_queue import _FacadeAttr, _sidecar_attr
 from scripts.sidecar_pkg.provider_events import _directory_identity, _route_side_calls
 
+# Names other modules read.
+__all__ = [
+    "CollectionResult",
+    "_MAX_HINT_PROVIDERS",
+    "_apply_resolved_hints",
+    "_commit_session_names",
+    "_credential_health_observations",
+    "_discard_session_names",
+    "_post_credential_manifest",
+    "run_collection",
+]
+
 os = _FacadeAttr("os")
 platform = _FacadeAttr("platform")
 

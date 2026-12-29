@@ -150,13 +150,8 @@ __REGISTRY__ = registry_baked.__REGISTRY__
 
 # Re-exported names moved to sidecar_pkg.config_logging. Assignments keep
 # sidecar.<name> importable and patchable by existing tests and callers.
-DEFAULT_CONFIG = _config_logging.DEFAULT_CONFIG
-REQUIRED_CONFIG_FIELDS = _config_logging.REQUIRED_CONFIG_FIELDS
-LOG_LEVELS = _config_logging.LOG_LEVELS
 get_queue_dir = _config_logging.get_queue_dir
 get_log_path = _config_logging.get_log_path
-_LOG_LINE_LIMIT = _config_logging._LOG_LINE_LIMIT
-_LOG_SECRET_PATTERNS = _config_logging._LOG_SECRET_PATTERNS
 redact_log_text = _config_logging.redact_log_text
 _RedactingFilter = _config_logging._RedactingFilter
 _tail_log = _config_logging._tail_log
@@ -167,7 +162,6 @@ load_config = _config_logging.load_config
 setup_logging = _config_logging.setup_logging
 _effective_log_level = _config_logging._effective_log_level
 _apply_server_log_level = _config_logging._apply_server_log_level
-get_platform_data_dir = _config_logging.get_platform_data_dir
 get_platform_config_dir = _config_logging.get_platform_config_dir
 resolve_path = _config_logging.resolve_path
 
@@ -176,21 +170,15 @@ resolve_path = _config_logging.resolve_path
 # sidecar.<name> importable and patchable by existing tests and callers.
 _pid_is_alive = _pid_http._pid_is_alive
 _process_start_token = _pid_http._process_start_token
-_pid_id_path = _pid_http._pid_id_path
-_unlink_quietly = _pid_http._unlink_quietly
-_write_pid_id_file = _pid_http._write_pid_id_file
-_pid_was_recycled = _pid_http._pid_was_recycled
 write_pid_file = _pid_http.write_pid_file
 remove_pid_file = _pid_http.remove_pid_file
 cleanup = _pid_http.cleanup
-signal_handler = _pid_http.signal_handler
 setup_signal_handlers = _pid_http.setup_signal_handlers
 _open_directory = _pid_http._open_directory
 build_ssl_context = _pid_http.build_ssl_context
 health_check = _pid_http.health_check
 http_post_signed = _pid_http.http_post_signed
 http_post_signed_with_retry = _pid_http.http_post_signed_with_retry
-human_delta = _pid_http.human_delta
 _frozen_runtime_missing = _pid_http._frozen_runtime_missing
 
 # Re-exported names moved to sidecar_pkg.account_discovery. Assignments keep
@@ -221,12 +209,8 @@ _PASS_THROUGH_EVENT_PROVIDERS = _account_discovery._PASS_THROUGH_EVENT_PROVIDERS
 _PASS_THROUGH_PROVIDER_PREFIX = _account_discovery._PASS_THROUGH_PROVIDER_PREFIX
 _is_pass_through_provider = _account_discovery._is_pass_through_provider
 _LEGACY_EVENT_ACCOUNT_DISCOVERY = _account_discovery._LEGACY_EVENT_ACCOUNT_DISCOVERY
-_collect_claude_session_names = _account_discovery._collect_claude_session_names
 _collect_opencode_session_names = _account_discovery._collect_opencode_session_names
-_collect_hermes_session_names = _account_discovery._collect_hermes_session_names
 _collect_minimax_code_session_names = _account_discovery._collect_minimax_code_session_names
-_collect_codex_session_names = _account_discovery._collect_codex_session_names
-_collect_antigravity_session_names = _account_discovery._collect_antigravity_session_names
 _SESSION_NAME_COLLECTORS = _account_discovery._SESSION_NAME_COLLECTORS
 _collect_session_names_for_provider = _account_discovery._collect_session_names_for_provider
 
@@ -624,38 +608,165 @@ decrypt_chromium_cookie = _cookie_extractor.decrypt_chromium_cookie
 report_cookie_stores = _cookie_extractor.report_cookie_stores
 reset_cookie_store_tracking = _cookie_extractor.reset_cookie_store_tracking
 
-# Public facade surface for the moved cookie names: tests and callers reach them
-# as ``sidecar.<name>``. Listing them here marks the assignments as intentional
-# re-exports (they are otherwise unused inside this module).
+# Public facade surface: tests, callers and sidecar_pkg reach these names as
+# ``sidecar.<name>`` or ``_sidecar_attr("<name>")``. Listing them marks them as
+# intentional (they are otherwise unused inside this module).
 __all__ = [
-    "SOURCE_BLOCK_REASONS",
-    "__REGISTRY__",
     "BrowserCookieExtractor",
+    "CollectionResult",
+    "DaemonRunner",
+    "GenericCollector",
+    "SOURCE_BLOCK_REASONS",
+    "_ACCOUNT_IDENTITIES",
+    "_AG_PRE_EXPIRY_WARNING_SECONDS",
+    "_BASE_LOG_LEVEL",
     "_BlockedCookieStore",
+    "_CANONICAL_MAP_LOADERS",
+    "_CREDENTIAL_CACHE",
+    "_CREDENTIAL_DISCOVERY_STATE",
+    "_EVENT_IDENTITY_PROVIDER",
+    "_EVENT_PROVIDERS",
+    "_EVENT_WATERMARK_ALIASES",
+    "_FINGERPRINT_KEY_FIELDS",
+    "_GLOBAL_RESET_ANCHORS",
+    "_IDENTITY_REPORT",
+    "_KEEP_ALIVE",
+    "_KEYLESS_FILES_LOGGED",
+    "_LEGACY_EVENT_ACCOUNT_DISCOVERY",
+    "_LOG_LEVEL_SERVER",
+    "_MAX_HINT_PROVIDERS",
+    "_MINIMAX_CODE_STORES_READ",
+    "_PASS_THROUGH_EVENT_PROVIDERS",
+    "_PASS_THROUGH_PROVIDER_PREFIX",
+    "_RedactingFilter",
+    "_SERVER_IDENTITY_PROVIDERS",
+    "_SESSION_NAME_COLLECTORS",
+    "_SIDECAR_VERSION",
+    "_STABLE_SUBJECT_FIELDS",
     "_TOKEN_ONLY_UNITS",
+    "_UPDATE_RECHECK",
+    "__REGISTRY__",
+    "__extract_provider_id",
+    "_ag_account_email",
+    "_apply_resolved_hints",
+    "_apply_server_log_level",
+    "_build_canonical_hints_for_provider",
     "_check_queue_snapshot",
+    "_claude_login_paths",
+    "_cli_pair",
+    "_codex_account_email",
+    "_codex_login_paths",
+    "_collect_minimax_code_session_names",
+    "_collect_opencode_session_names",
+    "_collect_session_names_for_provider",
+    "_commit_session_names",
     "_cookie_store_advice",
     "_cookie_store_blocked",
     "_cookie_store_detail",
     "_cookie_store_reason",
     "_cookie_store_remedy",
+    "_credential_health_observations",
+    "_daemon_running",
+    "_decode_id_token_email",
+    "_discard_session_names",
+    "_discover_anthropic_log_paths",
+    "_discover_antigravity_db_paths",
+    "_discover_codex_log_paths",
+    "_discover_gemini_log_paths",
+    "_discover_grok_updates_paths",
+    "_discover_hermes_db_paths",
+    "_discover_minimax_code_db_paths",
+    "_discover_opencode_db_path",
+    "_effective_log_level",
+    "_expiry_seconds",
+    "_extract_directory_events",
+    "_extract_events_for_provider",
+    "_file_rule_paths_with_opencode_v2",
+    "_frozen_runtime_missing",
+    "_gemini_account_email",
+    "_get_credential_cache",
+    "_grok_account_identity",
+    "_grok_auth_scope_entry",
+    "_hermes_account_identity",
+    "_hostname",
+    "_is_expiry_key",
+    "_is_pass_through_provider",
+    "_key_glob",
+    "_log_keyless_file_once",
+    "_make_account_extractor",
+    "_make_account_extractor_antigravity",
+    "_make_account_extractor_hermes",
+    "_make_account_extractor_minimax_code",
+    "_make_account_extractor_opencode",
+    "_minimax_code_account_identity",
+    "_minimax_code_login_paths",
+    "_open_directory",
     "_open_queue_file",
+    "_opencode_account_email",
+    "_opencode_account_json_paths",
+    "_opencode_local_key_binding",
+    "_pid_is_alive",
+    "_post_credential_manifest",
+    "_process_start_token",
     "_queue_limit_mb",
     "_queue_names",
     "_record_cookie_store_block",
+    "_record_expiry",
     "_replay_queue_lines",
+    "_reset_minimax_cursor_state",
     "_sanitize_queue_line",
     "_secure_queue_dir",
     "_session_cookie_env_var",
+    "_strip_jsonc",
+    "_subprocess_creationflags",
+    "_tail_log",
     "_unlink_queue_file",
+    "_windows_cred_cache",
+    "_windows_cred_ttl_seconds",
     "blocked_source_entries",
+    "build_ssl_context",
+    "cleanup",
+    "credential_origin_for_provider",
+    "custom_login_dirs",
+    "datetime",
     "decrypt_chromium_cookie",
+    "discover_anthropic_email",
+    "discover_anthropic_oauth_email",
+    "ensure_dirs",
+    "expand_file_rule_paths",
+    "expiry_seconds",
+    "fingerprinted_credential_origin",
+    "get_hostname",
+    "get_log_path",
+    "get_pid_file_path",
+    "get_platform_config_dir",
+    "get_queue_dir",
+    "get_sidecar_dir",
+    "get_windows_credential",
+    "has_unexpired_token",
+    "health_check",
+    "http_post_signed",
+    "http_post_signed_with_retry",
+    "load_config",
+    "parse_simple_yaml",
+    "platform",
     "queue_flush",
     "queue_push",
     "queue_rotate",
+    "read_kimi_cli_device_id",
+    "redact_log_text",
+    "remove_pid_file",
     "report_cookie_stores",
     "reset_cookie_store_tracking",
+    "resolve_path",
+    "resolve_paths",
+    "run_collection",
+    "setup_logging",
+    "setup_signal_handlers",
     "strip_credentials",
+    "time",
+    "v2_db_for_auth",
+    "write_pid_file",
 ]
 
 
