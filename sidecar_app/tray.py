@@ -29,6 +29,8 @@ from sidecar_app.relaunch import mark_quit
 
 RELEASES_URL = "https://github.com/s3ntin3l8/runway-ai-usage-tracker/releases"
 _MANUAL_CHECK_COOLDOWN_SECONDS = 60
+# Windows' tooltip buffer holds 128 UTF-16 code units including the terminator.
+_WINDOWS_TITLE_MAX_UNITS = 127
 logger = logging.getLogger(__name__)
 
 # Logo used as the base tray icon — rendered from assets/logo.svg by `make logo`
@@ -54,6 +56,16 @@ _STATUS_DOT_COLOR: dict[str, tuple[int, int, int]] = {
     "paused": (0x9C, 0xA3, 0xAF),  # grey
     "starting": (0xF5, 0x9E, 0x0B),  # amber
 }
+
+
+def _fit_windows_title(title: str) -> str:
+    """Shorten *title* with an ellipsis to fit the Windows tooltip buffer."""
+    encoded = title.encode("utf-16-le", "surrogatepass")
+    if len(encoded) <= _WINDOWS_TITLE_MAX_UNITS * 2:
+        return title
+    # "ignore" drops the half of a surrogate pair that the cut may leave behind.
+    kept = encoded[: (_WINDOWS_TITLE_MAX_UNITS - 1) * 2].decode("utf-16-le", "ignore")
+    return f"{kept}…"
 
 
 def _build_status_icon(status: str) -> Image.Image:
@@ -401,7 +413,8 @@ class SidecarTray:
         if self._update_available:
             base = f"{base} (update available)"
         stats = self._daemon.stats_summary
-        return f"{base}\n{stats}"
+        title = f"{base}\n{stats}"
+        return _fit_windows_title(title) if sys.platform == "win32" else title
 
     def _update_icon(self, status: str) -> None:
         """Enqueue an application refresh from a daemon, update worker, or menu."""
