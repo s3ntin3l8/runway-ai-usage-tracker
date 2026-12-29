@@ -1054,6 +1054,29 @@ def _recover_windows_transaction(install: pathlib.Path, now: float | None) -> bo
     return True
 
 
+def update_swap_in_progress(now: float | None = None) -> bool:
+    """True while the detached Windows helper may be swapping the executable.
+
+    Starting the sidecar then would keep the image in use mid-swap. An old record
+    does not count: a stranded one must not keep the sidecar down, and startup
+    recovery is what clears it.
+    """
+    if not _is_frozen():
+        return False
+    install = _install_path()
+    try:
+        modified = _windows_transaction_path(install).stat().st_mtime
+    except OSError:
+        return False
+    if (time.time() if now is None else now) - modified > _ROLLBACK_MAX_AGE_S:
+        return False
+    try:
+        helper_pid = _windows_transaction(install)["helper_pid"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return True  # just written and not readable yet
+    return helper_pid is None or _windows_helper_is_alive(helper_pid)
+
+
 def recover_stranded_rollback(now: float | None = None) -> int:
     """Undo a ``rollback()`` that was killed between its two renames.
 

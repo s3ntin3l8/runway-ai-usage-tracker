@@ -204,6 +204,15 @@ The tray app's **Launch at Login** manages its own login item. To run the CLI in
 
 The installer's *Start automatically when I sign in* checkbox and the tray's **Launch at Login** are the same setting (`HKCU\…\Run`).
 
+While it is on, a per-user scheduled task, `Runway Sidecar (<user name>)`, also starts the sidecar again within 10 minutes if its process has died (no admin rights; see it in *Task Scheduler*). It runs `RunwaySidecar.exe --relaunch` every 9 minutes, which does nothing when:
+
+- the sidecar is already running,
+- you quit it from the tray menu (until your next sign-in or a manual start),
+- a self-update is swapping the executable,
+- **Launch at Login** is off, or the entry is disabled in *Task Manager → Startup apps*.
+
+The toggle and the installer add the task, turning the toggle off and the uninstaller remove it, and an existing install gets it on its first start after updating. Rolling back removes it too; a build that has the feature adds it again when it starts.
+
 ## Tray app
 
 The tray icon shows status: green healthy, amber warning or stale data, red error or config needed, grey paused. The menu has **Open Dashboard**, **Run Now**, **Pause / Resume**, **Launch at Login**, **Edit Config**, **View Logs**, **Check for Updates…**, **View Releases…**, **Download & Install Update** (only when one is available), **Roll Back to vX.Y.Z** (only after a self-update) and **Quit**. The status panel shows **Last sync** (last successful server contact, including idle heartbeats) separately from **Last upload** (the last successful data upload and its metric and event counts).

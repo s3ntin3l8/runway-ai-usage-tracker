@@ -17,8 +17,15 @@ from PIL import Image, ImageDraw
 if sys.platform == "darwin":
     from PyObjCTools.AppHelper import callAfter as _call_after  # noqa: N813 — PyObjC API
 
-from sidecar_app.autostart import install_login_item, is_login_item_installed, remove_login_item
+from sidecar_app.autostart import (
+    ensure_relaunch_task,
+    install_login_item,
+    is_login_item_installed,
+    remove_login_item,
+    remove_relaunch_task,
+)
 from sidecar_app.daemon import TrayDaemon
+from sidecar_app.relaunch import mark_quit
 
 RELEASES_URL = "https://github.com/s3ntin3l8/runway-ai-usage-tracker/releases"
 _MANUAL_CHECK_COOLDOWN_SECONDS = 60
@@ -192,6 +199,24 @@ def _last_update_reason() -> str | None:
         return last_skip_reason()
     except Exception:
         return None
+
+
+def _roll_back(current_version: str) -> bool:
+    """Roll back without the relaunch task in place.
+
+    An older build would not honour a Quit; a build that does registers the task
+    again when it starts.
+    """
+    from scripts.sidecar_pkg.self_update import rollback
+
+    remove_relaunch_task()
+    ok = False
+    try:
+        ok = rollback(current_version)
+    finally:
+        if not ok:
+            ensure_relaunch_task()
+    return ok
 
 
 class SidecarTray:
@@ -465,9 +490,7 @@ class SidecarTray:
                 from sidecar_app import __version__
 
                 try:
-                    from scripts.sidecar_pkg.self_update import rollback
-
-                    ok = rollback(__version__)
+                    ok = _roll_back(__version__)
                 except Exception:
                     ok = False
                 if not ok:
@@ -500,6 +523,7 @@ class SidecarTray:
                 pass  # notifications not supported on all platforms
 
         def on_quit(icon: pystray.Icon, item: pystray.MenuItem) -> None:
+            mark_quit()
             icon.stop()
             self._daemon.stop()
 

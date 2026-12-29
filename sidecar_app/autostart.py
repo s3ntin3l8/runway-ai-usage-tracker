@@ -6,13 +6,17 @@ Provides three idempotent public functions:
   - remove_login_item() -> None
 
 macOS:   LaunchAgent plist at ~/Library/LaunchAgents/com.runway.sidecar.plist
-Windows: HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run registry key
+Windows: HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run registry key, plus a
+         per-user scheduled task that relaunches a dead process (``win_task.py``;
+         packaged builds only)
 Linux:   XDG autostart .desktop at ~/.config/autostart/runway-sidecar.desktop
 """
 
 import pathlib
 import platform
 import sys
+
+from sidecar_app import win_task
 
 _SYSTEM = platform.system()
 
@@ -56,6 +60,8 @@ _PLIST_TEMPLATE = """\
 
 _WIN_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
 _WIN_REG_KEY = "Runway Sidecar"
+# Where Task Manager's "Startup apps" records an entry the user switched off.
+_WIN_APPROVED_PATH = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
 
 # ---------------------------------------------------------------------------
@@ -101,18 +107,22 @@ def _macos_remove() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _windows_is_installed() -> bool:
+def _windows_read(path: str) -> object | None:
+    """Our value under ``HKCU\\<path>``, or None when it cannot be read."""
     try:
         with winreg.OpenKey(  # type: ignore[name-defined]
             winreg.HKEY_CURRENT_USER,  # type: ignore[name-defined]
-            _WIN_REG_PATH,
+            path,
             0,
             winreg.KEY_READ,  # type: ignore[name-defined]
         ) as key:
-            winreg.QueryValueEx(key, _WIN_REG_KEY)  # type: ignore[name-defined]
-            return True
+            return winreg.QueryValueEx(key, _WIN_REG_KEY)[0]  # type: ignore[name-defined]
     except OSError:
-        return False
+        return None
+
+
+def _windows_is_installed() -> bool:
+    return _windows_read(_WIN_REG_PATH) is not None
 
 
 def _windows_install() -> None:
@@ -134,7 +144,10 @@ def _windows_install() -> None:
                 f'"{sys.executable}"',
             )
     except OSError:
-        pass  # registry is locked or inaccessible
+        return  # registry is locked or inaccessible
+    # From source, sys.executable is the interpreter: nothing to relaunch.
+    if getattr(sys, "frozen", False):
+        win_task.register(sys.executable)
 
 
 def _windows_remove() -> None:
@@ -148,6 +161,8 @@ def _windows_remove() -> None:
             winreg.DeleteValue(key, _WIN_REG_KEY)  # type: ignore[name-defined]
     except FileNotFoundError:
         pass  # already absent
+    if getattr(sys, "frozen", False):
+        win_task.remove()
 
 
 # ---------------------------------------------------------------------------
@@ -216,6 +231,34 @@ def install_login_item() -> None:
         _windows_install()
     elif _SYSTEM == "Linux":
         _linux_install()
+
+
+def relaunch_allowed() -> bool:
+    """Windows: Launch at Login is on, in the Run value and in Task Manager."""
+    if _SYSTEM != "Windows" or not _windows_is_installed():
+        return False
+    approved = _windows_read(_WIN_APPROVED_PATH)
+    # An odd first byte means disabled.
+    return not (isinstance(approved, bytes) and approved and approved[0] & 1)
+
+
+def ensure_relaunch_task() -> None:
+    """Give an existing Windows login item its relaunch task.
+
+    Run at startup, so an install that only has the Run value gets the task after
+    a self-update. The task points at the same executable as the Run value.
+    """
+    if _SYSTEM != "Windows" or not getattr(sys, "frozen", False):
+        return
+    command = _windows_read(_WIN_REG_PATH)
+    if isinstance(command, str):
+        win_task.register(command.strip().strip('"'))
+
+
+def remove_relaunch_task() -> None:
+    """Drop only the relaunch task (before a rollback to a build without it)."""
+    if _SYSTEM == "Windows" and getattr(sys, "frozen", False):
+        win_task.remove()
 
 
 def remove_login_item() -> None:

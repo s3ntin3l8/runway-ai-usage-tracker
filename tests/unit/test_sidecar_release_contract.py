@@ -140,6 +140,15 @@ class TestWindowsInstaller:
         assert _nsis_define("RUN_KEY") == autostart._WIN_REG_PATH
         assert _nsis_define("RUN_VALUE") == autostart._WIN_REG_KEY
 
+    def test_relaunch_task_registered_and_removed(self):
+        from sidecar_app import win_task
+
+        assert _nsis_define("TASK_NAME") == win_task.TASK_NAME_PREFIX
+        assert '"$INSTDIR\\${EXE_NAME}" --register-login-item' in NSI
+        uninstall = NSI.split('Section "Uninstall"')[1]
+        assert 'ReadEnvStr $0 "USERNAME"' in uninstall
+        assert '/Delete /TN "${TASK_NAME} ($0)" /F' in uninstall
+
     def test_exe_name_matches_windows_spec(self):
         spec = (ROOT / "sidecar_app" / "spec" / "windows.spec").read_text(encoding="utf-8")
         assert 'name="RunwaySidecar"' in spec
