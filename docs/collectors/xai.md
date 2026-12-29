@@ -23,7 +23,7 @@ The collector needs an access bearer (`xai_access`). A refresh token (`xai_refre
 
 **Origins and tags.** Sidecar sources get key-scoped origins. Because xAI issues a new refresh token on every refresh and the access JWT lasts about six hours, the fingerprint is taken from a stable claim of the access JWT, not from either token. Details: [Credential origins and operator tags](../architecture.md#credential-origins-and-operator-tags).
 
-**Who refreshes.** xAI rotates its refresh token, so the server never refreshes a login a sidecar pushed; that would sign the CLI out. The login renews when the CLI next runs, or automatically when the sidecar runs with `--keep-alive`, which refreshes shortly before expiry and writes the result back to the CLI's own file (or the OpenCode v2 database). Logins configured on the server (Settings paste, environment) are refreshed by the server when a refresh token is present. See [Who refreshes an OAuth login](../architecture.md#who-refreshes-an-oauth-login) and [keep-alive](../sidecar.md#keep-alive-for-antigravity-claude-code-codex-minimax-code-and-xai-opt-in).
+**Who refreshes.** xAI rotates its refresh token, so the server never refreshes a login a sidecar pushed; that would sign the CLI out. The login renews when the CLI next runs, or automatically when the sidecar runs with `--keep-alive`, which refreshes shortly before expiry and writes the result back to the CLI's own file (or the OpenCode v2 database). It renews the Grok CLI's file under Grok's `auth.json.lock`, so the two never spend one refresh token at once, and keeps the new login in a recovery file until it is written ([details](../sidecar.md#keep-alive-for-antigravity-claude-code-codex-minimax-code-and-xai-opt-in)). Logins configured on the server (Settings paste, environment) are refreshed by the server when a refresh token is present. See [Who refreshes an OAuth login](../architecture.md#who-refreshes-an-oauth-login) and [keep-alive](../sidecar.md#keep-alive-for-antigravity-claude-code-codex-minimax-code-and-xai-opt-in).
 
 ## Endpoints
 
@@ -72,6 +72,8 @@ To count these turns, Grok CLI would need to write `updates.jsonl` for TUI sessi
 | `scripts/sidecar.py` | Credential dispatch, identity selection, session discovery |
 | `scripts/sidecar_pkg/identity.py` | Origin fingerprinting (`jwt_stable_subject`) |
 | `scripts/sidecar_pkg/xai_renewer.py` | Keep-alive renewer |
+| `scripts/sidecar_pkg/grok_lock.py` | Grok's `auth.json.lock` |
+| `scripts/sidecar_pkg/renewal_recovery.py` | Recovery file for a renewed login |
 | `scripts/sidecar_pkg/event_extractors/xai.py` | Completed-turn event extraction |
 | `scripts/sidecar_pkg/event_extractors/opencode.py` | OpenCode events retagged onto xAI |
 | `app/core/registry.json` (`providers.xai`) | Credential rules and UI help text |
