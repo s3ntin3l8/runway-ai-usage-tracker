@@ -59,7 +59,7 @@ from urllib import (
     request,  # noqa: F401 — tests patch self_update.request.urlopen
 )
 
-from scripts.sidecar_pkg import asset_names, runtime_cleanup
+from scripts.sidecar_pkg import asset_names, exit_diagnostics, runtime_cleanup
 from scripts.sidecar_pkg.keychain_client import close_keychain_client, reopen_keychain_client
 from scripts.sidecar_pkg.signatures import UpdateVerificationError, verify_update
 from scripts.sidecar_pkg.update_check import (
@@ -832,6 +832,7 @@ def _apply_windows(
         # The helper relaunches once we exit; leave the loop / process to wind down.
         # Release the lock first — os._exit bypasses the context manager cleanup.
         _release_lock()
+        exit_diagnostics.log_exit("self-update (the Windows helper swaps the build)")
         # os._exit skips atexit handlers, so the single-instance lock has to be
         # released here too — the same reason the POSIX path runs the pre-exec
         # hooks. Otherwise the relaunched sidecar reads the outgoing (dead) PID
@@ -919,6 +920,7 @@ def _relaunch_posix(
     if target == "cli":
         exit_code = _systemd_restart_exit_code()
         _release_lock()
+        exit_diagnostics.log_exit("self-update (restarting into the new build)")
         _run_pre_exec_hooks()
         if cleanup is not None:
             _call_best_effort(cleanup, "Pre-relaunch cleanup")
@@ -951,6 +953,7 @@ def _relaunch_posix(
             # execve failed (unreadable/ENOEXEC binary): this image keeps running, so hand back
             # what the hooks released before the caller logs the failed update.
             _undo_pre_exec_hooks()
+            exit_diagnostics.exit_aborted()
             raise
         return  # unreachable
     # Tray: never exec from inside the pystray loop — spawn detached and exit. Deliberately no
@@ -960,13 +963,21 @@ def _relaunch_posix(
         _call_best_effort(cleanup, "Pre-relaunch cleanup")
     # `open` hands its caller's environment to the launched app, so scrub on macOS too.
     env = _fresh_runtime_env()
-    if sys.platform == "darwin":
-        subprocess.Popen(["open", "-n", str(install)], close_fds=True, env=env)  # noqa: S603 S607
-    else:
-        subprocess.Popen(  # noqa: S603
-            [str(install)], start_new_session=True, close_fds=True, env=env
-        )
+    # Release the PID file before the new instance starts: os._exit skips atexit, and a
+    # leftover file would read as "already running" or as an unclean exit.
+    _run_pre_exec_hooks()
+    try:
+        if sys.platform == "darwin":
+            subprocess.Popen(["open", "-n", str(install)], close_fds=True, env=env)  # noqa: S603 S607
+        else:
+            subprocess.Popen(  # noqa: S603
+                [str(install)], start_new_session=True, close_fds=True, env=env
+            )
+    except OSError:
+        _undo_pre_exec_hooks()
+        raise
     logger.info("Relaunched %s; exiting old process", install)
+    exit_diagnostics.log_exit("self-update (relaunched the new build)")
     _release_lock()
     close_keychain_client()
     os._exit(0)

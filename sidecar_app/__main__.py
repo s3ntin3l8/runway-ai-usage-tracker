@@ -5,9 +5,9 @@ import logging
 import socket
 import sys
 import threading
-import traceback
 import webbrowser
 
+from scripts.sidecar_pkg import exit_diagnostics
 from scripts.sidecar_pkg.minimax_code_probe import probe_command
 from scripts.sidecar_pkg.signatures import verification_command
 
@@ -41,6 +41,7 @@ from sidecar_app import __version__
 from sidecar_app.autostart import ensure_relaunch_task
 from sidecar_app.config import (
     get_config_path,
+    get_log_path,
     load_config,
     setup_logging,
     watch_config,
@@ -129,21 +130,28 @@ def main() -> None:  # noqa: PLR0915 — known-debt: tray-app bootstrap entrypoi
     from sidecar_app.daemon import _sidecar  # same module instance the daemon uses
 
     _sidecar.ensure_dirs()  # get_sidecar_dir() must exist before the O_EXCL open
+    # Before the lock: taking over a stale one reports the previous run's last log line.
+    exit_diagnostics.install(get_log_path())
     control_path = _sidecar.get_sidecar_dir() / CONTROL_FILE
     # A runway-sidecar:// link that launched us (Windows protocol handler).
     pending_pair_url = pair_url_from_argv(sys.argv)
     if relaunched:
-        if not acquire_lock_quietly(_sidecar.write_pid_file):
+        if not acquire_lock_quietly(
+            _sidecar.write_pid_file,
+            lambda: setup_logging(log_level="INFO", file_enabled=True),
+        ):
             return
-        setup_logging(log_level="INFO", file_enabled=True)
         logging.info("Started by the relaunch task; the previous sidecar process was gone.")
     elif not _sidecar.write_pid_file():
         if pending_pair_url and forward_to_running(control_path, pending_pair_url):
-            logging.info("Handed the pairing link to the running sidecar.")
+            exit_diagnostics.log_exit("handed the pairing link to the running sidecar")
             return
-        logging.warning("Another Runway sidecar is already running; this instance will exit.")
+        exit_diagnostics.log_exit(
+            "another Runway sidecar is already running", level=logging.WARNING
+        )
         return
     atexit.register(_sidecar.remove_pid_file)
+    exit_diagnostics.watch_termination_signals(_sidecar.remove_pid_file)
     # A Windows self-update ends in os._exit, which skips atexit, so the lock has
     # to be released through the pre-exec hook as well — otherwise the relaunched
     # sidecar reads the outgoing (dead) PID from the lock file, reports "already
@@ -264,8 +272,6 @@ def main() -> None:  # noqa: PLR0915 — known-debt: tray-app bootstrap entrypoi
     watch_config(config_path, _on_config_change, _watcher_stop)
 
     # 8. Start settings server (opens in browser from tray menu)
-    from sidecar_app.config import get_log_path
-
     def _settings_get_status() -> dict:
         from scripts.sidecar_pkg.identity import normalize_sidecar_id
 
@@ -345,6 +351,8 @@ def main() -> None:  # noqa: PLR0915 — known-debt: tray-app bootstrap entrypoi
 
     try:
         tray.run(after_start=notify_on_start)
+        # A no-op after Quit or self-update, which already logged their reason.
+        exit_diagnostics.log_exit("tray loop ended")
     finally:
         # Stop credential work before tearing down the tray's supporting threads.
         daemon.stop()
@@ -356,5 +364,5 @@ def main() -> None:  # noqa: PLR0915 — known-debt: tray-app bootstrap entrypoi
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
-        traceback.print_exc()
+    except Exception as exc:
+        exit_diagnostics.log_fatal(exc)

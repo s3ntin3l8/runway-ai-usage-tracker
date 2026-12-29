@@ -90,6 +90,7 @@ a = Analysis(
         "scripts.sidecar_pkg.generic_collector",
         "scripts.sidecar_pkg.collection_run",
         "scripts.sidecar_pkg.daemon",
+        "scripts.sidecar_pkg.exit_diagnostics",
         "scripts.sidecar_pkg.registry_baked",
         "scripts.sidecar_pkg.pid_http",
         "scripts.sidecar_pkg.provider_events",
