@@ -511,17 +511,24 @@ class GenericCollector:
                 # 5. Browser Cookies
                 elif rule_type == "cookie":
                     name_to_find = rule.get("name")
-                    if platform.system() == "Darwin":
+                    # One candidate per browser profile: on macOS for every provider,
+                    # elsewhere for the Console, whose profiles may be signed in to
+                    # different organizations.
+                    if platform.system() == "Darwin" or provider_id == "anthropic_console":
                         target = mapping.get("value")
                         if target:
-                            for val, origin in _sidecar_attr(
-                                "BrowserCookieExtractor"
-                            ).get_macos_candidates(
-                                provider_id, rule.get("domains", []), name_to_find
-                            ):
+                            extractor = _sidecar_attr("BrowserCookieExtractor")
+                            found = (
+                                extractor.get_macos_candidates(
+                                    provider_id, rule.get("domains", []), name_to_find
+                                )
+                                if platform.system() == "Darwin"
+                                else extractor.get_store_candidates(
+                                    provider_id, rule.get("domains", []), name_to_find, target
+                                )
+                            )
+                            for val, origin in found:
                                 token_candidates.append(({target: val}, origin, "cookie"))
-                        continue
-                    if provider_id == "anthropic_console":
                         continue
                     for domain in rule.get("domains", []):
                         val = _sidecar_attr("BrowserCookieExtractor").get_cookie(
@@ -931,10 +938,11 @@ class GenericCollector:
 
                 local_account_id = tokens.get("account_id")
                 source_identity_strong = bool(local_account_id and local_account_id != "default")
-                strict_cookie_identity = (
-                    candidate_kind == "cookie"
-                    and provider_id in {"anthropic", "anthropic_console"}
-                    and platform.system() == "Darwin"
+                # Per-profile cookie sources must not inherit a tag from another
+                # profile: always for the Console, on macOS for the subscription too.
+                strict_cookie_identity = candidate_kind == "cookie" and (
+                    provider_id == "anthropic_console"
+                    or (provider_id == "anthropic" and platform.system() == "Darwin")
                 )
                 accepts_legacy_provider_hint = (
                     not strict_cookie_identity
