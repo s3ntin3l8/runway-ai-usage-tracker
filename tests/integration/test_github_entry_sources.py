@@ -72,6 +72,6 @@ def test_two_accounts_in_one_file_are_two_sources(
         )
     pending = client.get("/api/v1/fleet/credentials/tags/pending")
     assert pending.status_code == 200
-    assert untagged in pending.text
+    # Read the parsed field: a Windows path is backslash-escaped in the raw JSON.
     listed = [e["credential_origin"] for e in pending.json()["items"]]
     assert listed == [untagged]
