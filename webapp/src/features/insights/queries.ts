@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   fetchGlobalStats,
   fetchHistoryChart,
+  fetchQuotaEconomics,
   fetchTopHosts,
   fetchTopModels,
   fetchTopProjects,
@@ -134,5 +135,16 @@ export const useTopHosts = (metric: TopMetric, range: DateRangeValue, excludeCac
         ...params,
       }),
     refetchInterval: 120_000,
+  });
+};
+
+// Tokens per 1% of each quota. A quota is account-wide, so the page's source
+// filter does not apply; the response carries both cache variants.
+export const useQuotaEconomics = (range: DateRangeValue) => {
+  const params = rangeQueryParams(range);
+  return useQuery({
+    queryKey: ['usage', 'quota-economics', params],
+    queryFn: () => fetchQuotaEconomics(params as Record<string, string | number>),
+    refetchInterval: 300_000,
   });
 };

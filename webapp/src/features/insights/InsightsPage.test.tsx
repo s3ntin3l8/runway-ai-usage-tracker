@@ -86,6 +86,11 @@ describe('InsightsPage', () => {
       limit: INSIGHTS_TOP_N,
       generated_at: new Date().toISOString(),
     });
+    vi.mocked(api.fetchQuotaEconomics).mockResolvedValue({
+      series: [],
+      min_windows: 3,
+      generated_at: new Date().toISOString(),
+    });
     vi.mocked(api.fetchTopHosts).mockResolvedValue({
       hosts: [],
       metric: 'tokens',

@@ -237,6 +237,46 @@ class TopHostsResponse(BaseModel):
     generated_at: str
 
 
+class QuotaEconomicsPoint(BaseModel):
+    """One closed window of a quota series."""
+
+    window_end: str  # ISO-8601 UTC
+    pct_used: float
+    tokens: int  # input + output + cache read + cache create + reasoning
+    tokens_no_cache: int
+    tokens_per_pct: float
+    tokens_per_pct_no_cache: float
+
+
+class QuotaRateSummary(BaseModel):
+    """A series' rate; every field is null when there are too few windows."""
+
+    tokens_per_pct: float | None  # median over the windows
+    full_window_tokens: float | None
+    change_pct: float | None  # newest half against the earlier windows
+    # Session series only: percent of the week one full session uses.
+    session_pct_of_week: float | None
+
+
+class QuotaEconomicsSeries(BaseModel):
+    provider_id: str
+    account_id: str
+    window_type: str
+    series_model_id: str
+    series_variant: str
+    windows: int  # usable windows
+    coarse: bool  # pct_used moves in large steps, so the rate is rough
+    points: list[QuotaEconomicsPoint]  # oldest first
+    with_cache: QuotaRateSummary
+    without_cache: QuotaRateSummary
+
+
+class QuotaEconomicsResponse(BaseModel):
+    series: list[QuotaEconomicsSeries]
+    min_windows: int  # fewer usable windows than this gives no rate
+    generated_at: str  # ISO-8601 UTC
+
+
 class TopToolEntry(BaseModel):
     tool: str
     calls: int  # total invocations

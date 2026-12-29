@@ -20,6 +20,7 @@ from app.core.rate_limit import limiter
 from app.core.utils import resolve_user_tz
 from app.models.schemas import (
     GlobalStatsResponse,
+    QuotaEconomicsResponse,
     SourceAppsResponse,
     TopHostsResponse,
     TopModelsResponse,
@@ -34,6 +35,7 @@ from app.services.event_query import (
 from app.services.queries import (
     query_global_stats,
     query_projects,
+    query_quota_economics,
     query_source_apps,
     rank_top_hosts,
     rank_top_models,
@@ -41,6 +43,7 @@ from app.services.queries import (
     rank_top_sessions,
     rank_top_tools,
 )
+from app.services.queries.quota_economics import MIN_WINDOWS
 from app.services.session_names import resolve_names
 
 # Higher rank = longer / more authoritative window.
@@ -469,6 +472,47 @@ async def get_top_tools(
     return result
 
 
+@router.get("/quota-economics")
+@limiter.limit("30/minute")
+async def get_quota_economics(
+    request: Request,
+    days: float | None = Query(default=None, ge=0.01, le=365.0),
+    since: str | None = Query(default=None),
+    until: str | None = Query(default=None),
+    session: Session = Depends(get_session),
+) -> QuotaEconomicsResponse:
+    """Tokens one percent of each quota series buys, over its closed windows.
+
+    The range selects windows by their end and resolves like `/top-models`.
+    A quota is account-wide, so there is no host filter, and both the
+    cache-inclusive and cache-free figures are returned.
+    """
+    validate_iso_param("since", since)
+    validate_iso_param("until", until)
+    cache_key = f"quota-economics:{days}:{since}:{until}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
+
+    def _work() -> QuotaEconomicsResponse:
+        series = query_quota_economics(
+            session,
+            since=resolve_ranking_since(session, since, days),
+            until=parse_iso8601_utc(until) if until else None,
+        )
+        return QuotaEconomicsResponse.model_validate(
+            {
+                "series": series,
+                "min_windows": MIN_WINDOWS,
+                "generated_at": iso_utc(datetime.now(UTC)),
+            }
+        )
+
+    result = await asyncio.to_thread(_work)
+    cache_set(cache_key, result, TOP_N_CACHE_TTL)
+    return result
+
+
 @router.get("/projects")
 @limiter.limit("30/minute")
 def get_projects(
@@ -525,6 +569,7 @@ __all__ = [
     "get_anomalies",
     "get_global_stats",
     "get_projects",
+    "get_quota_economics",
     "get_source_apps",
     "get_top_hosts",
     "get_top_models",
