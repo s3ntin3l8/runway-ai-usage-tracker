@@ -257,6 +257,24 @@ def test_a_new_unified_fingerprint_never_inherits_an_account(session):
     assert carried("path") == "bob@example.com"
 
 
+def _write_turn(home: Path, name: str, age: timedelta) -> None:
+    log = home / ".grok" / "sessions" / "%2Fp" / name / "updates.jsonl"
+    log.parent.mkdir(parents=True)
+    update = {
+        "sessionUpdate": "turn_completed",
+        "prompt_id": name,
+        "usage": {"inputTokens": 10, "outputTokens": 5},
+    }
+    log.write_text(
+        json.dumps(
+            {
+                "timestamp": (datetime.now(UTC) - age).isoformat(),
+                "params": {"sessionId": name, "update": update},
+            }
+        )
+    )
+
+
 def test_events_are_held_until_the_login_is_verified_then_follow_it(
     auth, tmp_path, monkeypatch, session
 ):
@@ -266,23 +284,6 @@ def test_events_are_held_until_the_login_is_verified_then_follow_it(
     monkeypatch.delenv("RUNWAY_API_URL", raising=False)
     hints: dict = {}
     monkeypatch.setattr(sidecar, "_get_credential_cache", lambda: _Hints(hints))
-
-    def turn(name: str, age: timedelta) -> None:
-        log = tmp_path / ".grok" / "sessions" / "%2Fp" / name / "updates.jsonl"
-        log.parent.mkdir(parents=True)
-        update = {
-            "sessionUpdate": "turn_completed",
-            "prompt_id": name,
-            "usage": {"inputTokens": 10, "outputTokens": 5},
-        }
-        log.write_text(
-            json.dumps(
-                {
-                    "timestamp": (datetime.now(UTC) - age).isoformat(),
-                    "params": {"sessionId": name, "update": update},
-                }
-            )
-        )
 
     def cycle() -> list[dict]:
         result = sidecar.run_collection({}, providers=["xai"])
@@ -299,13 +300,13 @@ def test_events_are_held_until_the_login_is_verified_then_follow_it(
 
     # A turn under the older xAI login.
     auth(xai=_xai_entry())
-    turn("old", timedelta(days=2))
+    _write_turn(tmp_path, "old", timedelta(days=2))
     cycle()
     assert stored() == {"old": "bob@example.com"}
 
     auth(cursor=_cursor_entry())
     origin = grok_login.unresolved_unified_origin()
-    turn("new", timedelta(hours=1))
+    _write_turn(tmp_path, "new", timedelta(hours=1))
     events = cycle()
     assert {event["account_id"] for event in events} == {"default"}
     assert {event["credential_origin"] for event in events} == {origin}
@@ -319,17 +320,39 @@ def test_events_are_held_until_the_login_is_verified_then_follow_it(
     assert session.exec(select(PendingUsageEvent)).all() == []
 
 
+def test_events_stay_pending_despite_a_provider_wide_hint(auth, tmp_path, monkeypatch, session):
+    """Neither a ``provider:xai`` hint nor the server's account list names this login."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("RUNWAY_CONFIG_DIR", str(tmp_path / "config"))
+    monkeypatch.delenv("RUNWAY_API_URL", raising=False)
+    hints = {"xai": {"provider:xai": "bob@example.com"}}
+    accounts = {"xai": ["default", "bob@example.com"]}
+    monkeypatch.setattr(sidecar, "_get_credential_cache", lambda: _Hints(hints, accounts))
+    auth(cursor=_cursor_entry())
+    origin = grok_login.unresolved_unified_origin()
+    _write_turn(tmp_path, "new", timedelta(hours=1))
+
+    events = sidecar.run_collection({}, providers=["xai"]).events
+    EventIngestor(session).ingest([UsageEventPush(**e) for e in events], sidecar_id="laptop")
+
+    assert {(e["account_id"], e["credential_origin"]) for e in events} == {("default", origin)}
+    assert session.exec(select(UsageEvent)).all() == []
+    assert {e.session_id for e in session.exec(select(PendingUsageEvent))} == {"new"}
+
+
 class _Hints:
     """The sidecar's identity-hint cache, already fresh."""
 
-    def __init__(self, hints: dict):
+    def __init__(self, hints: dict, accounts: dict | None = None):
         self._hints = hints
+        self._accounts = accounts or {}
 
     def is_fresh(self):
         return True
 
     def provider_accounts(self):
-        return {}
+        return self._accounts
 
     def provider_tag_hints(self):
         return self._hints

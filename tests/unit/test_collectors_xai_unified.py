@@ -169,3 +169,39 @@ async def test_a_cursor_token_never_reaches_xai(cache):
 
     assert seen
     assert {request.url.host for request in seen} == {"api2.cursor.sh"}
+
+
+@pytest.mark.parametrize(
+    "account, pending", [("default", True), ("bob@example.com", False), ("default", False)]
+)
+@pytest.mark.asyncio
+async def test_get_me_names_only_a_pending_login_by_its_email(cache, account, pending):
+    seen: list[str] = []
+    usage_api = _cursor_api()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path.rsplit("/", 1)[-1])
+        if seen[-1] == "GetMe":
+            assert request.method == "POST"
+            me = {"email": "Carol@Example.com", "firstName": "Other", "id": "user-9999"}
+            return httpx.Response(200, json=me)
+        return usage_api(request)
+
+    await cache.store(
+        "xai",
+        {"xai_access": _jwt(CURSOR)},
+        account_id=account,
+        source_id="login",
+        source_metadata={"identity_pending": pending},
+    )
+    async with (
+        cache.using_source("xai", account, "login"),
+        httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client,
+    ):
+        collector = XaiCollector(account_id=account)
+        (card,) = await collector.collect(client)
+
+    asked = account == "default" and pending
+    assert seen.count("GetMe") == int(asked)
+    assert collector.account_id == ("carol@example.com" if asked else account)
+    assert "Other" not in json.dumps(card) and "user-9999" not in json.dumps(card)

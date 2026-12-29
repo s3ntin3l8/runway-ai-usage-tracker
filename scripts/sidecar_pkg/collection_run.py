@@ -593,9 +593,11 @@ def run_collection(config: dict[str, Any], providers: list[str] | None = None) -
                 # login's own origin, which the server's verification tags.
                 login_origin = unresolved_unified_origin() if provider_id == "xai" else None
                 if login_origin:
+                    # Only the login's own hint names it: not a provider-wide
+                    # one, nor the server's account list.
                     login_hint = server_account_tag_hints.get(provider_id, {}).get(login_origin)
-                    if login_hint or not event_hint:
-                        event_origin, event_hint = login_origin, login_hint
+                    event_origin, event_hint = login_origin, login_hint
+                    provider_accounts = []
                     if login_hint:
                         # A login switch: what the previous login made stays with it.
                         _watermark.note_login(provider_id, provider_id, login_hint)
