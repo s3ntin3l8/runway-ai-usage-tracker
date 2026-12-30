@@ -35,6 +35,8 @@ export function credentialsNeedingAttention(
   const out: AttentionCredential[] = [];
   for (const provider of inventory?.providers ?? []) {
     for (const account of provider.accounts) {
+      // Nothing is collected for a disabled or archived account.
+      if (account.archived === true || account.enabled === false) continue;
       for (const source of account.sources) {
         // A disabled source or an env var nothing uses can't break collection.
         if (!source.enabled || source.unused_reason || source.redundant) continue;

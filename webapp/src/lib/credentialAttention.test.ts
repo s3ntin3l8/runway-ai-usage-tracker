@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { credentialsNeedingAttention } from './credentialAttention';
-import { account, inventory, source } from '@/features/settings/sections/credentials/testData';
+import { account, inventory, inventoryWith, source } from '@/features/settings/sections/credentials/testData';
 
 const inv = (sources: ReturnType<typeof source>[], accountId = 'alice@example.com', label: string | null = null) =>
   inventory({
@@ -35,6 +35,22 @@ describe('credentialsNeedingAttention', () => {
     expect(
       credentialsNeedingAttention(inv([source({ ...dead, unused_reason: 'shadowed_by_config_key' })])),
     ).toEqual([]);
+  });
+
+  it.each([{ archived: true }, { enabled: false }])(
+    'ignores every credential of an account with %o',
+    (state) => {
+      const dead = [source({ status: 'expired' }), source({ source_id: 'sidecar:b', status: 'failing' })];
+      expect(credentialsNeedingAttention(inventoryWith(dead, state))).toEqual([]);
+    },
+  );
+
+  it('flags an enabled account, also from a server that sends neither flag', () => {
+    const dead = [source({ status: 'expired' })];
+    expect(credentialsNeedingAttention(inventoryWith(dead))).toHaveLength(1);
+    expect(
+      credentialsNeedingAttention(inventoryWith(dead, { archived: undefined, enabled: undefined })),
+    ).toHaveLength(1);
   });
 
   it('names the account: label, server environment, default account, else the masked id', () => {

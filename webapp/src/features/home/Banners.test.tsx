@@ -313,6 +313,19 @@ describe('Banners credential health', () => {
     expect(screen.queryByText(/credential/i)).not.toBeInTheDocument();
   });
 
+  it.each([{ archived: true, enabled: false }, { enabled: false }])(
+    'does not raise a banner for an account with %o',
+    (state) => {
+      renderWithProviders(
+        <Banners
+          credentials={inventoryWith([attention({ status: 'expired' })], state)}
+          anomalies={[]}
+        />,
+      );
+      expect(screen.queryByText(/credential/i)).not.toBeInTheDocument();
+    },
+  );
+
   it('summarises several unhealthy credentials', () => {
     renderWithProviders(
       <Banners

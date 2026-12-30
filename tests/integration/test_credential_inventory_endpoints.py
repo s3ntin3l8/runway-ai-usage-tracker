@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -211,7 +212,6 @@ def test_a_registered_server_row_keeps_a_durable_rejection_when_its_credential_i
     """The row was rejected and its stored expiry has passed; the host has since swapped in
     a fresh credential. The rejection (recorded at the last collection) must still show."""
     import time
-    from datetime import UTC, datetime, timedelta
 
     _add(
         session,
@@ -242,8 +242,6 @@ def test_a_registered_server_row_keeps_a_durable_rejection_when_its_credential_i
 def test_a_registered_server_row_drops_a_stale_expiry_the_scan_no_longer_sees(
     client, session, monkeypatch
 ):
-    from datetime import UTC, datetime, timedelta
-
     _add(
         session,
         provider_id="zai",
@@ -516,11 +514,45 @@ def test_inventory_stops_warning_when_a_credential_is_parked_on_an_archived_acco
     assert body["blocked_collection"] == []
 
 
+@pytest.mark.parametrize(
+    ("config", "enabled", "archived"),
+    [
+        (None, True, False),
+        ({"enabled": True}, True, False),
+        ({"enabled": False}, False, False),
+        ({"enabled": False, "archived": True}, False, True),
+        ({"enabled": True, "archived": True}, False, True),
+    ],
+)
+def test_inventory_says_whether_an_account_is_collecting(
+    client, session, config, enabled, archived
+):
+    """A machine-sourced dead credential carries its account's state, so the client can
+    leave it out of the attention banner while still listing it."""
+    from app.models.db import ProviderConfig
+
+    _add(
+        session,
+        provider_id="kimi_coding",
+        credential_expires_at=datetime.now(UTC) - timedelta(hours=1),
+    )
+    if config is not None:
+        # The operator's spelling: it matches the stored account only once canonicalised.
+        session.add(ProviderConfig(provider_id="kimi_coding", account_id=ALICE.upper(), **config))
+        session.commit()
+
+    body = client.get("/api/v1/system/credentials", headers=_headers()).json()
+
+    (provider,) = body["providers"]
+    (account,) = provider["accounts"]
+    assert (account["enabled"], account["archived"]) == (enabled, archived)
+    (source,) = account["sources"]
+    assert source["status"] == "expired"
+
+
 def test_inventory_marks_a_failure_a_working_sibling_superseded(client, session):
     """A cookie saved in Settings failed at T; failover has used the account's machine login
     since, so the cookie was never retried. Its failure is an old verdict: ``superseded``."""
-    from datetime import UTC, datetime, timedelta
-
     from app.models.db import ProviderConfig
 
     email = "alice@example.com"
@@ -592,8 +624,6 @@ async def test_superseded_ranks_a_sibling_by_its_live_bundle_not_its_stored_row(
     login before the cookie-only Settings source; the stored row alone would rank it behind
     (``config:`` sorts before ``sidecar:``) and leave the cookie's old failure looking current.
     """
-    from datetime import UTC, datetime, timedelta
-
     from app.models.db import ProviderConfig
 
     email = "alice@example.com"

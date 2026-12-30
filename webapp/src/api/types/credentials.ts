@@ -199,6 +199,8 @@ export interface CredentialAccountView {
   sources: CredentialSourceView[];
   /** The account is retired (its provider_configs row is archived). */
   archived?: boolean;
+  /** The account is collecting (not disabled or archived). Absent on older servers. */
+  enabled?: boolean;
 }
 
 export interface CredentialProviderView {

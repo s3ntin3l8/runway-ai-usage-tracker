@@ -58,6 +58,8 @@ export function account(
     data_source: null,
     input_source: null,
     sources,
+    archived: false,
+    enabled: true,
     ...o,
   };
 }
@@ -112,7 +114,7 @@ export function multiMachineInventory(): CredentialInventory {
 /** An inventory with one provider/account holding the given sources (for banner tests). */
 export function inventoryWith(
   sources: CredentialSourceView[],
-  o: { provider_id?: string; account_id?: string; account_label?: string | null } = {},
+  o: Partial<CredentialAccountView> = {},
 ): CredentialInventory {
   const provider_id = o.provider_id ?? 'zai';
   const account_id = o.account_id ?? 'default';
@@ -121,7 +123,7 @@ export function inventoryWith(
       {
         provider_id,
         name: provider_id,
-        accounts: [account(sources, { provider_id, account_id, account_label: o.account_label ?? null })],
+        accounts: [account(sources, { ...o, provider_id, account_id })],
       },
     ],
   });

@@ -347,6 +347,7 @@ One account carries:
 
 | Field | Meaning |
 |-------|---------|
+| `enabled` | The account is collecting: `false` when its `provider_configs` row is disabled or archived, `true` when it has no row. The Home credentials banner skips accounts that are not collecting |
 | `archived` | The account's `provider_configs` row is archived: the account is retired, nothing is collected for it, and a credential mapped onto it is *parked* (see [Parked mappings](#parked-mappings)) |
 
 The inventory itself carries:
