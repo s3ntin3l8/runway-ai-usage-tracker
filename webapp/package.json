@@ -89,7 +89,7 @@
   "overrides": {
     "sharp": "$sharp",
     "cross-spawn": "^7.1.1",
-    "minimatch": "^11.0.10",
+    "minimatch": "^11.0.25",
     "terser": "^5.51.3",
     "glob": "^14.0.7",
     "deepmerge": "npm:@afeisite/deepmerge-clone@4.3.2"
