@@ -11,19 +11,14 @@ import { useState } from 'react';
 import type { TopHostEntry } from '@/api/types';
 import { RankBar, type RankRow } from '@/components/charts/RankBar';
 import { useChartTokens } from '@/components/charts/theme';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
-import { EmptyState } from '@/components/ui/EmptyState';
-import { Skeleton, SkeletonRegion } from '@/components/ui/Skeleton';
-import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { buildSidecarNameMap, sidecarLabel, useSidecars } from '@/features/fleet/queries';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
-import { formatAxisCost, formatAxisNumber, formatCost, formatTokens } from '@/lib/format';
 import { formatRangeLabel, type DateRangeValue } from '@/lib/timeRange';
 import { INSIGHTS_TOP_N, type TopMetric, useTopHosts } from './queries';
+import { RankingCard } from './RankingCard';
+import { RANK_AXIS_FORMAT, RANK_FORMAT, TOKENS_COST_OPTIONS } from './rankOptions';
 import { rankTitle } from './rankTitle';
 import { costSegments, costTotal, hasRankData, tokenSegments, tokenTotal } from './rankSegments';
-import { CircleAlert } from 'lucide-react';
 
 function hostRow(
   h: TopHostEntry,
@@ -59,16 +54,6 @@ function hostRow(
   };
 }
 
-const FORMAT: Record<TopMetric, (v: number) => string> = {
-  tokens: (v) => formatTokens(v),
-  cost: (v) => formatCost(v),
-};
-
-const AXIS_FORMAT: Record<TopMetric, (v: number) => string> = {
-  tokens: formatAxisNumber,
-  cost: formatAxisCost,
-};
-
 export function TopHostsCard({ range }: { range: DateRangeValue }) {
   const { excludeCache } = useExcludeCache();
   const t = useChartTokens();
@@ -76,45 +61,29 @@ export function TopHostsCard({ range }: { range: DateRangeValue }) {
   const top = useTopHosts(metric, range, excludeCache);
   const sidecars = useSidecars();
   const hostNames = buildSidecarNameMap(sidecars.data?.sidecars ?? []);
-  const rows = (top.data?.hosts ?? []).map((h) => hostRow(h, metric, excludeCache, t.series, hostNames));
-  const hasData = hasRankData(rows);
+  const rowsFor = (hosts: TopHostEntry[]) =>
+    hosts.map((h) => hostRow(h, metric, excludeCache, t.series, hostNames));
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          {rankTitle(top.data?.total, top.data?.limit ?? INSIGHTS_TOP_N, 'hosts')} ·{' '}
-          {formatRangeLabel(range)}
-        </CardTitle>
-        <SegmentedControl
-          value={metric}
-          onChange={(v) => setMetric(v)}
-          label="Top hosts metric"
-          options={[
-            { value: 'tokens', label: 'Tokens' },
-            { value: 'cost', label: 'Cost' },
-          ]}
+    <RankingCard
+      title={`${rankTitle(top.data?.total, top.data?.limit ?? INSIGHTS_TOP_N, 'hosts')} · ${formatRangeLabel(range)}`}
+      query={top}
+      control={{
+        value: metric,
+        onChange: setMetric,
+        label: 'Top hosts metric',
+        options: TOKENS_COST_OPTIONS,
+      }}
+      isEmpty={(data) => !hasRankData(rowsFor(data.hosts))}
+      emptyText="No host-attributed usage in this range."
+    >
+      {(data) => (
+        <RankBar
+          rows={rowsFor(data.hosts)}
+          format={RANK_FORMAT[metric]}
+          axisFormat={RANK_AXIS_FORMAT[metric]}
         />
-      </CardHeader>
-      <CardContent className="pt-2">
-        {top.isPending ? (
-          <SkeletonRegion>
-            <Skeleton className="h-72 w-full" />
-          </SkeletonRegion>
-        ) : top.isError ? (
-          <EmptyState
-            headingLevel="h3"
-            icon={CircleAlert}
-            title="Could not load this data"
-            description={top.error.message}
-            action={<Button size="sm" onClick={() => void top.refetch()}>Retry</Button>}
-          />
-        ) : !hasData ? (
-          <p className="py-16 text-center text-xs text-fg-subtle">No host-attributed usage in this range.</p>
-        ) : (
-          <RankBar rows={rows} format={FORMAT[metric]} axisFormat={AXIS_FORMAT[metric]} />
-        )}
-      </CardContent>
-    </Card>
+      )}
+    </RankingCard>
   );
 }

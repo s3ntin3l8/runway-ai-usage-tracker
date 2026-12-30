@@ -2,12 +2,10 @@
 // the account's closed windows. Answers "what does my plan really buy, and is
 // that shrinking?".
 
-import { CircleAlert } from 'lucide-react';
 import type { QuotaEconomicsSeries, QuotaRateSummary } from '@/api/types';
 import { Badge } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
-import { EmptyState } from '@/components/ui/EmptyState';
+import { QueryBoundary } from '@/components/ui/QueryBoundary';
 import { Skeleton, SkeletonRegion } from '@/components/ui/Skeleton';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
 import { maskAccountId } from '@/lib/accountDisplay';
@@ -132,7 +130,6 @@ function SeriesRow({
 export function QuotaEconomicsCard({ range }: { range: DateRangeValue }) {
   const { excludeCache } = useExcludeCache();
   const query = useQuotaEconomics(range);
-  const series = query.data?.series ?? [];
 
   return (
     <Card>
@@ -144,34 +141,40 @@ export function QuotaEconomicsCard({ range }: { range: DateRangeValue }) {
           From closed windows, across all hosts. A change can come from the provider or from your
           own model mix: heavier models use a quota faster.
         </p>
-        {query.isPending ? (
-          <SkeletonRegion>
-            <Skeleton className="mt-3 h-40 w-full" />
-          </SkeletonRegion>
-        ) : query.isError ? (
-          <EmptyState
-            headingLevel="h3"
-            icon={CircleAlert}
-            title="Could not load this data"
-            description={query.error.message}
-            action={<Button size="sm" onClick={() => void query.refetch()}>Retry</Button>}
-          />
-        ) : series.length === 0 ? (
-          <p className="py-16 text-center text-xs text-fg-subtle">
-            No closed quota windows with usage in this range.
-          </p>
-        ) : (
-          <ul className="mt-2">
-            {series.map((s) => (
-              <SeriesRow
-                key={[s.provider_id, s.account_id, s.window_type, s.series_model_id, s.series_variant].join('|')}
-                series={s}
-                excludeCache={excludeCache}
-                minWindows={query.data.min_windows}
-              />
-            ))}
-          </ul>
-        )}
+        <QueryBoundary
+          query={query}
+          loading={
+            <SkeletonRegion>
+              <Skeleton className="mt-3 h-40 w-full" />
+            </SkeletonRegion>
+          }
+          isEmpty={(data) => data.series.length === 0}
+          empty={
+            <p className="py-16 text-center text-xs text-fg-subtle">
+              No closed quota windows with usage in this range.
+            </p>
+          }
+          headingLevel="h3"
+        >
+          {(data) => (
+            <ul className="mt-2">
+              {data.series.map((s) => (
+                <SeriesRow
+                  key={[
+                    s.provider_id,
+                    s.account_id,
+                    s.window_type,
+                    s.series_model_id,
+                    s.series_variant,
+                  ].join('|')}
+                  series={s}
+                  excludeCache={excludeCache}
+                  minWindows={data.min_windows}
+                />
+              ))}
+            </ul>
+          )}
+        </QueryBoundary>
       </CardContent>
     </Card>
   );

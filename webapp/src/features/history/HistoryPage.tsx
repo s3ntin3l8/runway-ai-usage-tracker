@@ -3,13 +3,15 @@
 
 import { useMemo, useState } from 'react';
 import { CircleAlert } from 'lucide-react';
-import type { HistoryWindowRow } from '@/api/types';
+import type { HistoryChartResponse, HistoryWindowRow } from '@/api/types';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ExcludeCacheToggle } from '@/components/ui/ExcludeCacheToggle';
+import { QueryBoundary } from '@/components/ui/QueryBoundary';
+import type { LoadableQuery } from '@/components/ui/queryState';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StatTile } from '@/components/ui/StatTile';
@@ -98,9 +100,12 @@ export function HistoryPage() {
     setPage(pageCount);
   }
 
-  const hasChartData =
-    (chart.data?.series?.some((s) => s.points.length > 0) ?? false) ||
-    (chart.data?.bars?.length ?? 0) > 0;
+  // The fleet settles the account selection; hold the chart skeleton until
+  // both are ready so a half-resolved selection never flashes as an empty chart.
+  const chartQuery: LoadableQuery<HistoryChartResponse> =
+    chart.isPending || fleet.isPending
+      ? { data: undefined, error: null, isError: false, refetch: chart.refetch }
+      : chart;
 
   const rangeLabel = formatRangeLabel(range);
 
@@ -144,27 +149,25 @@ export function HistoryPage() {
 
         <Card>
           <CardContent className="pt-4">
-            {chart.isPending || fleet.isPending ? (
-              <Skeleton className="h-72 w-full" />
-            ) : chart.isError ? (
-              // A failed request must not read as an empty result.
-              <EmptyState
-                icon={CircleAlert}
-                title="Could not load this data"
-                description={errorMessage(chart.error, 'Could not load the usage history')}
-                action={
-                  <Button size="sm" onClick={() => void chart.refetch()}>
-                    Retry
-                  </Button>
-                }
-              />
-            ) : !hasChartData ? (
-              <p className="py-16 text-center text-xs text-fg-subtle">
-                No data points in this range.
-              </p>
-            ) : (
-              <HistoryChart data={chart.data} metric={metric} excludeCache={excludeCache} />
-            )}
+            <QueryBoundary
+              query={chartQuery}
+              loading={<Skeleton className="h-72 w-full" />}
+              isEmpty={(data) =>
+                !(
+                  (data.series?.some((s) => s.points.length > 0) ?? false) ||
+                  (data.bars?.length ?? 0) > 0
+                )
+              }
+              empty={
+                <p className="py-16 text-center text-xs text-fg-subtle">
+                  No data points in this range.
+                </p>
+              }
+            >
+              {(data) => (
+                <HistoryChart data={data} metric={metric} excludeCache={excludeCache} />
+              )}
+            </QueryBoundary>
           </CardContent>
         </Card>
 

@@ -6,18 +6,14 @@ import { useState } from 'react';
 import type { TopProjectEntry } from '@/api/types';
 import { RankBar, type RankRow } from '@/components/charts/RankBar';
 import { useChartTokens } from '@/components/charts/theme';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
-import { EmptyState } from '@/components/ui/EmptyState';
-import { Skeleton } from '@/components/ui/Skeleton';
-import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
-import { formatAxisCost, formatAxisNumber, formatCost, formatCount, formatTokens } from '@/lib/format';
+import { formatAxisNumber, formatCount } from '@/lib/format';
 import { formatRangeLabel, type DateRangeValue } from '@/lib/timeRange';
 import { INSIGHTS_TOP_N, type ProjectMetric, useTopProjects } from './queries';
+import { RankingCard } from './RankingCard';
+import { PROJECT_METRIC_OPTIONS, RANK_AXIS_FORMAT, RANK_FORMAT } from './rankOptions';
 import { rankTitle } from './rankTitle';
 import { costSegments, costTotal, hasRankData, tokenSegments } from './rankSegments';
-import { CircleAlert } from 'lucide-react';
 
 function projectRow(
   p: TopProjectEntry,
@@ -57,14 +53,12 @@ function projectRow(
 }
 
 const FORMAT: Record<ProjectMetric, (v: number) => string> = {
-  tokens: (v) => formatTokens(v),
-  cost: (v) => formatCost(v),
+  ...RANK_FORMAT,
   sessions: (v) => formatCount(v),
 };
 
 const AXIS_FORMAT: Record<ProjectMetric, (v: number) => string> = {
-  tokens: formatAxisNumber,
-  cost: formatAxisCost,
+  ...RANK_AXIS_FORMAT,
   sessions: formatAxisNumber,
 };
 
@@ -84,48 +78,29 @@ export function TopProjectsCard({
   const t = useChartTokens();
   const [metric, setMetric] = useState<ProjectMetric>('tokens');
   const top = useTopProjects(metric, excludeCache, range, providerId);
-  const rows = (top.data?.projects ?? []).map((p) => projectRow(p, metric, excludeCache, t.series));
-  const hasData = hasRankData(rows);
   const label = scopeLabel ?? formatRangeLabel(range);
+  const rowsFor = (projects: TopProjectEntry[]) =>
+    projects.map((p) => projectRow(p, metric, excludeCache, t.series));
 
   return (
-    <Card>
-      {/* Three metric options beside a long title do not fit on a phone:
-          let the control drop under the title instead of clipping. */}
-      <CardHeader className="flex-wrap">
-        <CardTitle>
-          {rankTitle(top.data?.total, top.data?.limit ?? INSIGHTS_TOP_N, 'projects')} · {label}
-        </CardTitle>
-        <SegmentedControl
-          value={metric}
-          onChange={(v) => setMetric(v)}
-          label="Top projects metric"
-          options={[
-            { value: 'tokens', label: 'Tokens' },
-            { value: 'cost', label: 'Cost' },
-            { value: 'sessions', label: 'Sessions' },
-          ]}
-        />
-      </CardHeader>
-      <CardContent className="pt-2">
-        {top.isPending ? (
-          <Skeleton className="h-72 w-full" />
-        ) : top.isError ? (
-          <EmptyState
-            headingLevel="h3"
-            icon={CircleAlert}
-            title="Could not load this data"
-            description={top.error.message}
-            action={<Button size="sm" onClick={() => void top.refetch()}>Retry</Button>}
-          />
-        ) : !hasData ? (
-          <p className="py-16 text-center text-xs text-fg-subtle">
-            No project-attributed usage in this range.
-          </p>
-        ) : (
-          <RankBar rows={rows} format={FORMAT[metric]} axisFormat={AXIS_FORMAT[metric]} />
-        )}
-      </CardContent>
-    </Card>
+    <RankingCard
+      title={`${rankTitle(top.data?.total, top.data?.limit ?? INSIGHTS_TOP_N, 'projects')} · ${label}`}
+      query={top}
+      // Three metric options beside a long title do not fit on a phone:
+      // let the control drop under the title instead of clipping.
+      headerClassName="flex-wrap"
+      control={{
+        value: metric,
+        onChange: setMetric,
+        label: 'Top projects metric',
+        options: PROJECT_METRIC_OPTIONS,
+      }}
+      isEmpty={(data) => !hasRankData(rowsFor(data.projects))}
+      emptyText="No project-attributed usage in this range."
+    >
+      {(data) => (
+        <RankBar rows={rowsFor(data.projects)} format={FORMAT[metric]} axisFormat={AXIS_FORMAT[metric]} />
+      )}
+    </RankingCard>
   );
 }

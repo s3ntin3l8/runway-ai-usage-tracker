@@ -13,13 +13,16 @@ import { loadFailed, type LoadableQuery } from './queryState';
 export function LoadError({
   queries,
   title = 'Could not load this data',
+  headingLevel = 'h2',
 }: {
   queries: LoadableQuery[];
   title?: string;
+  headingLevel?: 'h2' | 'h3' | 'h4';
 }) {
   const failed = queries.filter(loadFailed);
   return (
     <EmptyState
+      headingLevel={headingLevel}
       icon={CircleAlert}
       title={title}
       description={failed[0]?.error?.message}
@@ -37,15 +40,17 @@ export function QueryBoundary<T>({
   loading,
   isEmpty,
   empty,
+  headingLevel,
   children,
 }: {
   query: LoadableQuery<T>;
   loading: ReactNode;
   isEmpty?: (data: T) => boolean;
   empty?: ReactNode;
+  headingLevel?: 'h2' | 'h3' | 'h4';
   children: (data: T) => ReactNode;
 }) {
   if (query.data !== undefined) return isEmpty?.(query.data) ? empty : children(query.data);
-  if (query.isError) return <LoadError queries={[query]} />;
+  if (query.isError) return <LoadError queries={[query]} headingLevel={headingLevel} />;
   return loading;
 }
