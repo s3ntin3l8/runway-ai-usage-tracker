@@ -38,6 +38,7 @@ from app.services.maintenance.sidecar_adopt import (
     replaced_by,
 )
 from app.services.refresh_policy import KEEP_ALIVE_PROVIDERS, parse_provider_flags
+from app.services.source_controls_rev import reserve_source_writes
 
 logger = logging.getLogger(__name__)
 
@@ -239,6 +240,8 @@ def delete_sidecar(
 def _set_sidecar_collection_enabled(
     sidecar_id: str, enabled: bool, session: Session
 ) -> SidecarRegistry:
+    session.commit()
+    reserve_source_writes(session)
     row = session.get(SidecarRegistry, sidecar_id)
     if not row:
         raise HTTPException(status_code=404, detail=f"Sidecar '{sidecar_id}' not found")
@@ -303,6 +306,8 @@ def set_sidecar_settings(
             status_code=422,
             detail=f"Unknown log level {log_level!r} (expected one of {list(LOG_LEVELS)})",
         )
+    session.commit()
+    reserve_source_writes(session)
     row = session.get(SidecarRegistry, sidecar_id)
     if not row:
         raise HTTPException(status_code=404, detail=f"Sidecar '{sidecar_id}' not found")
@@ -364,6 +369,8 @@ def set_sidecar_keep_alive(
             detail=f"Unknown keep-alive provider {body.provider!r} "
             f"(expected one of {sorted(KEEP_ALIVE_PROVIDERS)})",
         )
+    session.commit()
+    reserve_source_writes(session)
     row = session.get(SidecarRegistry, sidecar_id)
     if not row:
         raise HTTPException(status_code=404, detail=f"Sidecar '{sidecar_id}' not found")

@@ -575,11 +575,7 @@ async def _classify_cards(ctx: _IngestContext) -> tuple[list[_TokenBundle], list
 
 
 def _upsert_registry(sidecar_id: str, source_ip: str, session: Session, **reported: Any) -> None:
-    """Record the heartbeat. The upsert reads before it writes, so take SQLite's writer first:
-    a read snapshot cannot be upgraded once another writer has committed."""
-    from app.services.source_controls_rev import reserve_source_writes
-
-    reserve_source_writes(session)
+    """Record the heartbeat. The upsert takes SQLite's writer before it reads."""
     fleet_registry.upsert_sidecar(sidecar_id, source_ip, session, **reported)
 
 
@@ -787,6 +783,12 @@ async def _store_credentials_locked(  # noqa: PLR0915
         # any more — a source belongs to exactly one account, but an operator-moved
         # row on a live account is not ours to touch here.
         def _reconcile_rows() -> set[str]:
+            from app.services.source_controls_rev import reserve_source_writes
+
+            # End any snapshot left by the earlier reads, then take SQLite's writer
+            # before reading: touch_source below writes and cannot upgrade a stale snapshot.
+            session.commit()
+            reserve_source_writes(session)
             # Reload: the rows read earlier were committed away before the awaits, and the
             # identity verifier can have moved or deleted them since.
             current_sources = list(
@@ -882,6 +884,12 @@ async def _retire_superseded_origins(
     # A key-scoped origin supersedes the plain one the same credential used to
     # be reported under; drop that stale row (and its cached bundle).
     def _retire() -> list[CredentialSource]:
+        from app.services.source_controls_rev import reserve_source_writes
+
+        # End any snapshot left by earlier reads, then take SQLite's writer before the
+        # retire queries and their deletes.
+        session.commit()
+        reserve_source_writes(session)
         rows = retire_unkeyed_origin(
             session, provider_id=p_id, sidecar_id=sidecar_id, origin=origin
         )

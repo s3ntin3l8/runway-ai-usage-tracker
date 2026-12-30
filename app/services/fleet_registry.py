@@ -13,6 +13,7 @@ from app.models.db import CredentialSource, SidecarDevice, SidecarRegistry
 from app.models.schemas import LoginDirectoryReport
 from app.models.schemas_ingest import SafariAccessReport
 from app.services.refresh_policy import parse_provider_flags
+from app.services.source_controls_rev import reserve_source_writes
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +131,10 @@ class FleetRegistryService:
         `update_sidecar`; the caller (endpoint) turns that into a 404, same as
         `_set_sidecar_collection_enabled` does for pause/resume.
         """
+        # End any open snapshot and take SQLite's writer before the first read:
+        # a WAL read snapshot cannot be upgraded once another writer commits.
+        session.commit()
+        reserve_source_writes(session)
         row = session.get(SidecarRegistry, sidecar_id)
         if not row:
             return None
@@ -146,6 +151,14 @@ class FleetRegistryService:
         runs on every ingest, which must never 404.
         """
         row = session.get(SidecarRegistry, sidecar_id)
+        if not row or not row.pending_update:
+            return False
+        # The flag is pending: end the read snapshot and take the writer, then
+        # read the flag again under the reservation so concurrent check-ins
+        # cannot deliver the same update twice.
+        session.commit()
+        reserve_source_writes(session)
+        row = session.get(SidecarRegistry, sidecar_id, populate_existing=True)
         if not row or not row.pending_update:
             return False
         row.pending_update = False
@@ -207,6 +220,10 @@ class FleetRegistryService:
                 f"Ignoring unknown claude_telemetry_status {claude_telemetry_status!r} from a sidecar"
             )
             claude_telemetry_status = None
+        # End any open snapshot and take SQLite's writer before the first read:
+        # a WAL read snapshot cannot be upgraded once another writer commits.
+        session.commit()
+        reserve_source_writes(session)
         row = session.get(SidecarRegistry, sidecar_id)
         device_hostname = self._device_hostname(sidecar_id, session)
         if row:
@@ -291,6 +308,10 @@ class FleetRegistryService:
         session: Session,
     ) -> SidecarRegistry | None:
         """Update custom_name and/or tags. Returns None if sidecar not found."""
+        # End any open snapshot and take SQLite's writer before the first read:
+        # a WAL read snapshot cannot be upgraded once another writer commits.
+        session.commit()
+        reserve_source_writes(session)
         row = session.get(SidecarRegistry, sidecar_id)
         if not row:
             return None
