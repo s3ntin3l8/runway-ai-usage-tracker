@@ -9,12 +9,12 @@ from sqlmodel import select as sqlselect
 
 from app.core.config import settings
 from app.core.db import engine
-from app.core.registry import registry
-from app.core.utils import scrub_log
 from app.models.db import CredentialSource, ProviderConfig, SidecarRegistry
 from app.services.account_identity import canonical_account_id
-from app.services.credential_provider import CredentialProvider
 from app.services.credential_tags import archived_account_pairs_from_configs
+from app.services.credentials.server_scan import (
+    scan_server_credentials as _scan_host_credentials,
+)
 from app.services.token_cache import token_cache
 from app.services.token_health_rows import (
     append_server_rows,
@@ -42,6 +42,7 @@ from app.services.token_health_status import (
     is_superseded,
     is_synthetic,
     redundancy_sibling,
+    stored_token_types,
     underlying_account,
     utc,
 )
@@ -73,6 +74,7 @@ __all__ = [
     "is_superseded",
     "is_flagged",
     "is_redundancy_sibling",
+    "stored_token_types",
     "settings",
     "token_health_service",
 ]
@@ -166,22 +168,7 @@ def _scan_server_credentials() -> dict[str, dict[str, Any]]:
 
     Blocking (file + DB reads); call through ``asyncio.to_thread``.
     """
-    found: dict[str, dict[str, Any]] = {}
-    for provider_id in registry.get_all_providers():
-        try:
-            creds = CredentialProvider.get_credentials(provider_id)
-        except Exception as e:
-            logger.debug(f"Server credential scan failed for {scrub_log(provider_id)}: {e}")
-            continue
-        # "config" also covers files inside Runway's own config dir (e.g.
-        # github_oauth.json); values that are really a dashboard-saved
-        # ProviderConfig key are dropped by the caller's dedup.
-        server_tokens = {
-            k: v for k, v in creds.items() if v and creds.sources.get(k) in ("server", "config")
-        }
-        if server_tokens:
-            found[provider_id] = server_tokens
-    return found
+    return _scan_host_credentials().tokens
 
 
 class TokenHealthService:

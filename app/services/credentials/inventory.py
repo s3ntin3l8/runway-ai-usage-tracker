@@ -42,9 +42,12 @@ from app.models.schemas import (
     MergedAccountView,
     read_login_directory_report,
 )
+from app.models.utc_datetime import iso_utc
 from app.services.account_identity import canonical_account_id, credential_fingerprint
 from app.services.account_merges import merged_accounts
-from app.services.credentials.provider import CredentialProvider
+from app.services.credentials.server_scan import (
+    scan_server_credentials as _scan_server_credentials,
+)
 from app.services.credentials.sources import (
     describe_origin_full,
     effective_health,
@@ -71,6 +74,7 @@ from app.services.token_health import (
     is_flagged,
     is_redundancy_sibling,
     is_superseded,
+    stored_token_types,
 )
 from app.services.token_refresher import REFRESH_ENDPOINTS, ROTATING_REFRESH_PROVIDERS
 
@@ -94,19 +98,9 @@ TAG_MAPPING = {
 }
 
 
-def iso(value: datetime | None) -> str | None:
-    if value is None:
-        return None
-    return (value if value.tzinfo else value.replace(tzinfo=UTC)).isoformat()
-
-
 def load_token_types(row: CredentialSource) -> list[str]:
-    try:
-        parsed = json.loads(row.token_types_json or "[]")
-    except (TypeError, ValueError):
-        return []
     # Legacy/garbage values ("null", "5", an object) must not 500 the whole inventory.
-    return [t for t in parsed if isinstance(t, str)] if isinstance(parsed, list) else []
+    return [t for t in stored_token_types(row) if isinstance(t, str)]
 
 
 def resolve_tag(
@@ -190,30 +184,11 @@ def scan_server_credentials() -> tuple[dict[str, list[dict[str, Any]]], set[str]
 
     Each origin carries ``shadowed``: ``get_credentials`` (what a collector reads) prefers a
     pasted Settings key, so an env var whose every key is served from elsewhere is unused.
+    The scan itself is shared with Token Health (see ``credentials.server_scan``).
     Blocking file/DB reads; call through ``asyncio.to_thread``.
     """
-    found: dict[str, list[dict[str, Any]]] = {}
-    scanned: set[str] = set()
-    for provider_id in registry.get_all_providers():
-        try:
-            # Includes Runway's own files (the GitHub device-login token): they are real
-            # credentials the server uses, and hiding them left the account with no
-            # visible credential and no evidence for data-health checks.
-            origins = CredentialProvider.server_credential_origins(provider_id)
-            effective = CredentialProvider.get_credentials(provider_id).sources if origins else {}
-        except Exception:  # a broken rule must not take the whole inventory down
-            continue
-        scanned.add(provider_id)
-        if origins:
-            found[provider_id] = [
-                {
-                    **o,
-                    "shadowed": not o["managed"]
-                    and not any(effective.get(k) == "server" for k in o["keys"]),
-                }
-                for o in origins
-            ]
-    return found, scanned
+    scan = _scan_server_credentials()
+    return scan.origins, scan.scanned
 
 
 def apply_server_expiry(
@@ -614,9 +589,9 @@ async def build_inventory() -> CredentialInventory:  # noqa: PLR0915 — one joi
                 priority=row.priority,
                 live=bundle is not None,
                 health=effective_health(row),
-                last_seen=iso(row.last_seen),
-                last_attempt_at=iso(row.last_attempt_at),
-                last_success_at=iso(row.last_success_at),
+                last_seen=iso_utc(row.last_seen),
+                last_attempt_at=iso_utc(row.last_attempt_at),
+                last_success_at=iso_utc(row.last_success_at),
                 last_error=row.last_error,
                 superseded=is_superseded(
                     row,
@@ -746,7 +721,7 @@ async def build_inventory() -> CredentialInventory:  # noqa: PLR0915 — one joi
             ),
             machine_id=sidecar_id,
             name=machine_name(sidecar_id) or sidecar_id,
-            last_seen=iso(machines[sidecar_id].last_seen) if sidecar_id in machines else None,
+            last_seen=iso_utc(machines[sidecar_id].last_seen) if sidecar_id in machines else None,
             credential_count=counts.get(sidecar_id, 0),
             unmapped_count=pending_by_sidecar.get(sidecar_id, 0),
             stale=is_stale(sidecar_id),
