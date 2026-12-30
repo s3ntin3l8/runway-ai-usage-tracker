@@ -165,4 +165,21 @@ describe('MergeSidecarNotice', () => {
 
     expect(screen.queryByText(/Same machine as the old entry/)).not.toBeInTheDocument();
   });
+  it('hides for the session when storage throws', async () => {
+    const fail = () => {
+      throw new Error('storage unavailable');
+    };
+    const user = userEvent.setup();
+    renderWithProviders(<MergeSidecarNotice sidecar={onDevice} />);
+    // Spied after mounting: the test providers read storage unguarded on mount.
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(fail);
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(fail);
+
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+    expect(screen.queryByText(/Same machine as the old entry/)).not.toBeInTheDocument();
+    expect(set).toHaveBeenCalled();
+    get.mockRestore();
+    set.mockRestore();
+  });
 });

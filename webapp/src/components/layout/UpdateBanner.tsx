@@ -2,10 +2,10 @@
 // release is published. Notify-only: the SPA is baked into the server image, so
 // updating means pulling a new image — we link to the GitHub releases page.
 
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CircleArrowUp, X } from 'lucide-react';
 import { fetchSettings } from '@/api/endpoints';
+import { useBannerDismissal } from '@/lib/bannerDismissal';
 
 const RELEASES_URL = 'https://github.com/s3ntin3l8/runway-ai-usage-tracker/releases';
 const DISMISS_PREFIX = 'runway:update-dismissed:';
@@ -13,25 +13,14 @@ const DISMISS_PREFIX = 'runway:update-dismissed:';
 export function UpdateBanner() {
   // Reuses the cached settings query (BootGate primes it at boot — no new request).
   const { data } = useQuery({ queryKey: ['system', 'settings'], queryFn: fetchSettings });
-  // Bumped on dismiss to re-read localStorage; avoids a mount-time initializer
-  // that would run before the settings query resolves (latest still null).
-  const [, force] = useState(0);
+  const { isDismissed, dismiss } = useBannerDismissal();
 
   const latest = data?.latest_version ?? null;
   if (!data?.update_available || !latest) return null;
 
   // Keyed by version so a *newer* release re-shows even after a prior dismiss.
   const dismissKey = `${DISMISS_PREFIX}${latest}`;
-  if (localStorage.getItem(dismissKey) === '1') return null;
-
-  const dismiss = () => {
-    try {
-      localStorage.setItem(dismissKey, '1');
-    } catch {
-      // Private-mode / quota — re-render still hides it for the session.
-    }
-    force((n) => n + 1);
-  };
+  if (isDismissed(dismissKey)) return null;
 
   return (
     <div className="flex items-center gap-3 border-b border-edge bg-warning-muted px-4 py-2 text-[13px] text-warning lg:px-8">
@@ -50,7 +39,7 @@ export function UpdateBanner() {
       </p>
       <button
         type="button"
-        onClick={dismiss}
+        onClick={() => dismiss(dismissKey)}
         aria-label="Dismiss update notification"
         // Touch floor: a 14px icon with 4px of padding is a 22px target, and
         // the design system asks for 44px below the lg breakpoint. The same
