@@ -324,8 +324,9 @@ class TestTokenHealthService:
         assert result[0]["account_id"] == f"unassigned:{source_id}"
         assert result[0]["assignment_pending"] is True
 
+    @pytest.mark.parametrize("raw", ["not-json", "null", "5", '{"a": 1}'])
     @pytest.mark.asyncio
-    async def test_invalid_durable_token_types_fall_back_to_empty_list(self):
+    async def test_invalid_durable_token_types_fall_back_to_empty_list(self, raw):
         from app.models.db import CredentialSource, SidecarRegistry
 
         service = TokenHealthService()
@@ -337,7 +338,7 @@ class TestTokenHealthService:
             source_label="auth.json",
             credential_origin="path:/auth.json",
             sidecar_id="dev-01",
-            token_types_json="not-json",
+            token_types_json=raw,
         )
         sidecar = SidecarRegistry(sidecar_id="dev-01", hostname="dev-01")
         mock_session = MagicMock()

@@ -1,7 +1,8 @@
 """Shared credential read-model helpers: the server scan and stored token types."""
 
 from app.models.db import CredentialSource
-from app.services.credentials import server_scan
+from app.services import token_health
+from app.services.credentials import inventory, server_scan
 from app.services.credentials.inventory import load_token_types
 from app.services.credentials.provider import CredentialMap
 from app.services.credentials.server_scan import ServerCredentialScan
@@ -101,6 +102,26 @@ def test_server_scan_skips_origins_when_effective_lookup_fails(monkeypatch):
     monkeypatch.setattr(server_scan.CredentialProvider, "get_credentials", staticmethod(boom))
 
     assert server_scan.scan_server_credentials() == ServerCredentialScan({}, {}, set())
+
+
+def test_inventory_scan_wrapper_uses_shared_scan(monkeypatch):
+    sentinel = ServerCredentialScan(
+        origins={"p1": [{**_origin("P1_KEY", "api_key"), "shadowed": False}]},
+        tokens={"p1": {"api_key": "v"}},
+        scanned={"p1"},
+    )
+    monkeypatch.setattr(inventory, "_scan_server_credentials", lambda: sentinel)
+    assert inventory.scan_server_credentials() == (sentinel.origins, sentinel.scanned)
+
+
+def test_token_health_scan_uses_shared_scan(monkeypatch):
+    sentinel = ServerCredentialScan(
+        origins={},
+        tokens={"p1": {"api_key": "v"}},
+        scanned={"p1"},
+    )
+    monkeypatch.setattr(token_health, "_scan_host_credentials", lambda: sentinel)
+    assert token_health._scan_server_credentials() == sentinel.tokens
 
 
 def test_stored_token_types_tolerates_legacy_values():
