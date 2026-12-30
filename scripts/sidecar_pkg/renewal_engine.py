@@ -38,9 +38,12 @@ class LoginRenewer(ABC):
     login_hint: str
     #: "inline" retries a failed save while walking the due logins; "separate" retries
     #: queued saves over every known login before renewing (a provider whose write-back
-    #: can land half-way, leaving the login no longer due).
+    #: can land half-way, leaving the login no longer due). A provider in "separate" mode
+    #: must also set pending_makes_due = True so the keep-alive thread ticks for a queued
+    #: save, and override _known_logins() when its due walk filters logins out.
     pending_mode: str = "inline"
     #: Whether a queued save alone keeps due() true so the keep-alive thread ticks.
+    #: Required with pending_mode = "separate".
     pending_makes_due: bool = False
 
     def __init__(
@@ -51,6 +54,8 @@ class LoginRenewer(ABC):
         lock: threading.Lock,
     ) -> None:
         # A callable, evaluated on every tick: login dirs change on config reload.
+        if self.pending_mode == "separate" and not self.pending_makes_due:
+            raise ValueError("pending_mode='separate' requires pending_makes_due=True")
         self._targets = targets
         self.logger = logger
         self._lock = lock
@@ -97,7 +102,11 @@ class LoginRenewer(ABC):
         return logins
 
     def _known_logins(self) -> list[Any]:
-        """Every login the sidecar currently knows -- due or not -- for queued saves."""
+        """Every login the sidecar currently knows -- due or not -- for queued saves.
+
+        Override when pending_mode is "separate" and the due walk skips logins (for example
+        ones in a non-renewable state) that a queued save must still be retried against.
+        """
         return self._target_logins()
 
     def _is_due_login(self, login: Any) -> bool:
@@ -124,14 +133,21 @@ class LoginRenewer(ABC):
     def renew(self) -> bool:
         """Renew every due login; True unless one failed. Nothing due is not a failure."""
         with self._lock:
-            if self.pending_mode == "separate":
-                saved = self._finish_unsaved()
-                renewed = self._renew_due_logins()
-                return renewed and saved
-            return self._renew_due_logins()
+            return self._renew_locked()
+
+    def _renew_locked(self) -> bool:
+        """One tick of the renewal workflow, with the provider's lock already held."""
+        if self.pending_mode == "separate":
+            saved = self._finish_unsaved()
+            renewed = self._renew_due_logins()
+            return renewed and saved
+        return self._renew_due_logins()
 
     def _info(self, message: str, *args: Any) -> None:
         self.logger.info(f"{self.label} keep-alive: {message}", *args)
+
+    def _log_renewed(self, login: Any) -> None:
+        self.logger.info(f"{self.label} keep-alive renewed the login in %s", login.path)
 
     def _warning(self, message: str, *args: Any) -> None:
         self.logger.warning(f"{self.label} keep-alive: {message}", *args)
@@ -218,7 +234,7 @@ class LoginRenewer(ABC):
                 continue
             outcome = self._write_back(login, response)
             if outcome == "written":
-                self._info("renewed the login in %s", login.path)
+                self._log_renewed(login)
             elif outcome == "superseded":
                 self._info("%s changed while renewing; left as is", login.path)
             else:

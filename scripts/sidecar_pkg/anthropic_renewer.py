@@ -226,11 +226,11 @@ class AnthropicRenewer(LoginRenewer):
     def renew(self) -> bool:
         """Renew every due login; True unless one failed. Nothing due is not a failure."""
         # The two sweeps serialize separately; each re-reads under the shared lock.
-        with _RENEW_LOCK:
+        with self._lock:
             with claude_renewal_lock() as acquired:
                 if not acquired:
                     return False
-                ok = self._renew_due_logins()
+                ok = self._renew_locked()
             if self.keychain is not None:
                 ok = self.keychain.renew() and ok
             return ok
