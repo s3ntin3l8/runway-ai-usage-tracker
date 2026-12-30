@@ -20,7 +20,13 @@ describe('credentialsNeedingAttention', () => {
 
   it.each(['expired', 'expiring', 'invalid', 'failing'])('flags a %s credential', (status) => {
     expect(credentialsNeedingAttention(inv([source({ status })]))).toEqual([
-      { provider: 'gemini', accountName: 'alice@example.com', status },
+      {
+        provider: 'gemini',
+        accountId: 'alice@example.com',
+        sourceId: 'sidecar:a',
+        accountName: 'alice@example.com',
+        status,
+      },
     ]);
   });
 

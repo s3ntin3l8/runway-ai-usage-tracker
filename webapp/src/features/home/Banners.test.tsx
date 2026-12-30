@@ -518,6 +518,55 @@ describe('Banners remembered dismissals', () => {
       critical_gauge: card({ stale: true, collection_failing: true }),
     });
 
+  const credentialsDismissalKey = 'runway:banner-dismissed:credentials';
+  const credentialBanner = (options: Partial<CredentialSourceView>) => (
+    <Banners credentials={inventoryWith([attention(options)])} anomalies={[]} />
+  );
+
+  it.each(['stale', 'unknown'])('keeps the dismissal through %s until recovery', async (status) => {
+    const user = userEvent.setup();
+    const expired = credentialBanner({ status: 'expired' });
+    const view = renderWithProviders(expired);
+    await user.click(screen.getByRole('button', { name: /dismiss/i }));
+    const dismissal = localStorage.getItem(credentialsDismissalKey);
+    expect(dismissal).toBe('zai/default/sidecar:a');
+
+    view.rerender(credentialBanner({ status }));
+    expect(localStorage.getItem(credentialsDismissalKey)).toBe(dismissal);
+    expect(screen.queryByRole('link', { name: /review credentials/i })).not.toBeInTheDocument();
+
+    view.rerender(expired);
+    expect(screen.queryByText(/is expired/i)).not.toBeInTheDocument();
+
+    view.rerender(credentialBanner({ status: 'valid' }));
+    expect(localStorage.getItem(credentialsDismissalKey)).toBeNull();
+
+    view.rerender(expired);
+    expect(screen.getByText(/is expired/i)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['expiring', 'expired'],
+    ['failing', 'invalid'],
+    ['invalid', 'failing'],
+  ])('keeps a dismissed credential hidden from %s to %s', async (before, after) => {
+    const user = userEvent.setup();
+    const view = renderWithProviders(credentialBanner({ status: before }));
+    await user.click(screen.getByRole('button', { name: /dismiss/i }));
+
+    view.rerender(credentialBanner({ status: after }));
+    expect(screen.queryByRole('link', { name: /review credentials/i })).not.toBeInTheDocument();
+  });
+
+  it('shows the banner for a new unhealthy credential source', async () => {
+    const user = userEvent.setup();
+    const view = renderWithProviders(credentialBanner({ status: 'expired' }));
+    await user.click(screen.getByRole('button', { name: /dismiss/i }));
+
+    view.rerender(credentialBanner({ status: 'expired', source_id: 'sidecar:b' }));
+    expect(screen.getByText(/is expired/i)).toBeInTheDocument();
+  });
+
   it('keeps a dismissed banner hidden after a remount', async () => {
     const user = userEvent.setup();
     const first = renderWithProviders(

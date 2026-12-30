@@ -74,10 +74,9 @@ export function Banners({ credentials, anomalies, fleet, dataHealth }: BannersPr
     sourceBlocked: fingerprintOf(
       blockedSources.map((s) => `${s.sidecar_id}/${s.provider_id}/${s.source_store}/${s.reason}`),
     ),
-    // Status is part of the fingerprint on purpose: expiring -> expired (or a recovery and a
-    // relapse) is a new problem and should re-show a banner dismissed for the old state.
+    // A dismissal sticks across status and label changes for the same set of sources.
     credentials: fingerprintOf(
-      unhealthy.map((c) => `${c.provider}/${c.accountName}/${c.status}`),
+      [...new Set(unhealthy.map((c) => `${c.provider}/${c.accountId}/${c.sourceId}`))],
     ),
     anomalies: `${today}:${fingerprintOf(
       spikes.map((a) => `${a.provider_id}/${a.account_id}/${a.model_id}`),
@@ -88,6 +87,14 @@ export function Banners({ credentials, anomalies, fleet, dataHealth }: BannersPr
 
   // One map drives both rendering and clearing so the two cannot drift apart. `loaded` guards
   // the first render (data still undefined), which must not read as "problem resolved".
+  // Stale and unknown sources leave recovery unconfirmed.
+  const credentialsSettled =
+    credentials !== undefined &&
+    credentials.providers.every((provider) =>
+      provider.accounts.every((account) =>
+        account.sources.every((source) => source.status !== 'stale' && source.status !== 'unknown'),
+      ),
+    );
   const healthLoaded = dataHealth !== undefined && !dataHealth.scanning;
   const kinds: Record<string, { active: boolean; loaded: boolean }> = {
     collection: { active: failing.length > 0, loaded: fleet !== undefined },
@@ -96,7 +103,7 @@ export function Banners({ credentials, anomalies, fleet, dataHealth }: BannersPr
       active: blockedSources.length > 0,
       loaded: credentials !== undefined,
     },
-    credentials: { active: unhealthy.length > 0, loaded: credentials !== undefined },
+    credentials: { active: unhealthy.length > 0, loaded: credentialsSettled },
     anomalies: { active: spikes.length > 0, loaded: anomalies !== undefined },
     'alert-channel': { active: noAlertChannel, loaded: healthLoaded },
     'data-health': { active: dataHealthErrors.length > 0, loaded: healthLoaded },

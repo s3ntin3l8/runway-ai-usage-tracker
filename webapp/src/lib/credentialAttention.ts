@@ -9,6 +9,8 @@ export type AttentionStatus = 'expired' | 'expiring' | 'invalid' | 'failing';
 
 export interface AttentionCredential {
   provider: string;
+  accountId: string;
+  sourceId: string;
   /** Human name of the account the credential belongs to. */
   accountName: string;
   status: AttentionStatus;
@@ -43,6 +45,8 @@ export function credentialsNeedingAttention(
         if (!ATTENTION.has(source.status)) continue;
         out.push({
           provider: provider.provider_id,
+          accountId: account.account_id,
+          sourceId: source.source_id,
           accountName: accountName(account, source),
           status: source.status as AttentionStatus,
         });
