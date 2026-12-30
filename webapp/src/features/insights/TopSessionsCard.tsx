@@ -12,19 +12,14 @@ import { useState } from 'react';
 import type { TopSessionEntry } from '@/api/types';
 import { RankBar, type RankRow } from '@/components/charts/RankBar';
 import { useChartTokens } from '@/components/charts/theme';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
-import { EmptyState } from '@/components/ui/EmptyState';
-import { Skeleton, SkeletonRegion } from '@/components/ui/Skeleton';
-import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { buildSidecarNameMap, sidecarLabel, useSidecars } from '@/features/fleet/queries';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
-import { formatAxisCost, formatAxisNumber, formatCost, formatTokens } from '@/lib/format';
 import { formatRangeLabel, type DateRangeValue } from '@/lib/timeRange';
 import { INSIGHTS_TOP_N, type TopMetric, useTopSessions } from './queries';
+import { RankingCard } from './RankingCard';
+import { RANK_AXIS_FORMAT, RANK_FORMAT, TOKENS_COST_OPTIONS } from './rankOptions';
 import { rankTitle } from './rankTitle';
 import { costSegments, costTotal, hasRankData, tokenSegments, tokenTotal } from './rankSegments';
-import { CircleAlert } from 'lucide-react';
 
 /** The tail of a session id — enough to recognize one, short enough to label a bar. */
 function shortSessionId(sessionId: string): string {
@@ -71,16 +66,6 @@ function sessionRow(
   };
 }
 
-const FORMAT: Record<TopMetric, (v: number) => string> = {
-  tokens: (v) => formatTokens(v),
-  cost: (v) => formatCost(v),
-};
-
-const AXIS_FORMAT: Record<TopMetric, (v: number) => string> = {
-  tokens: formatAxisNumber,
-  cost: formatAxisCost,
-};
-
 export function TopSessionsCard({ range }: { range: DateRangeValue }) {
   const { excludeCache } = useExcludeCache();
   const t = useChartTokens();
@@ -91,46 +76,27 @@ export function TopSessionsCard({ range }: { range: DateRangeValue }) {
   const rows = (top.data?.sessions ?? []).map((s) =>
     sessionRow(s, metric, excludeCache, t.series, hostNames),
   );
-  const hasData = hasRankData(rows);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          {rankTitle(top.data?.total, top.data?.limit ?? INSIGHTS_TOP_N, 'sessions')} ·{' '}
-          {formatRangeLabel(range)}
-        </CardTitle>
-        <SegmentedControl
-          value={metric}
-          onChange={(v) => setMetric(v)}
-          label="Top sessions metric"
-          options={[
-            { value: 'tokens', label: 'Tokens' },
-            { value: 'cost', label: 'Cost' },
-          ]}
+    <RankingCard
+      title={`${rankTitle(top.data?.total, top.data?.limit ?? INSIGHTS_TOP_N, 'sessions')} · ${formatRangeLabel(range)}`}
+      query={top}
+      control={{
+        value: metric,
+        onChange: setMetric,
+        label: 'Top sessions metric',
+        options: TOKENS_COST_OPTIONS,
+      }}
+      isEmpty={() => !hasRankData(rows)}
+      emptyText="No session-attributed usage in this range."
+    >
+      {() => (
+        <RankBar
+          rows={rows}
+          format={RANK_FORMAT[metric]}
+          axisFormat={RANK_AXIS_FORMAT[metric]}
         />
-      </CardHeader>
-      <CardContent className="pt-2">
-        {top.isPending ? (
-          <SkeletonRegion>
-            <Skeleton className="h-72 w-full" />
-          </SkeletonRegion>
-        ) : top.isError ? (
-          <EmptyState
-            headingLevel="h3"
-            icon={CircleAlert}
-            title="Could not load this data"
-            description={top.error.message}
-            action={<Button size="sm" onClick={() => void top.refetch()}>Retry</Button>}
-          />
-        ) : !hasData ? (
-          <p className="py-16 text-center text-xs text-fg-subtle">
-            No session-attributed usage in this range.
-          </p>
-        ) : (
-          <RankBar rows={rows} format={FORMAT[metric]} axisFormat={AXIS_FORMAT[metric]} />
-        )}
-      </CardContent>
-    </Card>
+      )}
+    </RankingCard>
   );
 }

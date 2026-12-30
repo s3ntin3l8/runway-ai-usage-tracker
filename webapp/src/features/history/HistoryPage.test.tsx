@@ -323,6 +323,13 @@ describe('HistoryPage', () => {
     expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
   });
 
+  it('keeps a fallback description when the chart error has no message', async () => {
+    vi.mocked(api.fetchHistoryChart).mockRejectedValue({ message: '' });
+    renderWithProviders(<HistoryPage />);
+    expect(await screen.findByText(/could not load this data/i)).toBeInTheDocument();
+    expect(screen.getByText('Could not load the usage history')).toBeInTheDocument();
+  });
+
   it('shows an error with a retry when the quota windows request fails', async () => {
     // Same for the window archive: a failure must not read as "no windows in
     // this range".
