@@ -7,7 +7,6 @@ hand-written pin tests guarding single fields. These tests compare the whole.
 
 import copy
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -133,8 +132,9 @@ def test_a_note_must_match_exactly_one_rule():
 
 
 def test_every_baked_rule_type_is_one_the_sidecar_can_run():
-    source = (ROOT / "scripts" / "sidecar_pkg" / "generic_collector.py").read_text(encoding="utf-8")
-    implemented = set(re.findall(r'rule_type == "([a-z_]+)"', source))
+    from scripts.sidecar_pkg.credential_rules import RULE_HANDLERS
+
+    implemented = set(RULE_HANDLERS)
     used = {r["type"] for p in sidecar.__REGISTRY__["providers"].values() for r in p["rules"]}
     assert used <= implemented, f"sidecar silently skips: {sorted(used - implemented)}"
 
