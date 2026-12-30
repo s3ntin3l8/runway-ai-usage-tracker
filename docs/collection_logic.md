@@ -182,6 +182,7 @@ subtracts it (`max(output - reasoning, 0)`).
 |---|---|---|
 | Codex | Yes, subtracted | `total_tokens = input_tokens + output_tokens` |
 | Grok (xAI CLI) | Yes, subtracted | `event_extractors/xai.py` |
+| Grok cloud ledger | No separate reasoning meter | prompt, completion, cached and cache-write meters are disjoint (`xai_cloud_events.py`) |
 | OpenCode console log | Yes, subtracted (a row with more reasoning than output is left unchanged, as already disjoint) | billed `cost` matches the list rates with output counted once (`opencode_console_events.py`) |
 | Hermes | Yes, subtracted | `agent/usage_pricing.py` keeps the provider's output count; its Gemini adapter adds thoughts into it |
 | MiniMax Code | Yes, subtracted | ledger `totalTokens` is input + output + cache; reasoning is zero so far |
@@ -366,6 +367,16 @@ facts behind them are in
   sessions and projects collapse them). A remainder's cache-write TTL split is an
   estimate and per-message output is a lower bound. There is no cross-source
   de-duplication against local transcripts.
+
+## Grok cloud usage events (unified login)
+
+Grok Build and Grok Bot requests made with a unified (Cursor-issued) Grok login leave no local token record, so a server-side collector (`app/services/xai_cloud_events.py`) reads the account's requests from Cursor's dashboard billing-items API with the sidecar-forwarded `xai_access` token. Details and mapping are in [the xAI collector page](collectors/xai.md#usage-events-cloud).
+
+- **Enabling.** On by default with `XAI_CLOUD_EVENTS_ENABLED`; a no-op for an account without a Cursor-issued login. It first runs shortly after start, then every `XAI_CLOUD_EVENTS_INTERVAL_SECONDS` (default 300).
+- **Events.** Each billing item with token meters becomes one event with id `xai-cloud|<billingItemId>`, `account_source` `cloud`, sidecar id `xai-cloud` (reserved; a sidecar cannot claim it) and source app `grok_build`, `grok_bot` or `xai_cloud`. Effort suffixes are moved to `effort`, `-fast` stays in the model id. A positive USD `pricing.contracted` is kept as reported cost; included/free items are priced from the seeded xAI/Grok Build rows, and models with no published token rate remain unpriced.
+- **Windows and backfill.** The endpoint allows at most 31 days per query and keeps about 90 days, so a cycle reads 30-day chunks newest first, up to 100 pages. A first read that hits the cap sets `backfill_from_ms` and later cycles read the older stretch in capped steps. An account with stored unified-login sidecar events starts covering from now; one with none reads the full 90 days.
+- **Superseding the sidecar.** While an account's cloud read is healthy and fresh (two days), the ingestor drops its sidecar `xai_cli` events from the unified login (`credential_origin` scheme `file:`) inside the covered window, and a backfill step deletes the sidecar rows of the stretch it replaces after storing the cloud copy. Direct xAI login events (`path:`) and other clients are never superseded. A failure stops superseding at once; on recovery the skipped interval is remembered as a hole and stays with the sidecar.
+- **State.** `xai_cloud_state` stores each account's watermark, covered window, holes, scheduled backfill and last outcome (`ok`, `truncated`, `no_credentials`, `session_invalid`, `account_mismatch`, `identity_unknown`, `api_error`, `api_unavailable`, `error`, `state_unavailable`).
 
 ### Bridge-session spot check
 

@@ -10,6 +10,9 @@ describe('sourceAppLabel', () => {
     ['antigravity', 'Antigravity'],
     ['hermes', 'Hermes'],
     ['xai_cli', 'Grok CLI'],
+    ['grok_build', 'Grok Build'],
+    ['grok_bot', 'Grok Bot'],
+    ['xai_cloud', 'Grok Cloud'],
     ['minimax_code', 'MiniMax Code'],
   ])('labels %s', (app, label) => {
     expect(sourceAppLabel(app)).toBe(label);

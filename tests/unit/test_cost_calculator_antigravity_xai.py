@@ -219,7 +219,7 @@ def test_antigravity_scoped_separately_from_gemini():
 
 
 def test_xai_grok43_event_prices_from_seed():
-    """1M input + 1M output on grok-4.3 = $1.25 + $2.50 = $3.75."""
+    """1M prompt tokens bill at the >=200k long tier: $2.50 + $5.00 = $7.50."""
     s = _seeded_session()
     cost = compute_event_cost(
         s,
@@ -232,11 +232,11 @@ def test_xai_grok43_event_prices_from_seed():
         tokens_cache_create=0,
         tokens_reasoning=0,
     )
-    assert cost == 3.75
+    assert cost == 7.50
 
 
 def test_xai_grok43_cost_includes_cache_read():
-    """cache_read bills at the discounted $0.20/MT rate."""
+    """cache_read bills at the long-tier discounted $0.40/MT rate."""
     s = _seeded_session()
     cost = compute_event_cost(
         s,
@@ -249,7 +249,7 @@ def test_xai_grok43_cost_includes_cache_read():
         tokens_cache_create=0,
         tokens_reasoning=0,
     )
-    assert cost == 3.75 + 0.20
+    assert cost == 7.50 + 0.40
 
 
 def test_xai_grok43_cache_create_bills_at_input_rate():
@@ -269,7 +269,7 @@ def test_xai_grok43_cache_create_bills_at_input_rate():
         tokens_cache_create=1_000_000,
         tokens_reasoning=0,
     )
-    assert cost == 3.75 + 1.25
+    assert cost == 7.50 + 2.50
 
 
 def test_xai_unseeded_grok41_stays_zero():

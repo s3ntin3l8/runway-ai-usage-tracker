@@ -483,6 +483,8 @@ def setup_test_settings(monkeypatch):
     # The cloud collector is on by default, but no test should start its background loop
     # (and so never reach the provider); tests of the flag itself build a fresh Settings.
     monkeypatch.setattr(settings, "CLAUDE_CLOUD_COLLECTOR_ENABLED", False)
+    # The Grok cloud events loop is also on by default; tests exercise it explicitly.
+    monkeypatch.setattr(settings, "XAI_CLOUD_EVENTS_ENABLED", False)
 
 
 @pytest.fixture(autouse=True)

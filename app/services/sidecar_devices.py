@@ -26,7 +26,7 @@ def reserved_registry_id(value: str) -> bool:
 # Source ids the server writes itself (the Claude cloud collector's `CLOUD_SIDECAR_ID` and the
 # OpenCode console collector's `CONSOLE_SIDECAR_ID`). A sidecar may not claim one: its usage would
 # merge into the server's. A test pins that they stay in this set.
-SERVER_SIDECAR_IDS = frozenset({"anthropic-cloud", "opencode-console"})
+SERVER_SIDECAR_IDS = frozenset({"anthropic-cloud", "opencode-console", "xai-cloud"})
 
 # How long a freshly enrolled device may go without a source sync before that is worth a notice.
 SOURCE_SYNC_GRACE = timedelta(minutes=10)

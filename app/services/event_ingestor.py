@@ -15,10 +15,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.core.date_utils import parse_iso8601_utc
-from app.core.source_apps import CLAUDE_CODE
+from app.core.source_apps import CLAUDE_CODE, XAI_CLI
 from app.models.db import PendingUsageEvent, ProviderConfig, UsageEvent
 from app.models.schemas import UsageEventPush
-from app.services import opencode_console_coverage
+from app.services import opencode_console_coverage, xai_cloud_coverage
 from app.services.account_identity import (
     account_config_provider_id,
     canonical_account_id,
@@ -61,6 +61,20 @@ def _may_be_console_covered(push: UsageEventPush, sidecar_id: str | None) -> boo
         push.provider_id == "opencode"
         and sidecar_id != opencode_console_coverage.CONSOLE_SIDECAR_ID
         and push.raw_provider_id in (None, "opencode-go")
+    )
+
+
+def _may_be_xai_cloud_covered(push: UsageEventPush, sidecar_id: str | None) -> bool:
+    """A sidecar Grok CLI event from the unified (Cursor-issued) login.
+
+    Only that login's requests are listed in the Cursor dashboard; a direct xAI login's origin uses
+    the ``path:`` scheme and its events are never superseded.
+    """
+    return (
+        push.provider_id == "xai"
+        and push.source_app == XAI_CLI
+        and sidecar_id != xai_cloud_coverage.CLOUD_SIDECAR_ID
+        and (push.credential_origin or "").startswith("file:")
     )
 
 
@@ -379,6 +393,26 @@ class EventIngestor:
             account_id, int(parse_iso8601_utc(push.ts).timestamp() * 1000), account_known=known
         )
 
+    def _xai_cloud_covers(
+        self,
+        push: UsageEventPush,
+        sidecar_id: str | None,
+        cache: dict[str, xai_cloud_coverage.Coverage],
+        account_id: str,
+        *,
+        known: bool | None = True,
+    ) -> bool:
+        """Whether the Grok cloud ledger already lists this sidecar event's request."""
+        if not _may_be_xai_cloud_covered(push, sidecar_id):
+            return False
+        if "coverage" not in cache:
+            cache["coverage"] = xai_cloud_coverage.cloud_coverage(self.session)
+        if known is None:
+            known = canonical_account_id(account_id) != "default"
+        return cache["coverage"].covers(
+            account_id, int(parse_iso8601_utc(push.ts).timestamp() * 1000), account_known=known
+        )
+
     def ingest(
         self,
         pushes: list[UsageEventPush],
@@ -415,6 +449,7 @@ class EventIngestor:
         # One read per batch: the same operator patterns label every event.
         worktree_patterns = get_worktree_patterns(self.session)
         console_cache: dict[str, opencode_console_coverage.Coverage] = {}
+        xai_cache: dict[str, xai_cloud_coverage.Coverage] = {}
         # The Claude Code sessions this batch wrote to: a side call has no working
         # directory of its own and takes its session's label once the batch is in.
         label_sessions: set[SessionKey] = set()
@@ -424,7 +459,9 @@ class EventIngestor:
                     # Stamped on the push so a held-back copy keeps it.
                     push = push.model_copy(update={"reasoning_split": False})
                 claimed = self._merged_account(push.provider_id, push.account_id, merged)
-                if self._console_covers(push, sidecar_id, console_cache, claimed, known=None):
+                if self._console_covers(
+                    push, sidecar_id, console_cache, claimed, known=None
+                ) or self._xai_cloud_covers(push, sidecar_id, xai_cache, claimed, known=None):
                     result.events_duplicate += 1
                     continue
                 if is_redirect_source_provider(push.provider_id):
@@ -495,8 +532,10 @@ class EventIngestor:
                         # listing an event that is already counted.
                         self._drop_pending_copies(push)
                         # A tag or native identity put the event on an account the console
-                        # reads: its copy of the request is already counted.
-                        if self._console_covers(push, sidecar_id, console_cache, account_id):
+                        # or the Grok cloud ledger reads: its copy is already counted.
+                        if self._console_covers(
+                            push, sidecar_id, console_cache, account_id
+                        ) or self._xai_cloud_covers(push, sidecar_id, xai_cache, account_id):
                             result.events_duplicate += 1
                             continue
                     else:

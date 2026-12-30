@@ -8,6 +8,7 @@ Credit balance and on-demand usage of the consumer Grok subscription through xAI
 
 - **Strategy:** `api` only (OAuth bearer). The token's `iss` claim picks the backend: the CLI chat proxy, or Cursor's dashboard service for a [unified login](#unified-login-grok-build-2x).
 - **Cards:** one credits card, `weekly` or `monthly` according to the billing response's `currentPeriod.type` (anything unrecognised is `monthly`), plus an optional USD on-demand card when `onDemandCap` is non-zero. The tier badge comes from a best-effort `/v1/settings` call. A unified login gives the credits card only.
+- **Events:** the server also reads per-request token usage for each unified (Cursor-issued) login from the Cursor dashboard billing-items API (`XAI_CLOUD_EVENTS_ENABLED`, default on); see [Usage events (cloud)](#usage-events-cloud).
 - **Labels:** `data_source: api`; `input_source` is `sidecar`, `config` (pasted bearer) or `server` (environment variable). See [Card provenance labels](../collection_logic.md#card-provenance-labels).
 
 ## Credentials
@@ -51,8 +52,22 @@ The same allowance is read from `https://api2.cursor.sh` (a constant; the file's
 |---|---|---|
 | `GET https://cli-chat-proxy.grok.com/v1/billing?format=credits` | Bearer plus header `x-xai-token-auth: xai-grok-cli` | Credits and on-demand usage |
 | `GET https://cli-chat-proxy.grok.com/v1/settings` | Same | Subscription tier (`subscription_tier_display`), best effort |
+| `GET https://cursor.com/api/dashboard/v2/query-billing-items` | Cookie `WorkosCursorSessionToken=<JWT sub>::<key>` | Per-request token usage of a unified login (cloud events collector) |
 
 The collector checks the JWT expiry before calling. An expired token with no refresh token, or a 401/403, gives an `auth_failed` card.
+
+## Usage events (cloud)
+
+The usage page at `grok.com/dashboard/usage` is backed by Cursor's dashboard billing-items API, which lists the requests made with a unified (Cursor-issued) Grok login: Grok Build/Cursor (`product: "cursor"`) and Grok Bot (`product: "grok-bot"`). Local Grok CLI transcripts rarely carry token counts, so a server-side collector fills that gap.
+
+- **Collector:** `app/services/xai_cloud_events.py`, a background loop in the server (`XAI_CLOUD_EVENTS_ENABLED`, default on; `XAI_CLOUD_EVENTS_INTERVAL_SECONDS`, default 300). It runs for each `xai` account that holds a Cursor-issued `xai_access` token (the unified login the sidecar forwards) and does nothing for an account without one.
+- **Auth and identity:** the `xai_access` JWT must have Cursor's issuer and a `sub`; the collector sends `Cookie: WorkosCursorSessionToken=<sub>::<key>` (the key is never logged) and calls `GetMe` to check that the token's email matches the account. A mismatched login reads nothing.
+- **Endpoint:** `GET https://cursor.com/api/dashboard/v2/query-billing-items?scope=user&startTime=<ISO>&endTime=<ISO>&pageSize=100[&cursor=<nextCursor>]`. The endpoint accepts a window of at most 31 days, so longer windows are split into 30-day chunks newest first. The response is `{data, pagination: {hasMore, nextCursor}}`; the ledger keeps about 90 days. A cycle stops after 100 pages (10,000 items); a capped read schedules a backfill below the covered window.
+- **Mapping:** each item with token meters becomes one event. `billingItemId` is the event id (`xai-cloud|<id>`); `prompt-text-tokens` is uncached input, `completion-text-tokens` output, `cached-prompt-text-tokens` cache read and `cache-write-text-tokens` cache write. `displayExtras.model` is normalized: an effort suffix (`-high`, `-xhigh`, ...) moves into `effort`, and a `-fast` suffix stays part of the model id (so `grok-4.7-xhigh-fast` prices as `grok-4.7-fast`). Products map to source apps `grok_build` and `grok_bot`; an unknown product maps to `xai_cloud`. Events carry `account_source="cloud"` and sidecar id `xai-cloud`, which is reserved server-side. Items without token meters are skipped.
+- **Cost:** a positive `pricing.contracted` in USD is kept as the reported cost. Included/free items report zero, so Runway estimates their API-equivalent value from the seeded xAI/Grok Build rates instead (`pricing_seed_rows/xai.py`): Grok 4.7/4.6/4.5/4.3/4.20 long-context tiers at 200k prompt tokens, explicit Fast rows, Composer 2.5, and the Grok Build third-party models. `auto` (served model unknown), `grok-bot-*`, `grok-voice-3.0` and internal slugs such as `jev-*` have no published per-token rate and stay unpriced while still recording tokens.
+- **Restart point and holes:** the first cycle of an account with no stored unified-login sidecar events (`source_app="xai_cli"`, `credential_origin` scheme `file:`) reads the full 90-day retention. An account that already holds some starts covering from now. When an account fails or has no usable credential its coverage lapses at once; on recovery the collector skips the failed stretch, records it in `holes_json` and leaves those requests to the sidecar. A paused collector resumes after the two-day freshness window.
+- **Same requests as the sidecar:** while an account's cloud ledger is healthy and fresh, the ingestor drops the sidecar's unified-login `xai_cli` events (origin scheme `file:`) inside the covered window; direct xAI login events (`path:`) and other client apps are always kept. A capped backfill step replaces the account's unified-login sidecar rows of the stretch it covered in the same transaction that stores the cloud copy (`app/services/maintenance/xai_cloud_overlap.py`). Pending unified events are held until the sidecar verifies their account; once resolved, the normal rule drops the copy if cloud-covered.
+- **State:** `xai_cloud_state` holds each account's watermark, covered window, scheduled backfill and last outcome (`ok`, `truncated`, `no_credentials`, `session_invalid`, `account_mismatch`, `identity_unknown`, `api_error`, `api_unavailable`, `error`, `state_unavailable`).
 
 ## Usage events (sidecar)
 
@@ -62,6 +77,7 @@ The collector checks the JWT expiry before calling. An expired token with no ref
 - **Tokens and cost:** input, cache-read, cache-create, output and reasoning are split so cached input and reasoning are not counted twice. Reported cost is included only when usage is complete and not marked partial.
 - **Bootstrap:** `SIDECAR_BOOTSTRAP_DAYS` (90 days by default).
 - OpenCode events with `providerID: "xai"` are retagged onto provider `xai`.
+- Unified-login events (`credential_origin` scheme `file:`) are superseded by the cloud ledger's copies while that account is covered; direct xAI login events stay.
 
 ### Interactive sessions on Windows
 
@@ -96,7 +112,11 @@ To count these turns, Grok CLI would need to write `updates.jsonl` for TUI sessi
 | `scripts/sidecar_pkg/grok_lock.py` | Grok's `auth.json.lock` |
 | `scripts/sidecar_pkg/renewal_recovery.py` | Recovery file for a renewed login |
 | `scripts/sidecar_pkg/grok_login.py` | Which `auth.json` entry is used |
-| `app/services/collectors/xai_cursor.py` | Cursor calls for a unified login |
+| `app/services/collectors/xai_cursor.py` | Cursor calls for a unified login (allowance, identity, session cookie) |
+| `app/services/xai_cloud_events.py` | Cloud usage-event collector (Cursor billing items) |
+| `app/services/xai_cloud_coverage.py` | Which sidecar events the cloud ledger supersedes |
+| `app/services/maintenance/xai_cloud_overlap.py` | Backfill replacement of unified-login sidecar rows |
+| `app/models/db_xai_cloud.py` | Per-account cloud collector state |
 | `scripts/sidecar_pkg/event_extractors/xai.py` | Completed-turn event extraction |
 | `scripts/sidecar_pkg/event_extractors/opencode.py` | OpenCode events retagged onto xAI |
 | `app/core/registry.json` (`providers.xai`) | Credential rules and UI help text |

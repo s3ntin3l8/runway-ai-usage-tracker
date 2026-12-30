@@ -28,6 +28,7 @@ from app.services.opencode_console_events import OpenCodeConsoleEvents
 from app.services.poller import poller
 from app.services.sidecar_version_checker import sidecar_version_checker
 from app.services.token_auto_refresher import token_auto_refresher
+from app.services.xai_cloud_events import XaiCloudEvents
 
 # Propagate the resolved display tz into the process so log %(asctime)s and
 # any libc-backed time formatting render in the user's local zone. Pydantic
@@ -203,6 +204,11 @@ async def lifespan(app: FastAPI):
     if settings.OPENCODE_CONSOLE_EVENTS_ENABLED:
         opencode_console_events.start()
 
+    xai_cloud_events = XaiCloudEvents(settings.XAI_CLOUD_EVENTS_INTERVAL_SECONDS)
+    app.state.xai_cloud_events = xai_cloud_events
+    if settings.XAI_CLOUD_EVENTS_ENABLED:
+        xai_cloud_events.start()
+
     yield
     # Shutdown logic
     preview_cleanup_task.cancel()
@@ -215,6 +221,7 @@ async def lifespan(app: FastAPI):
     await sidecar_version_checker.stop()
     await claude_cloud_collector.stop()
     await opencode_console_events.stop()
+    await xai_cloud_events.stop()
     await manager.close()
 
 

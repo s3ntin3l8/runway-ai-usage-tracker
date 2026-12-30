@@ -50,6 +50,7 @@ from app.models.db_usage import (
     UsagePeriodRollup,
     UsageWindow,
 )
+from app.models.db_xai_cloud import XaiCloudState
 
 __all__ = [
     "ApiKey",
@@ -86,6 +87,7 @@ __all__ = [
     "UsageEvent",
     "UsagePeriodRollup",
     "UsageWindow",
+    "XaiCloudState",
     "WebhookConfig",
     "WebhookCredentialAlert",
 ]
