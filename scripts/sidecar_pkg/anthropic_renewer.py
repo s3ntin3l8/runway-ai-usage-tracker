@@ -17,18 +17,18 @@ before was answered with 429 every time.
 
 ``AnthropicRenewer`` plugs into ``KeepAliveThread`` (``--keep-alive`` / ``"keep_alive": true``).
 It only touches ``claudeAiOauth`` (the sibling ``mcpOAuth`` block, which Claude Code also writes,
-and every other key survive), writes atomically, and never logs token material.
+and every other key survive), writes atomically, and never logs token material. The renewal
+loop itself (due checks, rejected-token and unsaved-answer memos, write-back retry) is the
+shared ``LoginRenewer`` in ``renewal_engine.py``.
 """
 
 from __future__ import annotations
 
-import contextlib
 import json
 import logging
 import os
 import threading
 import time
-import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -36,7 +36,13 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from scripts.sidecar_pkg.claude_renewal_lock import claude_renewal_lock
-from scripts.sidecar_pkg.oauth_renewal import RefreshRejectedError, atomic_replace_json
+from scripts.sidecar_pkg.oauth_renewal import (
+    RefreshRejectedError,
+    atomic_replace_json,
+    send_token_request,
+)
+from scripts.sidecar_pkg.oauth_renewal import recently_written as _recently_written
+from scripts.sidecar_pkg.renewal_engine import LoginRenewer
 
 __all__ = ["AnthropicRenewer", "RefreshRejectedError"]
 
@@ -112,11 +118,7 @@ def login_due(login: Login, *, now: float | None = None, lead: int = LEAD_SECOND
 
 
 def recently_written(path: Path, *, now: float | None = None) -> bool:
-    try:
-        age = (time.time() if now is None else now) - path.stat().st_mtime
-    except OSError:
-        return False
-    return age < RECENT_WRITE_SECONDS
+    return _recently_written(path, window=RECENT_WRITE_SECONDS, now=now)
 
 
 def request_refresh(refresh_token: str, scopes: tuple[str, ...] = ()) -> dict[str, Any]:
@@ -135,30 +137,13 @@ def request_refresh(refresh_token: str, scopes: tuple[str, ...] = ()) -> dict[st
         # endpoint then grants the login's default set, while an explicit list can be rejected
         # for a login that was granted fewer.
         payload["scope"] = " ".join(scopes)
-    body = json.dumps(payload).encode()
     req = urllib.request.Request(  # noqa: S310 - fixed https endpoint
         TOKEN_ENDPOINT,
-        data=body,
+        data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
         method="POST",
     )
-    try:
-        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_SECONDS) as resp:  # noqa: S310
-            data = json.loads(resp.read())
-    except urllib.error.HTTPError as exc:
-        code = ""
-        with contextlib.suppress(ValueError, AttributeError, OSError):
-            # The OAuth error code is the diagnosis; an unreadable body just leaves it blank.
-            err = json.loads(exc.read()).get("error")
-            code = str(err.get("type") if isinstance(err, dict) else err or "")[:60]
-        if exc.code in (400, 401, 403):
-            raise RefreshRejectedError(f"HTTP {exc.code} {code}".strip()) from None
-        raise OSError(f"HTTP {exc.code}") from None
-    except ValueError as exc:
-        raise OSError("unreadable token response") from exc
-    if not isinstance(data, dict) or not data.get("access_token"):
-        raise OSError("token response had no access_token")
-    return data
+    return send_token_request(req, timeout=REQUEST_TIMEOUT_SECONDS, error_field="type")
 
 
 def write_back(login: Login, response: dict[str, Any]) -> str:
@@ -203,117 +188,49 @@ def write_back(login: Login, response: dict[str, Any]) -> str:
 _RENEW_LOCK = threading.Lock()
 
 
-class AnthropicRenewer:
+class AnthropicRenewer(LoginRenewer):
     """Renews the Claude Code login in every credentials file the sidecar discovers."""
 
     name = "anthropic"
+    label = "Claude Code"
+    login_hint = "`claude auth login`"
 
     def __init__(
         self, targets: Callable[[], list[Path]], *, keychain: RenewalTarget | None = None
     ) -> None:
+        super().__init__(targets, logger=logger, lock=_RENEW_LOCK)
         self.keychain = keychain
-        # A callable, evaluated on every tick: login dirs change on config reload.
-        self._targets = targets
-        self._rejected: dict[Path, str] = {}  # path -> refresh token the endpoint refused
-        # path -> (the refresh token we spent, the response we could not save yet). The exchange
-        # already happened and that token is gone, so the response is the only valid login left:
-        # keep it and retry the *save* next tick instead of exchanging again.
-        self._unsaved: dict[Path, tuple[str, dict[str, Any]]] = {}
 
-    def _due_logins(self) -> list[Login]:
-        logins: list[Login] = []
-        seen: set[str] = set()
-        for path in self._targets():
-            real = os.path.realpath(path)
-            if real in seen:  # one file reachable through two paths: renew it once
-                continue
-            seen.add(real)
-            login = read_login(Path(path))
-            if login is None:
-                continue
-            # A re-login (new refresh token) lifts the block; the same dead one stays blocked.
-            if self._rejected.get(login.path) == login.refresh:
-                continue
-            if login_due(login) and not recently_written(login.path):
-                logins.append(login)
-        return logins
+    def _read_logins(self, path: Path) -> list[Login]:
+        login = read_login(path)
+        return [login] if login is not None else []
+
+    def _login_key(self, login: Login) -> str:
+        return os.path.realpath(login.path)
+
+    def _login_due(self, login: Login) -> bool:
+        return login_due(login)
+
+    def _was_recently_written(self, login: Login) -> bool:
+        return recently_written(login.path)
+
+    def _request_refresh(self, login: Login) -> dict[str, Any]:
+        return request_refresh(login.refresh, login.scopes)
+
+    def _write_back(self, login: Login, response: dict[str, Any]) -> str:
+        return write_back(login, response)
 
     def due(self) -> bool:
-        return bool(self._due_logins()) or (self.keychain is not None and self.keychain.due())
+        return super().due() or (self.keychain is not None and self.keychain.due())
 
     def renew(self) -> bool:
         """Renew every due login; True unless one failed. Nothing due is not a failure."""
         # The two sweeps serialize separately; each re-reads under the shared lock.
-        with _RENEW_LOCK:
+        with self._lock:
             with claude_renewal_lock() as acquired:
                 if not acquired:
                     return False
-                ok = self._renew_due_logins()
+                ok = self._renew_locked()
             if self.keychain is not None:
                 ok = self.keychain.renew() and ok
             return ok
-
-    def _renew_due_logins(self) -> bool:
-        ok = True
-        for login in self._due_logins():
-            # The retry path goes through ``_due_logins`` like any renewal, so it keeps the
-            # recent-write guard on purpose: a failed save leaves the file (and its mtime)
-            # untouched, so it is never blocked by our own failure, while a file something else
-            # just wrote is left alone for a moment instead of being raced.
-            pending = self._unsaved.get(login.path)
-            if pending is not None and pending[0] == login.refresh:
-                response = pending[1]  # only the save failed last time: don't spend another token
-                outcome = write_back(login, response)
-                if outcome == "failed":
-                    ok = False
-                    continue
-                self._unsaved.pop(login.path, None)
-                if outcome == "written":
-                    logger.info(
-                        "Claude Code keep-alive: saved the renewed login to %s (retry)", login.path
-                    )
-                continue
-            self._unsaved.pop(login.path, None)  # the file moved on: the stored response is stale
-            try:
-                response = request_refresh(login.refresh, login.scopes)
-            except RefreshRejectedError as exc:
-                # Refresh tokens are single-use, so a rejection usually means Claude Code
-                # refreshed first. Only an unchanged file means the login is really dead.
-                current = read_login(login.path)
-                if current is not None and current.refresh != login.refresh:
-                    logger.info(
-                        "Claude Code keep-alive: %s was renewed by Claude Code first", login.path
-                    )
-                    continue
-                self._rejected[login.path] = login.refresh
-                logger.warning(
-                    "Claude Code keep-alive: refresh rejected for %s (%s) — "
-                    "log in again with `claude auth login`",
-                    login.path,
-                    exc,
-                )
-                ok = False
-                continue
-            except OSError as exc:
-                logger.warning("Claude Code keep-alive: refresh failed for %s: %s", login.path, exc)
-                ok = False
-                continue
-            outcome = write_back(login, response)
-            if outcome == "written":
-                logger.info("Claude Code keep-alive renewed the login in %s", login.path)
-            elif outcome == "superseded":
-                logger.info(
-                    "Claude Code keep-alive: %s changed while renewing; left as is", login.path
-                )
-            else:
-                # The refresh succeeded but could not be saved, and the old token is now spent:
-                # Claude Code's copy is dead until we save this response. Keep it and retry.
-                self._unsaved[login.path] = (login.refresh, response)
-                logger.warning(
-                    "Claude Code keep-alive: could not write the renewed login to %s; "
-                    "will retry saving it",
-                    login.path,
-                )
-                ok = False
-            continue
-        return ok
