@@ -15,9 +15,10 @@ import json
 import time
 from dataclasses import dataclass, field
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
-from app.models.db import XaiCloudState
+from app.core.source_apps import XAI_CLI
+from app.models.db import CredentialSource, PendingUsageEvent, ProviderConfig, XaiCloudState
 from app.services.account_identity import canonical_account_id
 
 PROVIDER_ID = "xai"
@@ -72,6 +73,7 @@ class Window:
 @dataclass(frozen=True)
 class Coverage:
     healthy: dict[str, Window] = field(default_factory=dict)
+    all_covered: bool = False
 
     def covers(self, account_id: str, ts_ms: int, *, account_known: bool) -> bool:
         """Whether an event at ``ts_ms`` is already in the cloud ledger."""
@@ -79,6 +81,10 @@ class Coverage:
             return False
         window = self.healthy.get(canonical_account_id(account_id))
         return window is not None and window.holds(ts_ms)
+
+    @property
+    def newest_start_ms(self) -> int:
+        return max((w.since_ms for w in self.healthy.values()), default=0)
 
 
 def cloud_coverage(session: Session, *, now: float | None = None) -> Coverage:
@@ -90,4 +96,69 @@ def cloud_coverage(session: Session, *, now: float | None = None) -> Coverage:
         and row.last_cycle_at >= cutoff
         and row.covered_since_ms
     }
-    return Coverage(healthy=healthy)
+    if not healthy:
+        return Coverage()
+    known = {
+        canonical_account_id(account_id)
+        for account_id in session.exec(
+            select(ProviderConfig.account_id).where(
+                ProviderConfig.provider_id == PROVIDER_ID,
+                ProviderConfig.enabled == True,  # noqa: E712 — SQLModel needs the ==
+                ProviderConfig.archived == False,  # noqa: E712
+            )
+        ).all()
+    } | {
+        canonical_account_id(account_id)
+        for account_id in session.exec(
+            select(CredentialSource.account_id).where(
+                CredentialSource.provider_id == PROVIDER_ID,
+                CredentialSource.enabled == True,  # noqa: E712
+            )
+        ).all()
+    }
+    known.discard("default")
+    return Coverage(healthy=healthy, all_covered=known <= set(healthy))
+
+
+def retire_superseded_pending(session: Session, coverage: Coverage) -> int:
+    """Drop held unified Grok events the cloud ledger already covers; the caller commits.
+
+    Left in the queue they would be listed as unassigned usage, and assigning one would be
+    dropped as a duplicate. Only unified-login (``file:``) ``xai_cli`` events inside the
+    covered window go; direct xAI logins and events in a hole stay.
+    """
+    if not coverage.all_covered:
+        return 0
+    from datetime import UTC, datetime
+
+    since = datetime.fromtimestamp(coverage.newest_start_ms / 1000, tz=UTC)
+    rows = session.exec(
+        select(PendingUsageEvent).where(
+            PendingUsageEvent.provider_id == PROVIDER_ID,
+            col(PendingUsageEvent.ts) >= since,
+        )
+    ).all()
+    retired = 0
+    for row in rows:
+        ts_ms = int(row.ts.timestamp() * 1000)
+        in_hole = any(in_holes(ts_ms, w.holes) for w in coverage.healthy.values())
+        if not in_hole and _is_unified_sidecar_payload(row.payload_json):
+            session.delete(row)
+            retired += 1
+    return retired
+
+
+def _is_unified_sidecar_payload(payload_json: str | None) -> bool:
+    """Whether a held event is the sidecar copy of a unified-login Grok request."""
+    try:
+        payload = json.loads(payload_json) if payload_json else {}
+    except (TypeError, ValueError):
+        return False
+    if not isinstance(payload, dict):
+        return False
+    origin = payload.get("credential_origin")
+    return (
+        payload.get("source_app") == XAI_CLI
+        and isinstance(origin, str)
+        and origin.startswith("file:")
+    )

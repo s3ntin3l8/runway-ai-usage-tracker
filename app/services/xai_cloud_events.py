@@ -316,6 +316,33 @@ def _merge_holes(*groups: coverage_mod.Holes) -> coverage_mod.Holes:
     return tuple((int(start), int(end)) for start, end in merged)
 
 
+def pending_gaps_of(state: XaiCloudState) -> coverage_mod.Holes:
+    """Cloud-owned stretches inside the covered window still unread after a page cap."""
+    if not state.pending_gaps_json:
+        return ()
+    try:
+        raw = json.loads(state.pending_gaps_json)
+    except (TypeError, ValueError):
+        return ()
+    if not isinstance(raw, list):
+        return ()
+    gaps: list[tuple[int, int]] = []
+    for item in raw:
+        if not isinstance(item, list) or len(item) != 2:
+            continue
+        try:
+            start, end = int(item[0]), int(item[1])
+        except (TypeError, ValueError):
+            continue
+        if end > start:
+            gaps.append((start, end))
+    return _merge_holes(tuple(gaps))
+
+
+def _gaps_json(gaps: coverage_mod.Holes) -> str:
+    return json.dumps([list(gap) for gap in gaps])
+
+
 def _load_state(account_id: str) -> XaiCloudState:
     with Session(engine) as session:
         row = session.get(XaiCloudState, account_id)
@@ -413,6 +440,10 @@ def _commit(
             _deleted, touched = replace_sidecar_window(
                 session, account_id, replace[0], replace[1], replace[2]
             )
+        if row.last_outcome in coverage_mod.GOOD_OUTCOMES:
+            # Held sidecar copies of requests the cloud ledger now supplies would otherwise be
+            # listed as unassigned usage; assigning one is dropped as a duplicate at ingest.
+            coverage_mod.retire_superseded_pending(session, coverage_mod.cloud_coverage(session))
         session.commit()
         if touched:
             rebuild_rollups_for_pairs(session, touched)
@@ -431,7 +462,15 @@ def _record_failure(account_id: str, outcome: str, state: XaiCloudState) -> None
     }
     if state.last_outcome in coverage_mod.GOOD_OUTCOMES:
         now_ms = int(time.time() * 1000)
-        holes = _merge_holes(_retained_holes(state, now_ms), ((now_ms, 0),))
+        # A paused account's coverage lapsed a freshness window after its last good cycle, so the
+        # sidecar kept events from that lapse on: the hole starts there, not at this failure.
+        hole_start = now_ms
+        if state.last_cycle_at:
+            hole_start = min(
+                now_ms,
+                int(state.last_cycle_at * 1000) + coverage_mod.FRESH_SECONDS * 1000,
+            )
+        holes = _merge_holes(_retained_holes(state, now_ms), ((hole_start, 0),))
         update["holes_json"] = json.dumps([list(h) for h in holes])
     _commit(account_id, [], update)
 
@@ -513,6 +552,66 @@ async def _backfill(
         logger.warning("Grok cloud events: backfill step failed: %s", type(exc).__name__)
 
 
+async def _backfill_pending(
+    client: httpx.AsyncClient,
+    headers: dict[str, str],
+    account_id: str,
+    report: CycleReport,
+) -> None:
+    """One capped step reading a cloud-owned unread stretch left by a page-capped cycle.
+
+    The sidecar's copies of these requests were already superseded at ingest, so the cloud must
+    supply them: the read stretch's cloud copy replaces any sidecar rows still present in it.
+    """
+    try:
+        state = await asyncio.to_thread(_load_state, account_id)
+        gaps = pending_gaps_of(state)
+        if not gaps:
+            return
+        now_ms = int(time.time() * 1000)
+        start_ms, end_ms = gaps[0]
+        start_ms = max(start_ms, now_ms - RETENTION_MS)
+        if start_ms >= end_ms:
+            remaining = gaps[1:]
+            await asyncio.to_thread(
+                _commit, account_id, [], {"pending_gaps_json": _gaps_json(remaining)}
+            )
+            return
+        step = CycleReport()
+        read = await fetch_items(
+            client,
+            headers,
+            start_ms=start_ms,
+            end_ms=end_ms,
+            report=step,
+        )
+        read_from = start_ms if not step.capped else max(start_ms, min(read.floor_ms, end_ms))
+        if read_from >= end_ms or (step.capped and read_from <= start_ms):
+            logger.warning("Grok cloud events: the pending-gap read did not reach back")
+            return
+        if step.capped:
+            remaining = _merge_holes(gaps[1:], ((start_ms, read_from),))
+        else:
+            remaining = gaps[1:]
+        holes = coverage_mod.holes_of(state)
+        items = [
+            item
+            for item in read.items
+            if (ms := _parse_ms(item.get("eventTime"))) is None
+            or not coverage_mod.in_holes(ms, holes)
+        ]
+        events = events_from_items(items, account_id)
+        report.inserted += await asyncio.to_thread(
+            _commit,
+            account_id,
+            events,
+            {"pending_gaps_json": _gaps_json(remaining)},
+            (read_from, end_ms, holes),
+        )
+    except Exception as exc:
+        logger.warning("Grok cloud events: pending-gap backfill failed: %s", type(exc).__name__)
+
+
 async def collect_account(client: httpx.AsyncClient, account_id: str, access: str) -> CycleReport:
     """Read one account's new billing items. Failures are recorded, never raised."""
     account_id = canonical_account_id(account_id)
@@ -543,10 +642,14 @@ async def collect_account(client: httpx.AsyncClient, account_id: str, access: st
         events = events_from_items(items, account_id)
         report.events = len(events)
         report.outcome = "truncated" if report.capped else "ok"
+        pending_gaps = pending_gaps_of(state)
         if state.covered_since_ms:
             covered_since = state.covered_since_ms
-            if report.capped and state.high_water_ms and read.floor_ms > state.high_water_ms:
-                holes = _merge_holes(holes, ((state.high_water_ms, read.floor_ms),))
+            gap_start = max(since_ms, state.high_water_ms) if state.high_water_ms else since_ms
+            if report.capped and read.floor_ms > gap_start:
+                # The unread stretch was already inside the covered window, so its sidecar copies
+                # were superseded at ingest; schedule the cloud read instead of leaving a hole.
+                pending_gaps = _merge_holes(pending_gaps, ((gap_start, read.floor_ms),))
         elif restart:
             covered_since = now_ms
         elif report.capped:
@@ -564,6 +667,7 @@ async def collect_account(client: httpx.AsyncClient, account_id: str, access: st
                 "high_water_ms": max(now_ms, state.high_water_ms),
                 "covered_since_ms": covered_since,
                 "holes_json": json.dumps([list(h) for h in holes]),
+                "pending_gaps_json": _gaps_json(pending_gaps),
                 "cycles": state.cycles + 1,
                 "last_cycle_at": time.time(),
                 "last_outcome": report.outcome,
@@ -574,6 +678,8 @@ async def collect_account(client: httpx.AsyncClient, account_id: str, access: st
         )
         if state.backfill_from_ms or extra.get("backfill_from_ms"):
             await _backfill(client, headers, account_id, report)
+        if pending_gaps:
+            await _backfill_pending(client, headers, account_id, report)
     except httpx.HTTPStatusError as exc:
         report.outcome = (
             "session_invalid" if exc.response.status_code in (401, 403) else "api_error"

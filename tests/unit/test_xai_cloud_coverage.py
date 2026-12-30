@@ -5,7 +5,7 @@ from sqlmodel import Session, SQLModel, create_engine, select
 from sqlmodel.pool import StaticPool
 
 from app.core.db import SQLITE_CONNECT_ARGS, configure_sqlite_engine
-from app.models.db import PendingUsageEvent, UsageEvent, XaiCloudState
+from app.models.db import PendingUsageEvent, ProviderConfig, UsageEvent, XaiCloudState
 from app.models.schemas import UsageEventPush
 from app.services import xai_cloud_coverage as coverage
 from app.services.event_ingestor import EventIngestor
@@ -169,3 +169,49 @@ class TestIngestPolicy:
         state(session, "a@example.com", outcome="api_error")
         ingest(session, push("local-1"))
         assert stored(session) == {"local-1"}
+
+
+class TestPendingRetirement:
+    def test_retire_drops_held_unified_copies_inside_the_window(self, session, monkeypatch):
+        monkeypatch.setattr(coverage.time, "time", lambda: NOW)
+        state(session, "a@example.com")
+        ingest(
+            session,
+            push("held", account_id="default"),
+            push("held-old", account_id="default", ts=BEFORE_WINDOW),
+            push(
+                "held-direct",
+                account_id="default",
+                credential_origin="path:/home/a/.grok/auth.json#abc123",
+            ),
+        )
+        assert len(session.exec(select(PendingUsageEvent)).all()) == 3
+        cov = coverage.cloud_coverage(session, now=NOW)
+        assert coverage.retire_superseded_pending(session, cov) == 1
+        session.commit()
+        left = {p.event_id for p in session.exec(select(PendingUsageEvent)).all()}
+        assert left == {"held-old", "held-direct"}
+
+    def test_retire_waits_for_every_known_account(self, session, monkeypatch):
+        monkeypatch.setattr(coverage.time, "time", lambda: NOW)
+        for account_id in ("a@example.com", "b@example.com"):
+            session.add(ProviderConfig(provider_id="xai", account_id=account_id))
+        session.commit()
+        state(session, "a@example.com")
+        ingest(session, push("held", account_id="default"))
+        cov = coverage.cloud_coverage(session, now=NOW)
+        assert not cov.all_covered
+        assert coverage.retire_superseded_pending(session, cov) == 0
+
+    def test_retire_spares_a_held_copy_in_a_hole(self, session, monkeypatch):
+        monkeypatch.setattr(coverage.time, "time", lambda: NOW)
+        state(session, "a@example.com", holes=f"[[{T - 10}, {T + 10}]]")
+        ingest(session, push("in-hole", account_id="default"))
+        cov = coverage.cloud_coverage(session, now=NOW)
+        assert coverage.retire_superseded_pending(session, cov) == 0
+
+
+def test_pending_gaps_column_is_added_to_existing_databases():
+    from app.core.db import _DEFERRED_COLUMNS
+
+    assert ("xai_cloud_state", "pending_gaps_json", "TEXT") in _DEFERRED_COLUMNS

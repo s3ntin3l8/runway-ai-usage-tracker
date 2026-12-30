@@ -1,10 +1,11 @@
 """Replace an account's sidecar-reported unified-Grok events with the cloud ledger's.
 
-A capped first read (or backfill step) of the Grok cloud ledger schedules a backfill below the
-covered window. When a step stores the cloud copy of that stretch, the account's local
-`xai_cli` events from the unified login (`credential_origin` scheme `file:`) in the stretch —
-bar the account's holes — are deleted in the same transaction, so the same request is not counted
-twice. Direct xAI login events (`path:`) and the cloud's own rows are never touched.
+A capped first read schedules a backfill below the covered window, and a capped ongoing cycle
+schedules the unread stretch inside it as a pending gap. When a step stores the cloud copy of
+that stretch, the account's local `xai_cli` events from the unified login
+(`credential_origin` scheme `file:`) in the stretch — bar the account's holes — are deleted in
+the same transaction, so the same request is not counted twice. Direct xAI login events
+(`path:`) and the cloud's own rows are never touched.
 """
 
 from __future__ import annotations

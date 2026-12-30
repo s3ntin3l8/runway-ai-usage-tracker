@@ -10,7 +10,8 @@ from sqlmodel import Session, SQLModel, create_engine, select
 from sqlmodel.pool import StaticPool
 
 from app.core.db import SQLITE_CONNECT_ARGS, configure_sqlite_engine
-from app.models.db import UsageEvent, XaiCloudState
+from app.models.db import PendingUsageEvent, UsageEvent, XaiCloudState
+from app.services import xai_cloud_coverage as coverage_mod
 from app.services import xai_cloud_events as cloud
 from app.services.collectors import xai_cursor
 from app.services.maintenance import xai_cloud_overlap as overlap
@@ -34,6 +35,10 @@ def cursor_token(subject: str = "user_FAKE") -> str:
 
 def xai_token() -> str:
     return _jwt({"iss": "https://auth.x.ai", "sub": "xai_FAKE", "exp": NOW_MS // 1000 + 3600})
+
+
+def iso_ms(ms: int) -> str:
+    return datetime.fromtimestamp(ms / 1000, tz=UTC).isoformat().replace("+00:00", "Z")
 
 
 def item(item_id: str = "item_1", *, event: str = ITEM_TS, **overrides):
@@ -453,6 +458,57 @@ class TestCollectAccount:
         assert len(events) == 1
         assert state.covered_since_ms == NOW_MS and state.backfill_from_ms == 0
 
+    async def test_a_failure_after_a_long_pause_opens_the_hole_at_the_lapse(self, engine):
+        last_good = NOW_MS / 1000 - 3 * 24 * 3600
+        high_water = int(last_good * 1000)
+        lapse_ms = high_water + coverage_mod.FRESH_SECONDS * 1000
+        covered_since = high_water - 7 * 24 * 3600 * 1000
+        sidecar_ts = lapse_ms + 3600_000
+        calls: list[httpx.Request] = []
+        with Session(engine) as session:
+            session.add(
+                XaiCloudState(
+                    account_id=ACCOUNT,
+                    high_water_ms=high_water,
+                    covered_since_ms=covered_since,
+                    cycles=1,
+                    last_cycle_at=last_good,
+                    last_outcome="ok",
+                )
+            )
+            session.add(
+                UsageEvent(
+                    provider_id="xai",
+                    account_id=ACCOUNT,
+                    source_app="xai_cli",
+                    sidecar_id="laptop",
+                    credential_origin="file:/home/a/.grok/auth.json#abc123",
+                    event_id="sidecar-pause",
+                    ts=datetime.fromtimestamp(sidecar_ts / 1000, tz=UTC),
+                    model_id="grok-4.7",
+                )
+            )
+            session.commit()
+        async with client_for(billing_handler(httpx.Response(500, json={}), calls)) as client:
+            failed = await cloud.collect_account(client, ACCOUNT, cursor_token())
+        assert failed.outcome == "api_error"
+        _events, state = stored(engine)
+        assert state is not None and state.last_outcome == "api_error"
+        assert coverage_mod.holes_of(state) == ((lapse_ms, 0),)
+        before_hole = iso_ms(high_water + 3600_000)
+        in_hole = iso_ms(sidecar_ts)
+        async with client_for(
+            billing_handler(
+                page(item("before-hole", event=before_hole), item("in-hole", event=in_hole)),
+                calls,
+            )
+        ) as client:
+            recovered = await cloud.collect_account(client, ACCOUNT, cursor_token())
+        assert recovered.outcome == "ok"
+        events, state = stored(engine)
+        assert {e.event_id for e in events} == {"sidecar-pause", "xai-cloud|before-hole"}
+        assert state is not None and coverage_mod.holes_of(state) == ((lapse_ms, NOW_MS),)
+
     async def test_a_capped_first_read_schedules_backfill_for_the_unread_stretch(
         self, engine, monkeypatch
     ):
@@ -460,12 +516,6 @@ class TestCollectAccount:
         monkeypatch.setattr(cloud, "MAX_WINDOW_MS", cloud.RETENTION_MS)
         normal_ts = "2027-01-15T07:00:00.000Z"
         calls: list[httpx.Request] = []
-
-        def body(request: httpx.Request) -> dict:
-            end = datetime.fromisoformat(request.url.params["endTime"].replace("Z", "+00:00"))
-            if end == datetime.fromtimestamp(NOW_MS / 1000, tz=UTC):
-                return page(item("new", event=normal_ts), next_cursor="c2")
-            raise AssertionError("backfill should use the mock response below")
 
         def handler(request: httpx.Request) -> httpx.Response:
             if request.url.host == "api2.cursor.sh":
@@ -544,6 +594,129 @@ class TestCollectAccount:
         assert "unified-sidecar" not in ids
         assert state.covered_since_ms == NOW_MS - cloud.RETENTION_MS
         assert state.backfill_from_ms == 0
+
+    async def test_a_capped_steady_state_read_schedules_a_pending_gap(self, engine, monkeypatch):
+        monkeypatch.setattr(cloud, "MAX_PAGES", 1)
+        high_water = NOW_MS - 600_000
+        floor = NOW_MS - 29_999
+        covered_since = NOW_MS - 7 * 24 * 3600 * 1000
+        calls: list[httpx.Request] = []
+        with Session(engine) as session:
+            session.add(
+                XaiCloudState(
+                    account_id=ACCOUNT,
+                    high_water_ms=high_water,
+                    covered_since_ms=covered_since,
+                    cycles=1,
+                    last_cycle_at=NOW_MS / 1000,
+                    last_outcome="ok",
+                )
+            )
+            session.commit()
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.host == "api2.cursor.sh":
+                return httpx.Response(200, json={"email": ACCOUNT})
+            calls.append(request)
+            end = datetime.fromisoformat(request.url.params["endTime"].replace("Z", "+00:00"))
+            if end == datetime.fromtimestamp(NOW_MS / 1000, tz=UTC):
+                return httpx.Response(
+                    200, json=page(item("new", event=iso_ms(NOW_MS - 30_000)), next_cursor="c2")
+                )
+            # The pending-gap read fails so the scheduled state stays observable.
+            return httpx.Response(200, json={"oops": True})
+
+        async with client_for(handler) as client:
+            report = await cloud.collect_account(client, ACCOUNT, cursor_token())
+        assert report.outcome == "truncated"
+        events, state = stored(engine)
+        assert {e.event_id for e in events} == {"xai-cloud|new"}
+        assert state is not None
+        assert cloud.pending_gaps_of(state) == ((high_water, floor),)
+        assert state.high_water_ms == NOW_MS
+        assert coverage_mod.holes_of(state) == ()
+        with Session(engine) as session:
+            cov = coverage_mod.cloud_coverage(session, now=NOW_MS / 1000)
+            assert cov.covers(ACCOUNT, high_water + 1000, account_known=True)
+
+    async def test_a_pending_gap_read_fills_the_gap_and_replaces_sidecar_rows(self, engine):
+        high_water = NOW_MS - 600_000
+        gap_end = NOW_MS - 300_000
+        covered_since = NOW_MS - 7 * 24 * 3600 * 1000
+        gap_ts = iso_ms(high_water + 60_000)
+        calls: list[httpx.Request] = []
+        with Session(engine) as session:
+            session.add(
+                XaiCloudState(
+                    account_id=ACCOUNT,
+                    high_water_ms=high_water,
+                    covered_since_ms=covered_since,
+                    pending_gaps_json=json.dumps([[high_water, gap_end]]),
+                    cycles=1,
+                    last_cycle_at=NOW_MS / 1000,
+                    last_outcome="truncated",
+                )
+            )
+            for event_id, origin in (
+                ("unified-sidecar", "file:/home/a/.grok/auth.json#abc123"),
+                ("direct-sidecar", "path:/home/a/.grok/auth.json#abc123"),
+            ):
+                session.add(
+                    UsageEvent(
+                        provider_id="xai",
+                        account_id=ACCOUNT,
+                        source_app="xai_cli",
+                        sidecar_id="laptop",
+                        credential_origin=origin,
+                        event_id=event_id,
+                        ts=datetime.fromtimestamp((high_water + 60_000) / 1000, tz=UTC),
+                        model_id="grok-4.7",
+                    )
+                )
+            session.commit()
+
+        def body(request: httpx.Request) -> dict:
+            end = datetime.fromisoformat(request.url.params["endTime"].replace("Z", "+00:00"))
+            end_ms = int(end.timestamp() * 1000)
+            if end_ms == NOW_MS:
+                return page(item("new", event=iso_ms(NOW_MS - 1000)))
+            assert end_ms == gap_end
+            return page(item("gap", event=gap_ts))
+
+        async with client_for(billing_handler(body, calls)) as client:
+            report = await cloud.collect_account(client, ACCOUNT, cursor_token())
+        assert report.outcome == "ok"
+        events, state = stored(engine)
+        ids = {e.event_id for e in events}
+        assert {"xai-cloud|new", "xai-cloud|gap", "direct-sidecar"} <= ids
+        assert "unified-sidecar" not in ids
+        assert state is not None and cloud.pending_gaps_of(state) == ()
+
+    async def test_a_good_cycle_retires_only_unified_pending_copies(self, engine):
+        calls: list[httpx.Request] = []
+        with Session(engine) as session:
+            for event_id, origin in (
+                ("held-unified", "file:/home/a/.grok/auth.json#abc123"),
+                ("held-direct", "path:/home/a/.grok/auth.json#abc123"),
+            ):
+                session.add(
+                    PendingUsageEvent(
+                        provider_id="xai",
+                        event_id=event_id,
+                        sidecar_id="laptop",
+                        ts=datetime.fromtimestamp((NOW_MS - 1000) / 1000, tz=UTC),
+                        payload_json=json.dumps(
+                            {"source_app": "xai_cli", "credential_origin": origin}
+                        ),
+                    )
+                )
+            session.commit()
+        async with client_for(billing_handler(page(item()), calls)) as client:
+            report = await cloud.collect_account(client, ACCOUNT, cursor_token())
+        assert report.outcome == "ok"
+        with Session(engine) as session:
+            left = {p.event_id for p in session.exec(select(PendingUsageEvent)).all()}
+        assert left == {"held-direct"}
 
     def test_overlap_window_selects_only_the_accounts_unified_sidecar_rows(self, engine):
         with Session(engine) as session:

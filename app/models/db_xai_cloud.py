@@ -18,6 +18,11 @@ class XaiCloudState(SQLModel, table=True):  # type: ignore[call-arg]
     # Set when a first read (or a previous backfill step) was cut short by the page cap: following
     # good cycles read below `covered_since_ms` back to here, one capped step each. 0 means none.
     backfill_from_ms: int = 0
+    # Cloud-owned stretches inside the covered window an ongoing cycle cut short by the page cap
+    # did not read: JSON list of [start_ms, end_ms]. The sidecar's copies there were already
+    # superseded at ingest, so later cycles read them and replace any rows still present. Read
+    # with `xai_cloud_events.pending_gaps_of`.
+    pending_gaps_json: str | None = None
     cycles: int = 0
     last_cycle_at: float = 0
     last_outcome: str = "never_run"
