@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlmodel import Session, func, select
 
+from app.api.endpoints.fleet_credentials import is_pass_through_provider
 from app.core.db import get_session
 from app.core.security import require_admin_key
 from app.models.db import LatestUsage, PendingUsageEvent, ProviderConfig, UsageEvent
@@ -366,6 +367,14 @@ def _validate_pending_event_assignments_sync(
         account_id = resolve_account_id("", assignment.account_id, None)
         for event_id in assignment.event_ids:
             row = by_id[event_id]
+            # Judged after the alias mapping: hermes-auto and hermes-xai-oauth
+            # are real providers, a bare or unmapped hermes is only a client.
+            if is_pass_through_provider(account_config_provider_id(row.provider_id)):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"The billing provider of {row.provider_id!r} events is unknown, "
+                    "so they cannot be assigned to an account.",
+                )
             target = assignment.target_provider_id or account_config_provider_id(row.provider_id)
             if target not in allowed_assignment_provider_ids(row.provider_id):
                 raise HTTPException(

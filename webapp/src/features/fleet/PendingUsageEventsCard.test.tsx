@@ -973,3 +973,82 @@ describe('PendingUsageEventsCard', () => {
     await waitFor(() => expect(screen.getByText('1 groups · 1 events selected')).toBeInTheDocument());
   });
 });
+
+describe('PendingUsageEventsCard with an unknown billing provider', () => {
+  const group = (provider_id: string, event_ids: number[]) => ({
+    provider_id,
+    sidecar_id: 'laptop',
+    session_id: `${provider_id}-session`,
+    event_ids,
+    event_count: event_ids.length,
+    first_ts: '2026-09-01T10:00:00Z',
+    last_ts: '2026-09-01T10:01:00Z',
+    model_ids: ['some-model'],
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(api.fetchProviderConfigs).mockResolvedValue({
+      providers: [
+        {
+          provider_id: 'xai',
+          name: 'xAI',
+          accounts: [{ account_id: 'alice@example.com', source: 'config', enabled: true }],
+          account_count: 1,
+        },
+      ],
+    });
+    vi.mocked(api.fetchPendingUsageSessions).mockResolvedValue({
+      items: [group('hermes', [1, 2]), group('xai', [3])],
+      total_events: 3,
+      matching_events: 3,
+      total_groups: 2,
+      sidecars: ['laptop'],
+      providers: ['hermes', 'xai'],
+      offset: 0,
+      limit: 100,
+    });
+    vi.mocked(api.assignPendingUsageEventsBatch).mockResolvedValue({ assigned: 1, providers: ['xai'], mappings: [] });
+  });
+
+  it('offers neither a setup button nor an account select for a hermes row', async () => {
+    renderWithProviders(<PendingUsageEventsCard />);
+
+    expect(await screen.findByText('Billing provider unknown')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /set up hermes/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: /account for hermes session/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /account for xai session/i })).toBeInTheDocument();
+  });
+
+  it('assigns only the assignable providers of a mixed batch and says why', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<PendingUsageEventsCard />);
+
+    await user.click(await screen.findByRole('checkbox', { name: /select hermes on laptop/i }));
+    await user.click(screen.getByRole('checkbox', { name: /select xai on laptop/i }));
+    await user.click(screen.getByRole('button', { name: 'Assign selected' }));
+    expect(screen.getByText(/2 events from hermes stay unassigned/i)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Batch account for hermes' })).not.toBeInTheDocument();
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Batch account for xai' }),
+      target('xai', 'alice@example.com'),
+    );
+    await user.click(screen.getByRole('button', { name: 'Assign 1 events' }));
+
+    await waitFor(() =>
+      expect(api.assignPendingUsageEventsBatch).toHaveBeenCalledWith([
+        { event_ids: [3], account_id: 'alice@example.com' },
+      ]),
+    );
+  });
+
+  it('cannot apply a batch that holds only unknown providers', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<PendingUsageEventsCard />);
+
+    await user.click(await screen.findByRole('checkbox', { name: /select hermes on laptop/i }));
+    await user.click(screen.getByRole('button', { name: 'Assign selected' }));
+
+    expect(screen.getByRole('button', { name: 'Assign 0 events' })).toBeDisabled();
+  });
+});

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pytest
 
 from app.api.endpoints import fleet_credentials as fleet
@@ -11,6 +14,17 @@ from scripts import sidecar
 def test_pass_through_provider_sets_match() -> None:
     assert fleet.PASS_THROUGH_PROVIDERS == sidecar._PASS_THROUGH_EVENT_PROVIDERS
     assert fleet.PASS_THROUGH_PROVIDER_PREFIX == sidecar._PASS_THROUGH_PROVIDER_PREFIX
+
+
+def test_webapp_pass_through_rule_matches_the_server() -> None:
+    source = (
+        Path(__file__).resolve().parents[2] / "webapp/src/lib/providerAccountAliases.ts"
+    ).read_text(encoding="utf-8")
+    names = re.search(r"PASS_THROUGH_PROVIDERS = new Set\(\[(.*?)\]\)", source)
+    prefix = re.search(r"PASS_THROUGH_PROVIDER_PREFIX = '([^']*)'", source)
+    assert names and prefix
+    assert set(re.findall(r"'([^']*)'", names[1])) == fleet.PASS_THROUGH_PROVIDERS
+    assert prefix[1] == fleet.PASS_THROUGH_PROVIDER_PREFIX
 
 
 @pytest.mark.parametrize(

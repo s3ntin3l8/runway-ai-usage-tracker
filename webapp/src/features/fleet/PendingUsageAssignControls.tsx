@@ -1,5 +1,6 @@
 import type { ChangeEvent } from 'react';
 import { Button } from '@/components/ui/Button';
+import { isBillingProviderUnknown } from '@/lib/providerAccountAliases';
 import type { AssignOptionGroup } from './pendingUsageSession';
 
 type PendingUsageAssignControlsProps = {
@@ -43,6 +44,10 @@ export function PendingUsageAssignControls(props: PendingUsageAssignControlsProp
     }
     onChoose(event.target.value);
   };
+
+  if (isBillingProviderUnknown(providerId)) {
+    return <span className="font-normal text-fg-muted">Billing provider unknown</span>;
+  }
 
   if (optionGroups.length === 0) {
     if (props.variant === 'batch') {

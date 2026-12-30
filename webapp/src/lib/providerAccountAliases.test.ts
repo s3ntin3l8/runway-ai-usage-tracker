@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { accountConfigProviderIdForUsage, relatedAccountProviderIds } from './providerAccountAliases';
+import {
+  accountConfigProviderIdForUsage,
+  isBillingProviderUnknown,
+  isPassThroughProvider,
+  relatedAccountProviderIds,
+} from './providerAccountAliases';
 
 describe('accountConfigProviderIdForUsage', () => {
   it.each(['opencode-free', 'opencode-zen', 'hermes-auto'])('maps %s to the shared OpenCode config', (providerId) => {
@@ -23,5 +28,19 @@ describe('relatedAccountProviderIds', () => {
 
   it('has no related providers by default', () => {
     expect(relatedAccountProviderIds('xai')).toEqual([]);
+  });
+});
+
+describe('pass-through providers', () => {
+  it.each(['hermes', 'hermes-custom', 'hermes-auto'])('%s is a pass-through id', (providerId) => {
+    expect(isPassThroughProvider(providerId)).toBe(true);
+  });
+
+  it.each(['hermes', 'hermes-custom'])('does not know who billed %s', (providerId) => {
+    expect(isBillingProviderUnknown(providerId)).toBe(true);
+  });
+
+  it.each(['hermes-auto', 'hermes-xai-oauth', 'opencode', 'xai'])('knows who billed %s', (providerId) => {
+    expect(isBillingProviderUnknown(providerId)).toBe(false);
   });
 });
