@@ -31,6 +31,37 @@ export async function beforeScene({ context, scene }) {
       await route.fulfill({ response, json: { ...data, total: 120 } });
     });
   }
+  if (scene.name === "fleet-unassigned-usage") {
+    // Pending events in the demo database would show up on other pages too (data health, credentials), so only this
+    // scene gets them: one row with a provider to assign, one from a Hermes upstream nobody can set up.
+    const group = (provider_id, session_id, event_ids, model) => ({
+      provider_id,
+      sidecar_id: "demo-mbp",
+      session_id,
+      event_ids,
+      event_count: event_ids.length,
+      first_ts: "2026-10-15T08:10:00Z",
+      last_ts: "2026-10-15T09:25:00Z",
+      model_ids: [model],
+    });
+    await context.route("**/api/v1/fleet/events/pending/sessions*", (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            group("anthropic", "demo-session-a1", [1, 2, 3], "claude-sonnet-4-5"),
+            group("hermes", "demo-session-h1", [4, 5], "hermes-4-405b"),
+          ],
+          total_events: 5,
+          matching_events: 5,
+          total_groups: 2,
+          sidecars: ["demo-mbp"],
+          providers: ["anthropic", "hermes"],
+          offset: 0,
+          limit: 100,
+        },
+      }),
+    );
+  }
   if (scene.name === "fleet-safari-access" || scene.name === "fleet-safari-access-stale") {
     await context.route("**/api/v1/fleet/sidecars", async (route) => {
       const response = await route.fetch();

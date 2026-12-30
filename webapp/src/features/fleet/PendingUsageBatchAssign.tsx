@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/Button';
 import type { PendingUsageSession } from '@/api/types';
+import { isBillingProviderUnknown } from '@/lib/providerAccountAliases';
 import { PendingUsageAssignControls } from './PendingUsageAssignControls';
 import type { AssignOption, AssignOptionGroup } from './pendingUsageSession';
 
@@ -8,7 +9,6 @@ interface PendingUsageBatchAssignProps {
   selectedGroups: PendingUsageSession[];
   batchAccounts: Record<string, string>;
   batchPending: boolean;
-  selectedEventCount: number;
   optionGroupsForProvider: (usageProviderId: string) => AssignOptionGroup[];
   validChoice: (usageProviderId: string, value: string | undefined) => string | undefined;
   findOption: (usageProviderId: string, value: string | undefined) => AssignOption | undefined;
@@ -25,7 +25,6 @@ export function PendingUsageBatchAssign({
   selectedGroups,
   batchAccounts,
   batchPending,
-  selectedEventCount,
   optionGroupsForProvider,
   validChoice,
   findOption,
@@ -36,6 +35,12 @@ export function PendingUsageBatchAssign({
   onCancel,
   onApply,
 }: PendingUsageBatchAssignProps) {
+  const assignableProviders = selectedProviders.filter((providerId) => !isBillingProviderUnknown(providerId));
+  const unknownProviders = selectedProviders.filter(isBillingProviderUnknown);
+  const eventCount = (providerIds: string[]) =>
+    selectedGroups
+      .filter((group) => providerIds.includes(group.provider_id))
+      .reduce((sum, group) => sum + group.event_count, 0);
   return (
     <div className="space-y-3">
       {selectedProviders.map((providerId) => {
@@ -61,15 +66,21 @@ export function PendingUsageBatchAssign({
           </div>
         );
       })}
+      {unknownProviders.length > 0 && (
+        <p className="text-xs text-fg-muted">
+          {eventCount(unknownProviders)} events from {unknownProviders.join(', ')} stay unassigned: Runway does not
+          know which provider billed them.
+        </p>
+      )}
       <div className="flex justify-end gap-2 pt-2">
         <Button variant="secondary" onClick={onCancel}>Cancel</Button>
         <Button
           variant="primary"
-          disabled={!selectedProviders.length || selectedProviders.some((providerId) => !validChoice(providerId, batchAccounts[providerId])) || batchPending}
+          disabled={!assignableProviders.length || assignableProviders.some((providerId) => !validChoice(providerId, batchAccounts[providerId])) || batchPending}
           loading={batchPending}
           onClick={onApply}
         >
-          Assign {selectedEventCount} events
+          Assign {eventCount(assignableProviders)} events
         </Button>
       </div>
     </div>

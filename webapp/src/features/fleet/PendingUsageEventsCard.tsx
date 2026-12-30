@@ -15,7 +15,11 @@ import type {
   PendingUsageSession,
   ProviderConfig,
 } from '@/api/types';
-import { accountConfigProviderIdForUsage, relatedAccountProviderIds } from '@/lib/providerAccountAliases';
+import {
+  accountConfigProviderIdForUsage,
+  isBillingProviderUnknown,
+  relatedAccountProviderIds,
+} from '@/lib/providerAccountAliases';
 import { AddProviderWizard } from '@/features/settings/sections/AddProviderWizard';
 import { labelOrMaskedId } from '@/lib/accountDisplay';
 import { errorMessage } from '@/lib/errorMessage';
@@ -277,6 +281,7 @@ export function PendingUsageEventsCard() {
   function applyBatch() {
     const byProvider = new Map<string, number[]>();
     for (const group of selectedGroups) {
+      if (isBillingProviderUnknown(group.provider_id)) continue;
       byProvider.set(group.provider_id, [...(byProvider.get(group.provider_id) ?? []), ...group.event_ids]);
     }
     if ([...byProvider.keys()].some((providerId) => !validChoice(providerId, batchAccounts[providerId]))) return;
@@ -384,7 +389,6 @@ export function PendingUsageEventsCard() {
           selectedGroups={selectedGroups}
           batchAccounts={batchAccounts}
           batchPending={batch.isPending}
-          selectedEventCount={selectedEventCount}
           optionGroupsForProvider={optionGroupsForProvider}
           validChoice={validChoice}
           findOption={findOption}

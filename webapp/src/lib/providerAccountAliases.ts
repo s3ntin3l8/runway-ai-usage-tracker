@@ -26,3 +26,19 @@ const RELATED_ACCOUNT_PROVIDERS: Record<string, string[]> = {
 export function relatedAccountProviderIds(configProviderId: string): string[] {
   return RELATED_ACCOUNT_PROVIDERS[configProviderId] ?? [];
 }
+
+// Event sources that are never an account: Hermes calls other providers'
+// accounts. Keep in sync with is_pass_through_provider in
+// app/api/endpoints/fleet_credentials.py (a parity test pins them).
+const PASS_THROUGH_PROVIDERS = new Set(['hermes']);
+const PASS_THROUGH_PROVIDER_PREFIX = 'hermes-';
+
+/** True for an event source that is never an account an operator can set up. */
+export function isPassThroughProvider(providerId: string): boolean {
+  return PASS_THROUGH_PROVIDERS.has(providerId) || providerId.startsWith(PASS_THROUGH_PROVIDER_PREFIX);
+}
+
+/** True when a usage stream names no billing provider, even after alias mapping. */
+export function isBillingProviderUnknown(usageProviderId: string): boolean {
+  return isPassThroughProvider(accountConfigProviderIdForUsage(usageProviderId));
+}
