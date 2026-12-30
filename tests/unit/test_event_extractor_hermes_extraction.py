@@ -5,15 +5,23 @@ from datetime import UTC, datetime
 
 import pytest
 
+from scripts.sidecar_pkg.event_extractors import hermes as hermes_extractor
 from scripts.sidecar_pkg.event_extractors.hermes import (
     _discover_hermes_db_paths,
     map_hermes_canonical,
     map_hermes_provider_id,
     parse_hermes_events,
+    parse_hermes_session_names,
     resolve_hermes_provider_and_canonical,
 )
 from tests.fixtures.hermes_fixture import make_hermes_db
-from tests.unit._event_extractor_hermes_helpers import _make_db
+from tests.unit._event_extractor_hermes_helpers import (
+    _make_db,
+    _parse,
+    _parse_and_confirm,
+    _watermark_entries,
+    _watermark_keys,
+)
 
 # ---------------------------------------------------------------------------
 # Canonical Mapping Tests
@@ -767,3 +775,189 @@ def test_hermes_parent_session_and_model_heuristics_extraction(tmp_path):
         assert ev_kimi.account_source == "default"
     finally:
         db_path.unlink(missing_ok=True)
+
+
+@pytest.fixture
+def side_task_db(tmp_path):
+    path = tmp_path / "state.db"
+    conn = make_hermes_db(str(path))
+    with conn:
+        conn.execute("DELETE FROM session_model_usage")
+        conn.execute(
+            "INSERT INTO sessions (id, source, started_at, title) "
+            "VALUES ('side-task', 'cli', 1, 'Generated title')"
+        )
+    conn.close()
+    return path, tmp_path / "watermark.jsonl"
+
+
+def _add_side_task_row(
+    path, ts, *, model="DeepSeek-Flash", provider="", url="", task="title_generation"
+):
+    conn = sqlite3.connect(path)
+    with conn:
+        conn.execute(
+            "INSERT INTO session_model_usage "
+            "(session_id, model, billing_provider, billing_base_url, task, "
+            "first_seen, last_seen, api_call_count, input_tokens, output_tokens) "
+            "VALUES ('side-task', ?, ?, ?, ?, ?, ?, 1, 23, 7)",
+            (model, provider, url, task, ts, ts),
+        )
+    conn.close()
+
+
+@pytest.mark.parametrize("sibling_model", ["DeepSeek-Flash", "deepseek-flash"])
+def test_side_task_sibling_overrides_session_provider(side_task_db, sibling_model):
+    path, state = side_task_db
+    conn = sqlite3.connect(path)
+    with conn:
+        conn.execute(
+            "UPDATE sessions SET billing_provider = 'opencode-go', "
+            "billing_base_url = 'https://opencode.ai/zen/go/v1' WHERE id = 'side-task'"
+        )
+    conn.close()
+    now = datetime.now(UTC).timestamp()
+    _add_side_task_row(path, now)
+    # The sibling predates the event cutoff and is independently routed.
+    _add_side_task_row(path, now - 60, model=sibling_model, provider="minimax-oauth", task="")
+    cutoff = datetime.fromtimestamp(now - 1, UTC)
+    (event,) = parse_hermes_events([path], "default", cutoff, state_file=state)
+    assert event.provider_id == "minimax"
+    assert event.raw_provider_id is None
+    assert event.event_id == "hermes|default|side-task|DeepSeek-Flash|title_generation|c1s1"
+    assert _watermark_keys(state)[0].endswith("|DeepSeek-Flash||||title_generation")
+
+
+@pytest.mark.parametrize(
+    "siblings",
+    [
+        [("deepseek-flash", "minimax-oauth"), ("deepseek-flash", "deepseek-api")],
+        [("another-model", "minimax-oauth")],
+        [("deepseek-flash", "custom")],
+    ],
+)
+def test_side_task_ignores_ineligible_siblings(side_task_db, siblings):
+    path, state = side_task_db
+    now = datetime.now(UTC).timestamp()
+    _add_side_task_row(path, now - 120, model="deepseek-flash")
+    for model, provider in siblings:
+        _add_side_task_row(path, now - 119, model=model, provider=provider, task="")
+    events = _parse([path], state)
+    (event,) = [event for event in events if event.subagent_type]
+    assert event.provider_id == "hermes"
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_held_side_task_survives_cutoff_and_watermark_reload(side_task_db, compact):
+    path, state = side_task_db
+    now = datetime.now(UTC).timestamp()
+    _add_side_task_row(path, now, model="deepseek-flash")
+    assert _parse(path, state) == []
+    marks = _watermark_entries(state)
+    (mark,) = marks.values()
+    assert mark["held_at"] == now
+    assert "input_tokens" not in mark
+    assert "pending" not in mark
+    if compact:
+        watermark, _ = hermes_extractor._load_hermes_watermark(state)
+        hermes_extractor._compact_hermes_watermark(state, watermark)
+    _add_side_task_row(path, now + 2, provider="minimax-oauth", task="")
+    since = datetime.fromtimestamp(now + 1, UTC)
+    events = _parse_and_confirm([path], "default", since, state_file=state)
+    (event,) = [event for event in events if event.subagent_type]
+    assert (event.provider_id, event.tokens_input, event.tokens_output) == ("minimax", 23, 7)
+    assert parse_hermes_events([path], "default", since, state_file=state) == []
+    assert "held_at" not in _watermark_entries(state)[next(iter(marks))]
+
+
+def test_held_side_task_times_out_using_first_seen(side_task_db, monkeypatch):
+    path, state = side_task_db
+    now = datetime.now(UTC).timestamp()
+    _add_side_task_row(path, now, model="deepseek-flash")
+    assert _parse(path, state) == []
+
+    class Later(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromtimestamp(now + 120, tz)
+
+    monkeypatch.setattr(hermes_extractor, "datetime", Later)
+    (event,) = _parse_and_confirm(
+        [path], "default", datetime.fromtimestamp(now + 1, UTC), state_file=state
+    )
+    assert (event.provider_id, event.tokens_input) == ("hermes", 23)
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_side_task_retry_keeps_provider_when_sibling_appears(side_task_db, legacy):
+    path, state = side_task_db
+    now = datetime.now(UTC).timestamp()
+    _add_side_task_row(path, now - 120, model="deepseek-flash")
+    (first,) = parse_hermes_events(
+        [path], "default", datetime.fromtimestamp(now - 121, UTC), state_file=state
+    )
+    assert first.provider_id == "hermes"
+    if legacy:
+        watermark, _ = hermes_extractor._load_hermes_watermark(state)
+        (mark,) = watermark[str(path.resolve())]["default"].values()
+        (segment,) = mark["pending"]
+        for field in ("provider_id", "canonical", "raw_provider_id"):
+            del segment[field]
+        hermes_extractor._compact_hermes_watermark(state, watermark)
+    _add_side_task_row(path, now, provider="minimax-oauth", task="")
+    events = _parse_and_confirm(
+        [path], "default", datetime.fromtimestamp(now - 1, UTC), state_file=state
+    )
+    (retry,) = [event for event in events if event.subagent_type]
+    assert retry == first
+
+
+@pytest.mark.parametrize(
+    ("provider", "url", "task", "expected"),
+    [
+        ("deepseek-api", "", "title_generation", "deepseek"),
+        ("", "https://opencode.ai/zen/v1", "title_generation", "opencode"),
+        ("", "", "", "hermes"),
+    ],
+)
+def test_side_task_hold_requires_empty_route_and_task(side_task_db, provider, url, task, expected):
+    path, state = side_task_db
+    _add_side_task_row(
+        path,
+        datetime.now(UTC).timestamp(),
+        model="deepseek-flash",
+        provider=provider,
+        url=url,
+        task=task,
+    )
+    (event,) = _parse(path, state)
+    assert event.provider_id == expected
+
+
+def test_side_task_names_and_opencode_tier_use_sibling_route(side_task_db):
+    path, state = side_task_db
+    now = datetime.now(UTC).timestamp()
+    _add_side_task_row(path, now, model="DeepSeek-Flash")
+    _add_side_task_row(path, now, provider="opencode-zen", task="")
+    events = _parse(path, state)
+    assert {event.provider_id for event in events} == {"opencode"}
+    assert {event.raw_provider_id for event in events} == {"opencode-zen"}
+    records = parse_hermes_session_names([path])
+    assert [(r["provider_id"], r["name"]) for r in records or []] == [
+        ("opencode", "Generated title")
+    ]
+
+
+def test_failed_hold_write_does_not_send_newer_events(side_task_db, monkeypatch):
+    path, state = side_task_db
+    now = datetime.now(UTC).timestamp()
+    _add_side_task_row(path, now + 1, model="other-model", provider="minimax-oauth", task="")
+    since = datetime.fromtimestamp(now - 1, UTC)
+    assert parse_hermes_events([path], "default", since, state_file=state)
+    _add_side_task_row(path, now, model="deepseek-flash")
+    with monkeypatch.context() as patch:
+        patch.setattr(hermes_extractor, "_append_hermes_watermark", lambda *_: 0)
+        assert _parse(path, state) == []
+    (event,) = _parse(path, state)
+    assert event.model_id == "other-model"
+    assert any("held_at" in mark for mark in _watermark_entries(state).values())

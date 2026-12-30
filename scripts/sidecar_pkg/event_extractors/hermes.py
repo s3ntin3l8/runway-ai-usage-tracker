@@ -60,7 +60,7 @@ logger = logging.getLogger("runway.sidecar.hermes")
 # this module, so a patch of those names here still wins. The other names
 # are the public surface; the helpers call them in their own modules, so a
 # patch of them here does not.
-_GENERIC_BILLING = frozenset({"", "hermes", "auto", "default", "custom"})
+SIDE_TASK_ROUTE_HOLD_SECONDS = 120
 
 
 def opencode_tier(
@@ -105,9 +105,13 @@ __all__ = [
 
 from scripts.sidecar_pkg import hermes_attempts
 from scripts.sidecar_pkg.hermes_providers import (
+    _GENERIC_BILLING,
     _HERMES_CANONICAL_MAP,
+    HermesRoute,
+    SiblingRoutes,
     _is_free_model,
     _url_host_matches,
+    find_hermes_sibling_route,
     map_hermes_canonical,
     map_hermes_provider_id,
     resolve_hermes_provider_and_canonical,
@@ -133,6 +137,47 @@ from scripts.sidecar_pkg.hermes_watermark import (
 )
 
 
+def _resolve_row_route(row: sqlite3.Row, model: str, sibling: HermesRoute | None) -> dict[str, Any]:
+    """Resolve provider and tier using one route, with the original session fallback."""
+    if sibling is not None:
+        provider, url, mode = sibling
+        session_provider = session_url = session_model = ""
+    else:
+        provider = row["billing_provider"] or ""
+        url = row["billing_base_url"] or ""
+        mode = row["session_billing_mode"] or ""
+        session_provider = row["session_billing_provider"] or ""
+        session_url = row["session_billing_base_url"] or ""
+        session_model = row["session_model"] or ""
+    provider_id, canonical = resolve_hermes_provider_and_canonical(
+        provider, url, model, session_provider, session_url, session_model, mode
+    )
+    if canonical is not None:
+        provider_id = canonical[0]
+    return {
+        "provider_id": provider_id,
+        "canonical": canonical,
+        "raw_provider_id": opencode_tier(
+            provider_id, provider, session_provider, url or session_url
+        ),
+    }
+
+
+def _event_account(
+    route: dict[str, Any], account_id: str, canonical_hints: dict[str, dict[str, str]]
+) -> tuple[str, str | None]:
+    canonical = route["canonical"]
+    if canonical is None:
+        return account_id, None
+    provider_id, account_override = canonical
+    if account_override is not None:
+        return account_override, "tag"
+    hint = canonical_hints.get(provider_id, {}).get(f"provider:{provider_id}")
+    if not hint and provider_id == "opencode-free":
+        hint = canonical_hints.get("opencode", {}).get("provider:opencode")
+    return (hint, "tag") if hint else ("default", "default")
+
+
 def parse_hermes_events(
     db_paths: list[Path],
     account_id: str,
@@ -149,7 +194,7 @@ def parse_hermes_events(
     Args:
         db_paths: List of paths to Hermes state.db SQLite files.
         account_id: Fallback account ID (e.g. 'default' or operator email).
-        since: Only consider model usage records strictly after this timestamp.
+        since: Cutoff for new rows, except held rows and pending deltas.
         canonical_hints: Optional {canonical_provider_id: {origin: account_id}} map.
         state_file: Optional path to the watermark log tracking slice token watermarks.
     """
@@ -191,6 +236,7 @@ def parse_hermes_events(
     state_updates: dict[str, dict[str, dict[str, Any]]] = {}
 
     since_epoch = since.timestamp()
+    hold_cutoff = datetime.now(UTC).timestamp() - SIDE_TASK_ROUTE_HOLD_SECONDS
     events: list[UsageEventPush] = []
     # (event id, database, slice) of every emitted event, and the ids among
     # them that this call saw for the first time.
@@ -219,15 +265,17 @@ def parse_hermes_events(
         db_emitted: list[tuple[str, str, str]] = []
         db_fresh: set[str] = set()
         db_key = str(db_path.resolve())
-        # A row with an unconfirmed delta is read even when it has fallen
-        # behind ``since``, or that delta would never be sent.
-        unconfirmed_since = [
+        # Pending and held rows must be read even when they fall behind ``since``.
+        marks = watermark_state.get(db_key, {}).get(account_id, {})
+        revisit = [
             float(segment["ts"])
-            for mark in watermark_state.get(db_key, {}).get(account_id, {}).values()
+            for mark in marks.values()
             for segment in mark.get("pending", [])
             if not segment.get("done")
         ]
-        query_since = min([since_epoch, *(ts - 1 for ts in unconfirmed_since)])
+        revisit.extend(float(mark["held_at"]) for mark in marks.values() if "held_at" in mark)
+        query_since = min([since_epoch, *(ts - 1 for ts in revisit)])
+        sibling_routes: SiblingRoutes = {}
         try:
             conn.row_factory = sqlite3.Row
             try:
@@ -342,20 +390,52 @@ def parse_hermes_events(
                         else watermark_state.get(db_key, {}).get(account_id, {}).get(slice_key, {})
                     )
                     segments = stored.get("pending", [])
-                    # Guard against rounding differences between SQLite and Python
-                    # timestamps, and against the rows read only for ``query_since``.
-                    if last_seen <= since_epoch and all(seg.get("done") for seg in segments):
+                    held = "held_at" in stored
+                    # Guard against rows included only by the widened query.
+                    if (
+                        last_seen <= since_epoch
+                        and not held
+                        and all(seg.get("done") for seg in segments)
+                    ):
                         continue
 
-                    # The unconfirmed segments are sent again as they were; usage
-                    # beyond the last one becomes a segment of its own.
-                    prev = {key: value for key, value in stored.items() if key != "pending"}
-                    deltas: list[tuple[str, float, dict[str, Any], dict[str, Any]]] = []
+                    empty_route = not (billing_provider.strip() or billing_base_url.strip())
+                    sibling = (
+                        find_hermes_sibling_route(
+                            conn, sibling_routes, session_id, row["model"] or ""
+                        )
+                        if empty_route
+                        else None
+                    )
+                    if (
+                        empty_route
+                        and task
+                        and sibling is None
+                        and not segments
+                        and raw_first_seen is not None
+                        and raw_first_seen > hold_cutoff
+                    ):
+                        if not held or stored["held_at"] != last_seen:
+                            db_updates.setdefault(account_id, {})[slice_key] = {
+                                **stored,
+                                "held_at": last_seen,
+                                "last_seen": last_seen,
+                            }
+                        continue
+
+                    base = {
+                        key: value
+                        for key, value in stored.items()
+                        if key not in ("pending", "held_at")
+                    }
+                    if held:
+                        db_updates.setdefault(account_id, {})[slice_key] = base
+                    # Unconfirmed segments retain their original route and counters.
+                    prev = base
+                    deltas: list[tuple[dict[str, Any], dict[str, Any]]] = []
                     for segment in segments:
                         if not segment.get("done") and staged is None:
-                            deltas.append(
-                                (segment["event_id"], segment["ts"], prev, segment["mark"])
-                            )
+                            deltas.append((segment, prev))
                         prev = segment["mark"]
 
                     prev_in = int(prev.get("input_tokens", 0))
@@ -384,8 +464,10 @@ def parse_hermes_events(
                         # Each billing route counts its calls on its own, so two can
                         # reach the same numbers. Hashed: a base URL can carry secrets.
                         if _route_group(slice_key) in multi_route:
-                            route = json.dumps([billing_provider, billing_base_url, billing_mode])
-                            event_id += f"|r{hashlib.sha256(route.encode()).hexdigest()[:12]}"
+                            raw_route = json.dumps(
+                                [billing_provider, billing_base_url, billing_mode]
+                            )
+                            event_id += f"|r{hashlib.sha256(raw_route.encode()).hexdigest()[:12]}"
                         # The watermark moves monotonically.
                         reached = {
                             "input_tokens": max(curr_in, prev_in),
@@ -398,62 +480,35 @@ def parse_hermes_events(
                             "emission_seq": emission_seq,
                             "last_seen": max(last_seen, float(prev.get("last_seen", 0.0))),
                         }
-                        deltas.append((event_id, last_seen, prev, reached))
+                        segment = {
+                            "event_id": event_id,
+                            "ts": last_seen,
+                            "mark": reached,
+                            **_resolve_row_route(row, model, sibling),
+                        }
+                        deltas.append((segment, prev))
                         db_fresh.add(event_id)
-                        base = {key: value for key, value in stored.items() if key != "pending"}
-                        # Pruning goes by the newest usage, confirmed or not.
-                        base["last_seen"] = reached["last_seen"]
                         db_updates.setdefault(account_id, {})[slice_key] = {
                             **base,
-                            "pending": [
-                                *segments,
-                                {"event_id": event_id, "ts": last_seen, "mark": reached},
-                            ],
+                            # Pruning goes by the newest usage, confirmed or not.
+                            "last_seen": reached["last_seen"],
+                            "pending": [*segments, segment],
                         }
 
-                    if not deltas:
-                        continue
-
-                    # Determine provider_id and canonical mapping
-                    target_provider_id, canonical = resolve_hermes_provider_and_canonical(
-                        billing_provider=billing_provider,
-                        billing_base_url=billing_base_url,
-                        model=model,
-                        session_billing_provider=row["session_billing_provider"] or "",
-                        session_billing_base_url=row["session_billing_base_url"] or "",
-                        session_model=row["session_model"] or "",
-                        session_billing_mode=row["session_billing_mode"] or "",
-                    )
-                    if canonical is not None:
-                        canonical_provider_id, account_override = canonical
-                        target_provider_id = canonical_provider_id
-
-                        if account_override is not None:
-                            event_account_id = account_override
-                            event_account_source = "tag"
-                        elif canonical_hints:
-                            provider_hints = canonical_hints.get(canonical_provider_id, {})
-                            canonical_hint = provider_hints.get(f"provider:{canonical_provider_id}")
-                            if not canonical_hint and canonical_provider_id == "opencode-free":
-                                canonical_hint = canonical_hints.get("opencode", {}).get(
-                                    "provider:opencode"
-                                )
-                            if canonical_hint:
-                                event_account_id = canonical_hint
-                                event_account_source = "tag"
-                            else:
-                                # Hermes host identity doesn't prove which account was used
-                                # through an underlying canonical provider. Hold back as pending.
-                                event_account_id = "default"
-                                event_account_source = "default"
-                        else:
-                            event_account_id = "default"
-                            event_account_source = "default"
-                    else:
-                        event_account_id = account_id
-                        event_account_source = None
-
-                    for event_id, event_ts, before, after in deltas:
+                    for segment, before in deltas:
+                        event_id = segment["event_id"]
+                        event_ts = segment["ts"]
+                        after = segment["mark"]
+                        # Legacy segments predate persisted routes and use the original fallback.
+                        route = (
+                            segment
+                            if "provider_id" in segment
+                            else _resolve_row_route(row, model, None)
+                        )
+                        target_provider_id = route["provider_id"]
+                        event_account_id, event_account_source = _event_account(
+                            route, account_id, canonical_hints or {}
+                        )
                         try:
                             ts = datetime.fromtimestamp(event_ts, tz=UTC)
                         except Exception:
@@ -489,12 +544,7 @@ def parse_hermes_events(
                                 ),
                                 # The OpenCode tier (go / zen) the call billed to: the server tells a
                                 # request the Go console log lists from one it never will.
-                                raw_provider_id=opencode_tier(
-                                    target_provider_id,
-                                    billing_provider,
-                                    row["session_billing_provider"] or "",
-                                    billing_base_url or row["session_billing_base_url"] or "",
-                                ),
+                                raw_provider_id=route["raw_provider_id"],
                                 session_id=session_id,
                                 subagent_type=task or None,
                                 cwd=row["cwd"] or None,
@@ -521,7 +571,7 @@ def parse_hermes_events(
                                 kind="message",
                             )
                         )
-            except CursorReadError as exc:
+            except (CursorReadError, sqlite3.Error) as exc:
                 del events[event_start:]
                 logger.warning("Failed to query Hermes state DB at %s: %s", db_path, exc)
                 continue
@@ -564,7 +614,16 @@ def parse_hermes_events(
         changes.setdefault(db_key, {}).setdefault(account, {})[slice_key] = None
 
     appended = _append_hermes_watermark(state_path, changes) if changes else 0
-    if changes and not appended and fresh_ids:
+    if changes and not appended:
+        # Without a durable hold, even an unrelated Hermes event could advance
+        # the cutoff past the held row. Keep this cycle's cutoff in place.
+        if any(
+            "held_at" in mark
+            for accounts in state_updates.values()
+            for slices in accounts.values()
+            for mark in slices.values()
+        ):
+            return []
         # A delta that could not be written down must not be sent: after a
         # lost response it would come back grown, under a new id, and the
         # server would count the first part twice.
@@ -674,6 +733,7 @@ def parse_hermes_session_names(db_paths: list[Path]) -> list[dict] | None:
         try:
             conn.row_factory = sqlite3.Row
             cur = conn.cursor()
+            cur.execute("BEGIN")
             tables = {
                 row[0]
                 for row in cur.execute(
@@ -732,24 +792,21 @@ def parse_hermes_session_names(db_paths: list[Path]) -> list[dict] | None:
             # Later sessions overwrite earlier ones, so the newest title of a conversation
             # or lineage wins the shared ids.
             titles: dict[tuple[str, str], str] = {}
+            sibling_routes: SiblingRoutes = {}
             for row in rows:
                 title = str(row["title"]).strip()
                 if not title:
                     continue
-                provider_id, canonical = resolve_hermes_provider_and_canonical(
-                    billing_provider=row["billing_provider"] or "",
-                    billing_base_url=row["billing_base_url"] or "",
-                    model=row["model"] or "",
-                    session_billing_provider=row["session_billing_provider"] or "",
-                    session_billing_base_url=row["session_billing_base_url"] or "",
-                    session_model=row["session_model"] or "",
-                    session_billing_mode=row["session_billing_mode"] or "",
-                )
-                if canonical is not None:
-                    # The same retag the event extractor applies, so a name lands under the
-                    # provider id its events use.
-                    provider_id = canonical[0]
                 session_id = row["session_id"]
+                sibling = None
+                if not (
+                    (row["billing_provider"] or "").strip()
+                    or (row["billing_base_url"] or "").strip()
+                ):
+                    sibling = find_hermes_sibling_route(
+                        conn, sibling_routes, session_id, row["model"] or ""
+                    )
+                provider_id = _resolve_row_route(row, row["model"] or "", sibling)["provider_id"]
                 ids = [session_id]
                 session_key = str(row["session_key"] or "").strip()
                 source = str(row["source"] or "").strip()
