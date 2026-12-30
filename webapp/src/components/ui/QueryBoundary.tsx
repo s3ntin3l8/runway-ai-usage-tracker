@@ -28,7 +28,7 @@ export function LoadError({
       headingLevel={headingLevel}
       icon={CircleAlert}
       title={title}
-      description={errorMessage(failed[0]?.error, errorFallback ?? title)}
+      description={errorMessage(failed[0]?.error, errorFallback ?? '')}
       action={
         <Button size="sm" onClick={() => failed.forEach((q) => void q.refetch())}>
           Retry
