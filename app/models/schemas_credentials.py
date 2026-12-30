@@ -95,6 +95,9 @@ class CredentialAccountView(BaseModel):
     # nothing is collected for it. A credential mapped onto it is *parked*
     # (see docs/api-reference.md#parked-mappings).
     archived: bool = False
+    # The account is collecting: False when its ``provider_configs`` row is disabled or
+    # archived, True when it has no row.
+    enabled: bool = True
 
 
 class CredentialProviderView(BaseModel):

@@ -689,6 +689,14 @@ async def build_inventory() -> CredentialInventory:  # noqa: PLR0915 — one joi
     accounts = {key: views for key, views in accounts.items() if views}
     mark_redundant([view for views in accounts.values() for view in views])
 
+    # Accounts that are not collecting. Canonicalised like ``archived_accounts``.
+    inactive_accounts = archived_accounts | {
+        (cfg.provider_id, canonical_account_id(cfg.account_id))
+        for cfgs in configs_by_provider.values()
+        for cfg in cfgs
+        if not cfg.enabled
+    }
+
     by_provider: dict[str, list[CredentialAccountView]] = {}
     for (provider_id, account_id), views in accounts.items():
         views.sort(key=lambda v: (v.priority, v.source_id))
@@ -702,6 +710,7 @@ async def build_inventory() -> CredentialInventory:  # noqa: PLR0915 — one joi
         enabled = [v for v in views if v.enabled] or views
         best = min(enabled, key=lambda v: STATUS_RANK.get(v.status, 2)).status
         data_source, input_source = data_path.get((provider_id, account_id), (None, None))
+        account_key = (provider_id, canonical_account_id(account_id))
         by_provider.setdefault(provider_id, []).append(
             CredentialAccountView(
                 provider_id=provider_id,
@@ -713,7 +722,8 @@ async def build_inventory() -> CredentialInventory:  # noqa: PLR0915 — one joi
                 data_source=data_source,
                 input_source=input_source,
                 sources=views,
-                archived=(provider_id, canonical_account_id(account_id)) in archived_accounts,
+                archived=account_key in archived_accounts,
+                enabled=account_key not in inactive_accounts,
             )
         )
 
