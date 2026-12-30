@@ -71,6 +71,7 @@ jobs:
       # here, which leaves the pull request `unstable` and holds automatic merges.
       # The Pages and OIDC permissions above stay: GitHub checks them for the skipped deploy job too.
       pages-deploy: false
+      # Also named in `baseDepsSetup` (visual/scenes.json): move both together.
       python-version: "3.12"
       node-version: "24"
       timeout-minutes: 45

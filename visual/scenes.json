@@ -19,6 +19,7 @@
     "webapp/package-lock.json",
     ".github/visual-setup.sh"
   ],
+  "baseDepsSetup": "python3.12 -m venv .venv && .venv/bin/pip install --quiet -r requirements-dev.txt && npm --prefix webapp ci --no-audit --no-fund",
   "baseHarness": ["scripts/demo"],
   "clock": "2026-10-15T10:00:00Z",
   "workers": 6,
