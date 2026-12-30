@@ -20,16 +20,20 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any, Protocol
 
 from scripts.sidecar_pkg.grok_login import is_cursor_token
 from scripts.sidecar_pkg.offline_queue import _FacadeAttr, _sidecar_attr
 
-if TYPE_CHECKING:
-    from scripts.sidecar_pkg.credential_rules import RuleContext
-
 os = _FacadeAttr("os")
 platform = _FacadeAttr("platform")
+
+
+class DarwinExecContext(Protocol):
+    """The rule-extraction state a Darwin exec hook may append candidates to."""
+
+    mapping: dict[str, Any]
+    token_candidates: list[tuple[dict[str, Any], str, str]]
 
 
 @dataclass(frozen=True)
@@ -53,7 +57,7 @@ class ProviderHooks:
     per_profile_cookies: bool = False
     merge_cookie_fragments: bool = True
     # macOS exec rules: read the credential from Keychain instead of running.
-    darwin_exec: Callable[[RuleContext], None] | None = None
+    darwin_exec: Callable[[DarwinExecContext], None] | None = None
     # Candidate post-processing quirks (identity, expiry, version, warnings).
     annotate: Callable[[Candidate], None] | None = None
     # Identity attribution policy.
@@ -101,7 +105,7 @@ def _anthropic_keychain_tokens(data: Any, candidate_tokens: dict[str, Any]) -> N
             candidate_tokens["account_id"] = email
 
 
-def _github_darwin_exec(ctx: RuleContext) -> None:
+def _github_darwin_exec(ctx: DarwinExecContext) -> None:
     from scripts.sidecar_pkg import source_consent as consent
 
     if consent.service_ticket("gh:github.com") is None:
