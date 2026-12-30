@@ -11,15 +11,33 @@ from scripts import sidecar
 
 
 def _reexports() -> set[str]:
-    """Names bound at the top level of sidecar.py as ``name = module.name``."""
+    """Top-level re-exports of sidecar.py, aliased or not.
+
+    Every ``name = module.attr`` assignment, and every name imported from a
+    ``scripts`` module that sidecar.py itself never reads.
+    """
     tree = ast.parse(Path(sidecar.__file__).read_text(encoding="utf-8"))
-    return {
+    read = {
+        node.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+    }
+    assigned = {
         target.id
         for node in tree.body
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Attribute)
+        if isinstance(node, ast.Assign)
+        and isinstance(node.value, ast.Attribute)
+        and isinstance(node.value.value, ast.Name)
         for target in node.targets
-        if isinstance(target, ast.Name) and target.id == node.value.attr
+        if isinstance(target, ast.Name)
     }
+    imported = {
+        alias.asname or alias.name
+        for node in tree.body
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("scripts")
+        for alias in node.names
+    }
+    return assigned | (imported - read)
 
 
 def test_every_reexport_is_listed_in_all():

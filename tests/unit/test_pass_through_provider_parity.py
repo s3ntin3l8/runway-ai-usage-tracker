@@ -20,7 +20,7 @@ def test_webapp_pass_through_rule_matches_the_server() -> None:
     source = (
         Path(__file__).resolve().parents[2] / "webapp/src/lib/providerAccountAliases.ts"
     ).read_text(encoding="utf-8")
-    names = re.search(r"PASS_THROUGH_PROVIDERS = new Set\(\[(.*?)\]\)", source)
+    names = re.search(r"PASS_THROUGH_PROVIDERS = new Set\(\[(.*?)\]\)", source, re.S)
     prefix = re.search(r"PASS_THROUGH_PROVIDER_PREFIX = '([^']*)'", source)
     assert names and prefix
     assert set(re.findall(r"'([^']*)'", names[1])) == fleet.PASS_THROUGH_PROVIDERS

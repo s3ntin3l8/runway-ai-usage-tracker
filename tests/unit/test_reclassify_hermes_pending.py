@@ -11,6 +11,7 @@ from sqlmodel.pool import StaticPool
 
 from app.core.db import SQLITE_CONNECT_ARGS, configure_sqlite_engine
 from app.models.db import PendingUsageEvent, UsageEvent
+from scripts import reclassify_hermes_pending as script
 from scripts.reclassify_hermes_pending import (
     determine_canonical_provider,
     reclassify_pending,
@@ -203,3 +204,24 @@ def test_reclassify_unrecognised_and_deepseek_flash(
     assert json.loads(pending.payload_json)["provider_id"] == expected
     assert db_session.exec(select(UsageEvent)).one().provider_id == expected
     assert (f"unrecognised model: '{model}'" in caplog.text) is (moved == 0)
+
+
+@pytest.mark.parametrize("flag", [[], ["--assume-opencode"]])
+def test_main_forwards_assume_opencode(monkeypatch: pytest.MonkeyPatch, flag: list[str]):
+    seen: dict[str, bool] = {}
+
+    def record(name: str):
+        def fake(session, *, dry_run, assume_opencode):
+            seen[name] = assume_opencode
+            return 0
+
+        return fake
+
+    monkeypatch.setattr(script, "reclassify_pending", record("pending"))
+    monkeypatch.setattr(script, "reclassify_usage_events", record("events"))
+    monkeypatch.setattr(script, "init_db", lambda: None)
+    monkeypatch.setattr("sys.argv", ["reclassify_hermes_pending.py", *flag])
+
+    script.main()
+
+    assert seen == {"pending": bool(flag), "events": bool(flag)}

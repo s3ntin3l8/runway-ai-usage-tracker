@@ -98,7 +98,7 @@ blocker.
 
 The sidecar finds the Console `sessionKey` itself. Each profile that holds one is
 a separate credential, so profiles signed in to different organizations are never
-merged. Expired cookies are skipped.
+merged. Expired cookies are skipped, except by the macOS Firefox read.
 
 | Browser | macOS | Windows | Linux |
 |---|---|---|---|
