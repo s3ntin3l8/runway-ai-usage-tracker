@@ -11,12 +11,15 @@ package is one module per provider, and each of those modules stamps a
 
 from __future__ import annotations
 
+from sqlite3 import Connection
 from urllib.parse import urlparse
 
 from scripts.sidecar_pkg.canonical_providers import (
     SHARED_CANONICAL_PROVIDER_MAP,
     CanonicalProviderTuple,
 )
+
+_GENERIC_BILLING = frozenset({"", "hermes", "auto", "default", "custom"})
 
 # Upstream billing_provider -> (canonical provider_id, explicit account override or None).
 _HERMES_CANONICAL_MAP: dict[str, CanonicalProviderTuple] = {
@@ -158,3 +161,43 @@ def resolve_hermes_provider_and_canonical(
     # 4. Fallback provider ID
     provider_id = map_hermes_provider_id(bp)
     return provider_id, None
+
+
+# Provider, base URL and billing mode from the same usage row.
+HermesRoute = tuple[str, str, str]
+SiblingRoutes = dict[str, dict[str, HermesRoute | None]]
+
+
+def find_hermes_sibling_route(
+    conn: Connection, cache: SiblingRoutes, session_id: str, model: str
+) -> HermesRoute | None:
+    """Find a routed sibling when every explicit route agrees on a canonical provider."""
+    if session_id not in cache:
+        routes: dict[str, HermesRoute | None] = {}
+        providers: dict[str, str | None] = {}
+        # The primary key starts with session_id. Read the session once, including rows
+        # on either side of the event cutoff, and pick a representative in raw key order.
+        for sibling_model, provider, url, mode in conn.execute(
+            """
+            SELECT model, billing_provider, billing_base_url, billing_mode
+            FROM session_model_usage
+            WHERE session_id = ?
+            ORDER BY model, billing_provider, billing_base_url, billing_mode
+            """,
+            (session_id,),
+        ):
+            if (provider or "").strip().lower() in _GENERIC_BILLING:
+                continue
+            key = (sibling_model or "").casefold()
+            route = (provider, url or "", mode or "")
+            _, canonical = resolve_hermes_provider_and_canonical(
+                route[0], route[1], sibling_model or "", session_billing_mode=route[2]
+            )
+            canonical_id = canonical[0] if canonical else None
+            if key not in routes:
+                routes[key] = route if canonical_id is not None else None
+                providers[key] = canonical_id
+            elif canonical_id != providers[key]:
+                routes[key] = None
+        cache[session_id] = routes
+    return cache[session_id].get(model.casefold())

@@ -98,10 +98,10 @@ State lives in `hermes_watermark.jsonl` under the sidecar state dir
   `last_seen` time.
 - Writes are flushed and synced before the cycle returns. The emission counter is part of the
   event id, so a lost mark would reuse an id the server already holds and drop usage.
-- A delta is first written as *pending* (event id, timestamp and the counters it reaches), before
+- A delta is first written as *pending* (provider id, event id, timestamp and the counters it reaches), before
   the push. It is committed once the server accepted its batch or the batch is in the offline
   queue (`scripts/sidecar_pkg/hermes_attempts.py`). Until then every cycle sends it again with the
-  same id and the same tokens, so the server drops it if the first attempt did arrive; usage added
+  same provider id, event id and tokens, so the server drops it if the first attempt did arrive; usage added
   since goes in a second event that does not overlap it. A new delta that cannot be written down is
   not sent.
 - A torn line is skipped. The log is compacted once it holds more lines than the state.
@@ -145,7 +145,20 @@ in `pending_usage_events` rather than polluting a labeled account.
 `scripts/sidecar_pkg/hermes_providers.py` maps `billing_provider` (plus model and base-URL
 heuristics when it is missing or generic, such as kimi models and `:free` models) to a
 `provider_id`. As the last fallback the exact id `DeepSeek-Flash` (MiniMax's DeepSeek resale)
-maps to `minimax`. Main entries:
+maps to `minimax`.
+
+When a usage row has neither a billing provider nor a base URL, the sidecar looks for
+routed rows in the same session with the same model name, ignoring case. If all rows
+with a non-generic provider resolve to one canonical provider, the sidecar uses a
+sibling's route for the event, its OpenCode tier and the session title. Otherwise
+the existing provider fallback applies.
+
+For a row with a task and no route or qualifying sibling, the sidecar waits up to
+120 seconds from the row's `first_seen`. The watermark log records the hold without
+advancing the counters. Later cycles reread the row even after a restart or if the
+event cutoff has passed it. The sidecar emits the row once a sibling supplies the
+route or the wait expires. Event ids and watermark keys still use the original row's
+values.
 
 | Hermes `billing_provider` | `provider_id` |
 |---|---|
