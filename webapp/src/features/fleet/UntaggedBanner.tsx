@@ -18,10 +18,10 @@ export function UntaggedBanner({
   /** Open the resolver for all of one sidecar's untagged credentials. */
   onResolveSidecar: (sidecarId: string) => void;
 }) {
-  // Banner is hidden when nothing pending — same render path either way
-  // so the parent doesn't have to conditionalize.
+  if (loading) return null;
+
   const totalCount = Object.values(counts).reduce((acc, n) => acc + n, 0);
-  if (totalCount === 0 && !loading) return null;
+  if (totalCount === 0) return null;
 
   return (
     <Card className="mb-3 border-warning/40 bg-warning-muted p-3">

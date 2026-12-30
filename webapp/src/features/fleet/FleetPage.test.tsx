@@ -510,20 +510,37 @@ describe('FleetPage', () => {
       items: [],
       counts_by_sidecar: {},
     });
-    renderWithProviders(<FleetPage />);
+    const { client } = renderWithProviders(<FleetPage />);
 
     await screen.findByText('laptop');
-    expect(screen.queryByRole('heading', { name: /untagged credentials/i })).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(client.getQueryState(['fleet', 'untagged_credentials', 'all'])?.status).toBe('success');
+    });
+    expect(screen.queryByText(/untagged credentials/i)).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: /untagged credential/i }),
     ).not.toBeInTheDocument();
   });
 
-  it('renders the Untagged banner with per-sidecar counts and a Tag now button', async () => {
+  it('shows the Untagged banner with per-sidecar counts only after they load', async () => {
     vi.mocked(api.fetchSidecars).mockResolvedValue({
       sidecars: [sidecar()],
     });
-    vi.mocked(api.fetchUntaggedCredentials).mockResolvedValue({
+    type UntaggedResponse = Awaited<ReturnType<typeof api.fetchUntaggedCredentials>>;
+    let resolveUntagged!: (response: UntaggedResponse) => void;
+    vi.mocked(api.fetchUntaggedCredentials).mockReturnValue(
+      new Promise<UntaggedResponse>((resolve) => {
+        resolveUntagged = resolve;
+      }),
+    );
+    renderWithProviders(<FleetPage />);
+
+    await screen.findByText('laptop');
+    expect(api.fetchUntaggedCredentials).toHaveBeenCalled();
+    expect(screen.queryByText(/untagged credentials/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tag now' })).not.toBeInTheDocument();
+
+    resolveUntagged({
       items: [
         {
           sidecar_id: 'laptop',
@@ -543,10 +560,10 @@ describe('FleetPage', () => {
       ],
       counts_by_sidecar: { laptop: 2, desktop: 1 },
     });
-    renderWithProviders(<FleetPage />);
 
     const banner = await screen.findByText(/untagged credentials/i);
     expect(banner).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tag now' })).toBeInTheDocument();
     // Counts render in the banner copy.
     expect(within(banner.parentElement!).getByText('3 pending')).toBeInTheDocument();
     // Per-sidecar summary chips. Text spans multiple nodes (font-mono span
