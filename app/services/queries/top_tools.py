@@ -8,12 +8,11 @@ provider-agnostic.
 """
 
 from datetime import datetime
-from typing import Any
 
 from sqlalchemy import text
 from sqlmodel import Session
 
-from app.services.queries.shared import RankedRows, sqlite_utc_timestamp
+from app.services.queries.shared import RankedRows, RankFilters
 
 
 def rank_top_tools(
@@ -33,9 +32,13 @@ def rank_top_tools(
     ``total`` is the number of ranked groups before the ``LIMIT`` truncated
     the result — how many tools the ranking had, not how many it shows.
     """
-    until_clause = "AND e.ts < :until" if until is not None else ""
-    provider_clause = "AND e.provider_id = :provider_id" if provider_id else ""
-    sidecar_clause = "AND e.sidecar_id = :sidecar_id" if sidecar_id else ""
+    filters = RankFilters(
+        since=since,
+        until=until,
+        provider_id=provider_id,
+        sidecar_id=sidecar_id,
+        alias="e.",
+    )
 
     sql = text(
         f"""
@@ -61,23 +64,14 @@ def rank_top_tools(
           -- A JSON null fails both.
           AND typeof(j.value) = 'text'
           AND j.value != ''
-          AND e.ts >= :since
-          {until_clause}
-          {provider_clause}
-          {sidecar_clause}
+          {filters.and_sql()}
         GROUP BY j.value
         ORDER BY calls DESC
         LIMIT :limit
         """
     )
 
-    params: dict[str, Any] = {"since": sqlite_utc_timestamp(since), "limit": limit}
-    if until is not None:
-        params["until"] = sqlite_utc_timestamp(until)
-    if provider_id:
-        params["provider_id"] = provider_id
-    if sidecar_id:
-        params["sidecar_id"] = sidecar_id
+    params = filters.params(limit=limit)
 
     rows = session.exec(sql, params=params).all()  # type: ignore[call-overload]
     # The SQL filter is the only filter, so every row here is a ranked group

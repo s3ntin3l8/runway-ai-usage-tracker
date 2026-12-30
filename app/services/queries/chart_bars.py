@@ -13,7 +13,7 @@ from sqlmodel import Session, select
 
 from app.models.db import UsagePeriodRollup
 from app.models.utc_datetime import iso_utc
-from app.services.queries.shared import parse_period_key, sqlite_utc_timestamp
+from app.services.queries.shared import RankFilters, parse_period_key, sqlite_utc_timestamp
 
 
 def query_chart_bars(
@@ -88,23 +88,18 @@ def query_chart_bars(
             f"(ts >= :boundary_since_{i} AND ts < :boundary_until_{i})"
             for i in range(len(boundary_ranges))
         ]
-        params: dict[str, Any] = {
+        boundary_params: dict[str, Any] = {
             f"boundary_since_{i}": sqlite_utc_timestamp(start)
             for i, (start, _) in enumerate(boundary_ranges)
         }
-        params.update(
+        boundary_params.update(
             {
                 f"boundary_until_{i}": sqlite_utc_timestamp(end)
                 for i, (_, end) in enumerate(boundary_ranges)
             }
         )
-        params["provider_id"] = provider_id
-        params["account_id"] = account_id
-        if sidecar_id:
-            params["sidecar_id"] = sidecar_id
-        provider_clause = "AND provider_id = :provider_id" if provider_id else ""
-        account_clause = "AND account_id = :account_id" if account_id else ""
-        sidecar_clause = "AND sidecar_id = :sidecar_id" if sidecar_id else ""
+        filters = RankFilters(provider_id=provider_id, account_id=account_id, sidecar_id=sidecar_id)
+        params = filters.params(**boundary_params)
         # These f-strings interpolate only server-built SQL clauses above;
         # provider, account, and timestamp values remain bound parameters.
         # Like the rollup's empty sidecar_id, this event query covers all sidecars.
@@ -123,9 +118,7 @@ def query_chart_bars(
                    COUNT(*) AS msgs
             FROM usage_events
             WHERE kind = 'message'
-              {provider_clause}
-              {account_clause}
-              {sidecar_clause}
+              {filters.and_sql()}
               AND ({" OR ".join(event_ranges)})
             GROUP BY provider_id, account_id, model_id, period_key
             """

@@ -16,6 +16,7 @@ from sqlalchemy import text
 from sqlmodel import Session, select
 
 from app.models.db import UsagePeriodRollup
+from app.services.queries.shared import RankFilters, metric_order_expr
 
 
 def query_global_stats(
@@ -94,15 +95,9 @@ def query_global_stats(
 
     # --- Session economics (events; per-session subquery so session-less API
     #     events never skew the averages) -------------------------------------
-    source_clause = "AND sidecar_id = :sidecar_id" if sidecar_id else ""
-    token_sum = (
-        "SUM(tokens_input + tokens_output + tokens_reasoning)"
-        if exclude_cache
-        else "SUM(tokens_input + tokens_output + tokens_cache_read + tokens_cache_create + tokens_reasoning)"
-    )
-    cost_sum = (
-        "SUM(cost_usd - cost_cache_read - cost_cache_create)" if exclude_cache else "SUM(cost_usd)"
-    )
+    source_filters = RankFilters(sidecar_id=sidecar_id)
+    token_sum = metric_order_expr("tokens", exclude_cache)
+    cost_sum = metric_order_expr("cost", exclude_cache)
     sess_row = session.exec(  # type: ignore[call-overload]
         text(
             f"""
@@ -117,12 +112,12 @@ def query_global_stats(
                 FROM usage_events
                 WHERE kind = 'message'
                   AND session_id IS NOT NULL
-                  {source_clause}
+                  {source_filters.and_sql()}
                   GROUP BY provider_id, account_id, session_id
             )
             """
         ),
-        params={"sidecar_id": sidecar_id} if sidecar_id else {},
+        params=source_filters.params(),
     ).first()
     sessions = {
         "count": int(sess_row.session_count or 0) if sess_row else 0,
@@ -131,11 +126,7 @@ def query_global_stats(
     }
 
     # --- Busiest day (rollup day grain, all-up; UTC calendar date) -----------
-    day_tokens = (
-        "SUM(tokens_input + tokens_output + tokens_reasoning)"
-        if exclude_cache
-        else "SUM(tokens_input + tokens_output + tokens_cache_read + tokens_cache_create + tokens_reasoning)"
-    )
+    day_tokens = metric_order_expr("tokens", exclude_cache)
     day_row = session.exec(  # type: ignore[call-overload]
         text(
             f"""
@@ -185,11 +176,7 @@ def _busiest_hour_local(
     falls in. Approximate for sub-hour-offset zones, but cheap (no event scan)
     and correct to the hour for the common whole-hour offsets.
     """
-    hour_tokens = (
-        "SUM(tokens_input + tokens_output + tokens_reasoning)"
-        if exclude_cache
-        else "SUM(tokens_input + tokens_output + tokens_cache_read + tokens_cache_create + tokens_reasoning)"
-    )
+    hour_tokens = metric_order_expr("tokens", exclude_cache)
     rows = session.exec(  # type: ignore[call-overload]
         text(
             f"""
