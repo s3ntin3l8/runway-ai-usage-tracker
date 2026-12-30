@@ -118,9 +118,10 @@ macOS splits credential access across two OS permissions:
 
 ## Windows Credential Manager
 
-The Windows Credential Manager entries for GitHub (`git:https://github.com`)
-and Antigravity (`gemini:antigravity`) need no macOS-style consent and keep
-collecting. They still have Fleet lifecycle rows, so pause, resume, revoke and
+The Windows Credential Manager entries for GitHub (`git:https://github.com`),
+the Copilot CLI (`github.copilot-windows-credential`, origin
+`keychain:copilot-cli#<12 hex>`) and Antigravity (`gemini:antigravity`) need no
+macOS-style consent and keep collecting. They still have Fleet lifecycle rows, so pause, resume, revoke and
 replay protection apply. They are not part of the local Keychain opt-ins, and
 reconnecting a revoked one means pairing the machine again.
 

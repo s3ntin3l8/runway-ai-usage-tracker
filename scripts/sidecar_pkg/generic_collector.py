@@ -460,10 +460,11 @@ class GenericCollector:
                     and platform.system() == "Windows"
                 ):
                     target = mapping.get("value")
-                    if target:
+                    suffix = rule.get("target_suffix")
+                    if target and suffix:
                         matches = windows_entry_candidates(
                             rule["target_prefix"],
-                            rule["target_suffix"],
+                            suffix,
                             target,
                             {c[target] for c, _, _ in token_candidates if c.get(target)},
                         )

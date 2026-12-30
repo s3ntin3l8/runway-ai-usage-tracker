@@ -49,7 +49,13 @@ def _collect(
     *,
     rules: list[dict[str, Any]] | None = None,
     system: str = "Windows",
+    reads: list[str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    def read(target: str) -> bytes | None:
+        if reads is not None:
+            reads.append(target)
+        return store.get(target)
+
     with (
         patch.object(sidecar.platform, "system", return_value=system),
         # Like the real filter, the stub matches the prefix only.
@@ -58,7 +64,7 @@ def _collect(
             "list_generic_targets",
             side_effect=lambda prefix: [t for t in store if t.startswith(prefix)],
         ),
-        patch.object(wincred, "read_credential_bytes", side_effect=store.get),
+        patch.object(wincred, "read_credential_bytes", side_effect=read),
     ):
         cards, blocked = sidecar.GenericCollector.collect_provider(
             "github", {"name": "GitHub Copilot", "rules": rules or _rules()}
@@ -104,7 +110,18 @@ def test_an_entry_that_does_not_decode_or_is_empty_is_skipped():
 def test_only_targets_with_both_prefix_and_suffix_are_read():
     store = {FOREIGN: _blob("foreign"), f"{PREFIX}{SUFFIX}": _blob("no-login")}
 
-    assert _collect(store) == ([], [])
+    reads: list[str] = []
+
+    assert _collect(store, reads=reads) == ([], [])
+    assert FOREIGN not in reads
+    assert f"{PREFIX}{SUFFIX}" not in reads
+
+
+def test_a_prefix_rule_without_a_suffix_is_skipped():
+    (rule,) = _rules()
+    partial = {k: v for k, v in rule.items() if k != "target_suffix"}
+
+    assert _collect({ALICE: _blob(ALICE_TOKEN)}, rules=[partial]) == ([], [])
 
 
 def test_a_token_already_found_in_config_json_is_not_sent_twice(tmp_path, monkeypatch):
