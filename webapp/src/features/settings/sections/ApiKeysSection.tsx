@@ -17,17 +17,16 @@ import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { copyText } from '@/lib/clipboard';
 import { timeAgo } from '@/lib/format';
-
-const QUERY_KEY = ['system', 'api-keys'];
+import { queryKeys } from '@/lib/queryKeys';
 
 export function ApiKeysSection() {
   const queryClient = useQueryClient();
-  const keys = useQuery({ queryKey: QUERY_KEY, queryFn: fetchApiKeys, retry: false });
+  const keys = useQuery({ queryKey: queryKeys.system.apiKeys, queryFn: fetchApiKeys, retry: false });
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<ApiKeyCreated | null>(null);
 
   const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.system.apiKeys });
   };
   // Reset on open, not on close: clearing on close would swap the secret for the
   // empty form while the dialog is still animating out.

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { putDashboardLayout } from '@/api/endpoints';
+import { queryKeys } from '@/lib/queryKeys';
 import type { DashboardLayout } from '@/api/types';
 import { useDashboardLayout, useProviderConfigs } from '@/features/home/queries';
 
@@ -18,9 +19,9 @@ export function useProviders(): UseProvidersResult {
     mutationFn: (orderedProviderIds: string[]) =>
       putDashboardLayout({ provider_order: orderedProviderIds }),
     onMutate: async (orderedProviderIds) => {
-      await queryClient.cancelQueries({ queryKey: ['system', 'dashboard-layout'] });
+      await queryClient.cancelQueries({ queryKey: queryKeys.system.dashboardLayout });
       queryClient.setQueryData(
-        ['system', 'dashboard-layout'],
+        queryKeys.system.dashboardLayout,
         (prev: DashboardLayout | undefined) =>
           prev && { ...prev, provider_order: orderedProviderIds },
       );
@@ -28,7 +29,7 @@ export function useProviders(): UseProvidersResult {
     onError: () => {
       toast.error('Could not save provider order');
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['system', 'dashboard-layout'] }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.system.dashboardLayout }),
   });
   return { configs, layout, saveOrder };
 }

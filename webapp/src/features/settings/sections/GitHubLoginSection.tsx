@@ -16,6 +16,7 @@ import {
 import { Button } from '@/components/ui/Button';
 import { Countdown } from '@/components/ui/Countdown';
 import { useInvalidateCredentialViews } from '@/hooks/useInvalidateCredentialViews';
+import { queryKeys } from '@/lib/queryKeys';
 
 type FlowState =
   | { phase: 'idle' }
@@ -37,7 +38,7 @@ export function GitHubLoginSection() {
   const pendingPollRef = useRef<{ stop: () => void } | null>(null);
 
   const statusQuery = useQuery({
-    queryKey: ['github-oauth-status'],
+    queryKey: queryKeys.githubOAuthStatus,
     queryFn: getGitHubOAuthStatus,
     staleTime: 30_000,
     retry: 1,
@@ -53,7 +54,7 @@ export function GitHubLoginSection() {
   }, []);
 
   const invalidateAfterAuth = () => {
-    void queryClient.invalidateQueries({ queryKey: ['github-oauth-status'] });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.githubOAuthStatus });
     invalidateCredentialViews();
   };
 

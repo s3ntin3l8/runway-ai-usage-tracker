@@ -22,6 +22,7 @@ import {
 import type { Metric } from '@/features/history/queries';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
 import { useUsageSource } from '@/hooks/useUsageSource';
+import { queryKeys } from '@/lib/queryKeys';
 import type { QueryRange } from '@/lib/timeRange';
 
 // Range-scoped hooks take a `QueryRange`: its `key` goes in the query key and
@@ -30,7 +31,7 @@ import type { QueryRange } from '@/lib/timeRange';
 
 export const useProviderForecast = (providerId: string, accountId: string) =>
   useQuery({
-    queryKey: ['usage', 'forecast', providerId, accountId, 'series'],
+    queryKey: queryKeys.usage.providerForecast(providerId, accountId),
     queryFn: () =>
       fetchForecast({ provider_id: providerId, account_id: accountId, include_series: true }),
     refetchInterval: 60_000,
@@ -39,7 +40,7 @@ export const useProviderForecast = (providerId: string, accountId: string) =>
 export const useProviderCumulative = (providerId: string, accountId: string) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'cumulative', providerId, accountId, sidecarId],
+    queryKey: queryKeys.usage.providerCumulative(providerId, accountId, sidecarId),
     queryFn: () => fetchCumulative({ provider_id: providerId, account_id: accountId, sidecar_id: sidecarId }),
     refetchInterval: 120_000,
   });
@@ -57,7 +58,7 @@ export const useProviderCumulativeMonth = (
 ) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'cumulative', providerId, accountId, 'month', periodKey, sidecarId],
+    queryKey: queryKeys.usage.providerCumulativeMonth(providerId, accountId, periodKey, sidecarId),
     queryFn: () =>
       fetchCumulative({
         provider_id: providerId,
@@ -83,7 +84,7 @@ export const useProviderCumulativeRange = (
 ) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'cumulative', providerId, accountId, 'range', ...range.key, sidecarId],
+    queryKey: queryKeys.usage.providerCumulativeRange(providerId, accountId, range.key, sidecarId),
     queryFn: () =>
       fetchCumulative({
         provider_id: providerId,
@@ -100,7 +101,7 @@ export const useProviderCumulativeRange = (
 export const useProviderEventRange = (providerId: string, accountId: string) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'events', 'range', providerId, accountId, sidecarId],
+    queryKey: queryKeys.usage.providerEventRange(providerId, accountId, sidecarId),
     queryFn: () => fetchEventRange({ provider_id: providerId, account_id: accountId, sidecar_id: sidecarId }),
     staleTime: 300_000,
   });
@@ -115,7 +116,7 @@ export const useProviderHeatmap = (
   const [sidecarId] = useUsageSource();
   const { excludeCache } = useExcludeCache();
   return useQuery({
-    queryKey: ['usage', 'heatmap', providerId, accountId, tz, range?.key, sidecarId, excludeCache],
+    queryKey: queryKeys.usage.providerHeatmap(providerId, accountId, tz, range?.key, sidecarId, excludeCache),
     queryFn: () =>
       fetchHeatmap(
         range
@@ -142,7 +143,7 @@ export const useProviderSessions = (
 ) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'sessions', providerId, accountId, range?.key, sidecarId],
+    queryKey: queryKeys.usage.providerSessions(providerId, accountId, range?.key, sidecarId),
     queryFn: () =>
       fetchSessions({
         provider_id: providerId,
@@ -164,15 +165,7 @@ export const useProviderRecentSessions = (
 ) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: [
-      'usage',
-      'sessions',
-      'recent',
-      providerId,
-      accountId,
-      range?.key ?? null,
-      sidecarId ?? null,
-    ],
+    queryKey: queryKeys.usage.providerRecentSessions(providerId, accountId, range?.key, sidecarId),
     queryFn: () =>
       fetchSessions({
         provider_id: providerId,
@@ -201,7 +194,14 @@ export const useProviderEventsPage = (
 ) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'events', providerId, accountId, ...range.key, sidecarId, page, pageSize],
+    queryKey: queryKeys.usage.providerEventsPage(
+      providerId,
+      accountId,
+      range.key,
+      sidecarId,
+      page,
+      pageSize,
+    ),
     queryFn: () =>
       fetchEvents({
         provider_id: providerId,
@@ -248,12 +248,10 @@ export const useSessionsPaginated = (
 ) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: [
-      'usage',
-      'sessions-page',
+    queryKey: queryKeys.usage.sessionsPage(
       providerId,
       accountId,
-      ...range.key,
+      range.key,
       project,
       model,
       branch,
@@ -263,7 +261,7 @@ export const useSessionsPaginated = (
       page,
       pageSize,
       sidecarId,
-    ],
+    ),
     queryFn: () =>
       fetchSessionsPaginated({
         provider_id: providerId,
@@ -290,7 +288,7 @@ export const useSessionsPaginated = (
 export const useProjects = (providerId: string, range?: QueryRange) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'projects', providerId, range?.key, sidecarId],
+    queryKey: queryKeys.usage.projects(providerId, range?.key, sidecarId),
     queryFn: () =>
       fetchProjects({
         provider_id: providerId,
@@ -315,7 +313,15 @@ export const useSessionFilterOptions = (
   const [sidecarId] = useUsageSource();
   const fetcher = kind === 'model' ? fetchSessionModels : fetchSessionBranches;
   return useQuery({
-    queryKey: ['usage', 'session-options', kind, providerId, accountId, range?.key, sidecarId, search, project],
+    queryKey: queryKeys.usage.sessionOptions(
+      kind,
+      providerId,
+      accountId,
+      range?.key,
+      sidecarId,
+      search,
+      project,
+    ),
     queryFn: async () => {
       const res = await fetcher({
         provider_id: providerId,
@@ -342,15 +348,13 @@ export const useWindowHistory = (
   seriesVariant: string,
 ) =>
   useQuery({
-    queryKey: [
-      'usage',
-      'window-history',
+    queryKey: queryKeys.usage.windowHistory(
       providerId,
       accountId,
       windowType,
       seriesModelId,
       seriesVariant,
-    ],
+    ),
     queryFn: () =>
       fetchWindowHistory({
         provider_id: providerId,
@@ -375,7 +379,14 @@ export const useProviderHistoryChart = (
 ) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'history-chart', providerId, accountId, days, metric, range?.key, sidecarId],
+    queryKey: queryKeys.usage.providerHistoryChart(
+      providerId,
+      accountId,
+      days,
+      metric,
+      range?.key,
+      sidecarId,
+    ),
     queryFn: () =>
       fetchHistoryChart({
         provider_id: providerId,
@@ -400,14 +411,7 @@ export const useProviderSourceApps = (
 ) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: [
-      'usage',
-      'source-apps',
-      providerId,
-      accountId,
-      range?.key ?? null,
-      sidecarId ?? null,
-    ],
+    queryKey: queryKeys.usage.providerSourceApps(providerId, accountId, range?.key, sidecarId),
     queryFn: () =>
       fetchSourceApps({
         provider_id: providerId,
@@ -422,7 +426,7 @@ export const useProviderSourceApps = (
 export const useProviderAnomalies = (providerId: string, accountId: string) => {
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'anomalies', providerId, accountId, sidecarId],
+    queryKey: queryKeys.usage.providerAnomalies(providerId, accountId, sidecarId),
     queryFn: () =>
       fetchAnomalies({
         provider_id: providerId,
@@ -436,7 +440,7 @@ export const useProviderAnomalies = (providerId: string, accountId: string) => {
 export const useProviderCostForecast = (providerId: string, accountId: string) => {
   const { excludeCache } = useExcludeCache();
   return useQuery({
-    queryKey: ['usage', 'cost-forecast', providerId, accountId, excludeCache],
+    queryKey: queryKeys.usage.providerCostForecast(providerId, accountId, excludeCache),
     queryFn: () => fetchCostForecast({ provider_id: providerId, account_id: accountId, exclude_cache: excludeCache }),
     refetchInterval: 120_000,
   });
@@ -446,7 +450,7 @@ export const useProviderCostForecast = (providerId: string, accountId: string) =
 // banner so a source filter cannot hide errors from another source.
 export const useProviderErrors = (providerId: string, accountId: string) => {
   return useQuery({
-    queryKey: ['usage', 'events', 'errors', providerId, accountId],
+    queryKey: queryKeys.usage.providerErrors(providerId, accountId),
     queryFn: () =>
       fetchEvents({
         provider_id: providerId,
@@ -461,7 +465,7 @@ export const useProviderErrors = (providerId: string, accountId: string) => {
 
 export const useDebugRaw = (providerId: string, accountId: string, enabled: boolean) =>
   useQuery({
-    queryKey: ['system', 'debug-raw', providerId, accountId],
+    queryKey: queryKeys.system.debugRaw(providerId, accountId),
     queryFn: () => fetchDebugRaw(providerId, accountId),
     enabled,
     // 10/min rate limit + live upstream calls: fetch once per explicit ask

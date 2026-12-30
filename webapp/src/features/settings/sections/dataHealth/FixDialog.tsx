@@ -20,8 +20,8 @@ import {
   SelectValue,
 } from '@/components/ui/Select';
 import { Switch } from '@/components/ui/Switch';
+import { queryKeys } from '@/lib/queryKeys';
 import {
-  dataHealthKey,
   useApplyDataHealthFix,
   useDataHealthJob,
   usePreviewDataHealthFix,
@@ -94,7 +94,7 @@ export function FixDialog({ open, onOpenChange, checkId, group }: FixDialogProps
     if (!previousDialog.open) return;
     if (previousDialog.discardedJobId !== null) {
       queryClient.removeQueries({
-        queryKey: ['system', 'data-health', 'job', previousDialog.discardedJobId],
+        queryKey: queryKeys.system.dataHealthJob(previousDialog.discardedJobId),
       });
     }
     resetPreview();
@@ -104,7 +104,7 @@ export function FixDialog({ open, onOpenChange, checkId, group }: FixDialogProps
   useEffect(() => {
     if (job.data?.status === 'succeeded') {
       toast.success(job.data.result?.summary ?? 'Fix applied');
-      void queryClient.invalidateQueries({ queryKey: dataHealthKey });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.system.dataHealth });
     } else if (job.data?.status === 'failed') {
       // The server sends a plain-language reason; the clamp is a safety net
       // for any other message that ever reaches this path.
@@ -155,7 +155,7 @@ export function FixDialog({ open, onOpenChange, checkId, group }: FixDialogProps
     const failedJobId = jobId;
     setJobId(null);
     if (failedJobId !== null) {
-      queryClient.removeQueries({ queryKey: ['system', 'data-health', 'job', failedJobId] });
+      queryClient.removeQueries({ queryKey: queryKeys.system.dataHealthJob(failedJobId) });
     }
     const snapshot = { ...values };
     preview.mutate(

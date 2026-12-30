@@ -6,16 +6,15 @@ import { toast } from 'sonner';
 import { fetchAppConfig, fetchStatus, putAppConfig } from '@/api/endpoints';
 import type { AppConfig } from '@/api/types';
 import { Switch } from '@/components/ui/Switch';
+import { queryKeys } from '@/lib/queryKeys';
 import { ClaudeCloudHealthLines } from './ClaudeCloudHealthLines';
-
-const APP_CONFIG_KEY = ['system', 'app-config'];
 
 export function ClaudeCloudCollectorSwitch() {
   const queryClient = useQueryClient();
   const labelId = useId();
-  const appConfig = useQuery({ queryKey: APP_CONFIG_KEY, queryFn: fetchAppConfig });
+  const appConfig = useQuery({ queryKey: queryKeys.system.appConfig, queryFn: fetchAppConfig });
   const status = useQuery({
-    queryKey: ['system', 'status'],
+    queryKey: queryKeys.system.status,
     queryFn: fetchStatus,
     refetchInterval: 60_000,
   });
@@ -27,9 +26,9 @@ export function ClaudeCloudCollectorSwitch() {
   const save = useMutation({
     mutationFn: (next: boolean) => putAppConfig({ claude_cloud_collector_enabled: next }),
     onMutate: async (next) => {
-      await queryClient.cancelQueries({ queryKey: APP_CONFIG_KEY });
-      const previous = queryClient.getQueryData<AppConfig>(APP_CONFIG_KEY);
-      queryClient.setQueryData<AppConfig>(APP_CONFIG_KEY, {
+      await queryClient.cancelQueries({ queryKey: queryKeys.system.appConfig });
+      const previous = queryClient.getQueryData<AppConfig>(queryKeys.system.appConfig);
+      queryClient.setQueryData<AppConfig>(queryKeys.system.appConfig, {
         ...previous,
         claude_cloud_collector_enabled: next,
         claude_cloud_collector_effective: next,
@@ -37,12 +36,12 @@ export function ClaudeCloudCollectorSwitch() {
       return { previous };
     },
     onError: (err, _next, ctx) => {
-      queryClient.setQueryData(APP_CONFIG_KEY, ctx?.previous);
+      queryClient.setQueryData(queryKeys.system.appConfig, ctx?.previous);
       toast.error(err.message);
     },
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: APP_CONFIG_KEY });
-      void queryClient.invalidateQueries({ queryKey: ['system', 'status'] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.system.appConfig });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.system.status });
     },
   });
 

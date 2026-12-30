@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchUsageSources } from '@/api/endpoints';
 import { sidecarDisplayName, sidecarLabel, useSidecars } from '@/features/fleet/queries';
 import { useUsageSource } from '@/hooks/useUsageSource';
+import { queryKeys } from '@/lib/queryKeys';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './Select';
 
 const ALL = '__all__';
@@ -9,7 +10,7 @@ const ALL = '__all__';
 export function SidecarFilter() {
   const [sidecarId, setSidecarId] = useUsageSource();
   const sources = useQuery({
-    queryKey: ['usage', 'sources'],
+    queryKey: queryKeys.usage.sources,
     queryFn: fetchUsageSources,
     staleTime: 60_000,
   });

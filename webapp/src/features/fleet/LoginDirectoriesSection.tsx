@@ -5,6 +5,7 @@ import { setSidecarSettings } from '@/api/endpoints';
 import type { Sidecar } from '@/api/types';
 import { Button } from '@/components/ui/Button';
 import { Label } from '@/components/ui/Input';
+import { invalidateSidecars } from '@/lib/queryKeys';
 import { loginDirsPending } from './settingsSync';
 
 export function LoginDirectoriesSection({ sidecar, online, onUpdate }: {
@@ -23,7 +24,7 @@ export function LoginDirectoriesSection({ sidecar, online, onUpdate }: {
     onSuccess: (_data, clear) => {
       if (clear) { setClaude(''); setCodex(''); }
       toast.success('Login directories saved — apply on next check-in');
-      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void invalidateSidecars(queryClient);
     },
     onError: err => toast.error(err.message),
   });

@@ -6,7 +6,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { forceCollect } from '@/api/endpoints';
-import { credentialInventoryKey } from '@/hooks/useInvalidateCredentialViews';
+import {
+  invalidateCredentialInventory,
+  invalidateFleet,
+  invalidateUsage,
+} from '@/lib/queryKeys';
 
 export function useForceCollect() {
   const queryClient = useQueryClient();
@@ -16,9 +20,9 @@ export function useForceCollect() {
       toast.success(
         `Collection triggered — ${result.cards} cards, ${result.sidecars_triggered} sidecars`,
       );
-      void queryClient.invalidateQueries({ queryKey: ['usage'] });
-      void queryClient.invalidateQueries({ queryKey: ['fleet'] });
-      void queryClient.invalidateQueries({ queryKey: credentialInventoryKey });
+      void invalidateUsage(queryClient);
+      void invalidateFleet(queryClient);
+      void invalidateCredentialInventory(queryClient);
     },
     onError: (err) => toast.error(`Collection failed: ${err.message}`),
   });

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useInstallPrompt } from '@/hooks/useInstallPrompt';
+import { invalidateSidecars, queryKeys } from '@/lib/queryKeys';
 
 const RELEASES_URL = 'https://github.com/s3ntin3l8/runway-ai-usage-tracker/releases';
 const COMMIT_URL = 'https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit';
@@ -33,9 +34,9 @@ function formatAuthMethods(methods: string[] | undefined): string {
 export function AboutSection() {
   const queryClient = useQueryClient();
   const { canInstall, promptInstall } = useInstallPrompt();
-  const settings = useQuery({ queryKey: ['system', 'settings'], queryFn: fetchSettings });
+  const settings = useQuery({ queryKey: queryKeys.system.settings, queryFn: fetchSettings });
   const status = useQuery({
-    queryKey: ['system', 'status'],
+    queryKey: queryKeys.system.status,
     queryFn: fetchStatus,
     refetchInterval: 60_000,
   });
@@ -43,8 +44,8 @@ export function AboutSection() {
   const check = useMutation({
     mutationFn: checkForUpdates,
     onSuccess: (res) => {
-      void queryClient.invalidateQueries({ queryKey: ['system', 'settings'] });
-      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.system.settings });
+      void invalidateSidecars(queryClient);
       toast.success(
         res.update_available
           ? `Runway v${res.latest_version} is available`

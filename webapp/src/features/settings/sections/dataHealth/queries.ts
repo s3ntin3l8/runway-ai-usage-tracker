@@ -13,8 +13,7 @@ import {
   previewDataHealthFix,
   rescanDataHealth,
 } from '@/api/endpoints';
-
-export const dataHealthKey = ['system', 'data-health'] as const;
+import { queryKeys } from '@/lib/queryKeys';
 
 // The report GET is rate-limited at 30/minute and job status at 120/minute
 // (see app/api/endpoints/data_health.py). Five-second polling stays below
@@ -23,7 +22,7 @@ const SCANNING_INTERVAL_MS = 5_000;
 
 export const useDataHealthReport = (quietIntervalMs = 60_000) =>
   useQuery({
-    queryKey: dataHealthKey,
+    queryKey: queryKeys.system.dataHealth,
     queryFn: fetchDataHealthReport,
     refetchInterval: (query) =>
       query.state.data?.scanning ? SCANNING_INTERVAL_MS : quietIntervalMs,
@@ -36,7 +35,7 @@ export const useRescanDataHealth = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: rescanDataHealth,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: dataHealthKey }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.system.dataHealth }),
   });
 };
 
@@ -68,7 +67,7 @@ export const useApplyDataHealthFix = () =>
 
 export const useDataHealthJob = (jobId: string | null) =>
   useQuery({
-    queryKey: ['system', 'data-health', 'job', jobId],
+    queryKey: queryKeys.system.dataHealthJob(jobId),
     queryFn: () => fetchDataHealthJob(jobId as string),
     enabled: jobId !== null,
     retry: false,

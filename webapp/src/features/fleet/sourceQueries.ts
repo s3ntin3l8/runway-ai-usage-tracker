@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { fetchSidecarSources } from '@/api/endpoints';
+import { queryKeys } from '@/lib/queryKeys';
 import { countSources } from './sourceModel';
 
 export function useSidecarSources(sidecarId: string, osPlatform?: string | null) {
@@ -9,7 +10,7 @@ export function useSidecarSources(sidecarId: string, osPlatform?: string | null)
   const compatible = macOS || /^(Windows|Linux)(\/|$)/.test(osPlatform ?? '');
   const enrolled = /^device-[a-f0-9]{32}$/.test(sidecarId);
   const query = useQuery({
-    queryKey: ['fleet', 'sources', sidecarId],
+    queryKey: queryKeys.fleet.sources(sidecarId),
     queryFn: () => fetchSidecarSources(sidecarId),
     enabled: enrolled && compatible,
     refetchInterval: 30_000,

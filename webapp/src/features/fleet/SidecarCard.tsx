@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/Card';
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog';
 import { StatusDot } from '@/components/ui/StatusDot';
 import { timeAgo } from '@/lib/format';
+import { invalidateSidecars } from '@/lib/queryKeys';
 import { isOnline } from './isOnline';
 import { MergeSidecarNotice } from './MergeSidecarNotice';
 import { SidecarSourceNotice } from './SidecarSources';
@@ -56,7 +57,7 @@ export function SidecarCard({
     mutationFn: () => setSidecarEnabled(sidecar.sidecar_id, paused),
     onSuccess: () => {
       toast.success(paused ? 'Sidecar resumed' : 'Sidecar paused');
-      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void invalidateSidecars(queryClient);
     },
     onError: (err) => toast.error(err.message),
   });

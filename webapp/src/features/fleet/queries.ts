@@ -6,10 +6,11 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchSidecars } from '@/api/endpoints';
 import type { Sidecar } from '@/api/types';
+import { queryKeys } from '@/lib/queryKeys';
 
 export function useSidecars() {
   return useQuery({
-    queryKey: ['fleet', 'sidecars'],
+    queryKey: queryKeys.fleet.sidecars,
     queryFn: fetchSidecars,
     refetchInterval: 60_000,
   });

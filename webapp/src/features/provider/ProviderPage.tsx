@@ -27,6 +27,7 @@ import { SidecarFilter } from '@/components/ui/SidecarFilter';
 import { Popover } from '@/components/ui/Popover';
 import { useFleet, useProviderConfigs } from '@/features/home/queries';
 import { useRangeParam } from '@/hooks/useRangeParam';
+import { invalidateProviderConfigs, invalidateUsage } from '@/lib/queryKeys';
 import { cardKind } from '@/lib/quota';
 import { ActivityTab } from './ActivityTab';
 import { CostTab } from './CostTab';
@@ -159,7 +160,7 @@ export function ProviderPage() {
     mutationFn: () => collectProvider(providerId, accountId),
     onSuccess: () => {
       toast.success('Collection triggered');
-      void queryClient.invalidateQueries({ queryKey: ['usage'] });
+      void invalidateUsage(queryClient);
     },
     onError: (err) => toast.error(`Collect failed: ${err.message}`),
   });
@@ -168,7 +169,7 @@ export function ProviderPage() {
     mutationFn: () => resetProvider(providerId, accountId),
     onSuccess: () => {
       toast.success('Failure state cleared');
-      void queryClient.invalidateQueries({ queryKey: ['usage'] });
+      void invalidateUsage(queryClient);
     },
     onError: (err) => toast.error(`Reset failed: ${err.message}`),
   });
@@ -188,8 +189,8 @@ export function ProviderPage() {
         archived: target.archived,
       }),
     onSuccess: (_data, target) => {
-      void queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
-      void queryClient.invalidateQueries({ queryKey: ['usage'] });
+      void invalidateProviderConfigs(queryClient);
+      void invalidateUsage(queryClient);
       toast.success(target.archived ? 'Provider archived' : 'Provider restored', {
         action: {
           label: 'Undo',

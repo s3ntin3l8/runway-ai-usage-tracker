@@ -33,6 +33,7 @@ import {
   fetchUntaggedCredentials,
   tagCredential,
 } from '@/api/endpoints';
+import { queryKeys } from '@/lib/queryKeys';
 import type {
   CredentialTagRequest,
   ProviderAccount,
@@ -113,13 +114,13 @@ export function UntaggedCredentialsDialog({
   }
 
   const untagged = useQuery({
-    queryKey: ['fleet', 'untagged_credentials', sidecarId ?? 'all'],
+    queryKey: queryKeys.fleet.untaggedCredentials(sidecarId ?? 'all'),
     queryFn: () => fetchUntaggedCredentials(sidecarId),
     enabled: open,
   });
 
   const providerConfigs = useQuery({
-    queryKey: ['system', 'provider-configs'],
+    queryKey: queryKeys.system.providerConfigs,
     queryFn: fetchProviderConfigs,
     enabled: open,
   });

@@ -5,6 +5,7 @@ import { setSidecarSettings } from '@/api/endpoints';
 import type { Sidecar } from '@/api/types';
 import { Callout } from '@/components/ui/Callout';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select';
+import { invalidateSidecars } from '@/lib/queryKeys';
 import { claudeTelemetryPending } from './settingsSync';
 import { onOff } from './settingsText';
 import { useFleetUpdateDefaults } from './useFleetUpdateDefaults';
@@ -25,7 +26,7 @@ export function ClaudeTelemetrySection({
       setSidecarSettings(sidecar.sidecar_id, { claude_telemetry }),
     onSuccess: () => {
       toast.success(`Claude Code telemetry saved — ${when}`);
-      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void invalidateSidecars(queryClient);
     },
     onError: (err) => toast.error(err.message),
   });

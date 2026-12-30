@@ -4,6 +4,7 @@ import { deleteSidecar } from '@/api/endpoints';
 import type { Sidecar } from '@/api/types';
 import { Button } from '@/components/ui/Button';
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog';
+import { invalidateSidecars } from '@/lib/queryKeys';
 
 export function DeleteSidecarDialog({
   sidecar,
@@ -17,7 +18,7 @@ export function DeleteSidecarDialog({
     mutationFn: (id: string) => deleteSidecar(id),
     onSuccess: () => {
       toast.success('Sidecar removed');
-      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void invalidateSidecars(queryClient);
       onClose();
     },
     onError: (err) => toast.error(err.message),

@@ -14,6 +14,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Inbox } from 'lucide-react';
 import { useForceCollect } from '@/hooks/useForceCollect';
 import { timeAgo } from '@/lib/format';
+import { queryKeys } from '@/lib/queryKeys';
 import { useSidecars } from '@/features/fleet/queries';
 import { useDataHealthReport } from '@/features/settings/sections/dataHealth/queries';
 import { AggregateStrip } from './AggregateStrip';
@@ -133,16 +134,16 @@ export function HomePage() {
     mutationFn: (orderedKeys: string[]) => putDashboardLayout({ account_order: orderedKeys }),
     onMutate: async (orderedKeys) => {
       // Optimistic: the grid order is exactly what the user just dropped.
-      await queryClient.cancelQueries({ queryKey: ['system', 'dashboard-layout'] });
+      await queryClient.cancelQueries({ queryKey: queryKeys.system.dashboardLayout });
       queryClient.setQueryData(
-        ['system', 'dashboard-layout'],
+        queryKeys.system.dashboardLayout,
         (prev: DashboardLayout | undefined) => prev && { ...prev, account_order: orderedKeys },
       );
     },
     onError: () => {
       toast.error('Could not save the layout');
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['system', 'dashboard-layout'] }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.system.dashboardLayout }),
   });
 
   const collect = useForceCollect();

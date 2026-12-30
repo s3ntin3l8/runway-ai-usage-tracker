@@ -13,6 +13,7 @@ import { Callout } from '@/components/ui/Callout';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { cn } from '@/lib/cn';
 import { timeAgo } from '@/lib/format';
+import { queryKeys } from '@/lib/queryKeys';
 import { CollectionBadge, MacBadge, ServiceCollection } from './sourceBadges';
 import { type Actions, SourceDetails, SourceMenu } from './sourceMenu';
 import {
@@ -42,7 +43,7 @@ export function SidecarSources({ sidecarId, osPlatform }: { sidecarId: string; o
   const [revoking, setRevoking] = useState<FleetSourceStatus | null>(null);
 
   const done = () => {
-    void queryClient.invalidateQueries({ queryKey: ['fleet', 'sources', sidecarId] });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.fleet.sources(sidecarId) });
   };
   const command = useMutation({
     mutationFn: ({ source, action }: { source: FleetSourceStatus; action: FleetSourceAction }) =>

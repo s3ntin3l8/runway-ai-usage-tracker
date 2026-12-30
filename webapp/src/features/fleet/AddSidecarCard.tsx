@@ -14,6 +14,7 @@ import { Button, buttonVariants } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { cn } from '@/lib/cn';
+import { queryKeys } from '@/lib/queryKeys';
 import {
   PLATFORM_LABEL,
   assetKindLabel,
@@ -47,7 +48,7 @@ export function AddSidecarCard({ className }: { className?: string }) {
   const [channel, setChannel] = useState<SidecarChannel>('stable');
   const os = detectViewerOS(typeof navigator === 'undefined' ? undefined : navigator);
   const downloads = useQuery({
-    queryKey: ['system', 'sidecar-downloads', channel],
+    queryKey: queryKeys.system.sidecarDownloads(channel),
     queryFn: () => fetchSidecarDownloads(channel),
     staleTime: 10 * 60_000,
   });

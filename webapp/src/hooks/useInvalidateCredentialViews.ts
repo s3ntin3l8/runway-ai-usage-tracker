@@ -1,6 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-
-export const credentialInventoryKey = ['system', 'credentials'] as const;
+import { queryKeys } from '@/lib/queryKeys';
 
 /**
  * Invalidate every view that reads credential / identity state. Tagging, untagging,
@@ -12,10 +11,10 @@ export function useInvalidateCredentialViews() {
   const queryClient = useQueryClient();
   return () => {
     for (const queryKey of [
-      credentialInventoryKey,
-      ['system', 'provider-configs'],
-      ['fleet'],
-      ['usage'],
+      queryKeys.system.credentials,
+      queryKeys.system.providerConfigs,
+      queryKeys.fleet.all,
+      queryKeys.usage.all,
     ]) {
       void queryClient.invalidateQueries({ queryKey });
     }
