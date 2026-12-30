@@ -9,7 +9,7 @@ from sqlalchemy import text
 from sqlmodel import Session, select
 
 from app.models.db import UsageEvent
-from app.services.queries.shared import sqlite_utc_timestamp
+from app.services.queries.shared import RankFilters, sqlite_utc_timestamp
 
 # ---------------------------------------------------------------------------
 # 7.3  query_heatmap
@@ -96,10 +96,8 @@ def _heatmap_utc(
     sidecar_id: str | None = None,
     exclude_cache: bool = False,
 ) -> list[dict[str, float]]:
-    params: dict[str, object] = {"provider_id": provider_id, "account_id": account_id}
-    sidecar_clause = "AND sidecar_id = :sidecar_id" if sidecar_id else ""
-    if sidecar_id:
-        params["sidecar_id"] = sidecar_id
+    filters = RankFilters(sidecar_id=sidecar_id)
+    params: dict[str, object] = filters.params(provider_id=provider_id, account_id=account_id)
     token_sum = (
         "SUM(tokens_input + tokens_output)"
         if exclude_cache
@@ -136,7 +134,7 @@ def _heatmap_utc(
         FROM usage_events
         WHERE provider_id = :provider_id
           AND account_id  = :account_id
-          {sidecar_clause}
+          {filters.and_sql()}
           {where_range}
         GROUP BY dow, hour
         """

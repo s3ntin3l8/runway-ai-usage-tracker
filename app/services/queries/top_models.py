@@ -15,7 +15,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlmodel import Session
 
-from app.services.queries.shared import RankedRows, sqlite_utc_timestamp
+from app.services.queries.shared import RankedRows, RankFilters, metric_order_expr
 
 
 def rank_top_models(
@@ -43,26 +43,8 @@ def rank_top_models(
     ``total`` is the number of ranked groups before the ``LIMIT`` truncated
     the result — how many models the ranking had, not how many it shows.
     """
-    until_clause = "AND ts < :until" if until is not None else ""
-    sidecar_clause = "AND sidecar_id = :sidecar_id" if sidecar_id else ""
-
-    # Sort expression mirrors the displayed metric so bar order and bar length
-    # agree, and honours exclude-cache the same way the frontend does. These
-    # are aggregates (GROUP BY model_id) so they must be wrapped in SUM() — a
-    # bare column here would order by an arbitrary row's value, not the total.
-    if metric == "cost":
-        order_expr = (
-            "SUM(cost_usd - cost_cache_read - cost_cache_create)"
-            if exclude_cache
-            else "SUM(cost_usd)"
-        )
-    elif exclude_cache:
-        order_expr = "SUM(tokens_input + tokens_output + tokens_reasoning)"
-    else:
-        order_expr = (
-            "SUM(tokens_input + tokens_output + tokens_cache_read "
-            "+ tokens_cache_create + tokens_reasoning)"
-        )
+    filters = RankFilters(since=since, until=until, sidecar_id=sidecar_id)
+    order_expr = metric_order_expr(metric, exclude_cache)
 
     sql = text(
         f"""
@@ -92,20 +74,14 @@ def rank_top_models(
         FROM usage_events
         WHERE kind = 'message'
           AND model_id IS NOT NULL
-          AND ts >= :since
-          {until_clause}
-          {sidecar_clause}
+          {filters.and_sql()}
         GROUP BY model_id
         ORDER BY {order_expr} DESC
         LIMIT :limit
         """
     )
 
-    params: dict[str, Any] = {"since": sqlite_utc_timestamp(since), "limit": limit}
-    if until is not None:
-        params["until"] = sqlite_utc_timestamp(until)
-    if sidecar_id:
-        params["sidecar_id"] = sidecar_id
+    params = filters.params(limit=limit)
 
     rows = session.exec(sql, params=params).all()  # type: ignore[call-overload]
 

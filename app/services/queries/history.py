@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 from app.core.date_utils import parse_iso8601_utc
 from app.models.db import UsagePeriodRollup
 from app.models.utc_datetime import iso_utc
-from app.services.queries.shared import parse_period_key
+from app.services.queries.shared import RankFilters, parse_period_key
 from app.services.quota_pct import percent_used
 
 
@@ -114,18 +114,9 @@ def _history_raw_from_events(
     since_str = since.strftime("%Y-%m-%d %H:%M:%S.%f")
     now_str = now.strftime("%Y-%m-%d %H:%M:%S.%f")
 
-    params: dict[str, Any] = {
-        "since": since_str,
-        "now": now_str,
-    }
-    filters = ["e.kind = 'message'"]
-    if provider_id:
-        filters.append("e.provider_id = :provider_id")
-        params["provider_id"] = provider_id
-    if account_id:
-        filters.append("e.account_id = :account_id")
-        params["account_id"] = account_id
-    where = " AND ".join(filters)
+    filters = RankFilters(provider_id=provider_id, account_id=account_id, alias="e.")
+    params = filters.params(since=since_str, now=now_str)
+    where = " AND ".join(["e.kind = 'message'", *filters.conditions()])
 
     sql = text(
         f"""
@@ -463,18 +454,9 @@ def query_history_deltas(
         else now.strftime("%Y-%m-%d %H:%M:%S.%f")
     )
 
-    params: dict[str, Any] = {"since": since_str, "now": now_str}
-    filters = ["kind = 'message'"]
-    if provider_id:
-        filters.append("provider_id = :provider_id")
-        params["provider_id"] = provider_id
-    if account_id:
-        filters.append("account_id = :account_id")
-        params["account_id"] = account_id
-    if sidecar_id:
-        filters.append("sidecar_id = :sidecar_id")
-        params["sidecar_id"] = sidecar_id
-    where = " AND ".join(filters)
+    filters = RankFilters(provider_id=provider_id, account_id=account_id, sidecar_id=sidecar_id)
+    params = filters.params(since=since_str, now=now_str)
+    where = " AND ".join(["kind = 'message'", *filters.conditions()])
 
     # Token + cost totals — cache-inclusive to match global-stats / top-models
     # / chart bars / cumulative. cache_tokens and per-component cost fields

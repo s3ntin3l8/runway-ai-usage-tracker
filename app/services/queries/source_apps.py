@@ -18,7 +18,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlmodel import Session
 
-from app.services.queries.shared import sqlite_utc_timestamp
+from app.services.queries.shared import RankFilters, metric_order_expr
 
 
 def query_source_apps(
@@ -47,28 +47,14 @@ def query_source_apps(
     stay populated so the frontend can recompute either view. Capped at
     ``limit`` rows.
     """
-    until_clause = "AND ts < :until" if until is not None else ""
-    provider_clause = "AND provider_id = :provider_id" if provider_id else ""
-    account_clause = "AND account_id = :account_id" if account_id else ""
-    sidecar_clause = "AND sidecar_id = :sidecar_id" if sidecar_id else ""
-
-    # Sort expression mirrors the displayed metric so bar order and bar length
-    # agree, and honours exclude-cache the same way the frontend does. These
-    # are aggregates (GROUP BY source_app) so they must be wrapped in SUM() — a
-    # bare column here would order by an arbitrary row's value, not the total.
-    if metric == "cost":
-        order_expr = (
-            "SUM(cost_usd - cost_cache_read - cost_cache_create)"
-            if exclude_cache
-            else "SUM(cost_usd)"
-        )
-    elif exclude_cache:
-        order_expr = "SUM(tokens_input + tokens_output + tokens_reasoning)"
-    else:
-        order_expr = (
-            "SUM(tokens_input + tokens_output + tokens_cache_read "
-            "+ tokens_cache_create + tokens_reasoning)"
-        )
+    filters = RankFilters(
+        since=since,
+        until=until,
+        provider_id=provider_id,
+        account_id=account_id,
+        sidecar_id=sidecar_id,
+    )
+    order_expr = metric_order_expr(metric, exclude_cache)
 
     sql = text(
         f"""
@@ -93,26 +79,14 @@ def query_source_apps(
         FROM usage_events
         WHERE kind = 'message'
           AND source_app IS NOT NULL
-          AND ts >= :since
-          {until_clause}
-          {provider_clause}
-          {account_clause}
-          {sidecar_clause}
+          {filters.and_sql()}
         GROUP BY source_app
         ORDER BY {order_expr} DESC
         LIMIT :limit
         """
     )
 
-    params: dict[str, Any] = {"since": sqlite_utc_timestamp(since), "limit": limit}
-    if until is not None:
-        params["until"] = sqlite_utc_timestamp(until)
-    if provider_id:
-        params["provider_id"] = provider_id
-    if account_id:
-        params["account_id"] = account_id
-    if sidecar_id:
-        params["sidecar_id"] = sidecar_id
+    params = filters.params(limit=limit)
 
     rows = session.exec(sql, params=params).all()  # type: ignore[call-overload]
 

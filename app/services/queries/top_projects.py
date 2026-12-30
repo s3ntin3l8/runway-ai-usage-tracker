@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlmodel import Session
 
-from app.services.queries.shared import RankedRows, sqlite_utc_timestamp
+from app.services.queries.shared import RankedRows, RankFilters, metric_order_expr
 
 
 def rank_top_projects(
@@ -39,25 +39,8 @@ def rank_top_projects(
     ``total`` is the number of ranked groups before the ``LIMIT`` truncated
     the result — how many projects the ranking had, not how many it shows.
     """
-    until_clause = "AND ts < :until" if until is not None else ""
-    provider_clause = "AND provider_id = :provider_id" if provider_id else ""
-    sidecar_clause = "AND sidecar_id = :sidecar_id" if sidecar_id else ""
-
-    if metric == "cost":
-        order_expr = (
-            "SUM(cost_usd - cost_cache_read - cost_cache_create)"
-            if exclude_cache
-            else "SUM(cost_usd)"
-        )
-    elif metric == "sessions":
-        order_expr = "COUNT(DISTINCT session_id)"
-    elif exclude_cache:
-        order_expr = "SUM(tokens_input + tokens_output + tokens_reasoning)"
-    else:
-        order_expr = (
-            "SUM(tokens_input + tokens_output + tokens_cache_read "
-            "+ tokens_cache_create + tokens_reasoning)"
-        )
+    filters = RankFilters(since=since, until=until, provider_id=provider_id, sidecar_id=sidecar_id)
+    order_expr = metric_order_expr(metric, exclude_cache)
 
     sql = text(
         f"""
@@ -111,23 +94,14 @@ def rank_top_projects(
         FROM usage_events
         WHERE kind = 'message'
           AND project IS NOT NULL
-          AND ts >= :since
-          {until_clause}
-          {provider_clause}
-          {sidecar_clause}
+          {filters.and_sql()}
         GROUP BY project
         ORDER BY {order_expr} DESC
         LIMIT :limit
         """
     )
 
-    params: dict[str, Any] = {"since": sqlite_utc_timestamp(since), "limit": limit}
-    if until is not None:
-        params["until"] = sqlite_utc_timestamp(until)
-    if provider_id:
-        params["provider_id"] = provider_id
-    if sidecar_id:
-        params["sidecar_id"] = sidecar_id
+    params = filters.params(limit=limit)
 
     rows = session.exec(sql, params=params).all()  # type: ignore[call-overload]
 
@@ -169,21 +143,8 @@ def query_projects(
     sidecar_id: str | None = None,
 ) -> list[str]:
     """Distinct non-NULL project labels (for the sessions filter dropdown)."""
-    clauses = ["project IS NOT NULL"]
-    params: dict[str, Any] = {}
-    if provider_id:
-        clauses.append("provider_id = :provider_id")
-        params["provider_id"] = provider_id
-    if sidecar_id:
-        clauses.append("sidecar_id = :sidecar_id")
-        params["sidecar_id"] = sidecar_id
-    if since is not None:
-        clauses.append("ts >= :since")
-        params["since"] = sqlite_utc_timestamp(since)
-    if until is not None:
-        clauses.append("ts < :until")
-        params["until"] = sqlite_utc_timestamp(until)
-    where = " AND ".join(clauses)
+    filters = RankFilters(since=since, until=until, provider_id=provider_id, sidecar_id=sidecar_id)
+    where = " AND ".join(["project IS NOT NULL", *filters.conditions()])
     sql = text(f"SELECT DISTINCT project FROM usage_events WHERE {where} ORDER BY project")
-    rows = session.exec(sql, params=params).all()  # type: ignore[call-overload]
+    rows = session.exec(sql, params=filters.params()).all()  # type: ignore[call-overload]
     return [r.project for r in rows if r.project]

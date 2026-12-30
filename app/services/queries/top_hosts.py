@@ -16,7 +16,7 @@ from sqlalchemy import text
 from sqlmodel import Session
 
 from app.models.utc_datetime import iso_utc
-from app.services.queries.shared import RankedRows, parse_ts, sqlite_utc_timestamp
+from app.services.queries.shared import RankedRows, RankFilters, metric_order_expr, parse_ts
 
 
 def rank_top_hosts(
@@ -49,23 +49,8 @@ def rank_top_hosts(
     ``total`` is the number of ranked groups before the ``LIMIT`` truncated
     the result — how many hosts the ranking had, not how many it shows.
     """
-    until_clause = "AND ts < :until" if until is not None else ""
-    provider_clause = "AND provider_id = :provider_id" if provider_id else ""
-    sidecar_clause = "AND sidecar_id = :sidecar_id" if sidecar_id else ""
-
-    if metric == "cost":
-        order_expr = (
-            "SUM(cost_usd - cost_cache_read - cost_cache_create)"
-            if exclude_cache
-            else "SUM(cost_usd)"
-        )
-    elif exclude_cache:
-        order_expr = "SUM(tokens_input + tokens_output + tokens_reasoning)"
-    else:
-        order_expr = (
-            "SUM(tokens_input + tokens_output + tokens_cache_read "
-            "+ tokens_cache_create + tokens_reasoning)"
-        )
+    filters = RankFilters(since=since, until=until, provider_id=provider_id, sidecar_id=sidecar_id)
+    order_expr = metric_order_expr(metric, exclude_cache)
 
     sql = text(
         f"""
@@ -105,23 +90,14 @@ def rank_top_hosts(
         WHERE kind = 'message'
           AND sidecar_id IS NOT NULL
           AND sidecar_id != ''
-          AND ts >= :since
-          {until_clause}
-          {provider_clause}
-          {sidecar_clause}
+          {filters.and_sql()}
         GROUP BY sidecar_id
         ORDER BY {order_expr} DESC, ts_end DESC, sidecar_id
         LIMIT :limit
         """
     )
 
-    params: dict[str, Any] = {"since": sqlite_utc_timestamp(since), "limit": limit}
-    if until is not None:
-        params["until"] = sqlite_utc_timestamp(until)
-    if provider_id:
-        params["provider_id"] = provider_id
-    if sidecar_id:
-        params["sidecar_id"] = sidecar_id
+    params = filters.params(limit=limit)
 
     rows = session.exec(sql, params=params).all()  # type: ignore[call-overload]
 
