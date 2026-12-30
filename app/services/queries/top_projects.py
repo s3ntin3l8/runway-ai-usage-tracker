@@ -40,7 +40,11 @@ def rank_top_projects(
     the result — how many projects the ranking had, not how many it shows.
     """
     filters = RankFilters(since=since, until=until, provider_id=provider_id, sidecar_id=sidecar_id)
-    order_expr = metric_order_expr(metric, exclude_cache)
+    order_expr = (
+        "COUNT(DISTINCT session_id)"
+        if metric == "sessions"
+        else metric_order_expr(metric, exclude_cache)
+    )
 
     sql = text(
         f"""

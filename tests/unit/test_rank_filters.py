@@ -22,7 +22,6 @@ def test_conditions_cover_every_filter_in_a_stable_order():
         "account_id = :account_id",
         "sidecar_id = :sidecar_id",
     ]
-    assert filters.where_sql() == " AND ".join(filters.conditions())
     assert filters.and_sql() == " ".join(f"AND {clause}" for clause in filters.conditions())
 
 
@@ -43,7 +42,6 @@ def test_alias_prefixes_every_column():
 def test_empty_filters_add_no_sql():
     filters = RankFilters()
     assert filters.conditions() == []
-    assert filters.where_sql() == ""
     assert filters.and_sql() == ""
     assert filters.params() == {}
 
@@ -85,5 +83,3 @@ def test_metric_order_expr_matches_the_displayed_metric():
     assert metric_order_expr("tokens", exclude_cache=True) == (
         "SUM(tokens_input + tokens_output + tokens_reasoning)"
     )
-    assert metric_order_expr("sessions") == "COUNT(DISTINCT session_id)"
-    assert metric_order_expr("sessions", exclude_cache=True) == "COUNT(DISTINCT session_id)"

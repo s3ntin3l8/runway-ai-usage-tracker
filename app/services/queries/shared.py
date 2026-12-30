@@ -1,5 +1,5 @@
-"""Shared helpers — parse_ts and parse_period_key are needed by
-more than one query module."""
+"""Shared query helpers: timestamp parsing, the ranking filter builder,
+metric sort expressions, and the period-key parser."""
 
 import logging
 from dataclasses import dataclass
@@ -48,8 +48,8 @@ def sqlite_utc_timestamp(value: datetime) -> str:
 class RankFilters:
     """WHERE predicates and bound params for a usage_events range/source filter.
 
-    Every ranking and history query filters on the same columns; build the
-    clauses and bound values once here so a new filter reaches all of them.
+    Ranking and history queries filter on the same columns; build the clauses
+    and bound values here so the shared filter set has one source of truth.
     ``alias`` carries the table alias with its dot (e.g. ``"e."``) for
     queries that alias ``usage_events``.
     """
@@ -76,10 +76,6 @@ class RankFilters:
             clauses.append(f"{self.alias}sidecar_id = :sidecar_id")
         return clauses
 
-    def where_sql(self) -> str:
-        """The predicates joined for an existing WHERE (no leading AND)."""
-        return " AND ".join(self.conditions())
-
     def and_sql(self) -> str:
         """The predicates as AND fragments for appending to an existing WHERE."""
         return " ".join(f"AND {clause}" for clause in self.conditions())
@@ -101,14 +97,12 @@ class RankFilters:
 
 
 def metric_order_expr(metric: str, exclude_cache: bool = False) -> str:
-    """SQL aggregate for a ranking's sort key (and its matching totals).
+    """SQL aggregate for a ranking's tokens/cost sort key (and matching totals).
 
     Mirrors the displayed metric so bar order and bar length agree, honours
     exclude-cache the same way the frontend does, and is wrapped in SUM() for
     GROUP BY queries (a bare column would order by an arbitrary row's value).
     """
-    if metric == "sessions":
-        return "COUNT(DISTINCT session_id)"
     if metric == "cost":
         return (
             "SUM(cost_usd - cost_cache_read - cost_cache_create)"
