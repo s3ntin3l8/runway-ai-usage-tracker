@@ -35,7 +35,13 @@ def test_determine_canonical_provider():
     assert determine_canonical_provider("hermes", "kimi-k2.8") == "kimi_coding"
     assert determine_canonical_provider("hermes", "grok-4.7") == "xai"
     assert determine_canonical_provider("hermes", "MiniMax-M3") == "minimax"
-    assert determine_canonical_provider("hermes", "deepseek-v4-flash") == "opencode"
+    assert determine_canonical_provider("hermes", "DeepSeek-Flash") == "minimax"
+    assert determine_canonical_provider("hermes", "deepseek-flash") == "hermes"
+    assert determine_canonical_provider("hermes", "deepseek-v4-flash") == "hermes"
+    assert (
+        determine_canonical_provider("hermes", "deepseek-v4-flash", assume_opencode=True)
+        == "opencode"
+    )
     assert (
         determine_canonical_provider("hermes", "nvidia/nemotron-3-ultra-550b-a55b:free")
         == "opencode-free"
@@ -81,14 +87,14 @@ def test_reclassify_pending_dry_run_and_apply(db_session: Session):
     db_session.commit()
 
     # 1. Dry run: counts 4, no DB mutation
-    count = reclassify_pending(db_session, dry_run=True)
+    count = reclassify_pending(db_session, dry_run=True, assume_opencode=True)
     assert count == 4
 
     rows = db_session.exec(select(PendingUsageEvent)).all()
     assert {r.provider_id for r in rows} == {"hermes-xai-oauth", "hermes-auto", "hermes"}
 
     # 2. Apply: mutates DB
-    count = reclassify_pending(db_session, dry_run=False)
+    count = reclassify_pending(db_session, dry_run=False, assume_opencode=True)
     assert count == 4
 
     rows = db_session.exec(select(PendingUsageEvent)).all()
@@ -137,3 +143,63 @@ def test_reclassify_usage_events(db_session: Session):
     count = reclassify_usage_events(db_session, dry_run=False)
     assert count == 1
     assert db_session.exec(select(UsageEvent)).first().provider_id == "xai"
+
+
+def _hermes_rows(model: str, event_id: str) -> tuple[PendingUsageEvent, UsageEvent]:
+    now = datetime.now(UTC)
+    pending = PendingUsageEvent(
+        provider_id="hermes",
+        event_id=event_id,
+        sidecar_id="sc-1",
+        ts=now,
+        payload_json=json.dumps({"provider_id": "hermes", "model_id": model}),
+    )
+    event = UsageEvent(
+        provider_id="hermes",
+        account_id="default",
+        sidecar_id="sc-1",
+        event_id=event_id,
+        ts=now,
+        kind="message",
+        model_id=model,
+        ingested_at=now,
+    )
+    return pending, event
+
+
+@pytest.mark.parametrize(
+    ("model", "assume_opencode", "expected"),
+    [
+        ("DeepSeek-Flash", False, "minimax"),
+        ("DeepSeek-Flash", True, "minimax"),
+        ("mystery-model", False, "hermes"),
+        ("mystery-model", True, "opencode"),
+    ],
+)
+def test_reclassify_unrecognised_and_deepseek_flash(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    model: str,
+    assume_opencode: bool,
+    expected: str,
+):
+    monkeypatch.setattr("scripts.backfill_rollups.backfill", lambda provider_id: None)
+    db_session.add_all(_hermes_rows(model, "ev-1"))
+    db_session.commit()
+    moved = 0 if expected == "hermes" else 1
+
+    with caplog.at_level("INFO", logger="reclassify_hermes"):
+        assert (
+            reclassify_pending(db_session, dry_run=False, assume_opencode=assume_opencode) == moved
+        )
+        assert (
+            reclassify_usage_events(db_session, dry_run=False, assume_opencode=assume_opencode)
+            == moved
+        )
+
+    pending = db_session.exec(select(PendingUsageEvent)).one()
+    assert pending.provider_id == expected
+    assert json.loads(pending.payload_json)["provider_id"] == expected
+    assert db_session.exec(select(UsageEvent)).one().provider_id == expected
+    assert (f"unrecognised model: '{model}'" in caplog.text) is (moved == 0)

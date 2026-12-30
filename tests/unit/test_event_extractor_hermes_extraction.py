@@ -109,6 +109,11 @@ def test_resolve_hermes_provider_and_canonical():
     assert pid == "minimax"
     assert canon == ("minimax", None)
 
+    # MiniMax China host
+    pid, canon = resolve_hermes_provider_and_canonical("", "https://api.minimaxi.com/v1", "")
+    assert pid == "minimax"
+    assert canon == ("minimax", None)
+
     # Substring attacker domain is rejected
     pid, _ = resolve_hermes_provider_and_canonical("", "https://evil-kimi.com/v1", "")
     assert pid == "hermes"
@@ -128,6 +133,39 @@ def test_resolve_hermes_provider_and_canonical():
     )
     assert pid == "opencode-free"
     assert canon == ("opencode-free", None)
+
+
+@pytest.mark.parametrize("billing_provider", ["", "custom"])
+def test_deepseek_flash_without_billing_provider_is_minimax(billing_provider):
+    assert resolve_hermes_provider_and_canonical(billing_provider, "", "DeepSeek-Flash") == (
+        "minimax",
+        ("minimax", None),
+    )
+
+
+@pytest.mark.parametrize(
+    ("billing_provider", "base_url", "session_billing_provider", "expected"),
+    [
+        ("deepseek", "", "", "deepseek"),
+        ("", "", "deepseek", "deepseek"),
+        ("", "https://openrouter.ai/api/v1", "", "openrouter"),
+        ("custom", "https://opencode.ai/zen/v1", "", "opencode"),
+    ],
+)
+def test_explicit_provider_or_base_url_wins_over_deepseek_flash(
+    billing_provider, base_url, session_billing_provider, expected
+):
+    pid, _ = resolve_hermes_provider_and_canonical(
+        billing_provider,
+        base_url,
+        "DeepSeek-Flash",
+        session_billing_provider=session_billing_provider,
+    )
+    assert pid == expected
+
+
+def test_lowercase_deepseek_flash_is_not_minimax():
+    assert resolve_hermes_provider_and_canonical("", "", "deepseek-flash") == ("hermes", None)
 
 
 # ---------------------------------------------------------------------------
@@ -317,6 +355,45 @@ def test_unhinted_canonical_provider_holds_back_as_default_even_with_custom_host
         assert mm_ev.account_source == "default"
     finally:
         db_path.unlink(missing_ok=True)
+
+
+@pytest.mark.parametrize(
+    ("canonical_hints", "account_id", "account_source"),
+    [
+        (None, "default", "default"),
+        ({"minimax": {"provider:minimax": "op@example.com"}}, "op@example.com", "tag"),
+    ],
+)
+def test_parse_hermes_deepseek_flash_row_is_minimax(
+    tmp_path, canonical_hints, account_id, account_source
+):
+    db_path = tmp_path / "state.db"
+    conn = make_hermes_db(str(db_path))
+    conn.execute("DELETE FROM session_model_usage")
+    conn.execute(
+        "INSERT INTO sessions (id, source, started_at) VALUES ('sess-ds', 'api_server', 1780004000)"
+    )
+    conn.execute(
+        "INSERT INTO session_model_usage (session_id, model, api_call_count, input_tokens, "
+        "output_tokens, first_seen, last_seen) "
+        "VALUES ('sess-ds', 'DeepSeek-Flash', 1, 100, 50, 1780004000, 1780004500)"
+    )
+    conn.commit()
+    conn.close()
+
+    (event,) = parse_hermes_events(
+        db_paths=[db_path],
+        account_id="bot-team",
+        since=datetime(2020, 1, 1, tzinfo=UTC),
+        state_file=tmp_path / "hermes_watermark.jsonl",
+        canonical_hints=canonical_hints,
+    )
+
+    assert event.provider_id == "minimax"
+    assert event.source_app == "hermes"
+    assert event.model_id == "DeepSeek-Flash"
+    assert event.account_id == account_id
+    assert event.account_source == account_source
 
 
 def test_native_provider_preserves_host_account_id_and_leaves_account_source_none(tmp_path):

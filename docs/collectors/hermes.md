@@ -144,7 +144,8 @@ in `pending_usage_events` rather than polluting a labeled account.
 
 `scripts/sidecar_pkg/hermes_providers.py` maps `billing_provider` (plus model and base-URL
 heuristics when it is missing or generic, such as kimi models and `:free` models) to a
-`provider_id`. Main entries:
+`provider_id`. As the last fallback the exact id `DeepSeek-Flash` (MiniMax's DeepSeek resale)
+maps to `minimax`. Main entries:
 
 | Hermes `billing_provider` | `provider_id` |
 |---|---|
@@ -164,7 +165,7 @@ heuristics when it is missing or generic, such as kimi models and `:free` models
 |---|---|
 | No events | Check that `state.db` exists under the discovery paths above and has sessions, and that the sidecar log shows Hermes collection. The watermark may already cover the sessions; delete `hermes_watermark.jsonl` to re-scan (the `.migrated` marker prevents the legacy baseline from being restored). |
 | Events in "Unassigned usage" | Expected for providers with no native identity (MiniMax, Kimi, Ollama, OpenRouter, DeepSeek). Assign once in Fleet; later events follow the tag. |
-| Old events under `hermes-*` ids | `scripts/reclassify_hermes_pending.py` retags pending and legacy rows to canonical providers (dry-run first). |
+| Old events under `hermes-*` ids | `scripts/reclassify_hermes_pending.py` retags pending and legacy rows to canonical providers (dry-run first). A `hermes` row with an unrecognised model stays put unless `--assume-opencode` is passed. |
 | Gemini events unpriced after redirect to Antigravity | Hermes sends raw Gemini model ids that do not match Antigravity price rows; cost falls back to Hermes' reported value. |
 
 ## Related files
