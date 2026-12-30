@@ -115,7 +115,8 @@ def sibling_succeeded_since(
     return False
 
 
-def _stored_token_types(source: CredentialSource) -> list[Any]:
+def stored_token_types(source: CredentialSource) -> list[Any]:
+    """Parse the stored ``token_types_json`` list, tolerating legacy/garbage values."""
     try:
         token_types = json.loads(source.token_types_json or "[]")
     except (TypeError, ValueError):
@@ -143,7 +144,7 @@ def failover_rank(
     else:
         expires = utc(source.credential_expires_at)
         exp = expires.timestamp() if expires is not None else None
-        holds_oauth = "oauth_token" in _stored_token_types(source)
+        holds_oauth = "oauth_token" in stored_token_types(source)
     expired = exp is not None and exp <= time.time()
     cookie_only = source.provider_id == "anthropic" and not holds_oauth
     return (expired, source.priority or 0, cookie_only, source.source_id)

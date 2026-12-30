@@ -7,7 +7,7 @@ from app.services.credentials.inventory import (
     build_inventory,
     credential_mapping,
     data_path_by_account,
-    iso,
+    iso_utc,
     load_token_types,
     machine_label,
     mark_redundant,
@@ -20,7 +20,7 @@ from app.services.credentials.inventory import (
 __all__ = [
     "STATUS_RANK",
     "TAG_MAPPING",
-    "iso",
+    "iso_utc",
     "load_token_types",
     "resolve_tag",
     "credential_mapping",

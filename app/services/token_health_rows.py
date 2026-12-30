@@ -4,7 +4,6 @@ Functions here receive data ``TokenHealthService.get_health`` has already
 loaded. They do not open a ``Session`` and do not read ``token_cache``.
 """
 
-import json
 import logging
 from datetime import UTC, datetime
 from typing import Any
@@ -20,6 +19,7 @@ from app.services.token_health_status import (
     is_failing,
     is_stale_source,
     redundancy_sibling,
+    stored_token_types,
 )
 from app.services.token_refresher import (
     REFRESH_ENDPOINTS,
@@ -247,10 +247,7 @@ def _append_durable_rows(
             exp = IdentityExtractor.exp_from_tokens(live_tokens)
             durable_rollable = has_refresh_credential(live_tokens)
         else:
-            try:
-                token_types = json.loads(durable_source.token_types_json or "[]")
-            except (TypeError, ValueError):
-                token_types = []
+            token_types = stored_token_types(durable_source)
             if isinstance(durable_source.credential_expires_at, datetime):
                 exp = durable_source.credential_expires_at.timestamp()
         row = _row(

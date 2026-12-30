@@ -1181,8 +1181,15 @@ class TestServerCredentialScan:
                 )
             return CredentialMap({})
 
-        with patch(
-            "app.services.token_health.CredentialProvider.get_credentials", side_effect=fake
+        with (
+            patch(
+                "app.services.credentials.server_scan.CredentialProvider.get_credentials",
+                side_effect=fake,
+            ),
+            patch(
+                "app.services.credentials.server_scan.CredentialProvider.server_credential_origins",
+                return_value=[],
+            ),
         ):
             found = _scan_server_credentials()
         assert found["github"] == {"oauth_token": _FILE_TOKEN, "api_key": _FILE_VALUE}
