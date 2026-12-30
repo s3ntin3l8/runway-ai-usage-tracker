@@ -21,7 +21,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from scripts.sidecar_pkg.entry_credentials import (
     entry_candidates,
@@ -35,7 +35,9 @@ from scripts.sidecar_pkg.grok_login import (
 )
 from scripts.sidecar_pkg.offline_queue import _FacadeAttr, _sidecar_attr
 from scripts.sidecar_pkg.opencode_credentials import load_auth_view
-from scripts.sidecar_pkg.provider_hooks import ProviderHooks
+
+if TYPE_CHECKING:
+    from scripts.sidecar_pkg.provider_hooks import ProviderHooks
 
 __all__ = [
     "RULE_HANDLERS",
