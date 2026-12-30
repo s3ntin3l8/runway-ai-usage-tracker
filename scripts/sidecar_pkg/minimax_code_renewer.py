@@ -24,8 +24,8 @@ stay equal -- the CLI answers ``status: "error"`` when they do not:
     ``com.minimax.mcode.oauth.<buildEnv>.<region>``.
 
 ``auth-state.json``
-    ``{"schemaVersion": 2, "status": "authenticated", "storeKind": "file", ...,
-    "generation": <same number>, "expiresAtMs": <epoch ms>}``. ``storeKind`` may be
+    ``{"schemaVersion": 2, "status": "authenticated", "storeKind": "file", ...,``
+    ``"generation": <same number>, "expiresAtMs": <epoch ms>}``. ``storeKind`` may be
     ``"os-keyring"`` instead of ``"file"``, but only in a legacy ``schemaVersion`` 1 state. Current
     MiniMax Code (CLI 0.7.6, desktop 3.1.6) has only the file store and rewrites such a state
     to an anonymous file-store state when it starts, which signs that login out. Such a login
@@ -41,19 +41,18 @@ again (the app reads the live/expired state from the credential's expiry, not fr
 
 A write that could not be saved is queued and retried as a *save* -- never as a new exchange, so
 a refresh token is never spent twice. The queue keeps the renewer ``due``, which is what lets the
-keep-alive thread give the repair a tick.
+keep-alive thread give the repair a tick. The renewal loop is the shared ``LoginRenewer`` in
+``renewal_engine.py``.
 
 ``MiniMaxCodeRenewer`` plugs into ``KeepAliveThread`` (``--keep-alive`` / ``"keep_alive": true``).
 It never logs token material.
 """
 
-import contextlib
 import json
 import logging
 import os
 import threading
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
@@ -61,7 +60,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from scripts.sidecar_pkg.oauth_renewal import RefreshRejectedError, atomic_replace_json
+from scripts.sidecar_pkg.oauth_renewal import (
+    RefreshRejectedError,
+    atomic_replace_json,
+    send_token_request,
+)
+from scripts.sidecar_pkg.oauth_renewal import recently_written as _recently_written
+from scripts.sidecar_pkg.renewal_engine import LoginRenewer
 
 __all__ = ["MiniMaxCodeRenewer", "RefreshRejectedError"]
 
@@ -203,11 +208,7 @@ def login_due(login: Login, *, now: float | None = None, lead: int = LEAD_SECOND
 
 
 def recently_written(path: Path, *, now: float | None = None) -> bool:
-    try:
-        age = (time.time() if now is None else now) - path.stat().st_mtime
-    except OSError:
-        return False
-    return age < RECENT_WRITE_SECONDS
+    return _recently_written(path, window=RECENT_WRITE_SECONDS, now=now)
 
 
 def _pending_refresh_present(login: Login) -> bool:
@@ -220,15 +221,6 @@ def _app_is_refreshing(state: dict[str, Any], login: Login) -> bool:
     if state.get("refresh"):
         return True
     return _pending_refresh_present(login)
-
-
-def _response_error_code(raw: bytes) -> str:
-    """The OAuth error code of a rejected response; an unreadable body just leaves it blank."""
-    code = ""
-    with contextlib.suppress(ValueError, AttributeError, OSError):
-        err = json.loads(raw).get("error")
-        code = str(err.get("code") if isinstance(err, dict) else err or "")[:60]
-    return code
 
 
 def request_refresh(login: Login) -> dict[str, Any]:
@@ -256,18 +248,7 @@ def request_refresh(login: Login) -> dict[str, Any]:
         },
         method="POST",
     )
-    try:
-        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_SECONDS) as resp:  # noqa: S310
-            data = json.loads(resp.read())
-    except urllib.error.HTTPError as exc:
-        code = _response_error_code(exc.read())
-        if exc.code in (400, 401, 403):
-            raise RefreshRejectedError(f"HTTP {exc.code} {code}".strip()) from None
-        raise OSError(f"HTTP {exc.code}") from None
-    except ValueError as exc:
-        raise OSError("unreadable token response") from exc
-    if not isinstance(data, dict) or not data.get("access_token"):
-        raise OSError("token response had no access_token")
+    data = send_token_request(req, timeout=REQUEST_TIMEOUT_SECONDS, error_field="code")
     token_type = data.get("token_type")
     if not isinstance(token_type, str) or token_type.lower() != "bearer":
         raise OSError("token response had no Bearer token type")
@@ -364,20 +345,20 @@ def write_back(login: Login, response: dict[str, Any]) -> str:
 _RENEW_LOCK = threading.Lock()
 
 
-class MiniMaxCodeRenewer:
+class MiniMaxCodeRenewer(LoginRenewer):
     """Renews the MiniMax Code login in every ``auth.json`` the sidecar discovers."""
 
     name = "minimax"
+    label = "MiniMax Code"
+    login_hint = "`mcode login`"
+    # The credential and the state file are written separately: a save can land the credential
+    # and fail on the state, leaving the login no longer due. Queued saves are therefore retried
+    # over every known login, before the due-login loop, and keep the renewer due.
+    pending_mode = "separate"
+    pending_makes_due = True
 
     def __init__(self, targets: Callable[[], list[Path]]) -> None:
-        # A callable, evaluated on every tick: login dirs change on config reload.
-        self._targets = targets
-        self._rejected: dict[
-            tuple[str, str], str
-        ] = {}  # login -> refresh token the endpoint refused
-        # login -> (the refresh token we spent, the response we could not save yet): retry the
-        # *save* next tick instead of exchanging again.
-        self._unsaved: dict[tuple[str, str], tuple[str, dict[str, Any]]] = {}
+        super().__init__(targets, logger=logger, lock=_RENEW_LOCK)
         # The logins skipped for their store kind, so the note is logged once per login.
         self._skipped_noted: set[str] = set()
 
@@ -406,141 +387,68 @@ class MiniMaxCodeRenewer:
                 found.append((login, state))
         return found
 
+    def _read_logins(self, path: Path) -> list[Login]:
+        return read_logins(path)
+
+    def _known_logins(self) -> list[Login]:
+        return [login for login, _state in self._discovered()]
+
+    def _login_key(self, login: Login) -> tuple[str, str]:
+        return _key(login)
+
+    def _login_due(self, login: Login) -> bool:
+        return login_due(login)
+
+    def _was_recently_written(self, login: Login) -> bool:
+        return recently_written(login.path)
+
+    def _request_refresh(self, login: Login) -> dict[str, Any]:
+        return request_refresh(login)
+
+    def _write_back(self, login: Login, response: dict[str, Any]) -> str:
+        return write_back(login, response)
+
+    def _pending_is_stale(self, login: Login, spent: str, response: dict[str, Any]) -> bool:
+        # Our own earlier write may have landed the credential (new refresh and access token)
+        # while only the state file stayed behind: that answer is still valid.
+        return login.refresh != spent and login.access != str(response["access_token"])
+
+    def _note_skipped(self, login: Login, state: dict[str, Any]) -> None:
+        real = os.path.realpath(login.path)
+        if real in self._skipped_noted:
+            return
+        self._skipped_noted.add(real)
+        if state.get("storeKind") == "os-keyring" and state.get("schemaVersion") == 1:
+            logger.info(
+                "MiniMax Code keep-alive: the login in %s is a legacy os-keyring "
+                "login, which MiniMax Code signs out when it next starts; sign in "
+                "again and the keep-alive takes over the file-store login",
+                login.path,
+            )
+        else:
+            logger.info(
+                "MiniMax Code keep-alive: the login in %s has store kind %r, which "
+                "the keep-alive does not renew",
+                login.path,
+                state.get("storeKind"),
+            )
+
+    def _renewable(self, login: Login, state: dict[str, Any]) -> bool:
+        """Whether the app's state allows this renewer to touch the login at all."""
+        if state.get("storeKind") != "file":
+            self._note_skipped(login, state)
+            return False
+        if state.get("status") not in RENEWABLE_STATES:
+            return False
+        # The state's generation names the active credential.
+        if login.generation != state.get("generation"):
+            return False
+        # The app is mid-refresh: it owns the login until it commits.
+        return not _app_is_refreshing(state, login)
+
     def _due_logins(self) -> list[Login]:
         logins: list[Login] = []
         for login, state in self._discovered():
-            if state.get("storeKind") != "file":
-                if os.path.realpath(login.path) not in self._skipped_noted:
-                    self._skipped_noted.add(os.path.realpath(login.path))
-                    if state.get("storeKind") == "os-keyring" and state.get("schemaVersion") == 1:
-                        logger.info(
-                            "MiniMax Code keep-alive: the login in %s is a legacy os-keyring "
-                            "login, which MiniMax Code signs out when it next starts; sign in "
-                            "again and the keep-alive takes over the file-store login",
-                            login.path,
-                        )
-                    else:
-                        logger.info(
-                            "MiniMax Code keep-alive: the login in %s has store kind %r, which "
-                            "the keep-alive does not renew",
-                            login.path,
-                            state.get("storeKind"),
-                        )
-                continue
-            if state.get("status") not in RENEWABLE_STATES:
-                continue
-            # The state's generation names the active credential.
-            if login.generation != state.get("generation"):
-                continue
-            # The app is mid-refresh: it owns the login until it commits.
-            if _app_is_refreshing(state, login):
-                continue
-            # A re-login (new refresh token) lifts the block; the same dead one stays blocked.
-            if self._rejected.get(_key(login)) == login.refresh:
-                continue
-            if login_due(login) and not recently_written(login.path):
+            if self._renewable(login, state) and self._is_due_login(login):
                 logins.append(login)
         return logins
-
-    def due(self) -> bool:
-        """Whether this renewer has work to do: a due login, or a save that is still queued.
-
-        The queued save counts: the keep-alive thread only calls :meth:`renew` when this is
-        true, so a write that could not be saved would otherwise wait for the next renewal
-        window (hours) instead of the next tick.
-        """
-        return bool(self._due_logins()) or bool(self._unsaved)
-
-    def renew(self) -> bool:
-        """Renew every due login; True unless one failed. Nothing due is not a failure."""
-        with _RENEW_LOCK:
-            saved = self._finish_unsaved()
-            renewed = self._renew_due_logins()
-            return renewed and saved
-
-    def _finish_unsaved(self) -> bool:
-        """Complete a write that could not be saved before.
-
-        The refresh was already spent, so only the *save* is retried -- never a new exchange. The
-        login is no longer due (its credential was written), so this runs over every login the
-        sidecar knows, not over the due ones.
-        """
-        ok = True
-        discovered = {_key(login): (login, state) for login, state in self._discovered()}
-        for key, (spent, response) in list(self._unsaved.items()):
-            found = discovered.get(key)
-            if found is None:
-                self._unsaved.pop(key, None)
-                continue
-            login, _state = found
-            if login.refresh != spent and login.access != str(response["access_token"]):
-                # The app moved on: our result is stale.
-                self._unsaved.pop(key, None)
-                continue
-            outcome = write_back(login, response)
-            if outcome == "failed":
-                ok = False
-                continue
-            self._unsaved.pop(key, None)
-            if outcome == "written":
-                logger.info(
-                    "MiniMax Code keep-alive: saved the renewed login to %s (retry)", login.path
-                )
-        return ok
-
-    def _renew_due_logins(self) -> bool:
-        ok = True
-        for login in self._due_logins():
-            if _key(login) in self._unsaved:
-                # A response is queued for this login: its save is retried by _finish_unsaved,
-                # and another exchange would spend a second refresh token.
-                continue
-            try:
-                response = request_refresh(login)
-            except RefreshRejectedError as exc:
-                # A rejection usually means the app refreshed first. Only an unchanged file means
-                # the login is really dead.
-                if self._refreshed_elsewhere(login):
-                    logger.info(
-                        "MiniMax Code keep-alive: %s was renewed by MiniMax Code first", login.path
-                    )
-                    continue
-                self._rejected[_key(login)] = login.refresh
-                logger.warning(
-                    "MiniMax Code keep-alive: refresh rejected for %s (%s) — log in again with "
-                    "`mcode login`",
-                    login.path,
-                    exc,
-                )
-                ok = False
-                continue
-            except OSError as exc:
-                logger.warning(
-                    "MiniMax Code keep-alive: refresh failed for %s: %s", login.path, exc
-                )
-                ok = False
-                continue
-            outcome = write_back(login, response)
-            if outcome == "written":
-                logger.info("MiniMax Code keep-alive renewed the login in %s", login.path)
-            elif outcome == "superseded":
-                logger.info(
-                    "MiniMax Code keep-alive: %s changed while renewing; left as is", login.path
-                )
-            else:
-                # The refresh succeeded but could not be saved: keep the response and retry.
-                self._unsaved[_key(login)] = (login.refresh, response)
-                logger.warning(
-                    "MiniMax Code keep-alive: could not write the renewed login to %s; "
-                    "will retry saving it",
-                    login.path,
-                )
-                ok = False
-        return ok
-
-    def _refreshed_elsewhere(self, login: Login) -> bool:
-        """Whether the login now carries a different refresh token (the app renewed it first)."""
-        for current in read_logins(login.path):
-            if current.record_key == login.record_key and current.refresh != login.refresh:
-                return True
-        return False

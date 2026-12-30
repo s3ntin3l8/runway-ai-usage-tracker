@@ -24,7 +24,6 @@ import os
 import re
 import threading
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Iterator
@@ -35,7 +34,11 @@ from typing import Any
 
 from scripts.sidecar_pkg.expiry import expiry_seconds
 from scripts.sidecar_pkg.grok_lock import HeldLock, grok_auth_lock
-from scripts.sidecar_pkg.oauth_renewal import RefreshRejectedError, atomic_replace_json
+from scripts.sidecar_pkg.oauth_renewal import (
+    RefreshRejectedError,
+    atomic_replace_json,
+    send_token_request,
+)
 from scripts.sidecar_pkg.opencode_credentials import (
     read_oauth_row,
     read_row_value,
@@ -219,23 +222,7 @@ def request_refresh(refresh_token: str) -> dict[str, Any]:
         },
         method="POST",
     )
-    try:
-        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_SECONDS) as resp:  # noqa: S310
-            data = json.loads(resp.read())
-    except urllib.error.HTTPError as exc:
-        code = ""
-        with contextlib.suppress(ValueError, AttributeError, OSError):
-            # The OAuth error code is the diagnosis; an unreadable body just leaves it blank.
-            code = str(json.loads(exc.read()).get("error") or "")[:60]
-        # 408/429 are transient (retry later), not a dead refresh token.
-        if exc.code in (400, 401, 403):
-            raise RefreshRejectedError(f"HTTP {exc.code} {code}".strip()) from None
-        raise OSError(f"HTTP {exc.code}") from None
-    except ValueError as exc:
-        raise OSError("unreadable token response") from exc
-    if not isinstance(data, dict) or not data.get("access_token"):
-        raise OSError("token response had no access_token")
-    return data
+    return send_token_request(req, timeout=REQUEST_TIMEOUT_SECONDS, error_field=None)
 
 
 def _new_expiry(token_response: dict[str, Any]) -> float | None:

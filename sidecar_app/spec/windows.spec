@@ -154,6 +154,7 @@ a = Analysis(
         "scripts.sidecar_pkg.codex_renewer",
         "scripts.sidecar_pkg.minimax_code_renewer",
         "scripts.sidecar_pkg.oauth_renewal",
+        "scripts.sidecar_pkg.renewal_engine",
         "scripts.sidecar_pkg.grok_lock",
         "scripts.sidecar_pkg.renewal_recovery",
         "scripts.sidecar_pkg.win_acl",
