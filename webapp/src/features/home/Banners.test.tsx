@@ -523,6 +523,32 @@ describe('Banners remembered dismissals', () => {
     <Banners credentials={inventoryWith([attention(options)])} anomalies={[]} />
   );
 
+  it('re-shows a dismissed data-health banner when finding counts or check IDs change', async () => {
+    const user = userEvent.setup();
+    const banner = (check: DataHealthCheckReport) => (
+      <Banners
+        credentials={undefined}
+        anomalies={[]}
+        dataHealth={{ scanning: false, checks: [check] }}
+      />
+    );
+    const oneFinding = dataHealthCheck({ total_count: 1 });
+    const twoFindings = { ...oneFinding, total_count: 2 };
+    const bannerText = /data health found an issue/i;
+    const view = renderWithProviders(banner(oneFinding));
+
+    await user.click(screen.getByRole('button', { name: /dismiss/i }));
+    view.rerender(banner({ ...oneFinding }));
+    expect(screen.queryByText(bannerText)).not.toBeInTheDocument();
+
+    view.rerender(banner(twoFindings));
+    expect(screen.getByText(bannerText)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /dismiss/i }));
+    view.rerender(banner({ ...twoFindings, check_id: 'another_check' }));
+    expect(screen.getByText(bannerText)).toBeInTheDocument();
+  });
+
   it.each(['stale', 'unknown'])('keeps the dismissal through %s until recovery', async (status) => {
     const user = userEvent.setup();
     const expired = credentialBanner({ status: 'expired' });

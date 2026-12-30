@@ -82,7 +82,8 @@ export function Banners({ credentials, anomalies, fleet, dataHealth }: BannersPr
       spikes.map((a) => `${a.provider_id}/${a.account_id}/${a.model_id}`),
     )}`,
     alertChannel: 'no-channel',
-    dataHealth: fingerprintOf(dataHealthErrors.map((c) => c.check_id)),
+    // A check can gain or lose findings while it still reports an error.
+    dataHealth: fingerprintOf(dataHealthErrors.map((c) => `${c.check_id}:${c.total_count}`)),
   };
 
   // One map drives both rendering and clearing so the two cannot drift apart. `loaded` guards
