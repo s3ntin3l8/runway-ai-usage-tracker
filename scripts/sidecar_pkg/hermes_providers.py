@@ -127,10 +127,16 @@ def resolve_hermes_provider_and_canonical(
             base_url, "api.kimi.com", "kimi.com", "api.moonshot.cn", "moonshot.cn"
         ):
             bp = "kimi-coding"
-        elif _url_host_matches(base_url, "api.minimax.io", "minimax.io"):
+        elif _url_host_matches(
+            base_url, "api.minimax.io", "minimax.io", "api.minimaxi.com", "minimaxi.com"
+        ):
             bp = "minimax-oauth"
         elif _url_host_matches(base_url, "openrouter.ai"):
             bp = "openrouter"
+        elif m == "DeepSeek-Flash":
+            # MiniMax's id for its DeepSeek resale. Case-sensitive: lowercase
+            # "deepseek-flash" is DeepSeek's own API name.
+            bp = "minimax-oauth"
 
     # 2. OpenCode tier splitting: free models vs paid/subscription
     is_opencode = (

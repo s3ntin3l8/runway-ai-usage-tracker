@@ -8,8 +8,11 @@ unrecognized provider IDs:
   - 'hermes-xai-oauth' -> should be 'xai'
   - 'hermes-auto' -> 'opencode-free' (for free models) or 'opencode' (for subscription models)
   - 'hermes' -> 'kimi_coding' (for kimi-for-coding / kimi-* models),
-                'opencode-free' (for free models),
-                or 'opencode' (for subscription models)
+                'xai' (for grok-* models),
+                'minimax' (for MiniMax* models and the exact id 'DeepSeek-Flash'),
+                or 'opencode-free' (for free models).
+                Any other model is left unchanged and its model id logged, unless
+                --assume-opencode is passed, which files it under 'opencode'.
 
 This script scans pending_usage_events (and any usage_events) tagged with
 these legacy IDs, determines the canonical provider from the event model and task,
@@ -27,6 +30,9 @@ Usage:
 
   # Apply changes:
   RUNWAY_CONFIG_DIR=~/.config/runway python scripts/reclassify_hermes_pending.py --apply
+
+  # Preview moving unrecognised 'hermes' models to 'opencode' (add --apply to write):
+  RUNWAY_CONFIG_DIR=~/.config/runway python scripts/reclassify_hermes_pending.py --assume-opencode
 """
 
 from __future__ import annotations
@@ -54,7 +60,9 @@ logger = logging.getLogger("reclassify_hermes")
 LEGACY_PROVIDERS = ("hermes", "hermes-auto", "hermes-xai-oauth")
 
 
-def determine_canonical_provider(legacy_provider: str, model: str) -> str:
+def determine_canonical_provider(
+    legacy_provider: str, model: str, *, assume_opencode: bool = False
+) -> str:
     """Return the canonical provider_id for a legacy Hermes provider and model."""
     m = (model or "").strip()
     m_lower = m.lower()
@@ -68,15 +76,17 @@ def determine_canonical_provider(legacy_provider: str, model: str) -> str:
             return "kimi_coding"
         if m_lower.startswith("grok-"):
             return "xai"
-        if m_lower.startswith("minimax") or m_lower.startswith("minimax-"):
+        if m_lower.startswith("minimax") or m == "DeepSeek-Flash":
             return "minimax"
         if _is_free_model(m):
             return "opencode-free"
-        return "opencode"
+        if assume_opencode:
+            return "opencode"
+        logger.info("Leaving 'hermes' event unchanged, unrecognised model: %r", m)
     return legacy_provider
 
 
-def reclassify_pending(session: Session, dry_run: bool) -> int:
+def reclassify_pending(session: Session, dry_run: bool, *, assume_opencode: bool = False) -> int:
     """Reclassify pending_usage_events under legacy Hermes provider IDs."""
     rows = session.exec(
         select(PendingUsageEvent).where(col(PendingUsageEvent.provider_id).in_(LEGACY_PROVIDERS))
@@ -94,7 +104,9 @@ def reclassify_pending(session: Session, dry_run: bool) -> int:
         except Exception:
             payload = {}
         model = payload.get("model_id") or ""
-        target_provider = determine_canonical_provider(row.provider_id, model)
+        target_provider = determine_canonical_provider(
+            row.provider_id, model, assume_opencode=assume_opencode
+        )
         if target_provider == row.provider_id:
             continue
 
@@ -139,7 +151,9 @@ def reclassify_pending(session: Session, dry_run: bool) -> int:
     return reclassified
 
 
-def reclassify_usage_events(session: Session, dry_run: bool) -> int:
+def reclassify_usage_events(
+    session: Session, dry_run: bool, *, assume_opencode: bool = False
+) -> int:
     """Reclassify usage_events rows under legacy Hermes provider IDs."""
     rows = session.exec(
         select(UsageEvent).where(col(UsageEvent.provider_id).in_(LEGACY_PROVIDERS))
@@ -152,7 +166,9 @@ def reclassify_usage_events(session: Session, dry_run: bool) -> int:
     skipped_by_target: dict[str, int] = {}
     affected_providers: set[str] = set()
     for row in rows:
-        target_provider = determine_canonical_provider(row.provider_id, row.model_id or "")
+        target_provider = determine_canonical_provider(
+            row.provider_id, row.model_id or "", assume_opencode=assume_opencode
+        )
         if target_provider == row.provider_id:
             continue
         # Matches unique index uq_usage_events_provider_event on (provider_id, event_id).
@@ -210,6 +226,11 @@ def main() -> None:
         action="store_true",
         help="Apply reclassification to the database (default is dry-run)",
     )
+    parser.add_argument(
+        "--assume-opencode",
+        action="store_true",
+        help="File 'hermes' events with an unrecognised model under 'opencode'",
+    )
     add_snapshot_args(parser)
     args = parser.parse_args()
 
@@ -226,8 +247,12 @@ def main() -> None:
         logger.info("--- APPLYING CHANGES ---")
 
     with Session(engine) as session:
-        pending_count = reclassify_pending(session, dry_run=dry_run)
-        events_count = reclassify_usage_events(session, dry_run=dry_run)
+        pending_count = reclassify_pending(
+            session, dry_run=dry_run, assume_opencode=args.assume_opencode
+        )
+        events_count = reclassify_usage_events(
+            session, dry_run=dry_run, assume_opencode=args.assume_opencode
+        )
 
     if snap is not None:
         prune_snapshots(
