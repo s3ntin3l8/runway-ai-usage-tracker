@@ -61,8 +61,9 @@ export function TopHostsCard({ range }: { range: DateRangeValue }) {
   const top = useTopHosts(metric, range, excludeCache);
   const sidecars = useSidecars();
   const hostNames = buildSidecarNameMap(sidecars.data?.sidecars ?? []);
-  const rowsFor = (hosts: TopHostEntry[]) =>
-    hosts.map((h) => hostRow(h, metric, excludeCache, t.series, hostNames));
+  const rows = (top.data?.hosts ?? []).map((h) =>
+    hostRow(h, metric, excludeCache, t.series, hostNames),
+  );
 
   return (
     <RankingCard
@@ -74,12 +75,12 @@ export function TopHostsCard({ range }: { range: DateRangeValue }) {
         label: 'Top hosts metric',
         options: TOKENS_COST_OPTIONS,
       }}
-      isEmpty={(data) => !hasRankData(rowsFor(data.hosts))}
+      isEmpty={() => !hasRankData(rows)}
       emptyText="No host-attributed usage in this range."
     >
-      {(data) => (
+      {() => (
         <RankBar
-          rows={rowsFor(data.hosts)}
+          rows={rows}
           format={RANK_FORMAT[metric]}
           axisFormat={RANK_AXIS_FORMAT[metric]}
         />

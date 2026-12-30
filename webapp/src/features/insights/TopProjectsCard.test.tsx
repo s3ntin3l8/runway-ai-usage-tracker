@@ -105,6 +105,12 @@ describe('TopProjectsCard', () => {
     ).toBeInTheDocument();
   });
 
+  it('lets the metric switch wrap under a long title on narrow screens', async () => {
+    renderWithProviders(<TopProjectsCard range={{ days: 7 }} />);
+    const title = await screen.findByRole('heading', { name: /Top 1 project/ });
+    expect(title.closest('div')).toHaveClass('flex-wrap');
+  });
+
   it('default metric is tokens', async () => {
     renderWithProviders(<TopProjectsCard range={{ days: 7 }} />);
     await waitFor(() => expect(screen.getByTestId('echart')).toBeInTheDocument());

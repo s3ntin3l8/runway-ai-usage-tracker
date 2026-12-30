@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { CircleAlert } from 'lucide-react';
 import { Button } from './Button';
 import { EmptyState } from './EmptyState';
+import { errorMessage } from '@/lib/errorMessage';
 import { loadFailed, type LoadableQuery } from './queryState';
 
 /** One error for the queries behind a panel; Retry refetches the failed ones. */
@@ -14,10 +15,12 @@ export function LoadError({
   queries,
   title = 'Could not load this data',
   headingLevel = 'h2',
+  errorFallback,
 }: {
   queries: LoadableQuery[];
   title?: string;
   headingLevel?: 'h2' | 'h3' | 'h4';
+  errorFallback?: string;
 }) {
   const failed = queries.filter(loadFailed);
   return (
@@ -25,7 +28,7 @@ export function LoadError({
       headingLevel={headingLevel}
       icon={CircleAlert}
       title={title}
-      description={failed[0]?.error?.message}
+      description={errorMessage(failed[0]?.error, errorFallback ?? title)}
       action={
         <Button size="sm" onClick={() => failed.forEach((q) => void q.refetch())}>
           Retry
@@ -41,6 +44,7 @@ export function QueryBoundary<T>({
   isEmpty,
   empty,
   headingLevel,
+  errorFallback,
   children,
 }: {
   query: LoadableQuery<T>;
@@ -48,9 +52,11 @@ export function QueryBoundary<T>({
   isEmpty?: (data: T) => boolean;
   empty?: ReactNode;
   headingLevel?: 'h2' | 'h3' | 'h4';
+  errorFallback?: string;
   children: (data: T) => ReactNode;
 }) {
   if (query.data !== undefined) return isEmpty?.(query.data) ? empty : children(query.data);
-  if (query.isError) return <LoadError queries={[query]} headingLevel={headingLevel} />;
+  if (query.isError)
+    return <LoadError queries={[query]} headingLevel={headingLevel} errorFallback={errorFallback} />;
   return loading;
 }

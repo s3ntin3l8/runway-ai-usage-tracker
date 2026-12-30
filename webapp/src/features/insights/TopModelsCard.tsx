@@ -14,6 +14,7 @@ export function TopModelsCard({ range }: { range: DateRangeValue }) {
   const { excludeCache } = useExcludeCache();
   const [metric, setMetric] = useState<TopMetric>('tokens');
   const top = useTopModels(metric, range, excludeCache);
+  const models = top.data?.models ?? [];
 
   return (
     <RankingCard
@@ -25,11 +26,11 @@ export function TopModelsCard({ range }: { range: DateRangeValue }) {
         label: 'Top models metric',
         options: TOKENS_COST_OPTIONS,
       }}
-      isEmpty={(data) => data.models.length === 0}
+      isEmpty={() => models.length === 0}
       emptyText="No model usage in this range."
     >
-      {(data) => (
-        <TopModelsBar models={data.models} metric={metric} excludeCache={excludeCache} />
+      {() => (
+        <TopModelsBar models={models} metric={metric} excludeCache={excludeCache} />
       )}
     </RankingCard>
   );

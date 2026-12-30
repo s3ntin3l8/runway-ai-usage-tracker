@@ -16,18 +16,19 @@ function toolRow(t: TopToolEntry): RankRow {
 
 export function TopToolsCard({ range }: { range: DateRangeValue }) {
   const top = useTopTools(range);
+  const rows = (top.data?.tools ?? []).map(toolRow);
 
   return (
     <RankingCard
       title={`${rankTitle(top.data?.total, top.data?.limit ?? INSIGHTS_TOP_N, 'tools')} · ${formatRangeLabel(range)}`}
       query={top}
       headerAction={<span className="text-[11px] text-fg-subtle">Claude tool use</span>}
-      isEmpty={(data) => !data.tools.some((t) => t.calls > 0)}
+      isEmpty={() => !rows.some((r) => r.value > 0)}
       emptyText="No tool usage in this range."
     >
-      {(data) => (
+      {() => (
         <RankBar
-          rows={data.tools.map(toolRow)}
+          rows={rows}
           format={(v) => formatCount(v)}
           axisFormat={formatAxisNumber}
         />

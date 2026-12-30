@@ -73,8 +73,9 @@ export function TopSessionsCard({ range }: { range: DateRangeValue }) {
   const top = useTopSessions(metric, range, excludeCache);
   const sidecars = useSidecars();
   const hostNames = buildSidecarNameMap(sidecars.data?.sidecars ?? []);
-  const rowsFor = (sessions: TopSessionEntry[]) =>
-    sessions.map((s) => sessionRow(s, metric, excludeCache, t.series, hostNames));
+  const rows = (top.data?.sessions ?? []).map((s) =>
+    sessionRow(s, metric, excludeCache, t.series, hostNames),
+  );
 
   return (
     <RankingCard
@@ -86,12 +87,12 @@ export function TopSessionsCard({ range }: { range: DateRangeValue }) {
         label: 'Top sessions metric',
         options: TOKENS_COST_OPTIONS,
       }}
-      isEmpty={(data) => !hasRankData(rowsFor(data.sessions))}
+      isEmpty={() => !hasRankData(rows)}
       emptyText="No session-attributed usage in this range."
     >
-      {(data) => (
+      {() => (
         <RankBar
-          rows={rowsFor(data.sessions)}
+          rows={rows}
           format={RANK_FORMAT[metric]}
           axisFormat={RANK_AXIS_FORMAT[metric]}
         />

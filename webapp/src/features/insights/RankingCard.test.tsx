@@ -92,6 +92,20 @@ describe('RankingCard', () => {
     expect(screen.queryByText('rows')).not.toBeInTheDocument();
   });
 
+  it('applies headerClassName to the card header', () => {
+    render(
+      <RankingCard
+        title="Top projects"
+        query={query({ data: { items: ['x'] } })}
+        headerClassName="flex-wrap"
+        emptyText="Empty"
+      >
+        {(data) => <div>{data.items.join(', ')}</div>}
+      </RankingCard>,
+    );
+    expect(screen.getByText('Top projects').closest('div')).toHaveClass('flex-wrap');
+  });
+
   it('renders the header aside when there is no metric control', () => {
     render(
       <RankingCard

@@ -79,8 +79,9 @@ export function TopProjectsCard({
   const [metric, setMetric] = useState<ProjectMetric>('tokens');
   const top = useTopProjects(metric, excludeCache, range, providerId);
   const label = scopeLabel ?? formatRangeLabel(range);
-  const rowsFor = (projects: TopProjectEntry[]) =>
-    projects.map((p) => projectRow(p, metric, excludeCache, t.series));
+  const rows = (top.data?.projects ?? []).map((p) =>
+    projectRow(p, metric, excludeCache, t.series),
+  );
 
   return (
     <RankingCard
@@ -95,11 +96,11 @@ export function TopProjectsCard({
         label: 'Top projects metric',
         options: PROJECT_METRIC_OPTIONS,
       }}
-      isEmpty={(data) => !hasRankData(rowsFor(data.projects))}
+      isEmpty={() => !hasRankData(rows)}
       emptyText="No project-attributed usage in this range."
     >
-      {(data) => (
-        <RankBar rows={rowsFor(data.projects)} format={FORMAT[metric]} axisFormat={AXIS_FORMAT[metric]} />
+      {() => (
+        <RankBar rows={rows} format={FORMAT[metric]} axisFormat={AXIS_FORMAT[metric]} />
       )}
     </RankingCard>
   );

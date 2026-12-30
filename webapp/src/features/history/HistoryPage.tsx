@@ -152,6 +152,7 @@ export function HistoryPage() {
             <QueryBoundary
               query={chartQuery}
               loading={<Skeleton className="h-72 w-full" />}
+              errorFallback="Could not load the usage history"
               isEmpty={(data) =>
                 !(
                   (data.series?.some((s) => s.points.length > 0) ?? false) ||

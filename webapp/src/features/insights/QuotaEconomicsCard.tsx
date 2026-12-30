@@ -130,6 +130,7 @@ function SeriesRow({
 export function QuotaEconomicsCard({ range }: { range: DateRangeValue }) {
   const { excludeCache } = useExcludeCache();
   const query = useQuotaEconomics(range);
+  const series = query.data?.series ?? [];
 
   return (
     <Card>
@@ -148,7 +149,7 @@ export function QuotaEconomicsCard({ range }: { range: DateRangeValue }) {
               <Skeleton className="mt-3 h-40 w-full" />
             </SkeletonRegion>
           }
-          isEmpty={(data) => data.series.length === 0}
+          isEmpty={() => series.length === 0}
           empty={
             <p className="py-16 text-center text-xs text-fg-subtle">
               No closed quota windows with usage in this range.
@@ -158,7 +159,7 @@ export function QuotaEconomicsCard({ range }: { range: DateRangeValue }) {
         >
           {(data) => (
             <ul className="mt-2">
-              {data.series.map((s) => (
+              {series.map((s) => (
                 <SeriesRow
                   key={[
                     s.provider_id,
