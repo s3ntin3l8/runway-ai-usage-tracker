@@ -3,13 +3,14 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { fetchArchivedProviders } from '@/api/endpoints';
+import { queryKeys } from '@/lib/queryKeys';
 import { useProviderConfigs } from '@/features/home/queries';
 import { ArchivedCard } from './ArchivedCard';
 import { HOME_GRID } from './layout';
 
 export function ArchivedSection() {
   const archived = useQuery({
-    queryKey: ['usage', 'archived-providers'],
+    queryKey: queryKeys.usage.archivedProviders,
     queryFn: fetchArchivedProviders,
     refetchInterval: 120_000,
   });

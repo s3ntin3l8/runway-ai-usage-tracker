@@ -6,6 +6,7 @@ import {
   fetchHistoryWindows,
 } from '@/api/endpoints';
 import type { HistoryWindowRow } from '@/api/types';
+import { queryKeys } from '@/lib/queryKeys';
 import { getUserTz } from '@/lib/tz';
 import { rangeQueryParams, type DateRangeValue } from '@/lib/timeRange';
 
@@ -19,7 +20,7 @@ export const useHistoryChart = (
 ) => {
   const params = rangeQueryParams(range);
   return useQuery({
-    queryKey: ['usage', 'history-chart', providerId, accountId, params, getUserTz(), metric],
+    queryKey: queryKeys.usage.historyChart(providerId, accountId, params, getUserTz(), metric),
     queryFn: () =>
       fetchHistoryChart({
         provider_id: providerId,
@@ -40,7 +41,7 @@ export const useHistoryDeltas = (
 ) => {
   const params = rangeQueryParams(range);
   return useQuery({
-    queryKey: ['usage', 'history-deltas', params, getUserTz(), providerId, accountId, sidecarId],
+    queryKey: queryKeys.usage.historyDeltas(params, getUserTz(), providerId, accountId, sidecarId),
     queryFn: () =>
       fetchHistoryDeltas({
         ...params,
@@ -61,9 +62,9 @@ export const useHistoryWindows = (
   page: number,
 ) => {
   const params = rangeQueryParams(range);
-  const scope = [providerId, accountId, params, getUserTz()];
+  const scope = [providerId, accountId, params, getUserTz()] as const;
   return useQuery({
-    queryKey: ['usage', 'history-windows', ...scope, page],
+    queryKey: queryKeys.usage.historyWindows(scope, page),
     queryFn: () =>
       fetchHistoryWindows({
         provider_id: providerId,
@@ -83,14 +84,12 @@ export const useHistoryWindows = (
 
 export const useWindowDetail = (row: HistoryWindowRow | null) =>
   useQuery({
-    queryKey: [
-      'usage',
-      'window-detail',
+    queryKey: queryKeys.usage.windowDetail(
       row?.provider_id,
       row?.account_id,
       row?.window_type,
       row?.window_start,
-    ],
+    ),
     queryFn: () =>
       fetchHistoryWindowDetail({
         provider_id: row!.provider_id,

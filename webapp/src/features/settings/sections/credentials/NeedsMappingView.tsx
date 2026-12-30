@@ -21,10 +21,11 @@ import {
 } from '@/features/fleet/UntaggedCredentialsDialog';
 import { buildSidecarNameMap, sidecarLabel, useSidecars } from '@/features/fleet/queries';
 import { timeAgo } from '@/lib/format';
+import { queryKeys } from '@/lib/queryKeys';
 
 export function NeedsMappingView({ pendingUsageEvents }: { pendingUsageEvents: number }) {
   const untagged = useQuery({
-    queryKey: ['fleet', 'untagged_credentials', 'all'],
+    queryKey: queryKeys.fleet.untaggedCredentials('all'),
     queryFn: () => fetchUntaggedCredentials(),
   });
   const sidecars = useSidecars();

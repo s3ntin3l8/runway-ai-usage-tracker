@@ -9,6 +9,7 @@ import {
   type KeepAliveProvider,
   keepAliveLoginsText,
 } from '@/lib/keepAlive';
+import { invalidateSidecars } from '@/lib/queryKeys';
 import { useSidecarKeepAlive } from './useSidecarKeepAlive';
 
 export function KeepAliveSection({
@@ -26,7 +27,7 @@ export function KeepAliveSection({
     ? "applies on the sidecar's next check-in"
     : 'applies when the sidecar reconnects';
   const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+    void invalidateSidecars(queryClient);
   };
 
   const keepAlive = useMutation({

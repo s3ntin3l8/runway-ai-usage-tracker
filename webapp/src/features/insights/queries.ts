@@ -12,6 +12,7 @@ import {
 import { rangeQueryParams, type DateRangeValue } from '@/lib/timeRange';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
 import { useUsageSource } from '@/hooks/useUsageSource';
+import { queryKeys } from '@/lib/queryKeys';
 
 export type TopMetric = 'tokens' | 'cost';
 
@@ -35,7 +36,7 @@ export const useOverallChart = (range: DateRangeValue, metric: OverallMetric) =>
   const params = rangeQueryParams(range);
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'overall-chart', params, metric, sidecarId],
+    queryKey: queryKeys.usage.overallChart(params, metric, sidecarId),
     queryFn: () => fetchHistoryChart({ ...params, metric, group: 'provider', sidecar_id: sidecarId }),
     refetchInterval: 120_000,
   });
@@ -45,7 +46,7 @@ export const useTopModels = (metric: TopMetric, range: DateRangeValue, excludeCa
   const params = rangeQueryParams(range);
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'top-models', metric, params, excludeCache, sidecarId],
+    queryKey: queryKeys.usage.topModels(metric, params, excludeCache, sidecarId),
     queryFn: () =>
       fetchTopModels({ metric, ...params, exclude_cache: excludeCache, sidecar_id: sidecarId, limit: INSIGHTS_TOP_N }),
     refetchInterval: 120_000,
@@ -56,7 +57,7 @@ export const useGlobalStats = () => {
   const { excludeCache } = useExcludeCache();
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'global-stats', sidecarId, excludeCache],
+    queryKey: queryKeys.usage.globalStats(sidecarId, excludeCache),
     queryFn: () => fetchGlobalStats({ sidecar_id: sidecarId, exclude_cache: excludeCache }),
     refetchInterval: 300_000,
   });
@@ -74,7 +75,7 @@ export const useTopProjects = (
   const params = rangeQueryParams(range);
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'top-projects', metric, excludeCache, params, providerId ?? null, sidecarId],
+    queryKey: queryKeys.usage.topProjects(metric, excludeCache, params, providerId, sidecarId),
     queryFn: () =>
       fetchTopProjects({
         metric,
@@ -92,7 +93,7 @@ export const useTopTools = (range: DateRangeValue) => {
   const params = rangeQueryParams(range);
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'top-tools', params, sidecarId],
+    queryKey: queryKeys.usage.topTools(params, sidecarId),
     queryFn: () => fetchTopTools({ ...params, sidecar_id: sidecarId, limit: INSIGHTS_TOP_N }),
     refetchInterval: 120_000,
   });
@@ -105,7 +106,7 @@ export const useTopSessions = (metric: TopMetric, range: DateRangeValue, exclude
   const params = rangeQueryParams(range);
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'top-sessions', metric, params, excludeCache, sidecarId],
+    queryKey: queryKeys.usage.topSessions(metric, params, excludeCache, sidecarId),
     queryFn: () =>
       fetchTopSessions({
         metric,
@@ -125,7 +126,7 @@ export const useTopHosts = (metric: TopMetric, range: DateRangeValue, excludeCac
   const params = rangeQueryParams(range);
   const [sidecarId] = useUsageSource();
   return useQuery({
-    queryKey: ['usage', 'top-hosts', metric, params, excludeCache, sidecarId],
+    queryKey: queryKeys.usage.topHosts(metric, params, excludeCache, sidecarId),
     queryFn: () =>
       fetchTopHosts({
         metric,
@@ -143,7 +144,7 @@ export const useTopHosts = (metric: TopMetric, range: DateRangeValue, excludeCac
 export const useQuotaEconomics = (range: DateRangeValue) => {
   const params = rangeQueryParams(range);
   return useQuery({
-    queryKey: ['usage', 'quota-economics', params],
+    queryKey: queryKeys.usage.quotaEconomics(params),
     queryFn: () => fetchQuotaEconomics(params as Record<string, string | number>),
     refetchInterval: 300_000,
   });

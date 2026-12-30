@@ -6,6 +6,7 @@ import type { Sidecar, SidecarChannel } from '@/api/types';
 import { Button } from '@/components/ui/Button';
 import { Callout } from '@/components/ui/Callout';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select';
+import { invalidateSidecars } from '@/lib/queryKeys';
 import { updateDrift } from './settingsSync';
 import { onOff, sentence } from './settingsText';
 import { useFleetUpdateDefaults } from './useFleetUpdateDefaults';
@@ -31,7 +32,7 @@ export function UpdatesSection({
     onSuccess: (_data, settings) => {
       const what = 'auto_update' in settings ? 'Auto-update' : 'Update channel';
       toast.success(`${what} saved — ${when}`);
-      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void invalidateSidecars(queryClient);
     },
     onError: (err) => toast.error(err.message),
   });

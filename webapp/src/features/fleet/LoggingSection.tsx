@@ -5,6 +5,7 @@ import { setSidecarSettings } from '@/api/endpoints';
 import type { Sidecar, SidecarLogLevel } from '@/api/types';
 import { Callout } from '@/components/ui/Callout';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select';
+import { invalidateSidecars } from '@/lib/queryKeys';
 import { logLevelLagging } from './settingsSync';
 
 const LOG_LEVELS: SidecarLogLevel[] = ['DEBUG', 'INFO', 'WARNING', 'ERROR'];
@@ -27,7 +28,7 @@ export function LoggingSection({
       toast.success(
         level ? `Log level ${level} saved — ${when}` : `Log level back to the sidecar's own — ${when}`,
       );
-      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void invalidateSidecars(queryClient);
     },
     onError: (err) => toast.error(err.message),
   });

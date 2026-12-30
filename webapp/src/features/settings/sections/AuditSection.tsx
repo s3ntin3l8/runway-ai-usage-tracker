@@ -7,11 +7,12 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
 import { Card } from '@/components/ui/Card';
+import { queryKeys } from '@/lib/queryKeys';
 import { formatLocalDateTime } from '@/lib/tz';
 
 export function AuditSection() {
   const audit = useQuery({
-    queryKey: ['system', 'audit-log'],
+    queryKey: queryKeys.system.auditLog,
     queryFn: () => fetchAuditLog(200),
     retry: false,
   });

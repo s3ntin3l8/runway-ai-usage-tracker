@@ -4,7 +4,7 @@ import { KeyRound, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { dismissCredentialFileMigrationNotice } from '@/api/endpoints';
 import type { CredentialInventory } from '@/api/types';
-import { credentialInventoryKey } from '@/hooks/useInvalidateCredentialViews';
+import { invalidateCredentialInventory, queryKeys } from '@/lib/queryKeys';
 
 export function CredentialFileMigrationNotice({
   inventory,
@@ -15,10 +15,10 @@ export function CredentialFileMigrationNotice({
   const dismiss = useMutation({
     mutationFn: dismissCredentialFileMigrationNotice,
     onSuccess: () => {
-      client.setQueryData<CredentialInventory>(credentialInventoryKey, (current) =>
+      client.setQueryData<CredentialInventory>(queryKeys.system.credentials, (current) =>
         current ? { ...current, credential_file_migration_notice: null } : current,
       );
-      void client.invalidateQueries({ queryKey: credentialInventoryKey });
+      void invalidateCredentialInventory(client);
     },
     onError: (error: Error) => toast.error(`Could not dismiss notice: ${error.message}`),
   });

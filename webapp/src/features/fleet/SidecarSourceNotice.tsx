@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetchSidecarSources } from '@/api/endpoints';
 import { Button } from '@/components/ui/Button';
+import { queryKeys } from '@/lib/queryKeys';
 
 export function SidecarSourceNotice({
   sidecarId,
@@ -14,7 +15,7 @@ export function SidecarSourceNotice({
   onOpen: () => void;
 }) {
   const query = useQuery({
-    queryKey: ['fleet', 'sources', sidecarId],
+    queryKey: queryKeys.fleet.sources(sidecarId),
     queryFn: () => fetchSidecarSources(sidecarId),
     enabled: osPlatform?.startsWith('Darwin') === true && /^device-[a-f0-9]{32}$/.test(sidecarId),
     refetchInterval: 60_000,

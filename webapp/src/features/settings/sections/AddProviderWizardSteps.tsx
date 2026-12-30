@@ -31,6 +31,7 @@ import { Switch } from '@/components/ui/Switch';
 import { cn } from '@/lib/cn';
 import { maskAccountId } from '@/lib/accountDisplay';
 import { errorMessage } from '@/lib/errorMessage';
+import { invalidateProviderConfigs, invalidateUsage } from '@/lib/queryKeys';
 
 const PREVIEW_DEBOUNCE_MS = 300;
 
@@ -859,8 +860,8 @@ export function Step3({
     },
     onSuccess: (data) => {
       toast.success(`${provider.name} · ${label.trim() || maskedEffectiveAccountId} saved`);
-      void queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
-      void queryClient.invalidateQueries({ queryKey: ['usage'] });
+      void invalidateProviderConfigs(queryClient);
+      void invalidateUsage(queryClient);
       onSaved(data?.account_id ?? effectiveAccountId);
     },
     onError: (err) => toast.error(err.message),

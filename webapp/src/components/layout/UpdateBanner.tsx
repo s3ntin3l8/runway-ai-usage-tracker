@@ -7,6 +7,7 @@ import { CircleArrowUp, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { fetchSettings } from '@/api/endpoints';
 import { readDismissal, useBannerDismissal, writeDismissal } from '@/lib/bannerDismissal';
+import { queryKeys } from '@/lib/queryKeys';
 
 const RELEASES_URL = 'https://github.com/s3ntin3l8/runway-ai-usage-tracker/releases';
 const DISMISS_PREFIX = 'runway:update-dismissed:';
@@ -17,7 +18,7 @@ const ACTION_CLASS =
 
 export function UpdateBanner() {
   // Reuses the cached settings query (BootGate primes it at boot — no new request).
-  const { data } = useQuery({ queryKey: ['system', 'settings'], queryFn: fetchSettings });
+  const { data } = useQuery({ queryKey: queryKeys.system.settings, queryFn: fetchSettings });
   const { isDismissed, dismiss } = useBannerDismissal();
 
   const latest = data?.latest_version ?? null;

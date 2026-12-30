@@ -23,6 +23,7 @@ import {
 import { AddProviderWizard } from '@/features/settings/sections/AddProviderWizard';
 import { labelOrMaskedId } from '@/lib/accountDisplay';
 import { errorMessage } from '@/lib/errorMessage';
+import { invalidateProviderConfigs, invalidateUsage, queryKeys } from '@/lib/queryKeys';
 import { buildSidecarNameMap, useSidecars } from './queries';
 import { assignBatchInChunks, type BatchAssignmentOutcome } from './pendingUsageBatch';
 import {
@@ -57,12 +58,12 @@ export function PendingUsageEventsCard() {
     [host, provider, search],
   );
   const pending = useQuery({
-    queryKey: ['fleet', 'pending_usage_sessions', offset, filters],
+    queryKey: queryKeys.fleet.pendingUsageSessionsPage(offset, filters),
     queryFn: () => fetchPendingUsageSessions({ offset, filters }),
     refetchInterval: 60_000,
   });
   const configs = useQuery({
-    queryKey: ['system', 'provider-configs'],
+    queryKey: queryKeys.system.providerConfigs,
     queryFn: fetchProviderConfigs,
   });
   const assign = useMutation({
@@ -91,9 +92,9 @@ export function PendingUsageEventsCard() {
         ),
       );
       setOffset(0);
-      void queryClient.invalidateQueries({ queryKey: ['fleet', 'pending_usage_sessions'] });
-      void queryClient.invalidateQueries({ queryKey: ['fleet', 'pending_usage_events'] });
-      void queryClient.invalidateQueries({ queryKey: ['usage'] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.fleet.pendingUsageSessions });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.fleet.pendingUsageEvents });
+      void invalidateUsage(queryClient);
     },
     onError: (error) => toast.error(error.message),
   });
@@ -118,9 +119,9 @@ export function PendingUsageEventsCard() {
         ),
       );
       setOffset(0);
-      void queryClient.invalidateQueries({ queryKey: ['fleet', 'pending_usage_sessions'] });
-      void queryClient.invalidateQueries({ queryKey: ['fleet', 'pending_usage_events'] });
-      void queryClient.invalidateQueries({ queryKey: ['usage'] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.fleet.pendingUsageSessions });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.fleet.pendingUsageEvents });
+      void invalidateUsage(queryClient);
       if (outcome.error !== undefined) {
         // The chunk that failed left its events pending, and the chunks
         // after it were never sent. They stay selected, so a retry assigns
@@ -424,7 +425,7 @@ export function PendingUsageEventsCard() {
               }
               return next;
             });
-            void queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
+            void invalidateProviderConfigs(queryClient);
             setWizardTarget(null);
           }}
         />

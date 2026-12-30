@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { HelperText, Input, Label } from '@/components/ui/Input';
+import { queryKeys } from '@/lib/queryKeys';
 import { patternError } from '@/lib/worktreePatterns';
 
 export function WorktreePatternsCard({ config }: { config: AppConfig | undefined }) {
@@ -31,7 +32,7 @@ export function WorktreePatternsCard({ config }: { config: AppConfig | undefined
     mutationFn: () => putAppConfig({ worktree_patterns: patterns }),
     onSuccess: () => {
       toast.success('Worktree patterns saved');
-      void queryClient.invalidateQueries({ queryKey: ['system', 'app-config'] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.system.appConfig });
     },
     onError: (err) => toast.error(err.message),
   });

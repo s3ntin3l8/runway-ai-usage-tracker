@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { fetchAppConfig } from '@/api/endpoints';
+import { queryKeys } from '@/lib/queryKeys';
 
 // Which CLI logins a sidecar's keep-alive renews. Mirrors KEEP_ALIVE_LABELS in
 // app/services/refresh_policy.py (tests/unit/test_keep_alive_copy_contract.py keeps the two in sync).
@@ -128,6 +129,6 @@ export function keepAliveState({
 
 /** The fleet-wide keep-alive default from Settings → System (shares BootGate's cached query). */
 export function useKeepAliveFleetDefault(): boolean {
-  const { data } = useQuery({ queryKey: ['system', 'app-config'], queryFn: fetchAppConfig });
+  const { data } = useQuery({ queryKey: queryKeys.system.appConfig, queryFn: fetchAppConfig });
   return data?.sidecar_keep_alive_default === true;
 }

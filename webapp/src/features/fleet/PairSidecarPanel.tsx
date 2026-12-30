@@ -18,6 +18,7 @@ import type { PairingCode } from '@/api/types';
 import { Button, buttonVariants } from '@/components/ui/Button';
 import { Countdown } from '@/components/ui/Countdown';
 import { copyText } from '@/lib/clipboard';
+import { queryKeys } from '@/lib/queryKeys';
 
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);
@@ -50,7 +51,7 @@ export function PairSidecarPanel() {
   // Poll the fleet while a code is live so the new sidecar shows up here.
   const live = pairing !== null && !expired;
   const sidecars = useQuery({
-    queryKey: ['fleet', 'sidecars'],
+    queryKey: queryKeys.fleet.sidecars,
     queryFn: fetchSidecars,
     refetchInterval: live ? 5_000 : 60_000,
   });

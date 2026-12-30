@@ -24,6 +24,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
 import { setPullToRefreshSuspended } from '@/lib/pullToRefresh';
 import { groupProviderFamilies, providerFamilyId } from '@/lib/providerFamilies';
+import { queryKeys } from '@/lib/queryKeys';
 import { useCredentialInventory } from '../credentials/queries';
 import { AddProviderWizard } from '../AddProviderWizard';
 import { ProviderDetailDialog } from '../ProviderDetailDialog';
@@ -62,7 +63,7 @@ export function ProvidersSectionV2({
   const [wizardScope, setWizardScope] = useState<ProviderConfig | null | undefined>(undefined);
   const [assignmentOpen, setAssignmentOpen] = useState(false);
   const pendingCredentials = useQuery({
-    queryKey: ['fleet', 'untagged_credentials', 'all'],
+    queryKey: queryKeys.fleet.untaggedCredentials('all'),
     queryFn: () => fetchUntaggedCredentials(),
   });
   // Drives the key/cookie badges so a rejected or expired credential doesn't read as

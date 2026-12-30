@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchStatus } from '@/api/endpoints';
 import { maskAccountId } from '@/lib/accountDisplay';
 import { timeAgo } from '@/lib/format';
+import { queryKeys } from '@/lib/queryKeys';
 
 const OUTCOME_LABELS: Record<string, string> = {
   ok: 'OK',
@@ -19,7 +20,7 @@ const OUTCOME_LABELS: Record<string, string> = {
 
 export function ClaudeCloudHealthLines() {
   const status = useQuery({
-    queryKey: ['system', 'status'],
+    queryKey: queryKeys.system.status,
     queryFn: fetchStatus,
     refetchInterval: 60_000,
   });

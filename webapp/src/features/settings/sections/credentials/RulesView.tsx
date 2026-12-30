@@ -18,6 +18,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { buildSidecarNameMap, sidecarLabel, useSidecars } from '@/features/fleet/queries';
 import { useInvalidateCredentialViews } from '@/hooks/useInvalidateCredentialViews';
 import { maskAccountId } from '@/lib/accountDisplay';
+import { queryKeys } from '@/lib/queryKeys';
 import { originTitleWithApp, originTitleWithDetail } from '@/lib/credentialOrigin';
 import { formatLocalDate } from '@/lib/tz';
 
@@ -101,7 +102,7 @@ export function RulesView({ providerNames }: { providerNames?: Record<string, st
   };
 
   const invalidate = useInvalidateCredentialViews();
-  const rules = useQuery({ queryKey: ['fleet', 'credential_tags'], queryFn: fetchCredentialTags });
+  const rules = useQuery({ queryKey: queryKeys.fleet.credentialTags, queryFn: fetchCredentialTags });
   const sidecars = useSidecars();
   const names = buildSidecarNameMap(sidecars.data?.sidecars ?? []);
   const [removing, setRemoving] = useState<CredentialTag | null>(null);

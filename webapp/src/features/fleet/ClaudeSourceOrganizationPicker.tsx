@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { fetchClaudeSourceOrganizations, selectClaudeSourceOrganization } from '@/api/endpoints';
 import { Button } from '@/components/ui/Button';
 import { Label } from '@/components/ui/Input';
+import { queryKeys } from '@/lib/queryKeys';
 
 interface Props { sourceId: string; providerId: string; onComplete: () => void }
 
@@ -15,7 +16,7 @@ function SourcePicker({ sourceId, providerId, onComplete }: Props) {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [selected, setSelected] = useState('');
   const query = useQuery({
-    queryKey: ['fleet', 'claude-organizations', providerId, sourceId],
+    queryKey: queryKeys.fleet.claudeOrganizations(providerId, sourceId),
     queryFn: () => fetchClaudeSourceOrganizations(providerId, sourceId),
     retry: false,
     staleTime: 0,

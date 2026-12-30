@@ -31,6 +31,7 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchAppConfig } from '@/api/endpoints';
 import { useForceCollect } from '@/hooks/useForceCollect';
 import { keepAliveLoginsText } from '@/lib/keepAlive';
+import { queryKeys } from '@/lib/queryKeys';
 import { setTzConfig } from '@/lib/tz';
 import { WorktreePatternsCard } from './WorktreePatternsCard';
 
@@ -53,7 +54,7 @@ const formValues = (config: AppConfig | undefined) => ({
 
 export function SystemSection() {
   const queryClient = useQueryClient();
-  const appConfig = useQuery({ queryKey: ['system', 'app-config'], queryFn: fetchAppConfig });
+  const appConfig = useQuery({ queryKey: queryKeys.system.appConfig, queryFn: fetchAppConfig });
 
   const [timezone, setTimezone] = useState('');
   const [pollInterval, setPollInterval] = useState('');
@@ -108,7 +109,7 @@ export function SystemSection() {
     onSuccess: () => {
       toast.success('System settings saved');
       setTzConfig({ user_timezone: timezone.trim() || null });
-      void queryClient.invalidateQueries({ queryKey: ['system', 'app-config'] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.system.appConfig });
     },
     onError: (err) => toast.error(err.message),
   });
@@ -123,7 +124,7 @@ export function SystemSection() {
 
   // Drives whether the Session card renders — nothing to sign out of on an
   // open (no admin key) or localhost-trusted instance.
-  const settings = useQuery({ queryKey: ['system', 'settings'], queryFn: fetchSettings });
+  const settings = useQuery({ queryKey: queryKeys.system.settings, queryFn: fetchSettings });
 
   // Both clear auth, so refetch settings → BootGate re-locks to the key screen.
   const signOut = useMutation({

@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog';
 import { Skeleton, SkeletonRegion } from '@/components/ui/Skeleton';
+import { invalidateSidecars, queryKeys } from '@/lib/queryKeys';
 import { AddSidecarCard } from './AddSidecarCard';
 import { DeleteSidecarDialog } from './DeleteSidecarDialog';
 import { isOnline } from './isOnline';
@@ -33,7 +34,7 @@ import { UpdateSidecarDialog } from './UpdateSidecarDialog';
 export function FleetPage() {
   const queryClient = useQueryClient();
   const sidecars = useQuery({
-    queryKey: ['fleet', 'sidecars'],
+    queryKey: queryKeys.fleet.sidecars,
     queryFn: fetchSidecars,
     refetchInterval: 60_000,
   });
@@ -41,7 +42,7 @@ export function FleetPage() {
   // cadence as the sidecar list so the banner and per-card badge stay
   // current without forcing a fresh sidecar heartbeat on the wire.
   const untagged = useQuery({
-    queryKey: ['fleet', 'untagged_credentials', 'all'],
+    queryKey: queryKeys.fleet.untaggedCredentials('all'),
     queryFn: () => fetchUntaggedCredentials(),
     refetchInterval: 60_000,
   });
@@ -103,8 +104,8 @@ export function FleetPage() {
   const check = useMutation({
     mutationFn: checkForUpdates,
     onSuccess: (res) => {
-      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
-      void queryClient.invalidateQueries({ queryKey: ['system', 'settings'] });
+      void invalidateSidecars(queryClient);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.system.settings });
       toast.success(
         res.update_available
           ? `Runway v${res.latest_version} is available`
@@ -126,7 +127,7 @@ export function FleetPage() {
       let refreshFailed = false;
       try {
         await checkForUpdates();
-        void queryClient.invalidateQueries({ queryKey: ['system', 'settings'] });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.system.settings });
       } catch {
         checkFailed = true;
       }
@@ -135,7 +136,7 @@ export function FleetPage() {
       if (!checkFailed) {
         try {
           const fresh = await queryClient.fetchQuery({
-            queryKey: ['fleet', 'sidecars'],
+            queryKey: queryKeys.fleet.sidecars,
             queryFn: fetchSidecars,
             staleTime: 0,
           });
@@ -151,7 +152,7 @@ export function FleetPage() {
       return { updated_count, failed_count: results.length - updated_count, checkFailed, refreshFailed };
     },
     onSuccess: ({ updated_count, failed_count, checkFailed, refreshFailed }) => {
-      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void invalidateSidecars(queryClient);
       const note = checkFailed
         ? ' (the release check failed, so the list may be out of date)'
         : refreshFailed

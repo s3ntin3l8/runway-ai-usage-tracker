@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { patchSidecar } from '@/api/endpoints';
 import type { Sidecar } from '@/api/types';
 import { Input, Label } from '@/components/ui/Input';
+import { invalidateSidecars } from '@/lib/queryKeys';
 
 export function GeneralForm({ sidecar }: { sidecar: Sidecar }) {
   const queryClient = useQueryClient();
@@ -25,7 +26,7 @@ export function GeneralForm({ sidecar }: { sidecar: Sidecar }) {
     onSuccess: () => {
       toast.success('Sidecar updated');
       // Awaited so `sidecar` is fresh before the next edit is compared with it.
-      return queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      return invalidateSidecars(queryClient);
     },
     onError: (err) => toast.error(err.message),
     onSettled: (_data, _error, sent) => {

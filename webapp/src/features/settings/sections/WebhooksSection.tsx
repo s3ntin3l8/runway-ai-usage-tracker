@@ -32,17 +32,19 @@ import { Switch } from '@/components/ui/Switch';
 import { useProviderConfigs } from '@/features/home/queries';
 import { displayAccountName } from '@/lib/accountDisplay';
 import { timeAgo } from '@/lib/format';
+import { queryKeys } from '@/lib/queryKeys';
 
 // Radix Select rejects value="" on SelectItem — sentinel for "All accounts".
 const ALL_ACCOUNTS = '__all__';
 
 export function WebhooksSection() {
   const queryClient = useQueryClient();
-  const webhooks = useQuery({ queryKey: ['system', 'webhooks'], queryFn: fetchWebhooks });
+  const webhooks = useQuery({ queryKey: queryKeys.system.webhooks, queryFn: fetchWebhooks });
   const providers = useProviderConfigs();
   const [creating, setCreating] = useState(false);
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['system', 'webhooks'] });
+  const invalidate = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.system.webhooks });
 
   return (
     <div className="flex max-w-2xl flex-col gap-3">

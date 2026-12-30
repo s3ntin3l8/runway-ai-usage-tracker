@@ -3,7 +3,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
-import { credentialInventoryKey } from '@/hooks/useInvalidateCredentialViews';
+import { queryKeys } from '@/lib/queryKeys';
 import {
   fetchAnomalies,
   fetchCostForecast,
@@ -17,14 +17,14 @@ import {
 
 export const useFleet = () =>
   useQuery({
-    queryKey: ['usage', 'fleet'],
+    queryKey: queryKeys.usage.fleet,
     queryFn: fetchFleetUsage,
     refetchInterval: 30_000,
   });
 
 export const useForecast = () =>
   useQuery({
-    queryKey: ['usage', 'forecast'],
+    queryKey: queryKeys.usage.forecast,
     queryFn: () => fetchForecast(),
     refetchInterval: 60_000,
   });
@@ -32,7 +32,7 @@ export const useForecast = () =>
 export const useCostForecast = () => {
   const { excludeCache } = useExcludeCache();
   return useQuery({
-    queryKey: ['usage', 'cost-forecast', excludeCache],
+    queryKey: queryKeys.usage.costForecast(excludeCache),
     queryFn: () => fetchCostForecast({ exclude_cache: excludeCache }),
     refetchInterval: 120_000,
   });
@@ -44,7 +44,7 @@ export const useCumulative = () =>
     // local-tz month total, so this skips the default call's full rollup
     // read + year-to-date event scan. Distinct key from provider-page
     // fetchCumulative() calls, which fetch the full (lifetime/year/month) shape.
-    queryKey: ['usage', 'cumulative', 'month'],
+    queryKey: queryKeys.usage.cumulativeMonth,
     queryFn: () => fetchCumulative({ period_type: 'month' }),
     refetchInterval: 120_000,
   });
@@ -54,7 +54,7 @@ export const useCumulative = () =>
 // the server host, so Home polls it every 5 minutes, not every minute.
 export const useCredentialBanners = () =>
   useQuery({
-    queryKey: credentialInventoryKey,
+    queryKey: queryKeys.system.credentials,
     queryFn: fetchCredentialInventory,
     refetchInterval: 300_000,
     // Admin-gated: a locked-down remote instance may 403 — banner just hides.
@@ -63,21 +63,21 @@ export const useCredentialBanners = () =>
 
 export const useAnomalies = () =>
   useQuery({
-    queryKey: ['usage', 'anomalies'],
+    queryKey: queryKeys.usage.anomalies,
     queryFn: () => fetchAnomalies(),
     refetchInterval: 300_000,
   });
 
 export const useProviderConfigs = () =>
   useQuery({
-    queryKey: ['system', 'provider-configs'],
+    queryKey: queryKeys.system.providerConfigs,
     queryFn: fetchProviderConfigs,
     staleTime: 300_000,
   });
 
 export const useDashboardLayout = () =>
   useQuery({
-    queryKey: ['system', 'dashboard-layout'],
+    queryKey: queryKeys.system.dashboardLayout,
     queryFn: getDashboardLayout,
     staleTime: Infinity,
   });

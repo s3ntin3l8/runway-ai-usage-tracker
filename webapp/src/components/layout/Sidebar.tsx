@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { fetchSettings } from '@/api/endpoints';
 import { cn } from '@/lib/cn';
+import { queryKeys } from '@/lib/queryKeys';
 import { Badge } from '@/components/ui/Badge';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { useFleetUpdateCount } from '@/features/fleet/queries';
@@ -16,7 +17,7 @@ const RELEASES_URL = 'https://github.com/s3ntin3l8/runway-ai-usage-tracker/relea
 export function Sidebar() {
   // Reuses the cached settings query (primed at boot — no extra request). The
   // whole aside is desktop-only (hidden lg:flex), so this footer is too.
-  const { data } = useQuery({ queryKey: ['system', 'settings'], queryFn: fetchSettings });
+  const { data } = useQuery({ queryKey: queryKeys.system.settings, queryFn: fetchSettings });
   const version = data?.version;
   const updateAvailable = data?.update_available && data?.latest_version;
   // Reuses the shared ['fleet','sidecars'] cache — no extra request.

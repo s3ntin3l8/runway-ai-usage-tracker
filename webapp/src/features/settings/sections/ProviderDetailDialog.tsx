@@ -13,6 +13,7 @@ import type { ProviderAccount, ProviderConfig } from '@/api/types';
 import { Button } from '@/components/ui/Button';
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog';
 import { displayAccountName, maskAccountId } from '@/lib/accountDisplay';
+import { invalidateProviderConfigs, invalidateUsage } from '@/lib/queryKeys';
 import { ProviderAccountDialog } from './ProviderAccountDialog';
 import { ProviderDetailAccountList } from './ProviderDetailAccountList';
 import { ClaudeCloudCollectorSwitch } from './ClaudeCloudCollectorSwitch';
@@ -170,7 +171,7 @@ export function ProviderDetailDialog({
     // Refetch on success *and* failure so a mid-batch partial failure still
     // shows the true DB state instead of the pre-toggle snapshot.
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
+      void invalidateProviderConfigs(queryClient);
     },
   });
 
@@ -184,8 +185,8 @@ export function ProviderDetailDialog({
       toast.success(
         `${provider?.name} · ${maskAccountId(account.account_id)} ${next ? 'resumed' : 'paused'}`,
       );
-      void queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
-      void queryClient.invalidateQueries({ queryKey: ['usage'] });
+      void invalidateProviderConfigs(queryClient);
+      void invalidateUsage(queryClient);
     },
     onError: (err) => toast.error(err.message),
   });
@@ -205,8 +206,8 @@ export function ProviderDetailDialog({
     },
     onSuccess: (_data, { account }) => {
       toast.success(`${provider?.name} · ${maskAccountId(account.account_id)} removed`);
-      void queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
-      void queryClient.invalidateQueries({ queryKey: ['usage'] });
+      void invalidateProviderConfigs(queryClient);
+      void invalidateUsage(queryClient);
       onAccountDeleted?.(provider?.provider_id ?? '', account.account_id);
       setPendingDelete(null);
       setMenuFor(null);
@@ -222,7 +223,7 @@ export function ProviderDetailDialog({
     },
     onSuccess: () => {
       toast.success('Account label saved');
-      void queryClient.invalidateQueries({ queryKey: ['system', 'provider-configs'] });
+      void invalidateProviderConfigs(queryClient);
       setEditingDiscovered(null);
     },
     onError: (err) => toast.error(err.message),

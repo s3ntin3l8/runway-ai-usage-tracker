@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/Button';
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog';
 import { useBannerDismissal } from '@/lib/bannerDismissal';
 import { formatCount, timeAgo } from '@/lib/format';
+import { invalidateSidecars, queryKeys } from '@/lib/queryKeys';
 import { sidecarDisplayName } from './queries';
 
 const DEVICE_ID = /^device-[a-f0-9]{32}$/;
@@ -56,7 +57,7 @@ export function MergeSidecarNotice({ sidecar }: { sidecar: Sidecar }) {
 
   // The preview is read only when the dialog opens, so an idle Fleet page costs nothing.
   const preview = useQuery({
-    queryKey: ['fleet', 'adopt-preview', pair?.deviceId, pair?.legacyId],
+    queryKey: queryKeys.fleet.adoptPreview(pair?.deviceId, pair?.legacyId),
     queryFn: () => adoptLegacySidecar(pair!.deviceId, pair!.legacyId, true),
     enabled: open && pair !== undefined,
   });
@@ -68,7 +69,7 @@ export function MergeSidecarNotice({ sidecar }: { sidecar: Sidecar }) {
       const moved = isDevice ? pair?.other.name : sidecarDisplayName(sidecar);
       toast.success(`Merged ${moved ?? 'the old entry'} into the paired device`);
       setOpen(false);
-      void queryClient.invalidateQueries({ queryKey: ['fleet', 'sidecars'] });
+      void invalidateSidecars(queryClient);
     },
     onError: (err) => toast.error(err.message),
   });

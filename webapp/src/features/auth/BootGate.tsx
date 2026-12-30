@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { fetchAppConfig, fetchSettings, login } from '@/api/endpoints';
 import { ApiError, clearAdminKey, getAdminKey } from '@/api/client';
+import { queryKeys } from '@/lib/queryKeys';
 import { reloadPage } from '@/lib/reload';
 import { setTzConfig } from '@/lib/tz';
 import { SKIP_AUTH_REDIRECT_GUARD_META, clearAuthReloadCount } from '@/lib/authRedirect';
@@ -15,7 +16,7 @@ import { loadFailed } from '@/components/ui/queryState';
 export function BootGate({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const settings = useQuery({
-    queryKey: ['system', 'settings'],
+    queryKey: queryKeys.system.settings,
     queryFn: fetchSettings,
     // A backend blip (an :edge redeploy → brief 5xx/network) shouldn't strand the
     // user on the error card. Once the global retry budget is spent, keep polling
@@ -27,7 +28,7 @@ export function BootGate({ children }: { children: React.ReactNode }) {
     meta: SKIP_AUTH_REDIRECT_GUARD_META,
   });
   const appConfig = useQuery({
-    queryKey: ['system', 'app-config'],
+    queryKey: queryKeys.system.appConfig,
     queryFn: fetchAppConfig,
     // tz is nice-to-have; don't block a locked instance on it
     retry: false,
