@@ -1,4 +1,4 @@
-"""Multi-account hardening tests for `app.services.credential_provider`.
+"""Multi-account hardening tests for `app.services.credentials.provider`.
 
 The hotspot the multi-account work fixes is the silent `.first()` collapse
 across multiple `(provider_id, account_id)` `ProviderConfig` rows. After
@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 import pytest
 
-from app.services.credential_provider import (
+from app.services.credentials.provider import (
     AmbiguousProviderAccountError,
     CredentialProvider,
     resolve_legacy_provider_config,

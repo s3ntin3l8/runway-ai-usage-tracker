@@ -37,7 +37,7 @@ RETRY_CAP_SECONDS = 6 * 3600.0
 
 
 def env_source_id() -> str:
-    from app.services.credential_sources import server_source_id
+    from app.services.credentials.sources import server_source_id
 
     return server_source_id(PROVIDER_ID, "env", ENV_VARIABLE)
 
@@ -196,7 +196,7 @@ def _filed_account() -> str | _Filed | None:
 
     from app.core.db import engine
     from app.services.account_merges import is_merged_away
-    from app.services.credential_sources import resolve_source_account
+    from app.services.credentials.sources import resolve_source_account
 
     with Session(engine) as session:
         account = resolve_source_account(session, PROVIDER_ID, env_source_id())
@@ -231,7 +231,7 @@ def _bind_and_register(proof: Any) -> tuple[str, bool]:
     from app.core.db import engine
     from app.services.account_merges import is_merged_away
     from app.services.collector_claude_identity import bind_claude_account
-    from app.services.credential_sources import register_server_source
+    from app.services.credentials.sources import register_server_source
 
     with Session(engine) as session:
         account = is_merged_away(session, PROVIDER_ID, proof.identity) or proof.identity
@@ -261,7 +261,7 @@ def _record_failure(health: str, detail: str | None) -> None:
     from sqlmodel import Session
 
     from app.core.db import engine
-    from app.services.credential_sources import (
+    from app.services.credentials.sources import (
         record_source_result,
         register_server_source,
     )

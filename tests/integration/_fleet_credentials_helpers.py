@@ -177,7 +177,7 @@ def _file_source(
     origin: str,
     sidecar_id: str = "laptop",
 ) -> None:
-    from app.services.credential_sources import touch_source
+    from app.services.credentials.sources import touch_source
 
     touch_source(
         session,

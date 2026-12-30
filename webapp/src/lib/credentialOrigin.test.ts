@@ -103,7 +103,7 @@ describe('cookieOriginDetail', () => {
 describe('the shared origin fixture', () => {
   it('describes every origin the way the server does', () => {
     // The server parses origins with its own twin of this parser
-    // (app/services/credential_sources.py). One list of origins pins both
+    // (app/services/credentials/sources.py). One list of origins pins both
     // sides, so a change to one shows up as a failing test here instead of as
     // a review comment.
     for (const { origin, kind, label, detail } of origins) {

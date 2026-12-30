@@ -16,7 +16,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app.models.db import CredentialSource
-from app.services.credential_tags import CredentialTagRepo
+from app.services.credentials.tags import CredentialTagRepo
 from tests.integration.test_cookie_account_switch import (
     SIDECAR,
     _poll,

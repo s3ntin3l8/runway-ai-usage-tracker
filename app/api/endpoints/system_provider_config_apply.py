@@ -106,7 +106,7 @@ def _touch_manual_config_source(
     session: Session, provider_id: str, account_id: str
 ) -> dict[str, Any]:
     """The durable half of keeping dashboard credentials as a source bundle (runs in a thread)."""
-    from app.services.credential_sources import touch_source
+    from app.services.credentials.sources import touch_source
 
     source = touch_source(
         session,

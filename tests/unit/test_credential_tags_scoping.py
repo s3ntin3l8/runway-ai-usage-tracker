@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
 from app.models.db import CredentialTag
-from app.services.credential_tags import CredentialTagRepo
+from app.services.credentials.tags import CredentialTagRepo
 from tests.unit._credential_tags_helpers import session_fixture  # noqa: F401
 
 

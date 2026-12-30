@@ -316,7 +316,7 @@ def test_reassigning_to_gemini_clears_redirect(
 
 def test_delete_by_account_matches_effective_provider(session: Session):
     from app.models.db import CredentialTag
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     CredentialTagRepo.set_tag(
         session,
@@ -419,7 +419,7 @@ def test_tag_endpoint_parks_a_credential_on_an_archived_account(
     client: TestClient, session: Session
 ):
     """Tagging an archived account is accepted and reported as parked."""
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     _add_archived_provider_config(
         session, provider_id="kimi_coding", account_id="s3ntin318@gmail.com"
@@ -477,7 +477,7 @@ def test_parked_mapping_keeps_the_credential_where_the_machine_reported_it(
     the source under the machine's own resolution again — moving it now would
     leave two rows for one source.
     """
-    from app.services.credential_sources import sidecar_source_id, touch_source
+    from app.services.credentials.sources import sidecar_source_id, touch_source
 
     origin = "path:/home/u/.kimi/credentials.json"
     source_id = sidecar_source_id("alpha-host", origin)
@@ -520,7 +520,7 @@ def test_parked_mapping_ships_no_hint_to_the_sidecar(client: TestClient, session
     usage — resurrecting a pair the operator closed. The live mapping in the
     same response is the control: it does ship.
     """
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     _add_archived_provider_config(
         session, provider_id="kimi_coding", account_id="s3ntin318@gmail.com"
@@ -555,7 +555,7 @@ def test_restoring_an_archived_account_revives_the_parked_mapping(
 ):
     """Parked-ness is derived, not stored: restoring the account ships the
     hint again — no re-tagging needed."""
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     row = _add_archived_provider_config(
         session, provider_id="kimi_coding", account_id="s3ntin318@gmail.com"
@@ -584,7 +584,7 @@ def test_restoring_an_archived_account_revives_the_parked_mapping(
 def test_ingest_does_not_stamp_a_parked_account(client: TestClient, session: Session):
     """The ingest path resolves a pushed credential through the tag. A parked
     tag must not hand the retired account to the incoming card."""
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     _add_archived_provider_config(
         session, provider_id="kimi_coding", account_id="s3ntin318@gmail.com"
@@ -619,7 +619,8 @@ def test_ingest_does_not_stamp_a_parked_account(client: TestClient, session: Ses
 def test_manifest_does_not_reopen_a_parked_origin(client: TestClient, session: Session):
     """A parked origin stays resolved: the manifest must not file it as
     pending again, and must not report it as resolved to the sidecar."""
-    from app.services.credential_tags import CredentialTagRepo, PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     _add_archived_provider_config(
         session, provider_id="kimi_coding", account_id="s3ntin318@gmail.com"
@@ -661,7 +662,7 @@ def test_parked_redirect_ships_no_hint_and_does_not_file_the_card(
     this case, and the retired account would keep receiving the redirected
     credential.
     """
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     _add_archived_provider_config(
         session, provider_id="antigravity", account_id="retired@example.com"
@@ -728,7 +729,7 @@ async def test_ingest_does_not_store_the_secret_of_a_retired_account(
     a machine reports a credential for the account they retired — but nothing
     live may be held for it.
     """
-    from app.services.credential_sources import sidecar_source_id
+    from app.services.credentials.sources import sidecar_source_id
     from app.services.token_cache import token_cache
 
     account_id = "retired@example.test"
@@ -810,7 +811,7 @@ async def test_restoring_a_retired_account_lets_the_next_push_store_the_credenti
 
 
 def test_a_locked_cookie_store_is_recorded_as_an_unavailable_source(client, session):
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     body = {
         "sidecar_id": "alpha-host",
@@ -944,7 +945,7 @@ def test_an_unavailable_source_disappears_when_the_provider_is_withheld(
 
 def test_a_withheld_token_outranks_an_unavailable_source_for_the_same_origin(client, session):
     """One origin can be reported both ways; the louder reason wins."""
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     origin = "cookie:ollama/Chrome/Default/Network/Cookies"
     for entries in (
@@ -972,7 +973,7 @@ def test_a_withheld_token_outranks_an_unavailable_source_for_the_same_origin(cli
 
 def test_an_older_sidecar_is_unaffected(client, session, inventory_session):
     """A manifest without a source reason behaves exactly as before."""
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     body = {
         "sidecar_id": "alpha-host",
@@ -994,7 +995,7 @@ def test_an_unusable_source_without_details_is_recorded_bare(client, session):
     The store, the detail and the remedy are all optional: a report that says
     only "this origin is unreadable" is still true and still worth showing.
     """
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     body = {
         "sidecar_id": "alpha-host",
@@ -1025,7 +1026,7 @@ def test_a_malformed_source_entry_is_dropped(client, session):
     There is nothing to key the report on, so it is skipped rather than filed
     against an empty provider.
     """
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     body = {
         "sidecar_id": "alpha-host",

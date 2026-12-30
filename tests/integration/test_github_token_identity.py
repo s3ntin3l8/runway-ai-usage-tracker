@@ -76,7 +76,7 @@ async def poll(world, monkeypatch):
 async def test_two_pending_sources_are_promoted_to_their_own_logins(world, poll, monkeypatch):
     engine, _cache = world
     monkeypatch.setattr(
-        "app.services.credential_provider.credential_provider.get_github_data", dict
+        "app.services.credentials.provider.credential_provider.get_github_data", dict
     )
     alice = await _seed(world, "github", "env:GITHUB_TOKEN", {"api_key": ALICE_TOKEN})
     bob = await _seed(world, "github", "env:GH_TOKEN", {"api_key": BOB_TOKEN})

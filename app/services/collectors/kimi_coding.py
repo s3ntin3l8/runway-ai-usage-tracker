@@ -67,7 +67,7 @@ from app.core.date_utils import parse_iso8601_utc
 from app.core.kimi_device import normalize_device_id
 from app.core.utils import IdentityExtractor, error_card, http_request_with_retry, human_delta
 from app.services.collectors.base import BaseCollector
-from app.services.credential_provider import credential_provider
+from app.services.credentials.provider import credential_provider
 from app.services.token_cache import token_cache
 
 # Namespace for the deterministic X-Msh-Device-Id (see _kimi_code_identity_headers).

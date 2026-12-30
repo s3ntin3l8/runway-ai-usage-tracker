@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.services import credential_provider
-from app.services.credential_provider import CredentialProvider
+from app.services.credentials import provider as credential_provider
+from app.services.credentials.provider import CredentialProvider
 from scripts import sidecar
 
 RESOLVERS = {

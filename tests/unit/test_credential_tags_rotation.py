@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from sqlmodel import Session
 
-from app.services.credential_tags import CredentialTagRepo
+from app.services.credentials.tags import CredentialTagRepo
 from tests.unit._credential_tags_helpers import session_fixture  # noqa: F401
 
 _ROTATION_BASE = "path:/home/alice/.local/share/opencode/auth.json"

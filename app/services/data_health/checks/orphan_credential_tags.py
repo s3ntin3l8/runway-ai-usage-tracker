@@ -17,7 +17,7 @@ from typing import Any
 from sqlmodel import Session, col, select
 
 from app.models.db import CredentialTag, ProviderConfig
-from app.services.credential_tags import CredentialTagRepo
+from app.services.credentials.tags import CredentialTagRepo
 from app.services.data_health.base import (
     AsyncHook,
     Check,

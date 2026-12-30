@@ -14,7 +14,7 @@ import httpx
 
 from app.core.utils import error_card, scrub_log
 from app.services.collector_github_identity import github_withhold_reason
-from app.services.credential_sources import is_sidecar_source
+from app.services.credentials.sources import is_sidecar_source
 from app.services.source_memory import SourceMemory, credential_fingerprint
 from app.services.source_outcome import source_outcome
 from app.services.token_cache import token_cache

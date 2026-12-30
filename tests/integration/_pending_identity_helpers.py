@@ -10,7 +10,7 @@ from sqlmodel import Session, SQLModel, create_engine, select
 
 from app.models.db import CredentialSource, PendingCredentialTag
 from app.services.collector_manager import CollectorManager
-from app.services.credential_tags import CredentialTagRepo
+from app.services.credentials.tags import CredentialTagRepo
 from app.services.smart_collector import SmartCollector
 from app.services.token_cache import TokenCache
 
@@ -61,7 +61,7 @@ def world_fixture(monkeypatch, tmp_path):
 
 async def _seed(world, provider: str, origin: str, tokens: dict):
     """File a pending sidecar source in the same slot as the ingest endpoint."""
-    from app.services.credential_sources import pending_cache_slot
+    from app.services.credentials.sources import pending_cache_slot
 
     engine, cache = world
     source_id = f"sidecar:{SIDECAR}:{origin}"

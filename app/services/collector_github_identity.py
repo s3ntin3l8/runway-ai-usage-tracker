@@ -16,8 +16,8 @@ from sqlmodel import Session
 from app.core.utils import scrub_log
 from app.services.account_merge_journal import resolve_merged_account
 from app.services.collectors.base import normalize_account_id
-from app.services.credential_sources import is_sidecar_source
-from app.services.credential_tags import CredentialTagRepo
+from app.services.credentials.sources import is_sidecar_source
+from app.services.credentials.tags import CredentialTagRepo
 from app.services.source_controls_rev import reserve_source_writes
 
 logger = logging.getLogger(__name__)

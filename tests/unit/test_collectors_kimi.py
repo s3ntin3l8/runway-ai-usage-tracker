@@ -756,7 +756,7 @@ class TestKimiCodingCollector:
     @pytest.mark.asyncio
     async def test_collect_cli_token_used_with_identity_headers(self, mock_http_client):
         """No API key: fresh CLI access token is used with X-Msh-* identity headers."""
-        from app.services.credential_provider import CredentialMap
+        from app.services.credentials.provider import CredentialMap
 
         future = datetime.now(UTC).timestamp() + 3600
         creds = CredentialMap(
@@ -874,7 +874,7 @@ class TestKimiCodingCollector:
         """A usable cached API key wins over a fresh CLI token (API-key class
         outranks the CLI tier, mirroring the DB-first precedence) — and the
         request must not carry CLI identity headers."""
-        from app.services.credential_provider import CredentialMap
+        from app.services.credentials.provider import CredentialMap
 
         future = datetime.now(UTC).timestamp() + 3600
         creds = CredentialMap(
@@ -912,7 +912,7 @@ class TestKimiCodingCollector:
     @pytest.mark.asyncio
     async def test_collect_stale_cli_token_falls_back_to_cookie(self, mock_http_client):
         """Expired CLI token is skipped; the cookie path takes over."""
-        from app.services.credential_provider import CredentialMap
+        from app.services.credentials.provider import CredentialMap
 
         stale = datetime.now(UTC).timestamp() - 10
         creds = CredentialMap(
@@ -940,7 +940,7 @@ class TestKimiCodingCollector:
     @pytest.mark.asyncio
     async def test_stale_cli_token_is_configured_with_relogin_hint(self, mock_http_client):
         """An expired CLI token keeps the card alive with a re-login hint."""
-        from app.services.credential_provider import CredentialMap
+        from app.services.credentials.provider import CredentialMap
 
         stale = datetime.now(UTC).timestamp() - 10
         creds = CredentialMap(

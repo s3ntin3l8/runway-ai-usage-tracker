@@ -78,7 +78,7 @@ async def _setup(monkeypatch, engine, collector_cls, tokens):
         monkeypatch.setattr(target, cache)
     for name in ("get_provider_api_key", "get_provider_session_cookie"):
         monkeypatch.setattr(
-            f"app.services.credential_provider.credential_provider.{name}",
+            f"app.services.credentials.provider.credential_provider.{name}",
             lambda *_args, **_kwargs: None,
         )
 

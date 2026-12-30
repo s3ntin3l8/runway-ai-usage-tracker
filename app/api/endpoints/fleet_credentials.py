@@ -26,7 +26,8 @@ from app.models.db import (
 from app.services import audit_log
 from app.services.account_identity import canonical_account_id, normalize_sidecar_id
 from app.services.blocked_sources import SOURCE_REASONS, is_source_blocked
-from app.services.credential_tags import CredentialTagRepo, ParkedMapping, PendingCredentialTagRepo
+from app.services.credentials.pending_tags import PendingCredentialTagRepo
+from app.services.credentials.tags import CredentialTagRepo, ParkedMapping
 from app.services.token_cache import token_cache
 
 logger = logging.getLogger(__name__)
@@ -305,7 +306,7 @@ async def _retire_missing_claude_sources(
     session: Session, payload: CredentialManifestRequest
 ) -> None:
     from app.services.collector_manager import manager
-    from app.services.credential_sources import retire_missing_claude_cookie_sources
+    from app.services.credentials.sources import retire_missing_claude_cookie_sources
 
     def _retire() -> list[Any]:
         retired = retire_missing_claude_cookie_sources(
@@ -382,7 +383,7 @@ def _refresh_observed_sources(
     must not be filed under the retired account, so the source stays where the
     machine's own resolution put it.
     """
-    from app.services.credential_sources import (
+    from app.services.credentials.sources import (
         describe_origin,
         resolve_source_account,
         sidecar_source_id,
@@ -690,7 +691,7 @@ async def post_credential_tag(
     which it was as ``target_archived``.
     """
     from app.services.account_identity import canonical_account_id
-    from app.services.credential_sources import is_machine_bound_origin, merge_source_provenance
+    from app.services.credentials.sources import is_machine_bound_origin, merge_source_provenance
 
     if body.scope == "deployment" and is_machine_bound_origin(body.credential_origin):
         raise HTTPException(
@@ -883,7 +884,7 @@ def list_credential_tags(
     machines") tags. ``last_matched_at`` / ``stale`` say whether a machine still reports a
     credential this rule resolves.
     """
-    from app.services.credential_sources import describe_origin_full
+    from app.services.credentials.sources import describe_origin_full
     from app.services.maintenance.stale_credential_rules import find_stale_rules, rule_usage
 
     usage = rule_usage(session)
@@ -1015,7 +1016,7 @@ def list_pending_credential_tags(
     auto-hint doesn't oscillate, but they're not "untagged" from the
     operator's perspective.
     """
-    from app.services.credential_sources import describe_origin_full, sidecar_source_id
+    from app.services.credentials.sources import describe_origin_full, sidecar_source_id
 
     visible_rows = visible_pending_rows(session)
     counts_by_sidecar: dict[str, int] = {}
@@ -1072,7 +1073,7 @@ class ClaudeOrganizationSelection(BaseModel):
 async def _pending_claude_source(
     session: Session, provider_id: str, source_id: str
 ) -> tuple[PendingCredentialTag, dict[str, Any]]:
-    from app.services.credential_sources import sidecar_source_id
+    from app.services.credentials.sources import sidecar_source_id
 
     if provider_id not in ("anthropic", "anthropic_console"):
         raise HTTPException(status_code=422, detail="Unsupported Claude provider")

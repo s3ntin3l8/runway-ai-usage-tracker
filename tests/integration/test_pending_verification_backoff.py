@@ -11,7 +11,7 @@ from sqlmodel import Session, select
 from app.api.endpoints.fleet_ingest import _bundle_holds
 from app.models.db import PendingCredentialTag
 from app.services.collector_manager import MAX_VERIFICATIONS_PER_CYCLE
-from app.services.credential_tags import PendingCredentialTagRepo
+from app.services.credentials.pending_tags import PendingCredentialTagRepo
 from tests.integration._pending_identity_helpers import (
     BOB,
     CHATGPT_COOKIE,

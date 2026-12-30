@@ -50,9 +50,9 @@ from sqlmodel import Session, col, select
 
 from app.models.db import CredentialSource, CredentialTag, SidecarRegistry
 from app.services.account_identity import split_keyed_origin
-from app.services.credential_inventory import resolve_tag
-from app.services.credential_sources import SUPERSEDING_KEYED_PROVIDERS
-from app.services.credential_tags import live_sidecar_ids
+from app.services.credentials.inventory import resolve_tag
+from app.services.credentials.sources import SUPERSEDING_KEYED_PROVIDERS
+from app.services.credentials.tags import live_sidecar_ids
 from app.services.maintenance.stale_credential_sources import STALE_AFTER
 
 AUTOMATIC_SET_BY = frozenset({"identity_claim", "identity_verification", "rotation"})

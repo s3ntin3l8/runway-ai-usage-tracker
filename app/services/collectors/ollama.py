@@ -45,7 +45,7 @@ from app.core.utils import (
     scrub_log,
 )
 from app.services.collectors.base import BaseCollector, normalize_account_id
-from app.services.credential_provider import credential_provider
+from app.services.credentials.provider import credential_provider
 from app.services.token_cache import token_cache
 
 logger = logging.getLogger(__name__)

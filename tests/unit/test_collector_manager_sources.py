@@ -143,7 +143,7 @@ class TestCollectorManagerInitialization:
         from sqlmodel import SQLModel, create_engine
         from sqlmodel.orm.session import Session
 
-        from app.services.credential_provider import CredentialProvider
+        from app.services.credentials.provider import CredentialProvider
 
         monkeypatch.setattr("sqlmodel.Session", Session)
         engine = create_engine(
@@ -263,7 +263,7 @@ class TestCollectorManagerInitialization:
             raise RuntimeError("registry unavailable")
 
         monkeypatch.setattr(
-            "app.services.credential_provider.CredentialProvider.get_credentials",
+            "app.services.credentials.provider.CredentialProvider.get_credentials",
             staticmethod(boom),
         )
         with caplog.at_level(logging.WARNING, logger="app.services.collector_manager"):

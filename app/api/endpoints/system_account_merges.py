@@ -37,7 +37,7 @@ from app.services.account_merges import (
     unmerge_account,
 )
 from app.services.collector_manager import manager
-from app.services.credential_tags import CredentialTagRepo
+from app.services.credentials.tags import CredentialTagRepo
 from app.services.identity_lock import manual_config_lock
 from app.services.maintenance.account_merge_windows import (
     merged_event_range,

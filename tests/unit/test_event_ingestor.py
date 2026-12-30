@@ -14,7 +14,7 @@ from app.models.db import (
     UsagePeriodRollup,
 )
 from app.models.schemas import UsageEventPush
-from app.services.credential_sources import sidecar_native_accounts
+from app.services.credentials.sources import sidecar_native_accounts
 from app.services.event_ingestor import EventIngestor
 from app.services.pricing_seed import seed_pricing_table
 
@@ -993,7 +993,8 @@ class TestNativeIdentityResolution:
 
         push = self._push(provider_id="gemini")
         with patch(
-            "app.services.credential_sources.sidecar_native_accounts", wraps=sidecar_native_accounts
+            "app.services.credentials.sources.sidecar_native_accounts",
+            wraps=sidecar_native_accounts,
         ) as lookup:
             EventIngestor(s).ingest([push], sidecar_id="host-a")
         lookup.assert_called_once_with(s, "gemini", "host-a")
@@ -1039,7 +1040,8 @@ class TestNativeIdentityResolution:
             self._push("hermes|3", provider_id="antigravity"),
         ]
         with patch(
-            "app.services.credential_sources.sidecar_native_accounts", wraps=sidecar_native_accounts
+            "app.services.credentials.sources.sidecar_native_accounts",
+            wraps=sidecar_native_accounts,
         ) as lookup:
             EventIngestor(s).ingest(pushes, sidecar_id="host-a")
 

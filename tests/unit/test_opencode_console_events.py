@@ -9,7 +9,7 @@ from app.core.db import SQLITE_CONNECT_ARGS, configure_sqlite_engine
 from app.models.db import OpenCodeConsoleState, UsageEvent
 from app.models.schemas import UsageEventPush
 from app.services import opencode_console_events as console
-from app.services.credential_provider import credential_provider
+from app.services.credentials.provider import credential_provider
 
 ORG = "org_FAKE"
 USER = "user_FAKE"

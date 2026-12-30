@@ -72,7 +72,7 @@ def test_ingest_retires_the_plain_origin_row_a_keyed_origin_supersedes(
     """zai's env origin used to be plain; once it is key-scoped the same credential reports
     under a new source id and the old row would sit there stale forever."""
     from app.services.account_identity import credential_fingerprint, keyed_credential_origin
-    from app.services.credential_sources import sidecar_source_id, touch_source
+    from app.services.credentials.sources import sidecar_source_id, touch_source
 
     plain = "env:ZAI_API_KEY"
     touch_source(
@@ -119,7 +119,7 @@ def test_ingest_retires_earlier_fingerprints_of_a_rotating_xai_login(
 
     from app.models.db import CredentialTag
     from app.services.collector_manager import manager
-    from app.services.credential_sources import sidecar_source_id, touch_source
+    from app.services.credentials.sources import sidecar_source_id, touch_source
 
     base = "path:/home/alice/.local/share/opencode/auth.json"
     old, older, new = (f"{base}#{fp}" for fp in ("aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc"))
@@ -177,7 +177,7 @@ def test_xai_successor_inherits_from_the_newest_of_several_stale_rows(
     current enabled/priority live on the most recent, not on whichever the DB lists first."""
     from datetime import UTC, datetime, timedelta
 
-    from app.services.credential_sources import sidecar_source_id, touch_source
+    from app.services.credentials.sources import sidecar_source_id, touch_source
 
     base = "path:/home/alice/.local/share/opencode/auth.json"
     now = datetime.now(UTC)
@@ -218,7 +218,7 @@ def test_xai_successor_inherits_from_the_newest_of_several_stale_rows(
 def test_ingest_keeps_other_fingerprints_for_a_provider_that_does_not_rekey(
     client: TestClient, session: Session
 ):
-    from app.services.credential_sources import sidecar_source_id, touch_source
+    from app.services.credentials.sources import sidecar_source_id, touch_source
 
     base = "env:ZAI_API_KEY"
     other = f"{base}#aaaaaaaaaaaa"
@@ -245,7 +245,7 @@ def test_ingest_keeps_other_fingerprints_for_a_provider_that_does_not_rekey(
 def test_ingest_leaves_a_plain_origin_row_alone_when_the_origin_stays_plain(
     client: TestClient, session: Session
 ):
-    from app.services.credential_sources import sidecar_source_id
+    from app.services.credentials.sources import sidecar_source_id
 
     resp = _ingest(
         client,
@@ -264,7 +264,7 @@ def test_ingest_moves_a_source_off_a_phantom_account_it_is_filed_under_alone(
     """The shape an out-of-band account rename leaves: the same source still filed
     under the id the account was renamed away from. Ingest re-points it, because
     nothing at all (config, card, usage, tag, label) stands behind that id."""
-    from app.services.credential_sources import sidecar_source_id
+    from app.services.credentials.sources import sidecar_source_id
 
     origin = "path:/home/u/.gemini/oauth_creds.json"
     source_id = sidecar_source_id("laptop", origin)
@@ -293,7 +293,7 @@ def test_ingest_drops_a_phantom_copy_but_leaves_accounts_that_have_evidence(
     """When the resolved account already holds the source, the stranded copy is deleted
     — and only that: a row under a second account with its own configuration is an
     operator choice, not ours to touch."""
-    from app.services.credential_sources import sidecar_source_id
+    from app.services.credentials.sources import sidecar_source_id
 
     origin = "path:/home/u/.gemini/oauth_creds.json"
     source_id = sidecar_source_id("laptop", origin)
@@ -326,7 +326,7 @@ def test_the_keyed_row_inherits_enabled_and_priority_from_the_row_it_replaces(
     just because its origin became key-scoped."""
     from app.services.account_identity import credential_fingerprint, keyed_credential_origin
     from app.services.collector_manager import manager
-    from app.services.credential_sources import sidecar_source_id, touch_source
+    from app.services.credentials.sources import sidecar_source_id, touch_source
 
     plain = "env:ZAI_API_KEY"
     old = touch_source(
@@ -371,7 +371,8 @@ def test_manifest_carries_the_binding_across_a_fingerprint_rotation(
     silently dies even though nothing about the credential's location or
     account changed.
     """
-    from app.services.credential_tags import CredentialTagRepo, PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     old, new = _rotation_origins()
     CredentialTagRepo.set_tag(
@@ -409,7 +410,8 @@ def test_manifest_keeps_a_rotation_pending_when_two_accounts_shared_the_location
     client: TestClient, session: Session
 ):
     """Two accounts ever tagged here means it is the operator's call, not ours."""
-    from app.services.credential_tags import CredentialTagRepo, PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     base = "path:/home/shared/.local/share/opencode/auth.json"
     CredentialTagRepo.set_tag(
@@ -451,7 +453,8 @@ def test_manifest_keeps_a_rotation_pending_when_two_accounts_shared_the_location
 
 
 def test_manifest_does_not_inherit_another_machines_binding(client: TestClient, session: Session):
-    from app.services.credential_tags import CredentialTagRepo, PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     old, new = _rotation_origins()
     CredentialTagRepo.set_tag(
@@ -487,7 +490,8 @@ def test_manifest_rotation_yields_to_a_contradicting_reported_identity(
     client: TestClient, session: Session
 ):
     """If the credential now claims a different account, the old binding must not win."""
-    from app.services.credential_tags import CredentialTagRepo, PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     old, new = _rotation_origins()
     CredentialTagRepo.set_tag(

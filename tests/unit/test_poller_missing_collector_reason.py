@@ -11,8 +11,8 @@ from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 
 from app.models.db import CredentialSource, SidecarDevice, SidecarRegistry
-from app.services import credential_sources
-from app.services.credential_sources import (
+from app.services.credentials import sources as credential_sources
+from app.services.credentials.sources import (
     KEYCHAIN_GOVERNED_KINDS,
     KEYCHAIN_UNGOVERNED_KINDS,
     ORIGIN_KINDS,

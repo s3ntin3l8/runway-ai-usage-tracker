@@ -10,7 +10,7 @@ from typing import Any
 from sqlmodel import Session, col, select
 
 from app.models.db import CredentialTag
-from app.services.credential_sources import describe_origin_full
+from app.services.credentials.sources import describe_origin_full
 from app.services.data_health.base import (
     AsyncHook,
     Check,

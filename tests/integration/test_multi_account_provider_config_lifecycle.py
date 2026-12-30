@@ -244,7 +244,7 @@ def test_permanent_delete_removes_empty_archived_account_and_source_state(
 ):
     from app.models.db import LatestUsageContribution, ProviderConfig
     from app.services.collector_manager import manager
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
     from app.services.token_cache import token_cache
 
     account_id = "duplicate@example.com"
@@ -559,7 +559,7 @@ def test_delete_provider_config_clears_dangling_credential_tags(
         untouched (the bulk delete must not over-reach).
     """
     from app.models.db import CredentialTag
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     # Seed the provider_config + a few CredentialTag rows.
     r = client.put(

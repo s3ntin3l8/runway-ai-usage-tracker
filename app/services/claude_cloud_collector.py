@@ -54,7 +54,7 @@ from app.services.claude_cloud_events import (
     SessionFacts,
     session_digest,
 )
-from app.services.credential_sources import describe_origin_full
+from app.services.credentials.sources import describe_origin_full
 from app.services.event_ingestor import EventIngestor
 from app.services.maintenance.cloud_coarse_events import coarse_event_where
 from app.services.probe_mode import probing

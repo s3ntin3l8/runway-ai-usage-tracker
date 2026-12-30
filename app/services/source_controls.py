@@ -21,7 +21,7 @@ from app.models.db import (
 from app.models.source_controls import ScraperReport
 from app.services import sidecar_devices
 from app.services.account_identity import canonical_account_id
-from app.services.credential_sources import sidecar_source_id
+from app.services.credentials.sources import sidecar_source_id
 from app.services.source_commands import (
     acknowledge,
     pending_commands,

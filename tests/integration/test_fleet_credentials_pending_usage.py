@@ -526,7 +526,7 @@ def test_pending_usage_batch_assigns_provider_specific_accounts_and_host_tags(
 
     from app.models.db import CredentialTag, PendingUsageEvent, UsageEvent
     from app.models.schemas import UsageEventPush
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     _add_provider_config(session, provider_id="anthropic", account_id="alice@example.com")
     _add_provider_config(session, provider_id="xai", account_id="bob@example.com")
@@ -942,7 +942,7 @@ def test_assigning_opencode_pending_event_persists_provider_mapping(
 
     from app.models.db import PendingUsageEvent
     from app.models.schemas import UsageEventPush
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     _add_provider_config(session, provider_id="xai", account_id="alice@example.com")
     push = UsageEventPush(

@@ -28,7 +28,7 @@ def test_expire_pending_quota_previews_commits_cleanup(monkeypatch):
         def commit(self):
             calls.append("commit")
 
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     monkeypatch.setattr("sqlmodel.Session", FakeSession)
     monkeypatch.setattr(

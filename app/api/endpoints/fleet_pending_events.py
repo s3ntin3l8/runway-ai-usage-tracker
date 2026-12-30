@@ -22,7 +22,7 @@ from app.services.account_identity import (
     allowed_assignment_provider_ids,
     resolve_account_id,
 )
-from app.services.credential_tags import CredentialTagRepo
+from app.services.credentials.tags import CredentialTagRepo
 from app.services.event_ingestor import EventIngestor, redirect_push
 from app.services.maintenance.reasoning_double_count import FIX_EPOCH
 from app.services.source_controls_rev import reserve_source_writes

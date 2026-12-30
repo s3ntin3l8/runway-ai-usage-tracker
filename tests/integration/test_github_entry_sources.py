@@ -7,7 +7,7 @@ import json
 from sqlmodel import Session, select
 
 from app.models.db import CredentialSource
-from app.services.credential_tags import CredentialTagRepo
+from app.services.credentials.tags import CredentialTagRepo
 from app.services.token_cache import TokenCache
 from scripts import sidecar
 from tests.fixtures.test_client import TestClient

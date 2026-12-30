@@ -11,7 +11,7 @@ from sqlmodel import Session, select
 
 from app.models.db import CredentialSource
 from app.services.collector_manager import CollectorManager
-from app.services.credential_tags import CredentialTagRepo
+from app.services.credentials.tags import CredentialTagRepo
 from tests.integration._pending_identity_helpers import (
     BOB,
     CLAUDE_COOKIE,

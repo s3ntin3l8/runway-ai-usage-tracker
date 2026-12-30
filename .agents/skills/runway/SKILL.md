@@ -54,7 +54,7 @@ The credential-file exception is Runway's own `github_oauth.json` in its config 
 
 Registry changes also affect the standalone sidecar: regenerate its baked rules with `make sidecar-registry`, rather than editing the generated block.
 
-Evidence: `app/services/credential_provider.py::_server_may_read`, `app/core/registry.json`, `tests/unit/test_server_reads_no_credential_files.py`.
+Evidence: `app/services/credentials/provider.py::server_may_read`, `app/core/registry.json`, `tests/unit/test_server_reads_no_credential_files.py`.
 
 ## 6. Credential expiry must mean the same thing on both sides
 

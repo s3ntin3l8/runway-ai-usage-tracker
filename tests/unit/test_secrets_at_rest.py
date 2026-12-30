@@ -426,7 +426,7 @@ def test_server_credential_scan_finds_the_decrypted_github_token(
     github_file, encryption, monkeypatch
 ):
     from app.api.endpoints import github_oauth
-    from app.services.credential_provider import CredentialProvider
+    from app.services.credentials.provider import CredentialProvider
 
     asyncio.run(github_oauth.save_token({"access_token": "gho_scan_me_token"}))
     monkeypatch.setattr(
@@ -448,7 +448,7 @@ def test_an_undecryptable_github_token_is_skipped_not_returned_as_ciphertext(
     github_file, encryption, monkeypatch
 ):
     from app.api.endpoints import github_oauth
-    from app.services.credential_provider import CredentialProvider
+    from app.services.credentials.provider import CredentialProvider
 
     asyncio.run(github_oauth.save_token({"access_token": "gho_scan_me_token"}))
     other = EncryptionService(key=Fernet.generate_key().decode())
@@ -471,7 +471,7 @@ def test_ciphertext_is_never_used_as_a_token_once_the_key_is_gone(
     github_file, encryption, monkeypatch
 ):
     from app.api.endpoints import github_oauth
-    from app.services.credential_provider import CredentialProvider
+    from app.services.credentials.provider import CredentialProvider
 
     asyncio.run(github_oauth.save_token({"access_token": "gho_scan_me_token"}))
     keyless = EncryptionService(key=None)

@@ -9,7 +9,7 @@ from app.services.credential_file_migration import (
     dismiss_file_migration_notice,
     get_file_migration_notice,
 )
-from app.services.credential_sources import (
+from app.services.credentials.sources import (
     prune_unmanaged_server_file_sources,
     register_server_source,
 )

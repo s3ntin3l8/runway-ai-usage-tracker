@@ -11,10 +11,10 @@ from app.core.config import settings
 from app.core.db import engine
 from app.models.db import CredentialSource, ProviderConfig, SidecarRegistry
 from app.services.account_identity import canonical_account_id
-from app.services.credential_tags import archived_account_pairs_from_configs
 from app.services.credentials.server_scan import (
     scan_server_credentials as _scan_host_credentials,
 )
+from app.services.credentials.tags import archived_account_pairs_from_configs
 from app.services.token_cache import token_cache
 from app.services.token_health_rows import (
     append_server_rows,

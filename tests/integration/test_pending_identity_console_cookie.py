@@ -13,7 +13,7 @@ from sqlmodel import Session, select
 
 from app.models.db import CredentialSource, PendingCredentialTag
 from app.services.collector_manager import CollectorManager
-from app.services.credential_tags import CredentialTagRepo
+from app.services.credentials.tags import CredentialTagRepo
 from tests.integration._pending_identity_helpers import (
     _verify,
     world_fixture,  # noqa: F401 — fixture
@@ -30,7 +30,7 @@ def _console_cookie_replay_setup(world, monkeypatch) -> dict:
     from app.main import app
     from app.models.db import SidecarDevice, SidecarSourceContribution
     from app.services import sidecar_devices, source_controls
-    from app.services.credential_sources import pending_cache_slot, sidecar_source_id
+    from app.services.credentials.sources import pending_cache_slot, sidecar_source_id
     from scripts.sidecar_pkg.source_catalog import catalog
     from scripts.sidecar_pkg.source_protocol import signed_headers
     from scripts.sidecar_pkg.transport import signing_timestamp
@@ -227,7 +227,7 @@ async def test_console_cookie_fingerprint_rotation_preserves_source_and_contribu
 
     from app.main import app
     from app.models.db import SidecarSourceContribution
-    from app.services.credential_sources import pending_cache_slot
+    from app.services.credentials.sources import pending_cache_slot
     from scripts.sidecar_pkg.source_protocol import signed_headers
     from scripts.sidecar_pkg.transport import signing_timestamp
     from tests.fixtures.test_client import TestClient
@@ -563,7 +563,7 @@ async def test_ingest_queued_behind_a_promotion_does_not_recreate_the_pending_ro
 
     from app.main import app
     from app.services.collector_claude_identity import CollectorClaudeIdentity
-    from app.services.credential_sources import pending_cache_slot
+    from app.services.credentials.sources import pending_cache_slot
     from app.services.identity_lock import identity_lock
     from scripts.sidecar_pkg.source_protocol import signed_headers
     from scripts.sidecar_pkg.transport import signing_timestamp

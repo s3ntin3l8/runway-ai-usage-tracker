@@ -409,7 +409,8 @@ async def test_collector_returns_empty_when_every_source_is_disabled(monkeypatch
 async def test_verified_sidecar_identity_promotes_only_its_source(monkeypatch):
     from sqlmodel import SQLModel
 
-    from app.services.credential_tags import CredentialTagRepo, PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     engine = create_engine(
         "sqlite://",
@@ -538,7 +539,8 @@ async def test_promotion_corrects_a_carried_rotation_binding(monkeypatch):
     """
     from sqlmodel import SQLModel
 
-    from app.services.credential_tags import CredentialTagRepo, PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     engine = create_engine(
         "sqlite://",
@@ -614,7 +616,7 @@ async def test_promotion_respects_the_operators_own_mapping(monkeypatch):
     """A mapping the operator made for this exact origin is never overwritten."""
     from sqlmodel import SQLModel
 
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     engine = create_engine(
         "sqlite://",
@@ -677,7 +679,7 @@ async def test_promotion_respects_the_operators_own_mapping(monkeypatch):
 async def test_startup_reconciliation_routes_cached_source_from_durable_tag(monkeypatch):
     from sqlmodel import SQLModel
 
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     source_id = "sidecar:host-a:auth-json"
     configured_source_id = "sidecar:host-a:oauth-json"

@@ -22,7 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
 from app.models.db import CredentialTag
-from app.services.credential_tags import CredentialTagRepo
+from app.services.credentials.tags import CredentialTagRepo
 from tests.unit._credential_tags_helpers import session_fixture  # noqa: F401
 
 
@@ -277,7 +277,7 @@ def test_retagging_without_a_target_clears_a_previous_redirect(session: Session)
 
 
 def test_real_account_ids_count_a_redirect_tag_under_its_target_provider(session: Session):
-    from app.services.credential_sources import real_account_ids
+    from app.services.credentials.sources import real_account_ids
 
     CredentialTagRepo.set_tag(
         session,
@@ -300,7 +300,7 @@ def test_archived_account_pairs_lists_only_archived_rows(session: Session):
     restoring it revives them with no backfill.
     """
     from app.models.db import ProviderConfig
-    from app.services.credential_tags import archived_account_pairs
+    from app.services.credentials.tags import archived_account_pairs
 
     session.add(
         ProviderConfig(
@@ -390,7 +390,7 @@ def test_parked_mapping_matches_a_legacy_non_canonical_account_row(session: Sess
     keep shipping and the retired account would keep being stamped.
     """
     from app.models.db import ProviderConfig
-    from app.services.credential_tags import ParkedMapping
+    from app.services.credentials.tags import ParkedMapping
 
     session.add(
         ProviderConfig(

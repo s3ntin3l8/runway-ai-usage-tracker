@@ -36,7 +36,8 @@ from app.services.accumulator import (
     reconcile_latest_usage_snapshot,
     upsert_latest_usage,
 )
-from app.services.credential_tags import CredentialTagRepo, ParkedMapping, PendingCredentialTagRepo
+from app.services.credentials.pending_tags import PendingCredentialTagRepo
+from app.services.credentials.tags import CredentialTagRepo, ParkedMapping
 from app.services.fleet_registry import (
     effective_auto_update,
     effective_claude_telemetry,
@@ -514,7 +515,7 @@ async def _classify_cards(ctx: _IngestContext) -> tuple[list[_TokenBundle], list
                             in (None, "identity_claim", "identity_verification", "rotation")
                         )
                     ):
-                        from app.services.credential_sources import sidecar_source_id
+                        from app.services.credentials.sources import sidecar_source_id
 
                         # Native slots survive login changes. A previous inferred tag
                         # cannot prove a newly arrived bearer (or re-resolve one still
@@ -630,12 +631,12 @@ async def _store_credentials_locked(  # noqa: PLR0915
 
     def _phantoms_for(provider_id: str) -> set[str]:
         if provider_id not in phantom_cache:
-            from app.services.credential_sources import phantom_accounts
+            from app.services.credentials.sources import phantom_accounts
 
             phantom_cache[provider_id] = phantom_accounts(session, provider_id=provider_id)
         return phantom_cache[provider_id]
 
-    from app.services.credential_sources import plain_origin_choices
+    from app.services.credentials.sources import plain_origin_choices
 
     split_from = await asyncio.to_thread(
         plain_origin_choices,
@@ -646,7 +647,7 @@ async def _store_credentials_locked(  # noqa: PLR0915
 
     for p_id, p_tokens, a_id, a_name, origin, identity_pending in tokens_to_store:
         sidecar_id = payload.sidecar_id or "local"
-        from app.services.credential_sources import (
+        from app.services.credentials.sources import (
             describe_origin,
             pending_cache_slot,
             reset_source_retry,
@@ -873,7 +874,7 @@ async def _retire_superseded_origins(
     dead too. The newest retired row carries the operator's current choices,
     so it is the one the successor inherits from.
     """
-    from app.services.credential_sources import (
+    from app.services.credentials.sources import (
         retire_superseded_keyed_origins,
         retire_unkeyed_origin,
     )

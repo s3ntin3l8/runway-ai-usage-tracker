@@ -182,7 +182,7 @@ class TestGitHubCollector:
 
         with (
             patch(
-                "app.services.credential_provider.CredentialProvider.get_github_data",
+                "app.services.credentials.provider.CredentialProvider.get_github_data",
                 return_value={},
             ),
             patch.dict(os.environ, {"GITHUB_TOKEN": ""}),

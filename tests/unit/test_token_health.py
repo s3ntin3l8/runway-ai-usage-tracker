@@ -1171,7 +1171,7 @@ class TestServerCredentialScan:
     def test_includes_runway_config_dir_files_but_not_other_sources(self):
         """github_oauth.json lives in Runway's own config dir, so it is labelled
         `config`; it must still be listed (it was the old `local-file` row)."""
-        from app.services.credential_provider import CredentialMap
+        from app.services.credentials.provider import CredentialMap
         from app.services.token_health import _scan_server_credentials
 
         def fake(provider_id: str, **_: object) -> CredentialMap:

@@ -9,7 +9,7 @@ import httpx
 
 from app.core.utils import http_request_with_retry
 from app.services.collectors.base import BaseCollector
-from app.services.credential_provider import CredentialMap, credential_provider
+from app.services.credentials.provider import CredentialMap, credential_provider
 from app.services.token_cache import borrowable_entries, token_cache
 
 logger = logging.getLogger(__name__)

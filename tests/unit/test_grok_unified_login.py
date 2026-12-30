@@ -234,7 +234,7 @@ def test_the_renewer_ignores_a_file_with_only_the_unified_login(auth):
 
 def test_a_new_unified_fingerprint_never_inherits_an_account(session):
     """A new user id is another person, so the rotation carry does not apply."""
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     for scheme in ("file", "path"):
         CredentialTagRepo.set_tag(

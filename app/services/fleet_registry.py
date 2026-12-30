@@ -319,7 +319,8 @@ class FleetRegistryService:
         # Machine-scoped credential tags and pending origins (#319) belong
         # to this sidecar only — drop them so they don't linger as
         # unresolvable rows (or re-apply if the hostname is ever reused).
-        from app.services.credential_tags import CredentialTagRepo, PendingCredentialTagRepo
+        from app.services.credentials.pending_tags import PendingCredentialTagRepo
+        from app.services.credentials.tags import CredentialTagRepo
 
         if sidecar_devices.reserved_registry_id(sidecar_id):
             source_controls.revoke_device(session, sidecar_id.removeprefix("device-"))
