@@ -14,6 +14,7 @@ import { adoptLegacySidecar } from '@/api/endpoints';
 import type { Sidecar, SidecarDescriptor } from '@/api/types';
 import { Button } from '@/components/ui/Button';
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog';
+import { useBannerDismissal } from '@/lib/bannerDismissal';
 import { formatCount, timeAgo } from '@/lib/format';
 import { sidecarDisplayName } from './queries';
 
@@ -30,23 +31,12 @@ const dismissKey = (pair: Pair) => `runway.fleet.merge-dismissed.${pair.deviceId
 const earlierDismissKey = (pair: Pair) =>
   `runway.fleet.adopt-dismissed.${pair.deviceId}.${pair.legacyId}`;
 
-function isDismissed(pair: Pair): boolean {
-  try {
-    return (
-      window.localStorage.getItem(dismissKey(pair)) === '1' ||
-      window.localStorage.getItem(earlierDismissKey(pair)) === '1'
-    );
-  } catch {
-    return false;
-  }
-}
-
 const plural = (n: number, noun: string) => `${formatCount(n)} ${noun}${n === 1 ? '' : 's'}`;
 
 export function MergeSidecarNotice({ sidecar }: { sidecar: Sidecar }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [, setDismissedTick] = useState(0);
+  const { isDismissed, dismiss } = useBannerDismissal();
 
   const isDevice = DEVICE_ID.test(sidecar.sidecar_id);
   const pairs: Pair[] = isDevice
@@ -60,7 +50,9 @@ export function MergeSidecarNotice({ sidecar }: { sidecar: Sidecar }) {
         legacyId: sidecar.sidecar_id,
         other,
       }));
-  const pair = pairs.find((candidate) => !isDismissed(candidate));
+  const pair = pairs.find(
+    (candidate) => !isDismissed(dismissKey(candidate)) && !isDismissed(earlierDismissKey(candidate)),
+  );
 
   // The preview is read only when the dialog opens, so an idle Fleet page costs nothing.
   const preview = useQuery({
@@ -82,15 +74,6 @@ export function MergeSidecarNotice({ sidecar }: { sidecar: Sidecar }) {
   });
 
   if (!pair) return null;
-
-  const dismiss = () => {
-    try {
-      window.localStorage.setItem(dismissKey(pair), '1');
-    } catch {
-      // Storage can be unavailable (private mode); the notice then simply returns next visit.
-    }
-    setDismissedTick((n) => n + 1);
-  };
 
   const data = preview.data;
   // Absent on a server that predates the field, which is the same as nothing to carry.
@@ -121,7 +104,7 @@ export function MergeSidecarNotice({ sidecar }: { sidecar: Sidecar }) {
         <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
           Review merge
         </Button>
-        <Button size="sm" variant="ghost" onClick={dismiss}>
+        <Button size="sm" variant="ghost" onClick={() => dismiss(dismissKey(pair))}>
           Dismiss
         </Button>
       </div>

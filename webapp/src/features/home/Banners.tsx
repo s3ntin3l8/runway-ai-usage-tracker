@@ -1,10 +1,10 @@
 // Inline attention banners: collection failures, expiring/expired
-// credentials, and usage anomalies. A dismissal is remembered in localStorage
+// credentials, and usage anomalies. A dismissal is remembered in browser storage
 // against a fingerprint of the banner's condition: it stays hidden across reloads,
 // restarts and updates, and comes back only when the condition changes.
 
 import { CredentialFileMigrationNotice } from '@/components/CredentialFileMigrationNotice';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Link } from 'react-router';
 import {
   TriangleAlert,
@@ -23,6 +23,7 @@ import type {
   DataHealthReport,
   FleetEntry,
 } from '@/api/types';
+import { removeDismissal, useBannerDismissal } from '@/lib/bannerDismissal';
 import { sidecarLabel } from '@/features/fleet/queries';
 import { timeAgo } from '@/lib/format';
 import { cardStale, failingReason, reasonMentionsKeepAlive } from '@/lib/quota';
@@ -32,14 +33,6 @@ import { credentialsNeedingAttention } from '@/lib/credentialAttention';
 const DISMISS_PREFIX = 'runway:banner-dismissed:';
 
 const fingerprintOf = (parts: string[]): string => [...parts].sort().join('|');
-
-function readDismissed(kind: string): string | null {
-  try {
-    return localStorage.getItem(DISMISS_PREFIX + kind);
-  } catch {
-    return null;
-  }
-}
 
 interface BannersProps {
   credentials: CredentialInventory | undefined;
@@ -116,11 +109,7 @@ export function Banners({ credentials, anomalies, fleet, dataHealth }: BannersPr
     .join(',');
   useEffect(() => {
     for (const kind of resolvedKey ? resolvedKey.split(',') : []) {
-      try {
-        localStorage.removeItem(DISMISS_PREFIX + kind);
-      } catch {
-        // localStorage unavailable: the session-local fallback already covers it.
-      }
+      removeDismissal(DISMISS_PREFIX + kind);
     }
   }, [resolvedKey]);
 
@@ -330,19 +319,10 @@ function Banner({
   fingerprint: string;
   children: React.ReactNode;
 }) {
-  // Session fallback for when localStorage is unavailable (private mode / quota); also
-  // re-renders after a dismiss so the stored fingerprint is re-read.
-  const [sessionDismissed, setSessionDismissed] = useState<string | null>(null);
-  if (readDismissed(kind) === fingerprint || sessionDismissed === fingerprint) return null;
+  const { isDismissed, dismiss } = useBannerDismissal();
+  const key = DISMISS_PREFIX + kind;
+  if (isDismissed(key, fingerprint)) return null;
 
-  const dismiss = () => {
-    try {
-      localStorage.setItem(DISMISS_PREFIX + kind, fingerprint);
-    } catch {
-      // Fall through to the session-local fallback below.
-    }
-    setSessionDismissed(fingerprint);
-  };
   return (
     <div
       role="status"
@@ -358,7 +338,7 @@ function Banner({
       <button
         type="button"
         aria-label="Dismiss"
-        onClick={dismiss}
+        onClick={() => dismiss(key, fingerprint)}
         // Touch floor: a 14px icon with 4px of padding is a 22px target, and
         // the design system asks for 44px below the lg breakpoint. The icon
         // is centred in the larger target, and the negative margin only
