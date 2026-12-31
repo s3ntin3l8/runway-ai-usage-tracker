@@ -6,6 +6,7 @@ import { queryKeys } from '@/lib/queryKeys';
 import { Badge } from '@/components/ui/Badge';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { useFleetUpdateCount } from '@/features/fleet/queries';
+import { useAttentionBadge } from '@/features/home/useAttentionBadge';
 import { NAV_ITEMS, isNavItemActive } from './nav';
 import { prefetchRoute } from './routePrefetch';
 import { RunwayMark } from './RunwayMark';
@@ -22,6 +23,7 @@ export function Sidebar() {
   const updateAvailable = data?.update_available && data?.latest_version;
   // Reuses the shared ['fleet','sidecars'] cache — no extra request.
   const fleetUpdates = useFleetUpdateCount();
+  const { count: attention } = useAttentionBadge();
   const location = useLocation();
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-56 flex-col border-r border-edge bg-surface-1 lg:flex">
@@ -48,6 +50,19 @@ export function Sidebar() {
             >
               <item.icon className="size-4 shrink-0" aria-hidden />
               {item.label}
+              {item.to === '/' && attention > 0 ? (
+                <Badge
+                  variant="warning"
+                  className="ml-auto"
+                  title={`${attention} critical attention item${attention === 1 ? '' : 's'}`}
+                >
+                  {attention}
+                  <span className="sr-only">
+                    {' '}
+                    critical attention item{attention === 1 ? '' : 's'}
+                  </span>
+                </Badge>
+              ) : null}
               {item.to === '/fleet' && fleetUpdates > 0 ? (
                 <Badge
                   variant="warning"
