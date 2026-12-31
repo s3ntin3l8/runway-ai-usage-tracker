@@ -11,7 +11,8 @@ given — the name of the folder the work happened in. When the same working
 directory later reports a repository, the older rows are left behind in a
 bucket of their own: the same repository, split across two projects.
 
-This check finds those rows and offers to move them onto the repository name.
+This check finds those rows and offers to move them onto the repository name,
+together with the rows in a subfolder that carry that folder's name.
 A working directory that never reports one again keeps its label — the server
 cannot know which repository it belonged to.
 """
@@ -70,7 +71,7 @@ class InconsistentProjectLabelsCheck(Check):
     title = "A project label does not follow the reported repository"
     description = (
         "Some usage events are labelled with the name of the folder the work happened in, "
-        "while newer events from the same directory carry the name of the git repository it "
+        "while newer events from that folder carry the name of the git repository it "
         "belongs to — so one repository is split across two projects."
     )
     impact = (

@@ -253,8 +253,11 @@ mapping `inconsistent_project_labels` uses, so the two repairs never undo each o
 When a directory reports a repository for the first time, or a new name after a
 rename, the ingestor runs those two repairs for that directory right after the
 batch, in small commits of their own. Older rows that reported no repository move
-onto the new name; a row that reported one keeps it. The run is best-effort: what it
-misses stays a Data Health finding.
+onto the new name; a row that reported one keeps it. Rows in a plain subfolder follow
+only when their label is that directory's folder name (`repo-folder/web` labelled
+`repo-folder`): the label then says which parent they belong to. A row labelled with its
+own subfolder's name (`web`) stays, since the parent can be another repository. The run
+is best-effort: what it misses stays a Data Health finding.
 
 **Claude Code side calls** (`otel|…` events: titles, summaries, suggestions) name a
 session but no `cwd`. At the end of each ingest batch they take the label their

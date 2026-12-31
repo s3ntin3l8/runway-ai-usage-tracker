@@ -152,6 +152,22 @@ def _segments(path: str) -> list[str]:
     return [segment for segment in _SEPARATORS_RE.split(path) if segment]
 
 
+def folder_name(path: str) -> str | None:
+    """The path's last segment, on either separator."""
+    segments = _segments(path)
+    return segments[-1] if segments else None
+
+
+def parent_directories(path: str) -> list[str]:
+    """Every directory above `path`, the nearest first, spelled as in `path`.
+
+    A bare drive (`D:`) and the POSIX root are left out: neither has a name.
+    """
+    trimmed = path.rstrip("/\\")
+    heads = [trimmed[: match.start()] for match in _SEPARATORS_RE.finditer(trimmed)]
+    return [head for head in reversed(heads) if head and not _is_drive_spec(head)]
+
+
 def _is_drive_spec(segment: str) -> bool:
     """True for a Windows drive spec such as `C:`."""
     return bool(_DRIVE_SPEC_RE.match(segment))

@@ -26,7 +26,8 @@ Four scopes, one implementation:
 - `plan_repo_relabels` — the rows whose label should follow the *git
   repository* the client reported. The client resolves the repository on its own
   host and sends its name; the rows collected before it did keep the folder's
-  name, and this pass moves them onto the repository.
+  name, and this pass moves them onto the repository. Rows in a subfolder that
+  carry that folder's name follow it.
 
 A fifth pass stands apart from them: `plan_case_split_labels` merges labels
 that differ only in case (`Repo` and `repo`), and only where every row of them
@@ -85,10 +86,12 @@ from app.services.maintenance.side_call_labels import side_call_filter
 from app.services.project_label import (
     WORKTREE_CONTAINERS,
     derive_project,
+    folder_name,
     is_drive_path,
     is_inside_path,
     is_worktree_container_cwd,
     normalize_cwd,
+    parent_directories,
     pick_canonical_cwd,
 )
 from app.services.worktree_patterns import get_worktree_patterns
@@ -350,6 +353,47 @@ def reported_repositories(
     }
 
 
+def _outer_repository(
+    sidecar_id: str, cwd: str, label: str | None, repositories: dict[tuple[str, str], str]
+) -> str | None:
+    """The repository of the parent directory that `label` is the folder name of.
+
+    For a row in a subfolder that reported nothing: a session relabel gave it the
+    name of its session's root folder, and that folder reported a repository since.
+    The label itself says which parent the row belongs to, so nothing is guessed: a
+    row labelled with its own folder's name answers None, whatever its parents are.
+
+    Only the nearest folder of that name counts. A label one of the parents reports
+    as its repository is already right, which also makes a second run a no-op.
+    """
+    if not label or folder_name(cwd) == label:
+        return None
+    parents = parent_directories(cwd)
+    if any(repositories.get((sidecar_id, parent)) == label for parent in parents):
+        return None
+    named = next((parent for parent in parents if folder_name(parent) == label), None)
+    return repositories.get((sidecar_id, named)) if named else None
+
+
+def _inside_directories(keys: Iterable[tuple[str, str]]) -> ColumnElement[bool]:
+    """The rows below these (host, directory) pairs, as ranges the index answers.
+
+    A range also holds neighbours such as `repo-two`; `_outer_repository` compares
+    whole segments, so they never match.
+    """
+    return or_(
+        false(),
+        *(
+            and_(
+                col(UsageEvent.sidecar_id) == host,
+                col(UsageEvent.cwd) > cwd,
+                col(UsageEvent.cwd) < cwd + "\U0010ffff",
+            )
+            for host, cwd in sorted(keys)
+        ),
+    )
+
+
 @dataclass(frozen=True)
 class _LabelRow:
     """What the session relabels read of one usage event."""
@@ -451,7 +495,8 @@ def _session_targets(
       same one;
     - its directory reported a repository in another event: that name, exactly
       as `plan_repo_relabels` decides it, so the two repairs cannot disagree;
-    - any other row with a directory: the session's label;
+    - any other row with a directory: the session's label, or the repository of
+      the parent directory that label names (`_outer_repository`);
     - a row that shows no place of its own keeps a label the session's located
       rows carry (a session can move between repositories, and the row was
       labelled from its neighbours), and takes the session's label otherwise.
@@ -470,7 +515,11 @@ def _session_targets(
             if row.project_ref == canonical:
                 targets[row.id] = canonical
         elif row.cwd:
-            target = repositories.get((row.sidecar_id, row.cwd), canonical)
+            target = (
+                repositories.get((row.sidecar_id, row.cwd))
+                or _outer_repository(row.sidecar_id, row.cwd, canonical, repositories)
+                or canonical
+            )
             located.add(target)
             targets[row.id] = target
     for row in rows:
@@ -522,10 +571,12 @@ def _plan(
         by_session[row.session_id].append(row)
     keys: set[tuple[str, str]] | None = None
     if narrowed is not None:
-        # Every directory `_session_targets` can ask for: the rows' own and their roots.
+        # Every directory `_session_targets` can ask for: the rows' own, their roots
+        # and their parents.
         places = {(r.sidecar_id, r.cwd) for rs in by_session.values() for r in rs if r.cwd}
         roots = {(host, normalize_cwd(cwd, patterns)) for host, cwd in places}
-        keys = places | {(host, root) for host, root in roots if root}
+        parents = {(host, parent) for host, cwd in places for parent in parent_directories(cwd)}
+        keys = places | parents | {(host, root) for host, root in roots if root}
     repositories = reported_repositories(session, keys) if by_session else {}
 
     plan = PathShapedProjectPlan()
@@ -691,6 +742,42 @@ def label_map_detail(plan: PathShapedProjectPlan) -> dict[str, Any]:
     }
 
 
+def _subfolder_targets(
+    session: Session,
+    refs: dict[tuple[str, str], str],
+    keys: Collection[tuple[str, str]] | None,
+) -> dict[tuple[str, str, str], str]:
+    """(host, subfolder, label) -> the repository of the parent that label names.
+
+    `refs` and `keys` are `plan_repo_relabels`'s own.
+    """
+    labelled = (
+        sa_select(col(UsageEvent.sidecar_id), col(UsageEvent.cwd), col(UsageEvent.project))
+        .where(
+            col(UsageEvent.project_ref).is_(None),
+            col(UsageEvent.cwd).is_not(None),
+            col(UsageEvent.project).is_not(None),
+        )
+        .distinct()
+    )
+    if keys is not None:
+        labelled = labelled.where(_inside_directories(refs))
+    found = [(row[0], row[1], row[2]) for row in session.execute(labelled).all()]
+    if keys is not None:
+        # The parents in between can report a repository of their own.
+        refs = reported_repositories(
+            session,
+            {(host, place) for host, cwd, _ in found for place in [cwd, *parent_directories(cwd)]},
+        )
+    targets: dict[tuple[str, str, str], str] = {}
+    for host, cwd, label in found:
+        if (host, cwd) in refs:
+            continue  # it reported a repository itself, and follows that one
+        if target := _outer_repository(host, cwd, label, refs):
+            targets[(host, cwd, label)] = target
+    return targets
+
+
 def plan_repo_relabels(
     session: Session,
     *,
@@ -709,6 +796,11 @@ def plan_repo_relabels(
     directory with a row that does carry a repository name, and would move them
     onto that name.
 
+    It also finds the rows in a subfolder of such a directory that carry the
+    directory's folder name (`_outer_repository`): a session relabel put them there,
+    and they follow the directory. A row labelled with its own subfolder's name is
+    left alone, since the parent may be another repository.
+
     A working directory that never appears again with a repository name keeps
     its label: the server cannot know what repository it belonged to.
 
@@ -718,13 +810,15 @@ def plan_repo_relabels(
     rows of one host would then be relabelled onto the other host's repository,
     and each apply would undo the other.
 
-    `keys` narrows the plan to those directories (the ingestor's relabel).
+    `keys` narrows the plan to those directories and what lies below them (the
+    ingestor's relabel).
 
-    Two queries, not one per directory.
+    A fixed number of queries, not one per directory.
     """
     refs = reported_repositories(session, keys)
     if not refs:
         return RepoRelabelPlan()
+    outer = _subfolder_targets(session, refs, keys)
 
     rows = session.execute(
         sa_select(
@@ -733,46 +827,42 @@ def plan_repo_relabels(
             col(UsageEvent.cwd),
             col(UsageEvent.project),
             col(UsageEvent.project_ref),
-        ).where(_in_directories(refs))
+        ).where(_in_directories(refs.keys() | {(host, cwd) for host, cwd, _ in outer}))
     ).all()
 
     totals: dict[tuple[str, str], int] = defaultdict(int)
-    stale: dict[tuple[str, str], list[int]] = defaultdict(list)
+    #: By (host, directory, repository name): a subfolder's labels can name two parents.
+    stale: dict[tuple[str, str, str], list[int]] = defaultdict(list)
     for row in rows:
         row_id, sidecar_id, cwd, project, project_ref = row[0], row[1], row[2], row[3], row[4]
         if row_id is None or not cwd:
             continue
         key = (sidecar_id, cwd)
-        if key not in refs:
-            continue
         totals[key] += 1
         # A row that carries a repository name of its own is not a target: it
         # reported a repository, and the repair is for the rows that were
         # labelled with the *folder's* name before the client reported one.
         if project_ref is not None:
             continue
-        if project != refs[key]:
-            stale[key].append(row_id)
+        target = refs.get(key) or outer.get((sidecar_id, cwd, project))
+        if target and project != target:
+            stale[(sidecar_id, cwd, target)].append(row_id)
 
     plan = RepoRelabelPlan()
-    for key in sorted(refs):
-        row_ids = stale.get(key)
-        if not row_ids:
-            continue
-        project_ref = refs[key]
+    for (sidecar_id, cwd, project_ref), row_ids in sorted(stale.items()):
         plan.relabels.append(
             RepoRelabel(
-                cwd=key[1],
-                sidecar_id=key[0],
+                cwd=cwd,
+                sidecar_id=sidecar_id,
                 project_ref=project_ref,
-                rows=totals[key],
+                rows=totals[(sidecar_id, cwd)],
                 stale_rows=len(row_ids),
                 row_ids=row_ids,
             )
         )
         plan.total += len(row_ids)
         if len(plan.samples) < sample_size:
-            plan.samples.append(f"{key[0]}:{key[1]} → {project_ref} ({len(row_ids)} row(s))")
+            plan.samples.append(f"{sidecar_id}:{cwd} → {project_ref} ({len(row_ids)} row(s))")
     return plan
 
 
