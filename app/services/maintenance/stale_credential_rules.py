@@ -6,7 +6,7 @@ described stops being reported (a file rule dropped from the sidecar, a machine
 retired, a CLI logged out) nothing deletes the rule; it just sits in the Rules tab.
 
 What counts as a *match* is exactly what attribution uses: every machine-reported
-`credential_sources` row is resolved with `credential_inventory.resolve_tag` (exact
+`credential_sources` row is resolved with `credentials.inventory.resolve_tag` (exact
 origin, then its plain form; a machine-scoped rule beats an all-machines one), and the
 winning rule is "used" at that row's `last_seen`. A rule shadowed everywhere by
 machine-scoped rules is therefore unused too. A plain origin join would be wrong for
