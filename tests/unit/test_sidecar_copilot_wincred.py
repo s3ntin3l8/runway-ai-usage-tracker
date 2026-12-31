@@ -14,8 +14,7 @@ from typing import Any
 from unittest.mock import patch
 
 from app.services.account_identity import credential_fingerprint, is_entry_keyed_origin
-from app.services.credential_sources import describe_origin, describe_origin_full
-from app.services.credentials.sources import login_hint
+from app.services.credentials.sources import describe_origin, describe_origin_full, login_hint
 from scripts import sidecar
 from scripts.sidecar_pkg import wincred
 from scripts.sidecar_pkg.identity import is_entry_keyed_origin as sidecar_entry_keyed

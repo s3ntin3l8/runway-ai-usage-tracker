@@ -12,8 +12,8 @@ from app.services import collector_github_identity as identity
 from app.services.account_identity import credential_fingerprint, keyed_credential_origin
 from app.services.account_merge_journal import ProviderAccountMerge
 from app.services.collectors.base import normalize_account_id
-from app.services.credential_sources import describe_origin, sidecar_source_id, touch_source
-from app.services.credential_tags import CredentialTagRepo
+from app.services.credentials.sources import describe_origin, sidecar_source_id, touch_source
+from app.services.credentials.tags import CredentialTagRepo
 from app.services.token_cache import TokenCache
 from tests.fixtures.test_client import TestClient
 from tests.integration._fleet_credentials_helpers import (

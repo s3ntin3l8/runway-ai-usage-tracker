@@ -8,7 +8,7 @@ import httpx
 from app.core.config import settings
 from app.core.utils import HealthCalculator, http_request_with_retry
 from app.services.collectors.base import BaseCollector
-from app.services.credential_provider import credential_provider
+from app.services.credentials.provider import credential_provider
 from app.services.token_cache import token_cache
 
 logger = logging.getLogger(__name__)

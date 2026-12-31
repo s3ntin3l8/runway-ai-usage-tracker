@@ -20,7 +20,7 @@ from tests.integration._local_card_ingest_helpers import (
 
 @pytest.mark.parametrize("configured", [False, True])
 def test_claude_oauth_email_requires_matching_account(session, configured):
-    from app.services.credential_sources import sidecar_source_id
+    from app.services.credentials.sources import sidecar_source_id
 
     source_id = sidecar_source_id("test-host-01", "path:/home/user/.claude/.credentials.json")
     if configured:
@@ -123,7 +123,7 @@ async def test_claude_oauth_source_moves_to_matching_account(session):
 
 @pytest.mark.asyncio
 async def test_claude_oauth_resolution_retires_pending_cache_without_source_row(session):
-    from app.services.credential_sources import sidecar_source_id
+    from app.services.credentials.sources import sidecar_source_id
     from app.services.token_cache import TokenCache
 
     host = "test-host-no-source-row"

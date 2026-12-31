@@ -17,7 +17,7 @@ from sqlmodel import Session, select
 from app.models.db import PendingCredentialTag
 from app.services.collector_manager import CollectorManager
 from app.services.collectors import chatgpt
-from app.services.credential_tags import CredentialTagRepo
+from app.services.credentials.tags import CredentialTagRepo
 from app.services.smart_collector import SmartCollector
 from tests.integration._pending_identity_helpers import (
     BOB,
@@ -297,12 +297,12 @@ async def test_a_pinned_chatgpt_source_never_uses_the_servers_own_login(world, m
     """With a server ``CHATGPT_OAUTH_TOKEN``/``auth.json`` present, the pinned cookie bundle
     must still be identified by its own cookie, not the server owner's token."""
     engine, cache = world
-    from app.services.credential_provider import CredentialMap
+    from app.services.credentials.provider import CredentialMap
 
     # Patch the class, not the shared instance: undoing an instance patch leaves an instance
     # attribute behind that shadows every later class-level patch of this method.
     monkeypatch.setattr(
-        "app.services.credential_provider.CredentialProvider.get_chatgpt_data",
+        "app.services.credentials.provider.CredentialProvider.get_chatgpt_data",
         staticmethod(
             lambda: CredentialMap(
                 {"access_token": SERVER_BEARER}, sources={"access_token": "server"}

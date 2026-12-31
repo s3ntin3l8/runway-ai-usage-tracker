@@ -192,7 +192,7 @@ values.
 | `scripts/sidecar_registry_overlay.json` | Sidecar-only provider entry |
 | `scripts/reclassify_hermes_pending.py` | Reclassify legacy Hermes pending events |
 | `app/services/event_ingestor.py` | Holding back and native-identity resolution |
-| `app/services/credential_sources.py` | `sidecar_native_accounts()` |
+| `app/services/credentials/sources.py` | `sidecar_native_accounts()` |
 
 ## Console events for pooled OpenCode Go keys
 

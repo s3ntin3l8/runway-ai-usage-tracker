@@ -50,7 +50,7 @@ async def test_a_copilot_cli_token_and_a_gh_token_of_one_login_are_one_account(
 ):
     engine, _cache = world
     monkeypatch.setattr(
-        "app.services.credential_provider.credential_provider.get_github_data", dict
+        "app.services.credentials.provider.credential_provider.get_github_data", dict
     )
     monkeypatch.setitem(USERS, CLI_TOKEN, ("alice", 290))
 

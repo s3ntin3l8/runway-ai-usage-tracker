@@ -286,7 +286,7 @@ async def test_forgetting_the_last_source_clears_the_accounts_rejection_flag(
 
 def test_inventory_warns_about_unmapped_credentials_that_stop_collection(client, session):
     from app.models.db import PendingCredentialTag
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     for origin in ("env:A_KEY", "env:B_KEY"):
         session.add(
@@ -417,7 +417,7 @@ def test_bulk_remove_that_removes_nothing_leaves_the_rejection_flag_alone(client
 
 
 def test_migration_notice_read_and_persisted_dismissal(client, session):
-    from app.services.credential_sources import (
+    from app.services.credentials.sources import (
         prune_unmanaged_server_file_sources,
         register_server_source,
     )
@@ -474,7 +474,7 @@ def test_inventory_stops_warning_when_a_credential_is_parked_on_an_archived_acco
     about a credential they already dealt with.
     """
     from app.models.db import PendingCredentialTag, ProviderConfig
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     session.add(
         PendingCredentialTag(

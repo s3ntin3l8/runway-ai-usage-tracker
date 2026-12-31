@@ -17,7 +17,7 @@ from app.main import app
 from app.models.db import SidecarDevice, SidecarRegistry, SidecarSourceContribution
 from app.services import sidecar_devices, source_controls
 from app.services.collector_manager import manager
-from app.services.credential_tags import CredentialTagRepo
+from app.services.credentials.tags import CredentialTagRepo
 from app.services.token_cache import TokenCache
 from scripts.sidecar_pkg.source_catalog import catalog, windows_source_for_origin
 from scripts.sidecar_pkg.source_protocol import signed_headers

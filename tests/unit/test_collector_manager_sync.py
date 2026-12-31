@@ -317,7 +317,7 @@ class TestCollectorManagerInitialization:
         manager.smart_collectors = {}
         locked = OperationalError("INSERT", {}, Exception("database is locked"))
 
-        with patch("app.services.credential_sources.touch_source", side_effect=locked) as touch:
+        with patch("app.services.credentials.sources.touch_source", side_effect=locked) as touch:
             await manager.sync_collectors(force=True)
 
         touch.assert_called_once()
@@ -858,7 +858,7 @@ async def test_non_claude_promotion_failure_keeps_legacy_collected_cards(
     from sqlmodel import SQLModel, create_engine, select
 
     from app.models.db import CredentialSource
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
     from app.services.token_cache import TokenCache
 
     Session = RealSession

@@ -4,7 +4,7 @@ from unittest.mock import mock_open, patch
 
 import pytest
 
-from app.services.credential_provider import CredentialProvider
+from app.services.credentials.provider import CredentialProvider
 
 
 def test_record_expiry_prefers_the_live_millisecond_record_over_a_dead_microsecond_one():
@@ -15,7 +15,7 @@ def test_record_expiry_prefers_the_live_millisecond_record_over_a_dead_microseco
     record would outrank a live millisecond one and the collector would keep
     presenting a dead token.
     """
-    from app.services.credential_provider import record_expiry
+    from app.services.credentials.provider import record_expiry
 
     record = {
         # 2020-09-13, in microseconds — long expired.
@@ -32,7 +32,7 @@ def test_record_expiry_ignores_an_implausible_expiry():
     Treating it as "no expiry" is the safe direction: an unknown expiry must
     not win the largest-expiry picker over a record that states one.
     """
-    from app.services.credential_provider import record_expiry
+    from app.services.credentials.provider import record_expiry
 
     record = {
         "expiresAt": 1e21,
@@ -47,7 +47,7 @@ def test_has_unexpired_token_does_not_call_a_microsecond_expiry_fresh(tmp_path):
     Dividing a microsecond epoch by a thousand only once leaves it thousands of
     years ahead, so the freshness probe would call a dead credential live.
     """
-    from app.services.credential_provider import has_unexpired_token
+    from app.services.credentials.provider import has_unexpired_token
 
     dead = tmp_path / "microsecond-expiry.json"
     dead.write_text(json.dumps({"accessToken": "tok", "expiresAtUs": 1_600_000_000_000_000}))
@@ -227,7 +227,7 @@ def test_claude_cli_credential_files_are_not_read_by_the_server(tmp_path, monkey
 
 
 def test_mapping_value_pipe_syntax_falls_back_and_prefers_first_value():
-    from app.services.credential_provider import CredentialProvider
+    from app.services.credentials.provider import CredentialProvider
 
     account_id_path = "oauthAccount.emailAddress|oauthAccount.email"
     assert (
@@ -274,7 +274,7 @@ def test_expand_rule_paths_glob_freshest_first(tmp_path):
     """Glob matches sort by mtime descending — the file loop is first-match-wins
     per target key, so the freshest credential must come first. (The sidecar's
     loop overwrites per file and sorts ascending; both end with the freshest.)"""
-    from app.services.credential_provider import expand_rule_paths
+    from app.services.credentials.provider import expand_rule_paths
 
     older = tmp_path / "kimi-code-env-aaa.json"
     older.write_text("{}")
@@ -290,7 +290,7 @@ def test_expand_rule_paths_glob_freshest_first(tmp_path):
 def test_expand_rule_paths_valid_token_beats_newer_expired(tmp_path):
     """A stale-but-recently-touched file must not beat a valid token:
     valid files sort first (first-match-wins), expired ones after."""
-    from app.services.credential_provider import expand_rule_paths
+    from app.services.credentials.provider import expand_rule_paths
 
     valid = tmp_path / "kimi-code-env-valid.json"
     valid.write_text(json.dumps({"access_token": "good", "expires_at": 9999999999}))
@@ -310,7 +310,7 @@ def test_expand_rule_paths_nested_record_expiry_beats_a_newer_dead_file(tmp_path
     Otherwise the glob falls back to mtime alone and a dead file that was
     touched more recently wins.
     """
-    from app.services.credential_provider import expand_rule_paths
+    from app.services.credentials.provider import expand_rule_paths
 
     live = tmp_path / "mcode-live.json"
     live.write_text(
@@ -349,7 +349,7 @@ def test_expand_rule_paths_sees_a_nested_expiry_key_of_any_spelling(tmp_path):
     """The nested probe and the record picker must agree on what an expiry
     key is called — otherwise a record that is selectable never makes its file
     sort as fresh."""
-    from app.services.credential_provider import expand_rule_paths
+    from app.services.credentials.provider import expand_rule_paths
 
     live = tmp_path / "mcode-expiry-date.json"
     live.write_text(
@@ -392,7 +392,7 @@ def test_expand_rule_paths_sees_a_top_level_expiry_key_of_any_spelling(tmp_path)
     fresh. A millisecond epoch must be read as milliseconds, not as a
     timestamp that is always in the future.
     """
-    from app.services.credential_provider import expand_rule_paths
+    from app.services.credentials.provider import expand_rule_paths
 
     live = tmp_path / "top-level-expiry-date.json"
     live.write_text(json.dumps({"accessToken": "mmoat_live", "expiry_date": 4102444800000}))
@@ -407,7 +407,7 @@ def test_expand_rule_paths_sees_a_top_level_expiry_key_of_any_spelling(tmp_path)
 
 def test_expand_rule_paths_plain_exact_match(tmp_path):
     """Non-glob entries keep exact-match behavior; missing files are skipped."""
-    from app.services.credential_provider import expand_rule_paths
+    from app.services.credentials.provider import expand_rule_paths
 
     existing = tmp_path / "kimi-code.json"
     existing.write_text("{}")
@@ -508,7 +508,7 @@ def test_server_credential_origins_classify_a_credential_without_returning_it(mo
     import base64
     import time
 
-    from app.services.credential_provider import CredentialProvider
+    from app.services.credentials.provider import CredentialProvider
 
     def b64(d: dict) -> str:
         return base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=").decode()

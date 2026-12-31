@@ -206,7 +206,7 @@ def test_recording_source_health_holds_the_writer_from_its_first_read(engine, mo
             other.close()
         row.health = health
 
-    monkeypatch.setattr("app.services.credential_sources.record_source_result", _record)
+    monkeypatch.setattr("app.services.credentials.sources.record_source_result", _record)
 
     CollectorManager()._record_source_health("gemini", ACCOUNT, {"sidecar:a": "healthy"})
 

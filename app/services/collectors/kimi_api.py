@@ -29,7 +29,7 @@ import httpx
 from app.core.config import settings
 from app.core.utils import error_card
 from app.services.collectors.base import BaseCollector
-from app.services.credential_provider import credential_provider
+from app.services.credentials.provider import credential_provider
 
 
 class KimiApiCollector(BaseCollector):

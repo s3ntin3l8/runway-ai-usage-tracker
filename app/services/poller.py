@@ -12,7 +12,7 @@ from app.core.db import engine
 from app.models.schemas import LimitCard
 from app.services.accumulator import upsert_latest_usage
 from app.services.collector_manager import LOCAL_SIDECAR_ID, manager
-from app.services.credential_sources import KEYCHAIN_GOVERNED_KINDS
+from app.services.credentials.sources import KEYCHAIN_GOVERNED_KINDS
 from app.services.identity_lock import collection_lock, identity_lock
 from app.services.source_controls_rev import reserve_source_writes
 from app.services.token_cache import TokenCache

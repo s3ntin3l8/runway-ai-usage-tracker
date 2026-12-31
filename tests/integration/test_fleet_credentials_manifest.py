@@ -30,8 +30,8 @@ from tests.integration._fleet_credentials_helpers import (
 async def _tagged_claude_manifest_source(
     session, cache, manager, provider, fingerprint, set_by, profile="Default"
 ):
-    from app.services.credential_sources import sidecar_source_id
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.sources import sidecar_source_id
+    from app.services.credentials.tags import CredentialTagRepo
 
     origin = f"cookie:{provider}/chrome/{profile}/Cookies#{fingerprint}"
     source_id = sidecar_source_id("resolved-host", origin)
@@ -86,7 +86,8 @@ def test_manifest_503_when_ingest_key_missing(monkeypatch):
 
 
 def test_claude_manifest_only_surfaces_unmatched_oauth_account(client, session):
-    from app.services.credential_tags import CredentialTagRepo, PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     _add_provider_config(session, provider_id="anthropic", account_id="alice@example.com")
     body = {
@@ -177,7 +178,7 @@ def test_manifest_upserts_pending_and_returns_resolved_for_tagged_origins(
     client: TestClient, session: Session
 ):
     """A tag pre-existing for one origin is echoed in the response; untagged origins get pending rows."""
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     # Pre-tag one origin to verify the response shape.
     CredentialTagRepo.set_tag(
@@ -228,7 +229,7 @@ def test_manifest_ignores_pass_through_hermes_and_drops_its_stale_row(
     """
     from app.api.endpoints.fleet_credentials import visible_pending_rows
     from app.models.db import PendingCredentialTag
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     for stale in ("hermes", "hermes-nous"):
         PendingCredentialTagRepo.upsert(
@@ -361,7 +362,7 @@ def test_manifest_observation_reuses_locally_identified_source_row(
     """A credential whose identity the sidecar resolved locally (no operator tag) is
     already registered under the real account by ingest. The manifest must update that
     row, not file a second one under ``default`` (a phantom "Pending identity")."""
-    from app.services.credential_sources import sidecar_source_id, touch_source
+    from app.services.credentials.sources import sidecar_source_id, touch_source
 
     origin = "path:/home/user/.codex/auth.json"
     source_id = sidecar_source_id("health-host", origin)
@@ -442,7 +443,7 @@ def test_manifest_prunes_origins_missing_from_complete_snapshot(
     client: TestClient, session: Session
 ):
     """A complete manifest removes credential origins that disappeared."""
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     body_full = {
         "sidecar_id": "alpha-host",
@@ -474,7 +475,7 @@ def test_manifest_prunes_origins_missing_from_complete_snapshot(
 
 def test_manifest_prunes_only_the_reporting_sidecar(client: TestClient, session: Session):
     """A later empty snapshot prunes alpha without touching beta."""
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     for sidecar in ("alpha", "beta"):
         PendingCredentialTagRepo.upsert(
@@ -500,7 +501,7 @@ def test_manifest_prunes_only_the_reporting_sidecar(client: TestClient, session:
 def test_manifest_does_not_prune_provider_omitted_from_partial_cycle(
     client: TestClient, session: Session
 ):
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     PendingCredentialTagRepo.upsert(
         session,
@@ -550,7 +551,7 @@ def test_manifest_does_not_prune_provider_omitted_from_partial_cycle(
 def test_legacy_manifest_without_completion_list_does_not_prune(
     client: TestClient, session: Session
 ):
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     PendingCredentialTagRepo.upsert(
         session,
@@ -587,7 +588,7 @@ def test_manifest_normalizes_fqdn_sidecar_id(client: TestClient, session: Sessio
     a future scripted reporter (custom integration, curl) might not.
     """
     from app.services.account_identity import normalize_sidecar_id
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     body = {
         # FQDN — must normalize to its short hostname before storage.
@@ -611,7 +612,7 @@ def test_manifest_returns_saved_provider_mapping_without_pending_origin(
     client: TestClient, session: Session
 ):
     """Saved mappings are included even after their pending origin is cleared."""
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     CredentialTagRepo.set_tag(
         session,
@@ -638,7 +639,7 @@ def test_manifest_prunes_stale_pending_credential_origin(
     client: TestClient, session: Session
 ) -> None:
     """A complete empty manifest clears stale credential origins."""
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     session.add(
         ProviderConfig(
@@ -689,7 +690,7 @@ def test_manifest_prunes_stale_pending_credential_origin(
 
 
 def test_manifest_replay_cannot_restore_old_pending_state(client, session):
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     old_body = {
         "sidecar_id": "replay-host",
@@ -718,7 +719,7 @@ def test_manifest_replay_cannot_restore_old_pending_state(client, session):
 async def test_claude_same_store_cookie_sources_survive_ingest_and_completed_manifest(
     client, session, monkeypatch, provider, token_key
 ):
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
     from app.services.token_cache import TokenCache
 
     cache = TokenCache()
@@ -905,8 +906,8 @@ async def test_failed_manifest_commit_retains_claude_cache_and_preferences(
 async def test_native_oauth_changed_generation_reenters_pending_despite_old_verified_tag(
     client, session, monkeypatch, assignment
 ):
-    from app.services.credential_sources import sidecar_source_id
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.sources import sidecar_source_id
+    from app.services.credentials.tags import CredentialTagRepo
     from app.services.token_cache import TokenCache
 
     cache = TokenCache()
@@ -978,7 +979,7 @@ def test_manifest_answers_with_an_explicit_empty_bucket_for_a_parked_provider(
     empty — explicitly, not absent. A sidecar that reads "absent" as "no
     answer" keeps the hint it cached before the account was archived.
     """
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     _add_archived_provider_config(
         session, provider_id="kimi_coding", account_id="retired@example.com"
@@ -1012,7 +1013,7 @@ def test_manifest_answers_with_an_explicit_empty_bucket_for_a_parked_provider(
 
 def test_manifest_still_ships_a_live_mapping(client: TestClient, session: Session):
     """The explicit empty bucket must not swallow a live mapping."""
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     CredentialTagRepo.set_tag(
         session,

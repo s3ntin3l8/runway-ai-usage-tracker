@@ -14,7 +14,7 @@ from app.services.collector_manager import CollectorManager
 from app.services.collectors.kimi_coding import KimiCodingCollector
 from app.services.collectors.ollama import OllamaCollector
 from app.services.collectors.openrouter import OpenRouterCollector
-from app.services.credential_provider import CredentialMap, credential_provider
+from app.services.credentials.provider import CredentialMap, credential_provider
 from app.services.poller import BackgroundPoller
 from app.services.smart_collector import SmartCollector
 from app.services.token_cache import TokenCache

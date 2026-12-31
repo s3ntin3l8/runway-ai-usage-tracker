@@ -17,7 +17,7 @@ from app.services.claude_console import (
 )
 from app.services.claude_verification import is_native_claude_source, verify_collector_cookie
 from app.services.collectors.base import BaseCollector
-from app.services.credential_provider import credential_provider
+from app.services.credentials.provider import credential_provider
 from app.services.token_cache import token_cache
 
 

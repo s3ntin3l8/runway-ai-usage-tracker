@@ -94,13 +94,13 @@ from app.services.collectors.anthropic_console import (
     console_organizations,
     parse_console_balance,
 )
-from app.services.credential_sources import (
+from app.services.credentials.sources import (
     describe_origin,
     describe_origin_full,
     effective_health,
     is_server_source_id,
 )
-from app.services.credential_tags import CredentialTagRepo
+from app.services.credentials.tags import CredentialTagRepo
 from app.services.identity_lock import manual_config_lock
 from app.services.token_cache import OAUTH_TOKEN_VALUE_KEYS, token_cache
 
@@ -905,7 +905,7 @@ async def delete_provider_config_for_account(
         )
 
         # Drop every credential_tags row tied to this account_id. Otherwise
-        # list_pending_payload (app/services/credential_tags.py:124) keeps
+        # list_pending_payload (app/services/credentials/tags.py:683) keeps
         # shipping the hint to sidecars and the /fleet/ingest path stamps
         # every new event with the now-removed account — effectively
         # resurrecting the pair on the dashboard via the synthetic loop.

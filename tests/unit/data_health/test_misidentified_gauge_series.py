@@ -122,7 +122,7 @@ def test_detect_ignores_account_collected_only_via_a_server_env_credential(sessi
     """An account fed only by a server env var / file (e.g. ``GITHUB_TOKEN``) has no
     events, tag, config or sidecar source. It used to look evidence-free and be offered for
     deletion; registering the server credential as a source row gives it real evidence."""
-    from app.services.credential_sources import register_server_source
+    from app.services.credentials.sources import register_server_source
 
     make_latest_usage(session, provider_id="github", account_id="s3ntin3l8")
     assert _check().detect(session).total_count == 1  # evidence-free before registration

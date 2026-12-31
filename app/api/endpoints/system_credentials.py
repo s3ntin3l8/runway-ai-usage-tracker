@@ -18,8 +18,8 @@ from app.services import audit_log, auth_failures
 from app.services.account_identity import (
     canonical_account_id,
 )
-from app.services.credential_inventory import build_inventory as build_credential_inventory
-from app.services.credential_sources import (
+from app.services.credentials.inventory import build_inventory as build_credential_inventory
+from app.services.credentials.sources import (
     is_server_source_id,
 )
 from app.services.token_cache import token_cache

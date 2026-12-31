@@ -222,7 +222,7 @@ async def test_native_oauth_transport_failure_is_sanitized_and_does_not_refresh(
 
 
 def test_desktop_oauth_has_an_app_specific_label_and_login_hint():
-    from app.services.credential_sources import describe_origin_full, login_hint
+    from app.services.credentials.sources import describe_origin_full, login_hint
 
     display = describe_origin_full("keychain:Claude Desktop/oauth/slot")
     assert display.app == "Claude Desktop"

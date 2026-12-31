@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from sqlmodel import Session, col, select
 
 from app.models.db import CredentialSource, ProviderConfig
-from app.services.credential_sources import real_account_ids
+from app.services.credentials.sources import real_account_ids
 
 CONFIG_SOURCE_PREFIX = "config:"
 

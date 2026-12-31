@@ -31,7 +31,7 @@ from typing import Literal
 from sqlmodel import Session, select
 
 from app.models.db import CredentialSource, ProviderAccountLabel, ProviderConfig
-from app.services.credential_tags import CredentialTagRepo
+from app.services.credentials.tags import CredentialTagRepo
 from app.services.maintenance.account_merge import (
     MergePlan,
     merge_gauge_series,

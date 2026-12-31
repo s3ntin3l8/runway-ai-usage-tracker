@@ -376,7 +376,7 @@ nothing, so a refresh can only fail). The rule is keyed on the account, and on t
 provider when every configured account is archived. It is deliberately narrower
 than the collector's `inactive_providers` rule, which also counts *disabled* rows:
 a disabled account is reversible and its credential should stay fresh.
-`archived_account_pairs()` in `app/services/credential_tags.py` reads the archived
+`archived_account_pairs()` in `app/services/credentials/tags.py` reads the archived
 rows in one place (canonicalising ids), shared with `ParkedMapping`.
 
 **Parked mappings.** The machine that found an archived account's credential keeps

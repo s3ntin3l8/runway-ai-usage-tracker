@@ -64,7 +64,7 @@ def _signed_config_headers(query: str) -> dict[str, str]:
 
 
 def _seed_identity_state(session: Session) -> None:
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     _add_provider_config(
         session, provider_id="anthropic", account_id="alice@example.com", api_key="sk-test"
@@ -191,7 +191,7 @@ def test_config_emits_distinct_tokens_per_account(client: TestClient, session: S
 
 def test_config_response_carries_account_tag_hints(client: TestClient, session: Session):
     """/fleet/config exposes the per-provider hint map for the sidecar's next cycle."""
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     CredentialTagRepo.set_tag(
         session,
@@ -331,7 +331,7 @@ def test_explicit_operator_tag_wins_over_auto_hint(client: TestClient, session: 
     is operator-tags-first — even when an operator tag targets a
     different account_id than the auto-hint, the operator tag stays
     intact (the auto-hint never overwrites)."""
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     # Operator explicitly tags this origin to a *different* account
     # than the auto-hint would derive from provider_configs.
@@ -578,7 +578,7 @@ def test_static_key_providers_beyond_opencode_get_a_fingerprint_hint(
 def test_operator_tag_wins_over_fingerprint_hint(client: TestClient, session: Session) -> None:
     """Merge order: an explicit per-origin tag is a deliberate choice and is
     never overridden by a derived fingerprint match."""
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     _add_provider_config(
         session,
@@ -636,7 +636,7 @@ def test_config_scoped_tag_not_visible_to_other_sidecar(
 ) -> None:
     """A machine-scoped credential tag only ships to its sidecar;
     other sidecars fall back to the deployment-wide view."""
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     CredentialTagRepo.set_tag(
         session,
@@ -663,7 +663,7 @@ def test_config_deployment_tag_visible_to_every_sidecar(
 ) -> None:
     """A deployment-wide (legacy / "All machines") tag ships to every
     identified sidecar."""
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     CredentialTagRepo.set_tag(
         session,
@@ -707,7 +707,7 @@ def test_auto_hint_ships_to_reporting_sidecar_in_multi_host(
 ) -> None:
     """Multi-host: the sidecar that reported ``provider:minimax`` (via
     the manifest) receives the auto-hint; its peer does not."""
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     session.add(
         ProviderConfig(
@@ -761,7 +761,8 @@ def test_pending_endpoint_hides_origin_with_effective_hint(
     """Pending rows whose origin already has an explicit tag (e.g. a
     tag applied while the row was still mid-flight) are hidden — the
     operator shouldn't be re-prompted for a resolved origin."""
-    from app.services.credential_tags import CredentialTagRepo, PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     CredentialTagRepo.set_tag(
         session,
@@ -812,7 +813,7 @@ def test_config_empty_sidecar_id_treated_as_unidentified(
 ) -> None:
     """``?sidecar_id=`` (empty) must behave like an omitted id: with exactly
     one live sidecar, that sidecar's scoped tags still ship."""
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     _add_live_sidecar(session, "alpha", "alpha-host")
     CredentialTagRepo.set_tag(

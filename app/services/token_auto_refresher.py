@@ -17,7 +17,7 @@ from collections.abc import Iterable
 
 from app.core.utils import IdentityExtractor, has_refresh_credential
 from app.services.account_identity import canonical_account_id
-from app.services.credential_tags import archived_account_pairs_from_configs
+from app.services.credentials.tags import archived_account_pairs_from_configs
 from app.services.token_cache import server_may_refresh, token_cache
 from app.services.token_refresher import (
     REFRESH_ENDPOINTS,

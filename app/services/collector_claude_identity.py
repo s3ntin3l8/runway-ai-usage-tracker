@@ -10,7 +10,7 @@ from typing import Any
 
 from app.core.utils import scrub_log
 from app.services.account_identity import is_placeholder_label
-from app.services.credential_sources import is_sidecar_source
+from app.services.credentials.sources import is_sidecar_source
 from app.services.smart_collector import SmartCollector
 from app.services.token_cache import token_cache
 
@@ -49,7 +49,7 @@ class CollectorClaudeIdentity:
 
         from app.core.db import engine
         from app.services.account_identity import canonical_account_id
-        from app.services.credential_tags import CredentialTagRepo
+        from app.services.credentials.tags import CredentialTagRepo
 
         with Session(engine) as session:
             tag = CredentialTagRepo.get(
@@ -135,7 +135,7 @@ class CollectorClaudeIdentity:
     async def _preview_unresolved_source(
         self, provider_id: str, candidate: dict[str, Any], result: list[dict[str, Any]]
     ) -> None:
-        from app.services.credential_tags import safe_quota_preview
+        from app.services.credentials.tags import safe_quota_preview
 
         preview = safe_quota_preview([card for card in result if not card.get("error_type")])
         await asyncio.to_thread(
@@ -197,7 +197,7 @@ class CollectorClaudeIdentity:
         from sqlmodel import select
 
         from app.models.db import CredentialSource
-        from app.services.credential_tags import CredentialTagRepo
+        from app.services.credentials.tags import CredentialTagRepo
 
         source = session.exec(
             select(CredentialSource).where(
@@ -354,7 +354,7 @@ class CollectorClaudeIdentity:
         the one the cookie logs into counts as a switch too (the verifier then re-maps it).
         """
         from app.services.account_identity import EMAIL_RE, canonical_account_id
-        from app.services.credential_sources import is_machine_bound_origin
+        from app.services.credentials.sources import is_machine_bound_origin
 
         origin = candidate.get("credential_origin")
         sidecar_id = candidate.get("sidecar_id")
@@ -457,8 +457,8 @@ class CollectorClaudeIdentity:
         from app.core.db import engine
         from app.models.db import CredentialSource, CredentialTag
         from app.services.account_identity import canonical_account_id
-        from app.services.credential_sources import pending_cache_slot
-        from app.services.credential_tags import CredentialTagRepo
+        from app.services.credentials.sources import pending_cache_slot
+        from app.services.credentials.tags import CredentialTagRepo
 
         with Session(engine) as session:
             tag = session.exec(
@@ -570,7 +570,8 @@ class CollectorClaudeIdentity:
         from app.core.db import engine
         from app.models.db import CredentialSource
         from app.services.account_identity import canonical_account_id
-        from app.services.credential_tags import CredentialTagRepo, PendingCredentialTagRepo
+        from app.services.credentials.pending_tags import PendingCredentialTagRepo
+        from app.services.credentials.tags import CredentialTagRepo
 
         target = canonical_account_id(account_id)
         if not target or target == "default":
@@ -700,7 +701,7 @@ class CollectorClaudeIdentity:
         from sqlmodel import Session
 
         from app.core.db import engine
-        from app.services.credential_tags import PendingCredentialTagRepo
+        from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
         with Session(engine) as session:
             PendingCredentialTagRepo.set_quota_preview(

@@ -17,7 +17,7 @@ from app.services.account_identity import (
     jwt_stable_subject,
     keyed_credential_origin,
 )
-from app.services.credential_tags import CredentialTagRepo, ParkedMapping, live_sidecar_ids
+from app.services.credentials.tags import CredentialTagRepo, ParkedMapping, live_sidecar_ids
 
 logger = logging.getLogger(__name__)
 

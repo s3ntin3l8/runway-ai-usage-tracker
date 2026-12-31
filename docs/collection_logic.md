@@ -482,5 +482,5 @@ alive.
 
 | | Copy | Read by |
 |---|---|---|
-| server | `app/core/expiry.py::expiry_seconds` | `app/services/credential_provider.py` (freshness probe) and `app/core/utils.py` (`IdentityExtractor.exp_from_tokens`, the single source of truth for a stored bundle's expiry — the token cache, the auto-refresher and Credentials all read through it) |
+| server | `app/core/expiry.py::expiry_seconds` | `app/services/credentials/provider.py` (freshness probe) and `app/core/utils.py` (`IdentityExtractor.exp_from_tokens`, the single source of truth for a stored bundle's expiry — the token cache, the auto-refresher and Credentials all read through it) |
 | sidecar | `scripts/sidecar_pkg/expiry.py::expiry_seconds` | `scripts/sidecar.py` (freshness probe) and `scripts/sidecar_pkg/xai_renewer.py` (a JWT's `exp` claim) |

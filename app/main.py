@@ -62,7 +62,7 @@ def _expire_pending_quota_previews() -> None:
     from sqlmodel import Session
 
     from app.core.db import engine
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
     from app.services.source_controls_rev import reserve_source_writes
 
     with Session(engine) as session:
@@ -129,7 +129,7 @@ def _startup_database_tasks() -> None:
         from sqlmodel import Session as _Session
 
         from app.core.db import engine as _engine
-        from app.services.credential_sources import prune_unmanaged_server_file_sources
+        from app.services.credentials.sources import prune_unmanaged_server_file_sources
 
         with _Session(_engine) as _s:
             _removed = prune_unmanaged_server_file_sources(_s)

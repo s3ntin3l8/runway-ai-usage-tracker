@@ -9,7 +9,7 @@ import httpx
 from app.core.config import settings
 from app.core.utils import HealthCalculator, PaceCalculator, error_card, human_delta
 from app.services.collectors.base import BaseCollector, ErrorType
-from app.services.credential_provider import credential_provider
+from app.services.credentials.provider import credential_provider
 
 logger = logging.getLogger(__name__)
 

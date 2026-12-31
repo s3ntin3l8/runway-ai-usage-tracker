@@ -315,7 +315,7 @@ def persist_pending_organizations(provider: str, source_id: str, result: ClaudeV
 
     from app.core.db import engine
     from app.models.db import PendingCredentialTag
-    from app.services.credential_sources import sidecar_source_id
+    from app.services.credentials.sources import sidecar_source_id
 
     organizations = json.dumps(result.organizations)
     with Session(engine) as session:
@@ -340,7 +340,7 @@ def retract_pending_organizations(provider: str, source_id: str, organizations: 
 
     from app.core.db import engine
     from app.models.db import PendingCredentialTag
-    from app.services.credential_sources import sidecar_source_id
+    from app.services.credentials.sources import sidecar_source_id
 
     with Session(engine) as session:
         for row in session.exec(

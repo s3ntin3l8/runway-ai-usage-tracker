@@ -17,7 +17,7 @@ from app.models.db import (
     ProviderConfig,
     UsageEvent,
 )
-from app.services.credential_sources import (
+from app.services.credentials.sources import (
     HEALTH_DETAILS,
     account_sources,
     configured_account_ids,

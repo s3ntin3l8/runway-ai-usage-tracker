@@ -27,7 +27,7 @@ from app.services.account_identity import (
 )
 from app.services.account_merges import resolve_merged_account
 from app.services.cost_calculator import is_aggregate_event_id
-from app.services.credential_tags import CredentialTagRepo, ParkedMapping
+from app.services.credentials.tags import CredentialTagRepo, ParkedMapping
 from app.services.maintenance.event_cost import resolve_event_cost
 from app.services.maintenance.reasoning_double_count import is_raw_release
 from app.services.maintenance.side_call_labels import (
@@ -225,7 +225,7 @@ class EventIngestor:
 
         ``cache`` keeps one lookup per provider for the whole batch.
         """
-        from app.services.credential_sources import sidecar_native_accounts
+        from app.services.credentials.sources import sidecar_native_accounts
 
         def accounts_for(source_provider_id: str) -> set[str]:
             if source_provider_id not in cache:

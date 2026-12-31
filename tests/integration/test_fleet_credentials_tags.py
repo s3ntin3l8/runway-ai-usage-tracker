@@ -19,10 +19,8 @@ from tests.integration._fleet_credentials_helpers import (
 
 def test_tag_endpoint_creates_tag_and_clears_pending(client: TestClient, session: Session):
     """Operator's POST creates a CredentialTag and deletes the matching pending row."""
-    from app.services.credential_tags import (
-        CredentialTagRepo,
-        PendingCredentialTagRepo,
-    )
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     _add_provider_config(
         session, provider_id="anthropic", account_id="alice@example.com", api_key="sk-test"
@@ -163,7 +161,8 @@ def test_tag_endpoint_404_when_provider_account_missing(client: TestClient):
 def test_tag_endpoint_sidecar_scope_clears_only_that_sidecar(client: TestClient, session: Session):
     """scope="sidecar" (default): tag is sidecar-scoped; only that
     sidecar's pending row is cleared (#319)."""
-    from app.services.credential_tags import CredentialTagRepo, PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     _add_provider_config(
         session, provider_id="anthropic", account_id="alice@example.com", api_key="sk-test"
@@ -216,7 +215,8 @@ def test_tag_endpoint_sidecar_scope_clears_only_that_sidecar(client: TestClient,
 def test_tag_endpoint_deployment_scope_clears_all_sidecars(client: TestClient, session: Session):
     """scope="deployment": tag is deployment-wide (sidecar_id NULL);
     every sidecar's pending row for that origin is cleared (#319)."""
-    from app.services.credential_tags import CredentialTagRepo, PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     _add_provider_config(
         session, provider_id="anthropic", account_id="alice@example.com", api_key="sk-test"
@@ -250,7 +250,7 @@ def test_tag_endpoint_deployment_scope_clears_all_sidecars(client: TestClient, s
 
 def test_pending_endpoint_lists_all(client: TestClient, session: Session):
     """Aggregation view for the fleet view banner."""
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     PendingCredentialTagRepo.upsert(
         session, sidecar_id="alpha", provider_id="anthropic", credential_origin="path:/a"
@@ -279,7 +279,7 @@ def test_pending_endpoint_lists_all(client: TestClient, session: Session):
 def test_pending_endpoint_describes_the_source_in_words(client: TestClient, session: Session):
     """The pending list names the credential ("Browser cookie"), not just its origin
     string, so the operator can tell a cookie from another credential file."""
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     PendingCredentialTagRepo.upsert(
         session,
@@ -328,7 +328,7 @@ def test_pending_endpoint_describes_the_source_in_words(client: TestClient, sess
 
 def test_pending_endpoint_filters_by_sidecar(client: TestClient, session: Session):
     """Per-sidecar query for the per-card badge."""
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     for sidecar in ("alpha", "beta"):
         PendingCredentialTagRepo.upsert(
@@ -346,7 +346,7 @@ def test_pending_endpoint_filters_by_sidecar(client: TestClient, session: Sessio
 
 
 def test_pending_endpoint_serves_persisted_quota_preview(client: TestClient, session: Session):
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     PendingCredentialTagRepo.set_quota_preview(
         session,
@@ -379,7 +379,7 @@ def test_pending_endpoint_expires_old_quota_preview(
     from datetime import UTC, datetime, timedelta
 
     from app.core.config import settings
-    from app.services.credential_tags import PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
     monkeypatch.setattr(settings, "PENDING_CREDENTIAL_PREVIEW_MAX_AGE_SECONDS", 60)
     observed_at = datetime.now(UTC) - timedelta(seconds=61)
@@ -421,7 +421,7 @@ def test_tag_endpoint_rejects_empty_sidecar_id_for_machine_scope(
 
 
 def test_tag_endpoint_normalizes_sidecar_id(client: TestClient, session: Session) -> None:
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     _add_provider_config(session, provider_id="anthropic", account_id="alice@example.com")
     resp = client.post(
@@ -443,7 +443,7 @@ def test_deployment_tag_replaces_machine_scoped_overrides(
 ) -> None:
     """Tagging "All machines" must win on every machine — scoped rows
     would otherwise keep resolving first, invisibly."""
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     _add_provider_config(session, provider_id="anthropic", account_id="alice@example.com")
     _add_provider_config(session, provider_id="anthropic", account_id="team@example.com")
@@ -475,7 +475,7 @@ def test_deployment_tag_replaces_machine_scoped_overrides(
 
 
 def test_listed_credential_tags_describe_their_origin(client: TestClient, session: Session) -> None:
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     CredentialTagRepo.set_tag(
         session,
@@ -498,7 +498,7 @@ def test_listed_credential_tags_name_the_browser_a_cookie_came_from(
     client: TestClient, session: Session
 ) -> None:
     """A cookie rule says which browser holds it, so it can't be read as a file."""
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     CredentialTagRepo.set_tag(
         session,
@@ -522,7 +522,7 @@ def test_listed_credential_tags_report_whether_a_machine_still_matches_them(
     from datetime import UTC, datetime, timedelta
 
     from app.models.db import CredentialSource, SidecarRegistry
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     origin_used = "path:/home/u/.config/gh/hosts.yml"
     origin_gone = "path:/home/u/gone.json"
@@ -564,7 +564,7 @@ def test_listed_credential_tags_report_whether_a_machine_still_matches_them(
 
 
 def test_list_and_delete_credential_tags(client: TestClient, session: Session) -> None:
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     CredentialTagRepo.set_tag(
         session,
@@ -620,7 +620,8 @@ def test_list_and_delete_credential_tags(client: TestClient, session: Session) -
 def test_deleting_sidecar_drops_its_scoped_tags_and_pending_rows(
     client: TestClient, session: Session
 ) -> None:
-    from app.services.credential_tags import CredentialTagRepo, PendingCredentialTagRepo
+    from app.services.credentials.pending_tags import PendingCredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     _add_live_sidecar(session, "alpha", "alpha-host")
     CredentialTagRepo.set_tag(
@@ -646,7 +647,7 @@ def test_delete_tag_rejects_sidecar_id_that_normalizes_to_empty(
 ) -> None:
     """A malformed sidecar_id must 422, not fall through to deleting the
     deployment-wide row (#324 review)."""
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     CredentialTagRepo.set_tag(
         session,
@@ -740,7 +741,7 @@ def test_retagging_onto_an_existing_source_row_carries_its_attempt_history(
     from datetime import UTC, datetime
 
     from app.models.db import CredentialSource
-    from app.services.credential_sources import sidecar_source_id
+    from app.services.credentials.sources import sidecar_source_id
 
     origin = "path:/home/u/.gemini/oauth_creds.json"
     source_id = sidecar_source_id("laptop", origin)

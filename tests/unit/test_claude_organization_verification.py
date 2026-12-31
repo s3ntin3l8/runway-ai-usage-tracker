@@ -60,14 +60,14 @@ async def test_selection_must_be_accessible_to_exact_cookie():
 
 
 def test_claude_cookie_origins_never_inherit_base_tags():
-    from app.services.credential_tags import origin_candidates
+    from app.services.credentials.tags import origin_candidates
 
     origin = "cookie:anthropic/chrome/Default/claude.ai#abcdef123456"
     assert origin_candidates(origin, provider_id="anthropic") == [origin]
 
 
 def test_console_pending_sources_have_separate_slots():
-    from app.services.credential_sources import pending_cache_slot
+    from app.services.credentials.sources import pending_cache_slot
 
     assert pending_cache_slot("anthropic_console", "source-a") == "source-a"
     assert pending_cache_slot("anthropic_console", "source-b") == "source-b"
@@ -168,7 +168,7 @@ async def test_source_organization_endpoint_rejects_unknown_source(claude_db):
 
 async def seed_claude_source(engine, provider="anthropic"):
     from app.models.db import CredentialSource, PendingCredentialTag
-    from app.services.credential_sources import sidecar_source_id
+    from app.services.credentials.sources import sidecar_source_id
     from app.services.token_cache import token_cache
 
     origin = f"cookie:{provider}/chrome/Default/store#abcdef123456"
@@ -428,7 +428,7 @@ async def test_native_console_sources_prove_their_own_organization_uuid(claude_d
 
 
 def test_cookie_rotation_cannot_copy_prior_fingerprint_binding(claude_db):
-    from app.services.credential_tags import CredentialTagRepo
+    from app.services.credentials.tags import CredentialTagRepo
 
     base = "cookie:anthropic/chrome/Default/store"
     with RealSession(claude_db) as session:
@@ -517,7 +517,7 @@ async def test_invalid_quota_cannot_make_an_organization_eligible():
 
 @pytest.mark.asyncio
 async def test_completed_manifest_retires_absent_cookie_but_keeps_same_store_siblings(claude_db):
-    from app.services.credential_sources import retire_missing_claude_cookie_sources
+    from app.services.credentials.sources import retire_missing_claude_cookie_sources
 
     source_id = await seed_claude_source(claude_db)
     from sqlmodel import select

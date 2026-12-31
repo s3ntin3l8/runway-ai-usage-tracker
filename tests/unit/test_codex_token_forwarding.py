@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from app.services.credential_provider import CredentialProvider
+from app.services.credentials.provider import CredentialProvider
 
 REGISTRY_JSON = Path(__file__).resolve().parents[2] / "app" / "core" / "registry.json"
 

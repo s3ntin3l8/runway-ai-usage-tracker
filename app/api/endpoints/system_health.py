@@ -31,7 +31,7 @@ from app.services import audit_log, source_controls
 from app.services.claude_cloud_setting import claude_cloud_collector_enabled
 from app.services.collector_manager import manager
 from app.services.collectors.base import BaseCollector
-from app.services.credential_provider import CredentialProvider
+from app.services.credentials.provider import CredentialProvider
 from app.services.fleet_registry import fleet_registry
 from app.services.sidecar_downloads import sidecar_downloads
 from app.services.sidecar_version_checker import is_update_available, sidecar_version_checker

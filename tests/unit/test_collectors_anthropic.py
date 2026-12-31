@@ -38,7 +38,7 @@ class TestAnthropicCollector:
 
         with (
             patch(
-                "app.services.credential_provider.CredentialProvider.get_claude_token",
+                "app.services.credentials.provider.CredentialProvider.get_claude_token",
                 return_value="test_token",
             ),
         ):
@@ -102,7 +102,7 @@ class TestAnthropicCollector:
 
         with (
             patch(
-                "app.services.credential_provider.CredentialProvider.get_claude_token",
+                "app.services.credentials.provider.CredentialProvider.get_claude_token",
                 return_value="invalid_token",
             ),
         ):
@@ -255,7 +255,7 @@ class TestAnthropicCollector:
             mock_http_client.request.return_value = refresh_response
 
             with patch(
-                "app.services.credential_provider.CredentialProvider.get_claude_token",
+                "app.services.credentials.provider.CredentialProvider.get_claude_token",
                 return_value="expired_token",
             ):
                 # Return False for expiration check so we hit the reactive path (401 response)
@@ -320,7 +320,7 @@ class TestAnthropicCollector:
 
         with (
             patch(
-                "app.services.credential_provider.CredentialProvider.get_claude_token",
+                "app.services.credentials.provider.CredentialProvider.get_claude_token",
                 return_value="invalid_token",
             ),
         ):
@@ -437,7 +437,7 @@ class TestAnthropicCollector:
 
         with (
             patch(
-                "app.services.credential_provider.CredentialProvider.get_claude_token",
+                "app.services.credentials.provider.CredentialProvider.get_claude_token",
                 return_value="test_token",
             ),
         ):
@@ -497,7 +497,7 @@ class TestAnthropicCollector:
 
         with (
             patch(
-                "app.services.credential_provider.CredentialProvider.get_claude_token",
+                "app.services.credentials.provider.CredentialProvider.get_claude_token",
                 return_value="invalid_token",
             ),
         ):

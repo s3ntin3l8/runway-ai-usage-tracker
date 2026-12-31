@@ -37,7 +37,7 @@ from app.services.collectors.opencode import OpenCodeCollector
 from app.services.collectors.openrouter import OpenRouterCollector
 from app.services.collectors.xai import XaiCollector
 from app.services.collectors.zai import ZaiCollector
-from app.services.credential_sources import is_sidecar_source
+from app.services.credentials.sources import is_sidecar_source
 from app.services.identity_lock import manual_config_lock
 from app.services.refresh_policy import (
     KEEP_ALIVE_PROVIDERS,
@@ -188,7 +188,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
 
         from app.core.db import engine
         from app.models.db import ProviderConfig
-        from app.services.credential_sources import touch_source
+        from app.services.credentials.sources import touch_source
         from app.services.source_controls_rev import reserve_source_writes
 
         manual: list[tuple[Any, tuple[bool, int]]] = []
@@ -778,8 +778,8 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
             from sqlmodel import Session
 
             from app.core.db import engine
-            from app.services.credential_provider import CredentialProvider
-            from app.services.credential_sources import (
+            from app.services.credentials.provider import CredentialProvider
+            from app.services.credentials.sources import (
                 prune_server_sources,
                 record_source_result,
                 register_server_source,
@@ -960,7 +960,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
         from sqlmodel import Session
 
         from app.core.db import engine
-        from app.services.credential_tags import PendingCredentialTagRepo
+        from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
         with Session(engine) as session:
             schedule = PendingCredentialTagRepo.get_verify_schedule(
@@ -987,7 +987,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
         from sqlmodel import Session
 
         from app.core.db import engine
-        from app.services.credential_tags import PendingCredentialTagRepo
+        from app.services.credentials.pending_tags import PendingCredentialTagRepo
 
         for candidate in attempted:
             sidecar_id = candidate.get("sidecar_id") or LOCAL_SIDECAR_ID
@@ -1022,7 +1022,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
 
         from app.core.db import engine
         from app.models.db import CredentialSource
-        from app.services.credential_tags import CredentialTagRepo, ParkedMapping
+        from app.services.credentials.tags import CredentialTagRepo, ParkedMapping
         from app.services.source_controls_rev import reserve_source_writes
 
         moves: list[tuple[str, str, str, str, tuple[bool, int] | None, str | None]] = []
@@ -1175,7 +1175,7 @@ class CollectorManager(CollectorFailover, CollectorClaudeIdentity):
 
         from app.core.db import engine
         from app.models.db import CredentialSource
-        from app.services.credential_sources import record_source_result
+        from app.services.credentials.sources import record_source_result
         from app.services.source_controls_rev import reserve_source_writes
 
         with Session(engine) as session:

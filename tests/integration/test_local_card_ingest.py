@@ -108,7 +108,7 @@ def test_local_credential_ingest_registers_source_without_sidecar_id(session):
     with (
         patch("app.core.config.settings") as mock_settings,
         patch("app.api.endpoints.fleet_ingest.token_cache") as mock_tc,
-        patch("app.services.credential_sources.touch_source") as mock_touch,
+        patch("app.services.credentials.sources.touch_source") as mock_touch,
     ):
         mock_settings.INGEST_API_KEY = TEST_KEY
         mock_settings.INGEST_API_KEY_IS_INSECURE_DEFAULT = False
@@ -119,7 +119,7 @@ def test_local_credential_ingest_registers_source_without_sidecar_id(session):
         _ingest(TestClient(app), payload)
 
     mock_touch.assert_called_once()
-    from app.services.credential_sources import sidecar_source_id
+    from app.services.credentials.sources import sidecar_source_id
 
     assert mock_touch.call_args.kwargs["source_id"] == sidecar_source_id("local", "claude_code")
     assert mock_touch.call_args.kwargs["sidecar_id"] is None
@@ -223,7 +223,7 @@ def test_ingest_retires_default_placeholder_source_once_identity_resolves(sessio
     real identity. Ingest must fold that placeholder into the real account's row
     (keeping its health metadata) instead of leaving a duplicate behind — for every
     provider, not just Anthropic."""
-    from app.services.credential_sources import sidecar_source_id, touch_source
+    from app.services.credentials.sources import sidecar_source_id, touch_source
 
     origin = "path:/home/user/.codex/auth.json"
     source_id = sidecar_source_id("host-a", origin)
@@ -283,7 +283,7 @@ def test_ingest_retires_default_placeholder_source_once_identity_resolves(sessio
 def test_ingest_drops_default_placeholder_when_real_account_row_already_exists(session):
     """If the real account's row is already registered, the leftover ``default``
     placeholder for the same source is deleted outright (not moved onto it)."""
-    from app.services.credential_sources import sidecar_source_id, touch_source
+    from app.services.credentials.sources import sidecar_source_id, touch_source
 
     origin = "path:/home/user/.codex/auth.json"
     source_id = sidecar_source_id("host-a", origin)
@@ -368,7 +368,7 @@ def test_ingest_applies_existing_verified_tag_to_stale_pending_heartbeat(session
     with (
         patch("app.core.config.settings") as mock_settings,
         patch("app.api.endpoints.fleet_ingest.token_cache") as mock_tc,
-        patch("app.services.credential_sources.touch_source") as mock_touch,
+        patch("app.services.credentials.sources.touch_source") as mock_touch,
     ):
         mock_settings.INGEST_API_KEY = TEST_KEY
         mock_settings.INGEST_API_KEY_IS_INSECURE_DEFAULT = False

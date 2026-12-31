@@ -32,7 +32,7 @@ class TestChatGPTCollector:
         mock_http_client.request.side_effect = [usage_response]
 
         with patch(
-            "app.services.credential_provider.CredentialProvider.get_chatgpt_data",
+            "app.services.credentials.provider.CredentialProvider.get_chatgpt_data",
             return_value={"access_token": "test_token"},
         ):
             result = await collector.collect(mock_http_client)

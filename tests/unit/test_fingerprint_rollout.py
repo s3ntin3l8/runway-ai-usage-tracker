@@ -15,13 +15,13 @@ sys.path.insert(0, str(ROOT))
 
 from app.models.db import CredentialSource, CredentialTag  # noqa: E402
 from app.services.account_identity import keyed_credential_origin  # noqa: E402
-from app.services.credential_sources import (  # noqa: E402
+from app.services.credentials.sources import (  # noqa: E402
     is_machine_bound_origin,
     retire_superseded_keyed_origins,
     retire_unkeyed_origin,
     sidecar_source_id,
 )
-from app.services.credential_tags import CredentialTagRepo, origin_candidates  # noqa: E402
+from app.services.credentials.tags import CredentialTagRepo, origin_candidates  # noqa: E402
 from scripts import sidecar  # noqa: E402
 from scripts.sidecar_pkg.identity import credential_fingerprint  # noqa: E402
 
@@ -164,7 +164,7 @@ def test_the_plain_fallback_respects_machine_scope(session):
 
 def test_the_inventory_resolves_a_legacy_tag_for_a_keyed_origin():
     from app.models.db import CredentialTag
-    from app.services.credential_inventory import resolve_tag
+    from app.services.credentials.inventory import resolve_tag
 
     keyed = keyed_credential_origin("env:ZAI_API_KEY", "0123456789ab")
     legacy = CredentialTag(
