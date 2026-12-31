@@ -54,23 +54,16 @@ from app.services.data_health.base import (
     ParamSpec,
     Severity,
 )
+from app.services.data_health.provider_accounts import (
+    make_provider_account_key,
+    parse_provider_account_key,
+)
 from app.services.maintenance.account_merge import (
     delete_gauge_series,
     merge_gauge_series,
     plan_merge_gauge_series,
 )
 from app.services.source_controls_rev import reserve_source_writes
-
-_KEY_SEP = "::"
-
-
-def _key(provider_id: str, account_id: str) -> str:
-    return f"{provider_id}{_KEY_SEP}{account_id}"
-
-
-def _parse_key(group_key: str) -> tuple[str, str]:
-    provider_id, _, account_id = group_key.partition(_KEY_SEP)
-    return provider_id, account_id
 
 
 def _fetch_evidence_pairs(session: Session) -> set[tuple[str, str]]:
@@ -312,7 +305,7 @@ class MisidentifiedGaugeSeriesCheck(Check):
             suggested = candidates[0] if len(candidates) == 1 else None
             groups.append(
                 FindingGroup(
-                    key=_key(provider_id, account_id),
+                    key=make_provider_account_key(provider_id, account_id),
                     label=(
                         f"{provider_id}/{account_id}: email-keyed duplicate of {suggested}"
                         " (still being written — the collector re-keyed the account)"
@@ -392,7 +385,7 @@ class MisidentifiedGaugeSeriesCheck(Check):
         raise ValueError(f"unknown action {action!r}; expected 'delete' or 'merge'")
 
     def plan(self, session: Session, group_key: str, params: dict[str, Any]) -> FixPlan:
-        provider_id, account_id = _parse_key(group_key)
+        provider_id, account_id = parse_provider_account_key(group_key)
         evidence_pairs = _fetch_evidence_pairs(session)
         if _has_evidence(session, provider_id, account_id, evidence_pairs=evidence_pairs):
             raise ValueError(
@@ -435,7 +428,7 @@ class MisidentifiedGaugeSeriesCheck(Check):
     def apply(
         self, session: Session, group_key: str, params: dict[str, Any]
     ) -> tuple[FixResult, list[AsyncHook]]:
-        provider_id, account_id = _parse_key(group_key)
+        provider_id, account_id = parse_provider_account_key(group_key)
         reserve_source_writes(session)  # before the guard reads: see merge_gauge_series
         evidence_pairs = _fetch_evidence_pairs(session)
         if _has_evidence(session, provider_id, account_id, evidence_pairs=evidence_pairs):

@@ -29,7 +29,11 @@ from app.services.data_health.base import (
     ParamSpec,
     Severity,
 )
-from app.services.data_health.provider_accounts import candidate_targets
+from app.services.data_health.provider_accounts import (
+    candidate_targets,
+    make_provider_account_key,
+    parse_provider_account_key,
+)
 from app.services.maintenance.account_merge import (
     delete_gauge_series,
     merge_gauge_series,
@@ -38,16 +42,6 @@ from app.services.maintenance.account_merge import (
 from app.services.source_controls_rev import reserve_source_writes
 
 _STALE_DAYS_DEFAULT = 30
-_KEY_SEP = "::"
-
-
-def _key(provider_id: str, account_id: str) -> str:
-    return f"{provider_id}{_KEY_SEP}{account_id}"
-
-
-def _parse_key(group_key: str) -> tuple[str, str]:
-    provider_id, _, account_id = group_key.partition(_KEY_SEP)
-    return provider_id, account_id
 
 
 def _has_config(session: Session, provider_id: str, account_id: str) -> bool:
@@ -239,7 +233,7 @@ class OrphanGaugeSeriesCheck(Check):
             snap_count = snap_counts.get((provider_id, account_id), 0)
             groups.append(
                 FindingGroup(
-                    key=_key(provider_id, account_id),
+                    key=make_provider_account_key(provider_id, account_id),
                     label=f"{provider_id}/{account_id}: orphan gauge series",
                     count=latest_count + snap_count,
                     fixable=safe_to_fix,
@@ -296,7 +290,7 @@ class OrphanGaugeSeriesCheck(Check):
         return str(target)
 
     def plan(self, session: Session, group_key: str, params: dict[str, Any]) -> FixPlan:
-        provider_id, account_id = _parse_key(group_key)
+        provider_id, account_id = parse_provider_account_key(group_key)
         _assert_orphan(session, provider_id, account_id)
         action = params.get("action", "delete")
         if action == "merge":
@@ -330,7 +324,7 @@ class OrphanGaugeSeriesCheck(Check):
     def apply(
         self, session: Session, group_key: str, params: dict[str, Any]
     ) -> tuple[FixResult, list[AsyncHook]]:
-        provider_id, account_id = _parse_key(group_key)
+        provider_id, account_id = parse_provider_account_key(group_key)
         reserve_source_writes(session)  # before the guard reads: see merge_gauge_series
         _assert_orphan(session, provider_id, account_id)
         action = params.get("action", "delete")
