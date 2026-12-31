@@ -47,7 +47,26 @@ def _gh(*args: str) -> str:
 
 def published(repo: str) -> dict[str, str | None]:
     """Name to digest of every asset GitHub finished storing."""
-    release = json.loads(_gh("api", f"repos/{repo}/releases/tags/{TAG}"))["id"]
+    try:
+        release = json.loads(_gh("api", f"repos/{repo}/releases/tags/{TAG}"))["id"]
+    except RuntimeError as exc:
+        if "HTTP 404" not in str(exc):
+            raise
+        # Deleted by hand, or a fork's first build. The workflow pushed the tag already.
+        _gh(
+            "release",
+            "create",
+            TAG,
+            "-R",
+            repo,
+            "--verify-tag",
+            "--prerelease",
+            "--title",
+            TITLE,
+            "--notes",
+            "",
+        )
+        return {}
     lines = _gh(
         "api",
         "--paginate",
@@ -90,6 +109,32 @@ def publish(files: dict[Path, str], repo: str) -> list[Path]:
     return pending
 
 
+def describe(repo: str, sha: str) -> None:
+    """Name the built commit on the release page. Cosmetic, so it never fails the publish."""
+    notes = f"Rolling sidecar build from {sha}. Not a stable release."
+    reason = ""
+    for attempt in range(3):
+        if attempt:
+            time.sleep(5)
+        try:
+            _gh(
+                "release",
+                "edit",
+                TAG,
+                "-R",
+                repo,
+                "--prerelease",
+                "--title",
+                TITLE,
+                "--notes",
+                notes,
+            )
+            return
+        except (RuntimeError, subprocess.TimeoutExpired) as exc:
+            reason = str(exc)
+    print(f"::warning::All files are published, but the description is outdated: {reason}")
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print("usage: publish_edge_assets <dist-dir> <commit-sha>", file=sys.stderr)
@@ -109,8 +154,7 @@ def main(argv: list[str]) -> int:
         names = ", ".join(p.name for p in pending)
         print(f"::error::The edge release does not match this build: {names}")
         return 1
-    notes = f"Rolling sidecar build from {sha}. Not a stable release."
-    _gh("release", "edit", TAG, "-R", repo, "--prerelease", "--title", TITLE, "--notes", notes)
+    describe(repo, sha)
     print(f"The edge release carries all {len(files)} files of this build.")
     return 0
 

@@ -27,6 +27,10 @@ class FakeGitHub:
         #: One entry per upload call: names whose old asset is deleted, then the call fails.
         self.lose: list[set[str]] = []
         self.failing_reads = 0
+        self.failing_edits = 0
+        self.timeouts = 0
+        self.exists = True
+        self.created: list[list[str]] = []
 
     def put(self, name: str, data: bytes, state: str = "uploaded") -> None:
         self.assets[name] = {"name": name, "state": state, "digest": _digest(data)}
@@ -38,12 +42,24 @@ class FakeGitHub:
                 self.failing_reads -= 1
                 return subprocess.CompletedProcess(command, 1, "", "HTTP 502")
             if args[1].endswith("/releases/tags/edge"):
+                if not self.exists:
+                    return subprocess.CompletedProcess(command, 1, "", "gh: Not Found (HTTP 404)")
                 return subprocess.CompletedProcess(command, 0, '{"id": 7}', "")
             out = "\n".join(json.dumps(a) for a in self.assets.values())
             return subprocess.CompletedProcess(command, 0, out, "")
+        if args[1] == "create":
+            self.exists = True
+            self.created.append(args)
+            return subprocess.CompletedProcess(command, 0, "", "")
         if args[1] == "edit":
+            if self.failing_edits:
+                self.failing_edits -= 1
+                return subprocess.CompletedProcess(command, 1, "", "HTTP 502")
             self.edits.append(args)
             return subprocess.CompletedProcess(command, 0, "", "")
+        if self.timeouts:
+            self.timeouts -= 1
+            raise subprocess.TimeoutExpired(command, 600)
         paths = [Path(a) for a in args[args.index("-R") + 2 :]]
         self.uploads.append([p.name for p in paths])
         lost = self.lose.pop(0) if self.lose else set()
@@ -104,6 +120,28 @@ def test_a_failed_read_is_retried(github, dist):
     github.failing_reads = 2
     assert edge.main([str(dist), "abc"]) == 0
     assert _matches(github, dist)
+
+
+def test_an_upload_that_hangs_is_retried(github, dist):
+    github.timeouts = 1
+    assert edge.main([str(dist), "abc"]) == 0
+    assert _matches(github, dist)
+
+
+def test_recreates_a_deleted_release(github, dist):
+    github.exists = False
+    assert edge.main([str(dist), "abc"]) == 0
+    assert _matches(github, dist)
+    assert len(github.created) == 1
+    assert "--prerelease" in github.created[0]
+
+
+@pytest.mark.parametrize(("failures", "edits"), [(1, 1), (3, 0)])
+def test_a_failed_description_does_not_fail_the_publish(github, dist, capsys, failures, edits):
+    github.failing_edits = failures
+    assert edge.main([str(dist), "abc"]) == 0
+    assert len(github.edits) == edits
+    assert ("description is outdated" in capsys.readouterr().out) == (edits == 0)
 
 
 def test_a_half_stored_asset_counts_as_missing(github, dist):
