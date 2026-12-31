@@ -24,7 +24,7 @@ import { AddSidecarCard } from './AddSidecarCard';
 import { DeleteSidecarDialog } from './DeleteSidecarDialog';
 import { isOnline } from './isOnline';
 import { PendingUsageEventsCard } from './PendingUsageEventsCard';
-import { buildSidecarNameMap } from './queries';
+import { buildSidecarNameMap, sidecarDisplayName } from './queries';
 import { SidecarCard } from './SidecarCard';
 import { SidecarSettingsDialog } from './SidecarSettingsDialog';
 import { UntaggedBanner } from './UntaggedBanner';
@@ -149,9 +149,18 @@ export function FleetPage() {
         targets.map((s) => triggerSidecarUpdate(s.sidecar_id)),
       );
       const updated_count = results.filter((r) => r.status === 'fulfilled').length;
-      return { updated_count, failed_count: results.length - updated_count, checkFailed, refreshFailed };
+      const failed_names = targets.flatMap((s, i) =>
+        results[i]?.status === 'rejected' ? [sidecarDisplayName(s)] : [],
+      );
+      return {
+        updated_count,
+        failed_count: results.length - updated_count,
+        failed_names,
+        checkFailed,
+        refreshFailed,
+      };
     },
-    onSuccess: ({ updated_count, failed_count, checkFailed, refreshFailed }) => {
+    onSuccess: ({ updated_count, failed_count, failed_names, checkFailed, refreshFailed }) => {
       void invalidateSidecars(queryClient);
       const note = checkFailed
         ? ' (the release check failed, so the list may be out of date)'
@@ -161,7 +170,8 @@ export function FleetPage() {
       if (failed_count === 0) {
         toast.success(`${updated_count} sidecar${updated_count === 1 ? '' : 's'} queued for update${note}`);
       } else {
-        toast.error(`Updated ${updated_count}, failed ${failed_count}${note}`);
+        const failed = failed_names.length > 0 ? `: ${failed_names.join(', ')}` : '';
+        toast.error(`Updated ${updated_count}, failed ${failed_count}${failed}${note}`);
       }
       setConfirmUpdateAll(false);
     },
@@ -311,7 +321,7 @@ export function FleetPage() {
       >
         <p className="text-sm text-fg-muted">
           Queues the latest build for{' '}
-          {updatable.map((s) => s.custom_name || s.hostname || s.sidecar_id).join(', ')}. Each
+          {updatable.map((s) => sidecarDisplayName(s)).join(', ')}. Each
           downloads, verifies, and installs the update on its next check-in, then restarts itself.
           Collection resumes automatically.
         </p>

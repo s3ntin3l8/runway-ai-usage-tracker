@@ -926,4 +926,44 @@ describe('FleetPage Update all', () => {
     expect(api.triggerSidecarUpdate).toHaveBeenCalledTimes(1);
     expect(api.triggerSidecarUpdate).toHaveBeenCalledWith('a');
   });
+
+  it('reports the counts and names only the sidecars that failed', async () => {
+    vi.mocked(api.fetchSidecars).mockResolvedValue({
+      sidecars: [
+        sidecar({
+          sidecar_id: 'a',
+          custom_name: 'Studio Mac',
+          hostname: 'studio.local',
+          update_available: true,
+        }),
+        sidecar({ sidecar_id: 'b', hostname: 'office-pc', update_available: true }),
+        sidecar({
+          sidecar_id: 'cli-box',
+          custom_name: '',
+          hostname: '',
+          update_available: true,
+        }),
+      ],
+    });
+    vi.mocked(api.checkForUpdates).mockResolvedValue({
+      update_available: false,
+      current_version: '1',
+    } as never);
+    vi.mocked(api.triggerSidecarUpdate).mockImplementation((id) =>
+      id === 'a'
+        ? Promise.resolve({ status: 'queued' } as never)
+        : Promise.reject(new Error('database is locked')),
+    );
+    renderWithProviders(<FleetPage />);
+    await userEvent.click(await screen.findByRole('button', { name: /update all \(3\)/i }));
+    const dialog = await screen.findByRole('dialog');
+    const buttons = within(dialog).getAllByRole('button');
+    await userEvent.click(buttons[buttons.length - 1]);
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Updated 1, failed 2: office-pc, cli-box',
+      ),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
+  });
 });

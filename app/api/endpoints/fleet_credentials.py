@@ -446,6 +446,12 @@ def _record_manifest(
 
     Returns `(entries_received, entries_pruned, candidate provider ids)`. Runs in a thread.
     """
+    from app.services.source_controls_rev import reserve_source_writes
+
+    # End any snapshot left by the request, then take SQLite's writer before the first
+    # read: touch_source writes below and cannot upgrade a stale WAL snapshot.
+    session.commit()
+    reserve_source_writes(session)
     _validate_device_manifest(request, payload, session)
 
     # A mapping onto an archived account is *parked*: it resolves the credential

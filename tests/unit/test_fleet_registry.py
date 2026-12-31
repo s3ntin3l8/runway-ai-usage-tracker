@@ -30,7 +30,8 @@ class TestUpsertSidecar:
         result = service.upsert_sidecar("host-1", "10.0.0.1", mock_session)
 
         mock_session.add.assert_called_once()
-        mock_session.commit.assert_called_once()
+        # One early commit ends any open snapshot; one persists the new row.
+        assert mock_session.commit.call_count == 2
         added = mock_session.add.call_args[0][0]
         assert added.sidecar_id == "host-1"
         assert added.hostname == "host-1"
@@ -53,7 +54,7 @@ class TestUpsertSidecar:
         assert existing.last_ip == "10.0.0.2"
         assert existing.last_seen > datetime(2026, 1, 1, tzinfo=UTC)
         mock_session.add.assert_not_called()
-        mock_session.commit.assert_called_once()
+        assert mock_session.commit.call_count == 2
 
     def test_persists_self_update_capable_on_create(self, service, mock_session):
         mock_session.get.return_value = None
@@ -104,7 +105,8 @@ class TestPendingUpdate:
 
         assert result is row
         assert row.pending_update is True
-        mock_session.commit.assert_called_once()
+        # One early commit ends any open snapshot; one persists the flag.
+        assert mock_session.commit.call_count == 2
 
     def test_set_pending_update_returns_none_for_unknown_sidecar(self, service, mock_session):
         mock_session.get.return_value = None
@@ -112,7 +114,8 @@ class TestPendingUpdate:
         result = service.set_pending_update("unknown", mock_session)
 
         assert result is None
-        mock_session.commit.assert_not_called()
+        # The early commit only ends any open snapshot; nothing is written for a missing row.
+        mock_session.commit.assert_called_once()
 
     def test_consume_pending_update_delivers_once(self, service, mock_session):
         row = self._row()
@@ -150,7 +153,8 @@ class TestUpdateSidecar:
 
         assert existing.custom_name == "My Laptop"
         assert existing.tags == ["Work", "Primary"]
-        mock_session.commit.assert_called_once()
+        # One early commit ends any open snapshot; one persists the update.
+        assert mock_session.commit.call_count == 2
 
     def test_returns_none_for_unknown_sidecar(self, service, mock_session):
         mock_session.get.return_value = None
@@ -158,7 +162,8 @@ class TestUpdateSidecar:
         result = service.update_sidecar("unknown", "Name", [], mock_session)
 
         assert result is None
-        mock_session.commit.assert_not_called()
+        # The early commit only ends any open snapshot; nothing is written for a missing row.
+        mock_session.commit.assert_called_once()
 
     def test_partial_update_only_name(self, service, mock_session):
         existing = SidecarRegistry(
