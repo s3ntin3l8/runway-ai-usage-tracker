@@ -29,6 +29,7 @@ from app.services.account_identity import canonical_account_id
 from app.services.claude_cloud_events import session_digest
 from app.services.claude_verification import claude_get
 from app.services.collectors.anthropic_console import ConsoleAPIError
+from app.services.source_controls_rev import take_writer
 
 # Mac-bound remote Cowork sessions are ``ccs``; ones started on the phone or the web run on the
 # cloud runner (``anthropic_cloud``). The list leaves out both; the product tag tells them apart
@@ -94,15 +95,26 @@ def _upsert(
     by_digest = {session_digest(hint.session_id): hint for hint in hints}
     if not by_digest:
         return 0, 0
-    # One query for the whole list: a sidecar sends it with every heartbeat.
-    existing = {
-        row.session_digest: row
-        for row in session.exec(
-            select(ClaudeRemoteSessionHint).where(
-                col(ClaudeRemoteSessionHint.session_digest).in_(list(by_digest))
-            )
+
+    def _stored() -> dict[str, ClaudeRemoteSessionHint]:
+        # One query for the whole list: a sidecar sends it with every heartbeat.
+        rows = session.exec(
+            select(ClaudeRemoteSessionHint)
+            .where(col(ClaudeRemoteSessionHint.session_digest).in_(list(by_digest)))
+            .execution_options(populate_existing=True)
         ).all()
-    }
+        return {row.session_digest: row for row in rows}
+
+    def _fresh(row: ClaudeRemoteSessionHint | None) -> bool:
+        return row is not None and stamp - row.last_seen < _TOUCH_INTERVAL
+
+    existing = _stored()
+    if all(_fresh(existing.get(digest)) for digest in by_digest):
+        return 0, 0  # the usual heartbeat: nothing to write, so the writer is not taken
+    # A read snapshot cannot upgrade to the writer once another connection committed:
+    # end it, take the writer, and read again under it.
+    take_writer(session)
+    existing = _stored()
     written = created = 0
     for digest, hint in by_digest.items():
         row = existing.get(digest)
@@ -119,14 +131,13 @@ def _upsert(
                 first_seen=stamp,
                 last_seen=stamp,
             )
-        elif stamp - row.last_seen < _TOUCH_INTERVAL:
+        elif _fresh(row):
             continue
         else:
             row.last_seen = stamp
         session.add(row)
         written += 1
-    if written:
-        session.commit()
+    session.commit()
     return written, created
 
 

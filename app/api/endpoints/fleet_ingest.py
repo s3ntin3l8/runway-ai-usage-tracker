@@ -46,6 +46,7 @@ from app.services.fleet_registry import (
 )
 from app.services.identity_lock import identity_lock
 from app.services.refresh_policy import parse_provider_flags
+from app.services.source_controls_rev import take_writer
 from app.services.token_cache import token_cache
 
 logger = logging.getLogger(__name__)
@@ -707,6 +708,9 @@ async def _store_credentials_locked(  # noqa: PLR0915
                 p_tokens["oauth_read_only"] = "1"
 
             def _save_contribution() -> None:
+                # The parked check above read: end that snapshot, so taking the writer
+                # (save_contribution's first statement) waits instead of failing.
+                session.commit()
                 try:
                     source_controls.save_contribution(
                         session,
@@ -757,6 +761,7 @@ async def _store_credentials_locked(  # noqa: PLR0915
             from app.services.collector_manager import manager as _collector_manager
 
             def _reset_retry() -> None:
+                take_writer(session)
                 reset_source_retry(session, provider_id=p_id, source_id=source_id)
                 session.commit()
 
@@ -766,6 +771,7 @@ async def _store_credentials_locked(  # noqa: PLR0915
             # A re-login (or first sighting): the identity verifier retries it next cycle
             # instead of waiting out the backoff earned by the previous secret.
             def _reset_verification() -> None:
+                take_writer(session)
                 PendingCredentialTagRepo.reset_verification(
                     session,
                     sidecar_id=sidecar_id,
@@ -783,12 +789,9 @@ async def _store_credentials_locked(  # noqa: PLR0915
         # any more — a source belongs to exactly one account, but an operator-moved
         # row on a live account is not ours to touch here.
         def _reconcile_rows() -> set[str]:
-            from app.services.source_controls_rev import reserve_source_writes
-
             # End any snapshot left by the earlier reads, then take SQLite's writer
             # before reading: touch_source below writes and cannot upgrade a stale snapshot.
-            session.commit()
-            reserve_source_writes(session)
+            take_writer(session)
             # Reload: the rows read earlier were committed away before the awaits, and the
             # identity verifier can have moved or deleted them since.
             current_sources = list(
@@ -884,12 +887,9 @@ async def _retire_superseded_origins(
     # A key-scoped origin supersedes the plain one the same credential used to
     # be reported under; drop that stale row (and its cached bundle).
     def _retire() -> list[CredentialSource]:
-        from app.services.source_controls_rev import reserve_source_writes
-
         # End any snapshot left by earlier reads, then take SQLite's writer before the
         # retire queries and their deletes.
-        session.commit()
-        reserve_source_writes(session)
+        take_writer(session)
         rows = retire_unkeyed_origin(
             session, provider_id=p_id, sidecar_id=sidecar_id, origin=origin
         )
@@ -951,13 +951,10 @@ def _write_local_cards_sync(ctx: _IngestContext, local_cards: list[LimitCard]) -
     payload = ctx.payload
     # Store local data cards directly into LatestUsage (unified with server-scraped cards)
     if local_cards or payload.completed_providers:
-        from app.services.source_controls_rev import reserve_source_writes
-
         # upsert_latest_usage reads (canonicalize_account, suppression checks)
         # before its first write. End any snapshot an earlier step left open,
         # then take the writer first so contention waits on busy_timeout.
-        session.commit()
-        reserve_source_writes(session)
+        take_writer(session)
         # Track (provider_id, canonical_account_id) → set of
         # (window_type, variant, model_id) for the prune step.
         batch_keys: dict[tuple[str, str], set[tuple[str, str, str]]] = {}
@@ -1048,7 +1045,6 @@ def _ingest_events(ctx: _IngestContext) -> tuple[Any, bool, int, bool]:
     events_error = False
     if payload.events:
         from app.services.event_ingestor import EventIngestor
-        from app.services.source_controls_rev import reserve_source_writes
 
         try:
             # The ingest reads (parked mappings, patterns, dedup lookups) and then
@@ -1057,8 +1053,7 @@ def _ingest_events(ctx: _IngestContext) -> tuple[Any, bool, int, bool]:
             # "database is locked" and skips busy_timeout, so the whole batch was
             # dropped and re-sent every cycle. End any snapshot an earlier step left
             # open, then take the writer first so contention waits on busy_timeout.
-            session.commit()
-            reserve_source_writes(session)
+            take_writer(session)
             ingestor = EventIngestor(session)
             ingest_result = ingestor.ingest(
                 payload.events,
