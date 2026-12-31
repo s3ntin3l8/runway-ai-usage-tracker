@@ -7,8 +7,10 @@ the hybrid). Implementation is tracked in #1968.
 ## Context
 
 `webapp/src/features/home/Banners.tsx` renders seven attention banners plus
-`CredentialFileMigrationNotice`. All of them are rendered only by
-`HomePage.tsx`, and the data hooks live there:
+`CredentialFileMigrationNotice`. The seven banners are rendered only by
+`HomePage.tsx`, and their data hooks live there; the migration notice is
+shared with the Settings → Credentials view
+(`webapp/src/features/settings/sections/credentials/CredentialsSection.tsx`):
 
 | Banner kind | Tone | Source hook | Primary action |
 |---|---|---|---|
@@ -73,9 +75,10 @@ Option D.
 ### What stays Home-only
 
 - Warning kinds: `anomalies`, `alert-channel`, `data-health`.
-- `CredentialFileMigrationNotice`.
 - The full banner rows themselves (tone, copy, links, dismiss buttons),
-  rendered only by `HomePage.tsx`.
+  rendered only by `HomePage.tsx`. `CredentialFileMigrationNotice` stays
+  shared as today (Home and Settings → Credentials) and is not part of the
+  attention indicator.
 - Banner conditions, fingerprint inputs, dismissal storage keys and the
   existing recovery cleanup are unchanged.
 
