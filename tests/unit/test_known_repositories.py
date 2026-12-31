@@ -308,3 +308,13 @@ def test_the_session_relabel_does_not_undo_a_subfolder_move(session):
     assert (labels["root"], labels["row"]) == ("x", "repo")
     assert plan_repo_relabels(session).total == 0
     assert plan_session_relabels(session).label_map == []
+
+
+def test_a_subfolder_with_its_own_repository_follows_that_one(session):
+    _ingest(session, [_push("own", f"{ROOT}/web", "web-repo"), _push("old", f"{ROOT}/web")])
+    _relabelled(session, "folder", "old")
+
+    projects = _ingest(session, [_push("new", ROOT, "repo", day=2)])
+
+    assert projects["old"] == "web-repo"
+    _assert_no_findings(session)

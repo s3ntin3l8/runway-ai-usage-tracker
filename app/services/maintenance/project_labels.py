@@ -747,7 +747,9 @@ def _subfolder_targets(
     refs: dict[tuple[str, str], str],
     keys: Collection[tuple[str, str]] | None,
 ) -> dict[tuple[str, str, str], str]:
-    """(host, subfolder, label) -> the repository of the parent that label names.
+    """(host, subfolder, label) -> the repository its rows should be labelled with.
+
+    The one the subfolder reported, else the one of the parent the label names.
 
     `refs` and `keys` are `plan_repo_relabels`'s own.
     """
@@ -771,9 +773,10 @@ def _subfolder_targets(
         )
     targets: dict[tuple[str, str, str], str] = {}
     for host, cwd, label in found:
-        if (host, cwd) in refs:
-            continue  # it reported a repository itself, and follows that one
-        if target := _outer_repository(host, cwd, label, refs):
+        # A subfolder that reported a repository itself follows that one. A narrowed
+        # plan has to say so here: its own directories do not include the subfolder.
+        target = refs.get((host, cwd)) or _outer_repository(host, cwd, label, refs)
+        if target and target != label:
             targets[(host, cwd, label)] = target
     return targets
 

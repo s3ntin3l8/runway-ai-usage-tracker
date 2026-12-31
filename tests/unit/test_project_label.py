@@ -7,9 +7,11 @@ from app.services.project_label import (
     WORKTREE_CONTAINERS,
     clean_worktree_patterns,
     derive_project,
+    folder_name,
     is_inside_path,
     is_worktree_container_cwd,
     normalize_cwd,
+    parent_directories,
     pick_canonical_cwd,
     validate_worktree_pattern,
 )
@@ -367,3 +369,20 @@ class TestWorktreePatternValidation:
         assert clean_worktree_patterns(["*-WT", "*-wt", "a"]) == ["*-WT", "a"]
         with pytest.raises(ValueError):
             clean_worktree_patterns([f"p{i}" for i in range(MAX_WORKTREE_PATTERNS + 1)])
+
+
+@pytest.mark.parametrize(
+    ("path", "name", "parents"),
+    [
+        ("/home/u/repo", "repo", ["/home/u", "/home"]),
+        ("/home//u/", "u", ["/home"]),
+        (r"D:\x\Repo", "Repo", [r"D:\x"]),
+        (r"D:\x/Repo", "Repo", [r"D:\x"]),
+        ("D:\\", "D:", []),
+        ("/", None, []),
+        ("", None, []),
+    ],
+)
+def test_folder_name_and_parent_directories(path, name, parents):
+    assert folder_name(path) == name
+    assert parent_directories(path) == parents
