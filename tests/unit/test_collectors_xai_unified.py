@@ -9,6 +9,7 @@ import time
 import httpx
 import pytest
 
+from app.services.collectors import xai_cursor
 from app.services.collectors.xai import XaiCollector
 from app.services.token_cache import TokenCache
 
@@ -68,12 +69,36 @@ async def _collect(cache, token: str, handler, **extra):
     return cards, seen
 
 
-def _cursor_api(usage=USAGE, plan=PLAN, *, usage_status=200, plan_status=200):
+BOT_BREAKDOWN = {
+    "weeklyLimitPpm": {
+        "periodStartMs": "1798154257766",
+        "periodEndMs": "1798759057766",
+        "bySource": [
+            {"dayMs": "1798156800000", "source": "GROK_BOT_USAGE_SOURCE_USER", "ppm": 250000}
+        ],
+        "byBot": [{"dayMs": "1798156800000", "botId": "bot-1", "ppm": 250000}],
+    }
+}
+
+
+def _cursor_api(
+    usage=USAGE,
+    plan=PLAN,
+    *,
+    usage_status=200,
+    plan_status=200,
+    breakdown=None,
+    breakdown_status=200,
+):
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/GetCurrentPeriodUsage"):
             return httpx.Response(usage_status, json=usage)
         if request.url.path.endswith("/GetPlanInfo"):
             return httpx.Response(plan_status, json=plan)
+        if request.url.path.endswith("/GetGrokBotUsageBreakdown"):
+            if breakdown is None:
+                return httpx.Response(404)
+            return httpx.Response(breakdown_status, json=breakdown)
         return httpx.Response(404)
 
     return handler
@@ -205,3 +230,90 @@ async def test_get_me_names_only_a_pending_login_by_its_email(cache, account, pe
     assert seen.count("GetMe") == int(asked)
     assert collector.account_id == ("carol@example.com" if asked else account)
     assert "Other" not in json.dumps(card) and "user-9999" not in json.dumps(card)
+
+
+@pytest.mark.asyncio
+async def test_builds_a_separate_grok_bot_quota_card(cache):
+    token = _jwt(CURSOR)
+
+    cards, seen = await _collect(cache, token, _cursor_api(breakdown=BOT_BREAKDOWN))
+
+    assert len(cards) == 2
+    credits, bot = cards
+    assert credits.get("variant") is None
+    assert bot["service_name"] == "xAI"
+    assert bot["variant"] == "Grok Bot"
+    assert bot["window_type"] == "weekly"
+    assert bot["pct_used"] == pytest.approx(25.0)
+    assert bot["detail"] == "Grok Bot credits used"
+    assert bot["reset_at"] == credits["reset_at"]
+    assert "GetGrokBotUsageBreakdown" in [r.url.path.rsplit("/", 1)[-1] for r in seen]
+
+
+def test_bot_breakdown_sums_by_source_and_falls_back_to_by_bot():
+    by_both = {
+        "weeklyLimitPpm": {
+            "periodStartMs": "1798154257766",
+            "periodEndMs": "1798759057766",
+            "bySource": [{"ppm": 150000}, {"ppm": 50000}],
+            "byBot": [{"ppm": 999999}],
+        }
+    }
+    quota = xai_cursor.parse_bot_quota(by_both)
+    assert quota is not None
+    assert quota.pct == pytest.approx(20.0)
+    assert quota.window_type == "weekly"
+
+    by_bot_only = {
+        "weeklyLimitPpm": {
+            "periodStartMs": "1798154257766",
+            "periodEndMs": "1798759057766",
+            "byBot": [{"ppm": 5000}, {"ppm": 2500}],
+        }
+    }
+    quota = xai_cursor.parse_bot_quota(by_bot_only)
+    assert quota is not None
+    assert quota.pct == pytest.approx(0.75)
+
+
+def test_bot_breakdown_cycle_window_follows_the_period_length():
+    start = 1798154257766
+    month_end = start + 30 * 86_400_000
+    body = {
+        "billingCyclePpm": {
+            "periodStartMs": str(start),
+            "periodEndMs": str(month_end),
+            "bySource": [{"ppm": 100000}],
+        }
+    }
+    quota = xai_cursor.parse_bot_quota(body)
+    assert quota is not None
+    assert quota.pct == pytest.approx(10.0)
+    assert quota.window_type == "monthly"
+    assert quota.end is not None and quota.end.timestamp() == month_end / 1000
+
+
+def test_a_breakdown_without_splits_is_zero_or_absent():
+    empty_period = {
+        "weeklyLimitPpm": {
+            "periodStartMs": "1798154257766",
+            "periodEndMs": "1798759057766",
+        }
+    }
+    quota = xai_cursor.parse_bot_quota(empty_period)
+    assert quota is not None and quota.pct == 0.0
+    assert xai_cursor.parse_bot_quota({}) is None
+    assert xai_cursor.parse_bot_quota({"billedCents": {"bySource": []}}) is None
+
+
+@pytest.mark.asyncio
+async def test_a_bot_breakdown_failure_keeps_the_credits_card(cache):
+    cards, _ = await _collect(
+        cache,
+        _jwt(CURSOR),
+        _cursor_api(breakdown=BOT_BREAKDOWN, breakdown_status=500),
+    )
+
+    assert len(cards) == 1
+    assert cards[0]["pct_used"] == pytest.approx(11.657638136511377)
+    assert cards[0].get("error_type") is None

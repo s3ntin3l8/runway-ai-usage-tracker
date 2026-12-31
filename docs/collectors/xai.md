@@ -7,7 +7,7 @@ Credit balance and on-demand usage of the consumer Grok subscription through xAI
 ## At a glance
 
 - **Strategy:** `api` only (OAuth bearer). The token's `iss` claim picks the backend: the CLI chat proxy, or Cursor's dashboard service for a [unified login](#unified-login-grok-build-2x).
-- **Cards:** one credits card, `weekly` or `monthly` according to the billing response's `currentPeriod.type` (anything unrecognised is `monthly`), plus an optional USD on-demand card when `onDemandCap` is non-zero. The tier badge comes from a best-effort `/v1/settings` call. A unified login gives the credits card only.
+- **Cards:** one credits card, `weekly` or `monthly` according to the billing response's `currentPeriod.type` (anything unrecognised is `monthly`), plus an optional USD on-demand card when `onDemandCap` is non-zero. The tier badge comes from a best-effort `/v1/settings` call. A unified login also adds a `Grok Bot` card for its separate allowance when Cursor reports a breakdown for it.
 - **Events:** the server also reads per-request token usage for each unified (Cursor-issued) login from the Cursor dashboard billing-items API (`XAI_CLOUD_EVENTS_ENABLED`, default on); see [Usage events (cloud)](#usage-events-cloud).
 - **Labels:** `data_source: api`; `input_source` is `sidecar`, `config` (pasted bearer) or `server` (environment variable). See [Card provenance labels](../collection_logic.md#card-provenance-labels).
 
@@ -45,6 +45,7 @@ The same allowance is read from `https://api2.cursor.sh` (a constant; the file's
 | `GetCurrentPeriodUsage` | `planUsage.totalPercentUsed` (absent in a valid period means 0) and `billingCycleEnd` (the reset), epoch milliseconds in strings |
 | `GetPlanInfo` | Plan name and `includedUsagePeriod`, best effort; without it a cycle of up to 8 days is `weekly`, else `monthly` |
 | `GetMe` | The account email, for identity verification only |
+| `GetGrokBotUsageBreakdown` | Grok Bot's separate allowance: sum `weeklyLimitPpm` (or `billingCyclePpm`) `bySource` ppm, else `byBot`, divided by 10,000 for percent; best effort |
 
 ## Endpoints
 

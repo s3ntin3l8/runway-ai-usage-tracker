@@ -256,15 +256,27 @@ class XaiCollector(BaseCollector):
             return []
         plan = await xai_cursor.fetch_plan(client, access)
         self._plan_tier = plan[0]
-        return [
+        now_iso = datetime.now(UTC).isoformat()
+        cards = [
             self._build_credits_card(
                 pct=period.pct,
                 used_label="Credits used",
                 window_type=plan[1] or period.window_type,
                 reset_at=period.end,
-                now_iso=datetime.now(UTC).isoformat(),
+                now_iso=now_iso,
             )
         ]
+        bot_quota = await xai_cursor.fetch_bot_quota(client, access)
+        if bot_quota is not None:
+            cards.append(
+                self._build_grok_bot_card(
+                    bot_quota,
+                    fallback_window=plan[1] or period.window_type,
+                    fallback_reset=period.end,
+                    now_iso=now_iso,
+                )
+            )
+        return cards
 
     async def _resolve_pending_identity(self, client: httpx.AsyncClient, access: str) -> None:
         """Learn the account of a unified login a sidecar sent without one.
@@ -430,6 +442,25 @@ class XaiCollector(BaseCollector):
             now_iso=now_iso,
             detail=f"${used_usd:.2f} of ${limit_usd:.2f} on-demand used",
         )
+
+    def _build_grok_bot_card(
+        self,
+        quota: xai_cursor.BotQuota,
+        *,
+        fallback_window: str,
+        fallback_reset: datetime,
+        now_iso: str,
+    ) -> dict[str, Any]:
+        """A distinct card for Grok Bot's own allowance under the same xAI login."""
+        card = self._build_credits_card(
+            pct=quota.pct,
+            used_label="Grok Bot credits used",
+            window_type=quota.window_type or fallback_window,
+            reset_at=quota.end or fallback_reset,
+            now_iso=now_iso,
+        )
+        card["variant"] = "Grok Bot"
+        return card
 
     def _build_credits_card(
         self,
