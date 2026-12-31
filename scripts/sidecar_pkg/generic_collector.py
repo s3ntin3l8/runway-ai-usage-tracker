@@ -299,12 +299,17 @@ def _discover_opencode_db_path() -> Path | None:
 
 
 def _discover_grok_updates_paths() -> list[Path]:
-    """Return Grok CLI ``updates.jsonl`` files under the configured home."""
+    """Return Grok CLI ``updates.jsonl`` and agent-host ``usage.json`` files."""
     grok_home = os.environ.get("GROK_HOME") or "~/.grok"
-    sessions_dir = Path(os.path.expanduser(os.path.join(grok_home, "sessions")))
-    if not sessions_dir.is_dir():
-        return []
-    return list(sessions_dir.rglob("updates.jsonl"))
+    root = Path(os.path.expanduser(grok_home))
+    paths: list[Path] = []
+    sessions_dir = root / "sessions"
+    if sessions_dir.is_dir():
+        paths.extend(sorted(sessions_dir.rglob("updates.jsonl")))
+    agent_host_dir = root / "agent-host" / "sessions"
+    if agent_host_dir.is_dir():
+        paths.extend(sorted(agent_host_dir.glob("*/usage.json")))
+    return paths
 
 
 def _discover_hermes_db_paths() -> list[Path]:

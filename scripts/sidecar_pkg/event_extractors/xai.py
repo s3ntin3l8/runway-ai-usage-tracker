@@ -1,4 +1,4 @@
-"""Extract completed Grok CLI turn usage from ``updates.jsonl`` files."""
+"""Extract completed Grok CLI turn usage from ``updates.jsonl`` and agent-host ``usage.json`` files."""
 
 from __future__ import annotations
 
@@ -22,6 +22,13 @@ _MAX_COUNTER = 2**63 - 1
 
 logger = logging.getLogger("runway.sidecar.xai")
 
+_MODEL_ALIASES = {"default": "auto"}
+
+
+def _normalize_model_id(model: str) -> str:
+    normalized = model.strip()
+    return _MODEL_ALIASES.get(normalized.lower(), normalized)
+
 
 def _nonnegative_number(value: Any) -> bool:
     if isinstance(value, bool):
@@ -40,27 +47,32 @@ def _count(data: dict[str, Any], *keys: str) -> int:
     return 0
 
 
-def _timestamp(value: Any, fallback: datetime) -> datetime:
+def _parse_timestamp(value: Any) -> datetime | None:
     if isinstance(value, str):
         try:
             parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
             return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
         except ValueError:
-            return fallback
+            return None
     if isinstance(value, int) and not isinstance(value, bool):
         # ACP journals use RFC3339 timestamps; accept epoch milliseconds too.
         try:
             epoch = value / 1000 if value > 10_000_000_000 else value
             return datetime.fromtimestamp(epoch, tz=UTC)
         except (OverflowError, OSError, ValueError):
-            pass
-    elif isinstance(value, float) and math.isfinite(value):
+            return None
+    if isinstance(value, float) and math.isfinite(value):
         try:
             epoch = value / 1000 if value > 10_000_000_000 else value
             return datetime.fromtimestamp(epoch, tz=UTC)
         except (OverflowError, OSError, ValueError):
-            pass
-    return fallback
+            return None
+    return None
+
+
+def _timestamp(value: Any, fallback: datetime) -> datetime:
+    parsed = _parse_timestamp(value)
+    return parsed if parsed is not None else fallback
 
 
 def _usage_row(
@@ -78,6 +90,7 @@ def _usage_row(
     if not isinstance(raw, dict):
         return None
 
+    model = _normalize_model_id(model)
     input_full = _count(raw, "inputTokens", "input_tokens")
     headless_input = any(
         key in raw
@@ -162,6 +175,136 @@ def _usage_row(
     )
 
 
+def _read_agent_host_meta(meta_path: Path) -> tuple[str | None, str | None]:
+    """Read workspace path and optional session ID from sibling ``meta.json``."""
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, ValueError):
+        return None, None
+    if not isinstance(meta, dict):
+        return None, None
+    cwd: str | None = None
+    workspace_paths = meta.get("workspacePaths", meta.get("workspace_paths"))
+    if isinstance(workspace_paths, list) and workspace_paths:
+        first = workspace_paths[0]
+        if isinstance(first, str) and first.strip():
+            cwd = first.strip()
+    raw_sid = meta.get("sessionId", meta.get("session_id"))
+    sid = raw_sid.strip() if isinstance(raw_sid, str) and raw_sid.strip() else None
+    return cwd, sid
+
+
+def _extract_agent_host_turns(payload: Any) -> list[Any]:
+    if isinstance(payload, list):
+        return payload
+    if isinstance(payload, dict):
+        for key in ("turns", "records", "entries", "usage"):
+            val = payload.get(key)
+            if isinstance(val, list):
+                return val
+        if any(k in payload for k in ("turnId", "turn_id", "endedAt", "ended_at")):
+            return [payload]
+    return []
+
+
+def _parse_agent_host_usage_file(
+    path: Path,
+    *,
+    account_id: str,
+    cutoff: datetime,
+) -> list[UsageEventPush]:
+    """Extract completed turns from Grok Build 2.x ``agent-host/sessions/*/usage.json``."""
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, ValueError):
+        return []
+
+    cwd, meta_sid = _read_agent_host_meta(path.parent / "meta.json")
+    default_sid = path.parent.name
+    if isinstance(payload, dict):
+        raw_sid = payload.get("sessionId", payload.get("session_id"))
+        if isinstance(raw_sid, str) and raw_sid.strip():
+            default_sid = raw_sid.strip()
+        elif meta_sid:
+            default_sid = meta_sid
+    elif meta_sid:
+        default_sid = meta_sid
+
+    events: list[UsageEventPush] = []
+    for turn in _extract_agent_host_turns(payload):
+        if not isinstance(turn, dict):
+            continue
+        ts = _parse_timestamp(turn.get("endedAt", turn.get("ended_at")))
+        if ts is None or ts <= cutoff:
+            continue
+
+        raw_turn_id = turn.get("turnId") or turn.get("turn_id")
+        if isinstance(raw_turn_id, str) and raw_turn_id.strip():
+            prompt_id = raw_turn_id.strip()
+        elif isinstance(turn.get("turnNumber"), int) and not isinstance(
+            turn.get("turnNumber"), bool
+        ):
+            prompt_id = f"turn-{turn['turnNumber']}"
+        else:
+            continue
+
+        raw_turn_sid = turn.get("sessionId", turn.get("session_id"))
+        session_id = (
+            raw_turn_sid.strip()
+            if isinstance(raw_turn_sid, str) and raw_turn_sid.strip()
+            else default_sid
+        )
+        raw_primary = (
+            turn.get("primaryModelId")
+            or turn.get("primary_model_id")
+            or turn.get("modelId")
+            or turn.get("model_id")
+        )
+        fallback_model = (
+            raw_primary.strip()
+            if isinstance(raw_primary, str) and raw_primary.strip()
+            else "unknown"
+        )
+        incomplete = bool(turn.get("usageIsIncomplete", turn.get("usage_is_incomplete", False)))
+        elapsed = turn.get("elapsedMs", turn.get("elapsed_ms"))
+        elapsed_ms = (
+            int(elapsed) if _nonnegative_number(elapsed) and elapsed <= _MAX_COUNTER else None
+        )
+
+        model_usage = turn.get("modelUsage", turn.get("model_usage"))
+        if isinstance(model_usage, dict) and model_usage:
+            for model, row in model_usage.items():
+                if isinstance(model, str) and model.strip():
+                    event = _usage_row(
+                        row,
+                        model=model.strip(),
+                        usage_incomplete=incomplete,
+                        session_id=session_id,
+                        prompt_id=prompt_id,
+                        account_id=account_id,
+                        ts=ts,
+                        cwd=cwd,
+                        elapsed_ms=elapsed_ms,
+                    )
+                    if event is not None:
+                        events.append(event)
+        else:
+            event = _usage_row(
+                turn,
+                model=fallback_model,
+                usage_incomplete=incomplete,
+                session_id=session_id,
+                prompt_id=prompt_id,
+                account_id=account_id,
+                ts=ts,
+                cwd=cwd,
+                elapsed_ms=elapsed_ms,
+            )
+            if event is not None:
+                events.append(event)
+    return events
+
+
 def parse_xai_events(
     paths: list[Path],
     *,
@@ -169,16 +312,17 @@ def parse_xai_events(
     since: datetime,
     canonical_hints: dict[str, dict[str, str]] | None = None,  # noqa: ARG001
 ) -> list[UsageEventPush]:
-    """Parse turn-completed updates, retaining a one-second watermark overlap.
+    """Parse completed Grok CLI turns from ``updates.jsonl`` and ``usage.json`` files.
 
-    Grok update envelopes carry a timestamp, session ID, and ACP update. Some
-    older logs store the SessionNotification directly; those use file mtime as
-    a timestamp fallback. Stable session/prompt/model IDs make overlap replays
-    safe for server-side deduplication.
+    Retains a one-second watermark overlap. Stable session/turn/model IDs make
+    overlap replays safe for server-side deduplication.
     """
     events: list[UsageEventPush] = []
     cutoff = since - timedelta(seconds=1)
     for path in paths:
+        if path.name == "usage.json":
+            events.extend(_parse_agent_host_usage_file(path, account_id=account_id, cutoff=cutoff))
+            continue
         try:
             fallback_ts = datetime.fromtimestamp(path.stat().st_mtime, tz=UTC)
             encoded_cwd = path.parent.parent.name
