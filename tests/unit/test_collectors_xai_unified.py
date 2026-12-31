@@ -315,6 +315,12 @@ def test_bot_breakdown_prefers_the_shape_that_carries_splits():
     assert quota is not None
     assert quota.pct == pytest.approx(50.0)
     assert quota.window_type is None
+    unusable_entries = {
+        "weeklyLimitPpm": {"bySource": [{}]},
+        "billingCyclePpm": {"bySource": [{"ppm": 250000}]},
+    }
+    quota = xai_cursor.parse_bot_quota(unusable_entries)
+    assert quota is not None and quota.pct == pytest.approx(25.0)
 
 
 @pytest.mark.asyncio
@@ -335,6 +341,7 @@ async def test_a_bot_breakdown_failure_keeps_the_credits_card(cache):
     [
         (BOT_BREAKDOWN, 500, False),
         ({}, 200, True),
+        (None, 404, True),
     ],
 )
 @pytest.mark.asyncio
@@ -349,3 +356,24 @@ async def test_bot_breakdown_failure_leaves_the_snapshot_incomplete(
 
     assert len(cards) == 1
     assert collector.complete_snapshot(cards) is complete
+
+
+@pytest.mark.parametrize("failure", ["transport", "non-json"])
+@pytest.mark.asyncio
+async def test_bot_breakdown_transport_and_decode_failures_mark_incomplete(cache, failure):
+    usage_api = _cursor_api()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/GetGrokBotUsageBreakdown"):
+            if failure == "transport":
+                raise httpx.ConnectError("boom", request=request)
+            return httpx.Response(200, text="not-json")
+        return usage_api(request)
+
+    await cache.store("xai", {"xai_access": _jwt(CURSOR)}, account_id="bob@example.com")
+    collector = XaiCollector(account_id="bob@example.com")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        cards = await collector.collect(client)
+
+    assert len(cards) == 1
+    assert collector.complete_snapshot(cards) is False

@@ -148,7 +148,15 @@ def _ppm_total(splits: dict[str, Any]) -> float:
 def _has_splits(splits: dict[str, Any]) -> bool:
     for key in ("bySource", "byBot"):
         entries = splits.get(key)
-        if isinstance(entries, list) and len(entries) > 0:
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if not isinstance(entry, dict) or entry.get("ppm") is None:
+                continue
+            try:
+                float(entry["ppm"])
+            except (TypeError, ValueError):
+                continue
             return True
     return False
 
@@ -200,6 +208,10 @@ async def fetch_bot_quota(client: httpx.AsyncClient, access: str) -> tuple[BotQu
         resp = await post(client, GROK_BOT_USAGE_URL, access)
     except Exception:
         return None, True
+    if resp.status_code in (404, 405):
+        # The account has no Grok Bot allowance: a valid empty answer, not a
+        # transient failure that would pin the whole snapshot incomplete.
+        return None, False
     if resp.status_code != 200:
         return None, True
     try:
