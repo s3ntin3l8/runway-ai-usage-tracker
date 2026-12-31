@@ -26,19 +26,13 @@ from app.services.data_health.base import (
     FixResult,
     Severity,
 )
+from app.services.data_health.provider_accounts import (
+    make_provider_account_key,
+    parse_provider_account_key,
+)
 from app.services.maintenance.rollups import rebuild_rollups_for_pairs
 
 _COST_EPSILON = 0.01
-_KEY_SEP = "::"
-
-
-def _key(provider_id: str, account_id: str) -> str:
-    return f"{provider_id}{_KEY_SEP}{account_id}"
-
-
-def _parse_key(group_key: str) -> tuple[str, str]:
-    provider_id, _, account_id = group_key.partition(_KEY_SEP)
-    return provider_id, account_id
 
 
 def _actual_totals(session: Session, provider_id: str, account_id: str) -> tuple[int, float]:
@@ -124,7 +118,7 @@ class RollupDriftCheck(Check):
             }
             groups.append(
                 FindingGroup(
-                    key=_key(provider_id, account_id),
+                    key=make_provider_account_key(provider_id, account_id),
                     label=f"{provider_id}/{account_id}: rollup drift",
                     count=abs(actual_msgs - rollup_msgs) or 1,
                     fixable=True,
@@ -140,7 +134,7 @@ class RollupDriftCheck(Check):
         )
 
     def plan(self, session: Session, group_key: str, params: dict[str, Any]) -> FixPlan:
-        provider_id, account_id = _parse_key(group_key)
+        provider_id, account_id = parse_provider_account_key(group_key)
         actual_msgs, actual_cost = _actual_totals(session, provider_id, account_id)
         rollup_msgs, rollup_cost = _rollup_totals(session, provider_id, account_id)
         return FixPlan(
@@ -158,7 +152,7 @@ class RollupDriftCheck(Check):
     def apply(
         self, session: Session, group_key: str, params: dict[str, Any]
     ) -> tuple[FixResult, list[AsyncHook]]:
-        provider_id, account_id = _parse_key(group_key)
+        provider_id, account_id = parse_provider_account_key(group_key)
         rebuild_rollups_for_pairs(session, {(provider_id, account_id)})
         session.commit()
         actual_msgs, actual_cost = _actual_totals(session, provider_id, account_id)
