@@ -301,9 +301,20 @@ def test_a_breakdown_without_splits_is_zero_or_absent():
         }
     }
     quota = xai_cursor.parse_bot_quota(empty_period)
-    assert quota is not None and quota.pct == 0.0
+    assert quota is not None and quota.pct == 0.0 and quota.window_type == "weekly"
     assert xai_cursor.parse_bot_quota({}) is None
     assert xai_cursor.parse_bot_quota({"billedCents": {"bySource": []}}) is None
+
+
+def test_bot_breakdown_prefers_the_shape_that_carries_splits():
+    body = {
+        "weeklyLimitPpm": {"periodStartMs": "1", "periodEndMs": "2"},
+        "billingCyclePpm": {"bySource": [{"ppm": 500000}]},
+    }
+    quota = xai_cursor.parse_bot_quota(body)
+    assert quota is not None
+    assert quota.pct == pytest.approx(50.0)
+    assert quota.window_type is None
 
 
 @pytest.mark.asyncio
@@ -317,3 +328,24 @@ async def test_a_bot_breakdown_failure_keeps_the_credits_card(cache):
     assert len(cards) == 1
     assert cards[0]["pct_used"] == pytest.approx(11.657638136511377)
     assert cards[0].get("error_type") is None
+
+
+@pytest.mark.parametrize(
+    "breakdown, status, complete",
+    [
+        (BOT_BREAKDOWN, 500, False),
+        ({}, 200, True),
+    ],
+)
+@pytest.mark.asyncio
+async def test_bot_breakdown_failure_leaves_the_snapshot_incomplete(
+    cache, breakdown, status, complete
+):
+    usage_api = _cursor_api(breakdown=breakdown, breakdown_status=status)
+    await cache.store("xai", {"xai_access": _jwt(CURSOR)}, account_id="bob@example.com")
+    collector = XaiCollector(account_id="bob@example.com")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(usage_api)) as client:
+        cards = await collector.collect(client)
+
+    assert len(cards) == 1
+    assert collector.complete_snapshot(cards) is complete

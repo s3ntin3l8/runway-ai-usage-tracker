@@ -257,21 +257,24 @@ class XaiCollector(BaseCollector):
         plan = await xai_cursor.fetch_plan(client, access)
         self._plan_tier = plan[0]
         now_iso = datetime.now(UTC).isoformat()
+        main_window = plan[1] or period.window_type
         cards = [
             self._build_credits_card(
                 pct=period.pct,
                 used_label="Credits used",
-                window_type=plan[1] or period.window_type,
+                window_type=main_window,
                 reset_at=period.end,
                 now_iso=now_iso,
             )
         ]
-        bot_quota = await xai_cursor.fetch_bot_quota(client, access)
+        bot_quota, bot_failed = await xai_cursor.fetch_bot_quota(client, access)
+        if bot_failed:
+            self._request_failed = True
         if bot_quota is not None:
             cards.append(
                 self._build_grok_bot_card(
                     bot_quota,
-                    fallback_window=plan[1] or period.window_type,
+                    fallback_window=main_window,
                     fallback_reset=period.end,
                     now_iso=now_iso,
                 )
