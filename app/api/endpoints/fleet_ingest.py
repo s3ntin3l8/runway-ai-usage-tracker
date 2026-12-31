@@ -707,6 +707,9 @@ async def _store_credentials_locked(  # noqa: PLR0915
                 p_tokens["oauth_read_only"] = "1"
 
             def _save_contribution() -> None:
+                # The parked check above read: end that snapshot, so taking the writer
+                # (save_contribution's first statement) waits instead of failing.
+                session.commit()
                 try:
                     source_controls.save_contribution(
                         session,
@@ -757,6 +760,7 @@ async def _store_credentials_locked(  # noqa: PLR0915
             from app.services.collector_manager import manager as _collector_manager
 
             def _reset_retry() -> None:
+                _take_writer(session)
                 reset_source_retry(session, provider_id=p_id, source_id=source_id)
                 session.commit()
 
@@ -766,6 +770,7 @@ async def _store_credentials_locked(  # noqa: PLR0915
             # A re-login (or first sighting): the identity verifier retries it next cycle
             # instead of waiting out the backoff earned by the previous secret.
             def _reset_verification() -> None:
+                _take_writer(session)
                 PendingCredentialTagRepo.reset_verification(
                     session,
                     sidecar_id=sidecar_id,
@@ -1033,6 +1038,18 @@ async def _write_local_cards(
         # instead of waiting the 60s sync throttle.
         manager.last_sync_time = 0.0
         poller.wake()
+
+
+def _take_writer(session: Session) -> None:
+    """End any open read snapshot, then take SQLite's writer before the next read.
+
+    A snapshot cannot upgrade once another connection has committed: SQLite fails the
+    write at once and skips busy_timeout. Only for a session with nothing half-written.
+    """
+    from app.services.source_controls_rev import reserve_source_writes
+
+    session.commit()
+    reserve_source_writes(session)
 
 
 def _ingest_events(ctx: _IngestContext) -> tuple[Any, bool, int, bool]:

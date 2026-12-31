@@ -16,16 +16,23 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 from collections.abc import Mapping
 from typing import Any
 
 from fastapi import Request
+from sqlalchemy.exc import OperationalError
 from sqlmodel import Session
 
 from app.core.utils import scrub_log
 from app.models.db import AuditLog
 
 logger = logging.getLogger(__name__)
+
+
+def _is_stale_snapshot(exc: OperationalError) -> bool:
+    """SQLite refused to upgrade a read snapshot; waiting would not have helped."""
+    return getattr(exc.orig, "sqlite_errorcode", None) == sqlite3.SQLITE_BUSY_SNAPSHOT
 
 
 def resolve_actor(request: Request) -> str:
@@ -88,20 +95,35 @@ def record_as(
     attribution from — a background job (e.g. a Data Health fix) that
     knows its own actor identity directly.
     """
-    row = AuditLog(
-        actor=actor,
-        actor_type=actor_type,
-        actor_meta_json=(json.dumps(actor_meta, separators=(",", ":")) if actor_meta else None),
-        source_ip=source_ip,
-        action=action,
-        target_id=target_id,
-        payload_json=json.dumps(payload, separators=(",", ":")) if payload else None,
-    )
-    try:
+
+    def _write() -> None:
         with session.begin_nested():
-            session.add(row)
+            session.add(
+                AuditLog(
+                    actor=actor,
+                    actor_type=actor_type,
+                    actor_meta_json=(
+                        json.dumps(actor_meta, separators=(",", ":")) if actor_meta else None
+                    ),
+                    source_ip=source_ip,
+                    action=action,
+                    target_id=target_id,
+                    payload_json=json.dumps(payload, separators=(",", ":")) if payload else None,
+                )
+            )
             session.flush()
         session.commit()
+
+    try:
+        try:
+            _write()
+        except OperationalError as exc:
+            if not _is_stale_snapshot(exc):
+                raise
+            # The caller read after its own commit and another connection has written
+            # since. Such a transaction holds no write, so ending it loses nothing.
+            session.commit()
+            _write()
     except Exception as exc:  # noqa: BLE001 — never let logging break the caller
         logger.warning(
             "audit_log write failed for action=%s target=%s: %s",
