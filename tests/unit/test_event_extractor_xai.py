@@ -398,3 +398,148 @@ def test_missing_file_is_ignored(tmp_path):
         parse_xai_events([tmp_path / "missing" / "updates.jsonl"], account_id="a", since=_since())
         == []
     )
+
+
+def _write_agent_host_session(
+    root, *, session_id="ah-sess-1", usage_payload=None, meta_payload=None
+):
+    sess_dir = root / "agent-host" / "sessions" / session_id
+    sess_dir.mkdir(parents=True)
+    usage_path = sess_dir / "usage.json"
+    if usage_payload is not None:
+        usage_path.write_text(
+            usage_payload if isinstance(usage_payload, str) else json.dumps(usage_payload),
+            encoding="utf-8",
+        )
+    if meta_payload is not None:
+        (sess_dir / "meta.json").write_text(
+            meta_payload if isinstance(meta_payload, str) else json.dumps(meta_payload),
+            encoding="utf-8",
+        )
+    return usage_path
+
+
+def test_agent_host_usage_json_splits_models_and_resolves_cwd_from_meta(tmp_path):
+    usage_path = _write_agent_host_session(
+        tmp_path,
+        session_id="ah-1",
+        meta_payload={"workspacePaths": ["/workspace/app", "/workspace/other"]},
+        usage_payload=[
+            {
+                "turnId": "turn-a",
+                "turnNumber": 1,
+                "endedAt": "2026-09-25T12:00:00Z",
+                "inputTokens": 200,
+                "outputTokens": 60,
+                "cachedReadTokens": 50,
+                "cacheCreationTokens": 20,
+                "reasoningTokens": 15,
+                "primaryModelId": "grok-4",
+                "modelUsage": {
+                    "grok-4": {
+                        "inputTokens": 120,
+                        "outputTokens": 40,
+                        "cachedReadTokens": 30,
+                        "cacheCreationTokens": 10,
+                        "reasoningTokens": 10,
+                    },
+                    "grok-4-fast": {
+                        "inputTokens": 80,
+                        "outputTokens": 20,
+                        "cachedReadTokens": 20,
+                        "cacheCreationTokens": 10,
+                        "reasoningTokens": 5,
+                    },
+                },
+            },
+            {
+                "turnId": "turn-b",
+                "turnNumber": 2,
+                "endedAt": "2026-09-25T12:05:00Z",
+                "inputTokens": 50,
+                "outputTokens": 20,
+                "cachedReadTokens": 10,
+                "cacheCreationTokens": 5,
+                "reasoningTokens": 4,
+                "primaryModelId": "grok-code-fast",
+            },
+            {
+                "turnId": "in-progress",
+                "turnNumber": 3,
+                "inputTokens": 999,
+                "outputTokens": 999,
+                "primaryModelId": "grok-4",
+            },
+        ],
+    )
+
+    first = parse_xai_events([usage_path], account_id="alice@x.ai", since=SINCE)
+    replay = parse_xai_events([usage_path], account_id="alice@x.ai", since=SINCE)
+
+    assert [e.event_id for e in first] == [e.event_id for e in replay]
+    assert [
+        (
+            e.event_id,
+            e.model_id,
+            e.tokens_input,
+            e.tokens_cache_read,
+            e.tokens_cache_create,
+            e.tokens_output,
+            e.tokens_reasoning,
+            e.cwd,
+        )
+        for e in first
+    ] == [
+        ("xai|grok|ah-1|turn-a|grok-4", "grok-4", 80, 30, 10, 30, 10, "/workspace/app"),
+        ("xai|grok|ah-1|turn-a|grok-4-fast", "grok-4-fast", 50, 20, 10, 15, 5, "/workspace/app"),
+        (
+            "xai|grok|ah-1|turn-b|grok-code-fast",
+            "grok-code-fast",
+            35,
+            10,
+            5,
+            16,
+            4,
+            "/workspace/app",
+        ),
+    ]
+    assert all(e.provider_id == "xai" and e.source_app == "xai_cli" for e in first)
+
+
+def test_agent_host_usage_json_watermark_and_malformed_files_degrade_cleanly(tmp_path):
+    old_and_new = _write_agent_host_session(
+        tmp_path,
+        session_id="ah-2",
+        meta_payload="{broken json",
+        usage_payload={
+            "turns": [
+                {
+                    "turnId": "old-turn",
+                    "endedAt": "2026-08-01T00:00:00Z",
+                    "inputTokens": 100,
+                    "primaryModelId": "grok-4",
+                },
+                {
+                    "turnId": "new-turn",
+                    "endedAt": "2026-09-25T12:00:00Z",
+                    "inputTokens": 25,
+                    "outputTokens": 5,
+                    "primaryModelId": "grok-4",
+                },
+            ]
+        },
+    )
+    broken_usage = _write_agent_host_session(
+        tmp_path, session_id="ah-broken", usage_payload="{bad json"
+    )
+    missing_usage = tmp_path / "agent-host" / "sessions" / "ah-missing" / "usage.json"
+
+    events = parse_xai_events(
+        [broken_usage, missing_usage, old_and_new],
+        account_id="alice@x.ai",
+        since=datetime(2026, 9, 1, tzinfo=UTC),
+    )
+
+    assert len(events) == 1
+    assert events[0].event_id == "xai|grok|ah-2|new-turn|grok-4"
+    assert events[0].cwd is None

@@ -214,6 +214,24 @@ def test_grok_updates_discovery_includes_updates_jsonl_not_signals(monkeypatch, 
     assert sidecar._discover_grok_updates_paths() == [session / "updates.jsonl"]
 
 
+def test_grok_discovery_finds_both_updates_jsonl_and_agent_host_usage(monkeypatch, tmp_path):
+    grok_home = tmp_path / ".grok"
+    legacy = grok_home / "sessions" / "%2Fhome%2Fuser%2Fproj" / "sess1"
+    legacy.mkdir(parents=True)
+    (legacy / "updates.jsonl").write_text("{}\n")
+
+    agent_sess = grok_home / "agent-host" / "sessions" / "agent-sess-1"
+    agent_sess.mkdir(parents=True)
+    (agent_sess / "usage.json").write_text("[]")
+    (agent_sess / "meta.json").write_text("{}")
+
+    monkeypatch.setenv("GROK_HOME", str(grok_home))
+    assert sidecar._discover_grok_updates_paths() == [
+        legacy / "updates.jsonl",
+        agent_sess / "usage.json",
+    ]
+
+
 def test_grok_account_extractor_uses_xai_watermark_and_bootstrap_window(tmp_path):
     import datetime as dt
 
