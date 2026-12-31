@@ -1742,6 +1742,84 @@
       "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1647",
       "reviewed_at": "2026-12-29T04:40:48Z",
       "expires_at": "2027-01-27T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-72896",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "Provider CCM implementations for AES, ARIA and SM4 let an application change the IV length, tag length or L value with EVP_CIPHER_CTX_ctrl() after installing the key, silently truncating the nonce so distinct nonces reuse the keystream. OpenSSL's TLS implementation sets those CCM parameters before key installation and cannot reach the vulnerable path. Runway's server encrypts only with Fernet (AES-CBC/HMAC) over Python ssl, and no code calls an OpenSSL CCM cipher.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-72896",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1647",
+      "reviewed_at": "2026-12-31T08:40:00Z",
+      "expires_at": "2027-01-27T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-72896",
+      "namespace": "debian:distro:debian:13",
+      "package": "libssl3t64",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "Provider CCM implementations for AES, ARIA and SM4 let an application change the IV length, tag length or L value with EVP_CIPHER_CTX_ctrl() after installing the key, silently truncating the nonce so distinct nonces reuse the keystream. OpenSSL's TLS implementation sets those CCM parameters before key installation and cannot reach the vulnerable path. Runway's server encrypts only with Fernet (AES-CBC/HMAC) over Python ssl, and no code calls an OpenSSL CCM cipher.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-72896",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1647",
+      "reviewed_at": "2026-12-31T08:40:00Z",
+      "expires_at": "2027-01-27T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-72896",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "Provider CCM implementations for AES, ARIA and SM4 let an application change the IV length, tag length or L value with EVP_CIPHER_CTX_ctrl() after installing the key, silently truncating the nonce so distinct nonces reuse the keystream. OpenSSL's TLS implementation sets those CCM parameters before key installation and cannot reach the vulnerable path. Runway's server encrypts only with Fernet (AES-CBC/HMAC) over Python ssl, and no code calls an OpenSSL CCM cipher.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-72896",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1647",
+      "reviewed_at": "2026-12-31T08:40:00Z",
+      "expires_at": "2027-01-27T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-72896",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "Provider CCM implementations for AES, ARIA and SM4 let an application change the IV length, tag length or L value with EVP_CIPHER_CTX_ctrl() after installing the key, silently truncating the nonce so distinct nonces reuse the keystream. OpenSSL's TLS implementation sets those CCM parameters before key installation and cannot reach the vulnerable path. Runway's server encrypts only with Fernet (AES-CBC/HMAC) over Python ssl, and no code calls an OpenSSL CCM cipher.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-72896",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1647",
+      "reviewed_at": "2026-12-31T08:40:00Z",
+      "expires_at": "2027-01-27T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-72896",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "amd64",
+      "reason": "Provider CCM implementations for AES, ARIA and SM4 let an application change the IV length, tag length or L value with EVP_CIPHER_CTX_ctrl() after installing the key, silently truncating the nonce so distinct nonces reuse the keystream. OpenSSL's TLS implementation sets those CCM parameters before key installation and cannot reach the vulnerable path. Runway's server encrypts only with Fernet (AES-CBC/HMAC) over Python ssl, and no code calls an OpenSSL CCM cipher.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-72896",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1647",
+      "reviewed_at": "2026-12-31T08:40:00Z",
+      "expires_at": "2027-01-27T12:00:00Z"
+    },
+    {
+      "id": "CVE-2026-72896",
+      "namespace": "debian:distro:debian:13",
+      "package": "openssl-provider-legacy",
+      "version": "3.5.10-1~deb13u1",
+      "architecture": "arm64",
+      "reason": "Provider CCM implementations for AES, ARIA and SM4 let an application change the IV length, tag length or L value with EVP_CIPHER_CTX_ctrl() after installing the key, silently truncating the nonce so distinct nonces reuse the keystream. OpenSSL's TLS implementation sets those CCM parameters before key installation and cannot reach the vulnerable path. Runway's server encrypts only with Fernet (AES-CBC/HMAC) over Python ssl, and no code calls an OpenSSL CCM cipher.",
+      "evidence": "https://security-tracker.debian.org/tracker/CVE-2026-72896",
+      "owner": "s3ntin3l8",
+      "issue": "https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1647",
+      "reviewed_at": "2026-12-31T08:40:00Z",
+      "expires_at": "2027-01-27T12:00:00Z"
     }
   ]
 }
