@@ -120,9 +120,9 @@ describe('ModelDonut series cap', () => {
   it('splits Other back into its models in the tooltip', () => {
     render(<ModelDonut byModel={byModel} />, { wrapper });
     const tooltip = captured.option!.tooltip as {
-      formatter: (p: { name: string; value: number; percent: number }) => string;
+      formatter: (p: { name: string; value: number; percent: number; dataIndex: number }) => string;
     };
-    const result = tooltip.formatter({ name: 'Other (2)', value: 30, percent: 8 });
+    const result = tooltip.formatter({ name: 'Other (2)', value: 30, percent: 8, dataIndex: 6 });
     expect(result).toContain('m7: 20');
     expect(result).toContain('m8: 10');
   });

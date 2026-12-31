@@ -157,12 +157,14 @@ export function HistoryChart({
           params:
             | {
                 seriesName?: string;
+                seriesIndex?: number;
                 value?: number | null;
                 dataIndex?: number;
                 marker?: string;
               }[]
             | {
                 seriesName?: string;
+                seriesIndex?: number;
                 value?: number | null;
                 dataIndex?: number;
                 marker?: string;
@@ -180,7 +182,9 @@ export function HistoryChart({
             const valueText = item.value == null ? '—' : fmt(item.value);
             lines.push(`${item.marker ?? ''}${format.encodeHTML(name)}: ${valueText}`);
             // Split the Other segment back into its models for this bucket.
-            if (otherLabel && name === otherLabel && bar) {
+            // The Other series is the one after the kept series, so match by
+            // identity rather than by display name.
+            if (otherLabel && item.seriesIndex === barCap.kept.length && bar) {
               for (const label of barCap.overflow) {
                 const value = segmentValue(label, bar);
                 lines.push(

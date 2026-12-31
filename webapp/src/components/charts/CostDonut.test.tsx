@@ -132,9 +132,9 @@ describe('CostDonut series cap', () => {
   it('splits Other back into its entries in the tooltip', () => {
     render(<CostDonut data={data} />, { wrapper });
     const tooltip = captured.option!.tooltip as {
-      formatter: (p: { name: string; value: number; percent: number }) => string;
+      formatter: (p: { name: string; value: number; percent: number; dataIndex: number }) => string;
     };
-    const result = tooltip.formatter({ name: 'Other (2)', value: 3, percent: 8 });
+    const result = tooltip.formatter({ name: 'Other (2)', value: 3, percent: 8, dataIndex: 6 });
     expect(result).toContain(`m7: ${formatCost(2)}`);
     expect(result).toContain(`m8: ${formatCost(1)}`);
   });

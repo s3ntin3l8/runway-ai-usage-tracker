@@ -54,9 +54,9 @@ export function ModelDonut({
       color: [...t.series, t.fgMuted],
       tooltip: {
         ...baseTooltip(t),
-        formatter: (p: { name: string; value: number; percent: number }) => {
+        formatter: (p: { name: string; value: number; percent: number; dataIndex?: number }) => {
           const head = `${format.encodeHTML(p.name)}: ${formatTokens(p.value)} (${p.percent}%)`;
-          if (!otherName || p.name !== otherName) return head;
+          if (!otherName || p.dataIndex !== capped.slices.length - 1) return head;
           return [
             head,
             ...capped.hidden.map(

@@ -358,18 +358,91 @@ describe('HistoryChart series cap', () => {
     expect(series[6].data).toEqual([1]);
   });
 
+  it('ranks by summed total across buckets, not the first bucket or appearance', () => {
+    const data: HistoryChartResponse = {
+      bars: [
+        {
+          date: '2026-06-10',
+          ts: '2026-06-10T00:00:00Z',
+          segments: [
+            { provider_id: 'xai', model_id: 'burst', label: 'burst', value: 100 },
+            { provider_id: 'xai', model_id: 'auto', label: 'auto', value: 80 },
+            ...['m1', 'm2', 'm3', 'm4', 'm5'].map((model, i) => ({
+              provider_id: 'xai',
+              model_id: model,
+              label: model,
+              value: 50 - i * 10,
+            })),
+          ],
+        },
+        {
+          date: '2026-06-11',
+          ts: '2026-06-11T00:00:00Z',
+          segments: [
+            { provider_id: 'xai', model_id: 'auto', label: 'auto', value: 80 },
+          ],
+        },
+      ],
+    };
+    render(<HistoryChart data={data} metric="tokens" />);
+    const series = (lastOption as { series: BarSeries }).series;
+    // auto totals 160 across both buckets, ahead of burst's single 100.
+    expect(series.slice(0, 2).map((s) => s.name)).toEqual(['auto', 'burst']);
+    expect(series[6].name).toBe('Other (1)');
+    expect(series[6].data).toEqual([10, null]);
+  });
+
+  it('lets cache exclusion change which six segments keep a colour', () => {
+    const data: HistoryChartResponse = {
+      bars: [
+        {
+          date: '2026-06-10',
+          ts: '2026-06-10T00:00:00Z',
+          segments: [
+            {
+              provider_id: 'xai',
+              model_id: 'cache-heavy',
+              label: 'cache-heavy',
+              value: 1000,
+              value_cache: 990,
+            },
+            ...['a', 'b', 'c', 'd', 'e', 'f'].map((model) => ({
+              provider_id: 'xai',
+              model_id: model,
+              label: model,
+              value: 100,
+            })),
+          ],
+        },
+      ],
+    };
+    render(<HistoryChart data={data} metric="tokens" excludeCache />);
+    const series = (lastOption as { series: BarSeries }).series;
+    expect(series.slice(0, 6).map((s) => s.name)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+    expect(series[6].name).toBe('Other (1)');
+    // cache-heavy's excluded total is 1000 - 990 = 10.
+    expect(series[6].data).toEqual([10]);
+  });
+
   it('splits the Other segment back into its models in the tooltip', () => {
     render(<HistoryChart data={barData()} metric="tokens" />);
     const tooltip = (
       lastOption as {
         tooltip: {
           formatter: (
-            params: { seriesName: string; value: number; dataIndex: number }[],
+            params: {
+              seriesName: string;
+              seriesIndex: number;
+              value: number;
+              dataIndex: number;
+            }[],
           ) => string;
         };
       }
     ).tooltip;
-    const result = tooltip.formatter([{ seriesName: 'Other (2)', value: 30, dataIndex: 0 }]);
+    const result = tooltip.formatter([
+      { seriesName: 'Other (2)', seriesIndex: 6, value: 30, dataIndex: 0 },
+    ]);
     expect(result).toContain(`a: ${formatTokens(10)}`);
     expect(result).toContain(`b: ${formatTokens(20)}`);
   });
