@@ -22,6 +22,7 @@ _DASHBOARD = f"{API_BASE}/aiserver.v1.DashboardService"
 ME_URL = f"{_DASHBOARD}/GetMe"
 USAGE_URL = f"{_DASHBOARD}/GetCurrentPeriodUsage"
 PLAN_URL = f"{_DASHBOARD}/GetPlanInfo"
+GROK_BOT_USAGE_URL = f"{_DASHBOARD}/GetGrokBotUsageBreakdown"
 
 _PERIOD_WINDOW_TYPE = {
     "INCLUDED_USAGE_PERIOD_WEEKLY": "weekly",
@@ -34,6 +35,13 @@ class Period:
     pct: float
     end: datetime
     window_type: str  # from the cycle's length; GetPlanInfo overrides it
+
+
+@dataclass
+class BotQuota:
+    pct: float
+    end: datetime | None
+    window_type: str | None  # weeklyLimitPpm is weekly; a cycle falls back to its length
 
 
 def _cursor_claims(token: Any) -> dict[str, Any] | None:
@@ -116,6 +124,100 @@ def parse_period(body: Any) -> Period | None:
     start = _millis(body.get("billingCycleStart"))
     weekly = start is not None and end - start <= timedelta(days=8)
     return Period(pct=pct, end=end, window_type="weekly" if weekly else "monthly")
+
+
+def _ppm_total(splits: dict[str, Any]) -> float:
+    """Total ppm from one breakdown dimension (bySource, else byBot)."""
+    # bySource and byBot are two groupings of the same usage, so only one is summed.
+    for key in ("bySource", "byBot"):
+        entries = splits.get(key)
+        if not isinstance(entries, list) or not entries:
+            continue
+        total = 0.0
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            try:
+                total += float(entry.get("ppm") or 0.0)
+            except (TypeError, ValueError):
+                continue
+        return total
+    return 0.0
+
+
+def _has_splits(splits: dict[str, Any]) -> bool:
+    for key in ("bySource", "byBot"):
+        entries = splits.get(key)
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if not isinstance(entry, dict) or entry.get("ppm") is None:
+                continue
+            try:
+                float(entry["ppm"])
+            except (TypeError, ValueError):
+                continue
+            return True
+    return False
+
+
+def _quota_from_splits(splits: dict[str, Any], default_window: str | None) -> BotQuota:
+    start = _millis(splits.get("periodStartMs"))
+    end = _millis(splits.get("periodEndMs"))
+    if default_window is not None:
+        window_type = default_window
+    elif start is not None and end is not None:
+        window_type = "weekly" if end - start <= timedelta(days=8) else "monthly"
+    else:
+        window_type = None
+    ppm = max(0.0, _ppm_total(splits))
+    return BotQuota(pct=ppm / 10_000.0, end=end, window_type=window_type)
+
+
+def parse_bot_quota(body: Any) -> BotQuota | None:
+    """Parse a Grok Bot usage breakdown, or None when the response has none.
+
+    The response carries one of two breakdown shapes for the Grok Bot limit:
+    weeklyLimitPpm or billingCyclePpm. ppm is per million of the limit, so
+    percent is ppm / 10_000. A 200 response without either is not a quota
+    answer (not a parse error) — the main credits card is still valid.
+    """
+    if not isinstance(body, dict):
+        return None
+    without_splits: BotQuota | None = None
+    for field, default_window in (("weeklyLimitPpm", "weekly"), ("billingCyclePpm", None)):
+        splits = body.get(field)
+        if not isinstance(splits, dict):
+            continue
+        quota = _quota_from_splits(splits, default_window)
+        if _has_splits(splits):
+            return quota
+        if without_splits is None:
+            without_splits = quota
+    return without_splits
+
+
+async def fetch_bot_quota(client: httpx.AsyncClient, access: str) -> tuple[BotQuota | None, bool]:
+    """Best effort Grok Bot usage breakdown; never fails the credits card.
+
+    Returns ``(quota, failed)``. A transport error or non-200 is ``failed`` so
+    the collector does not report a complete snapshot and retire a stored card;
+    a 200 without a breakdown is a valid answer with nothing to show.
+    """
+    try:
+        resp = await post(client, GROK_BOT_USAGE_URL, access)
+    except Exception:
+        return None, True
+    if resp.status_code in (404, 405):
+        # The account has no Grok Bot allowance: a valid empty answer, not a
+        # transient failure that would pin the whole snapshot incomplete.
+        return None, False
+    if resp.status_code != 200:
+        return None, True
+    try:
+        return parse_bot_quota(resp.json()), False
+    except Exception:
+        return None, True
 
 
 async def fetch_plan(client: httpx.AsyncClient, access: str) -> tuple[str | None, str | None]:
