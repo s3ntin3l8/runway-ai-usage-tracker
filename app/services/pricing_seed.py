@@ -179,7 +179,7 @@ def seed_pricing_table(session: Session) -> list[tuple[str, str]]:
                 getattr(exists, name) is None for name in _LONG_TIER_COLUMNS
             ):
                 for name in _LONG_TIER_COLUMNS:
-                    setattr(exists, name, row[name])
+                    setattr(exists, name, row.get(name))
                 session.add(exists)
             # Time-of-day schedule postdates these rows: backfill it in place,
             # only while the row has none (a hand-set schedule is kept).
