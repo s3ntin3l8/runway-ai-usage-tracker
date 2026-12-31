@@ -330,10 +330,11 @@ class FleetRegistryService:
         several removals as one transaction and log them once that commit succeeds."""
         from app.services import sidecar_devices, source_controls
 
-        if sidecar_devices.reserved_registry_id(sidecar_id):
-            # Reserve before the existence read to avoid a stale WAL upgrade.
-            # A 404 holds this reservation until the request session closes.
-            source_controls.reserve_source_writes(session)
+        # Reserve before the existence read to avoid a stale WAL upgrade.
+        # A caller holding an open snapshot must commit before calling (the
+        # DELETE endpoint does); a repeated call in an already-writing
+        # transaction is safe.
+        reserve_source_writes(session)
         row = session.get(SidecarRegistry, sidecar_id)
         if not row:
             return False

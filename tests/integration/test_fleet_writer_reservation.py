@@ -132,17 +132,13 @@ def test_upsert_sidecar_survives_commit_after_open_read_snapshot(tmp_path):
 
 
 def test_consume_pending_update_without_pending_flag_takes_no_writer(tmp_path, monkeypatch):
-    import app.services.fleet_registry as fleet_registry_module
-
     engine = _file_engine(tmp_path)
     _seed_sidecar(engine, "host-1")
     service = FleetRegistryService()
     reserved: list[Session] = []
     monkeypatch.setattr(
-        fleet_registry_module,
-        "reserve_source_writes",
+        "app.services.fleet_registry.reserve_source_writes",
         lambda session: reserved.append(session),
-        raising=False,
     )
 
     with Session(engine) as session:
@@ -329,4 +325,31 @@ async def test_parallel_update_requests_on_file_database_all_succeed(tmp_path):
         for sidecar_id in sidecar_ids:
             assert fleet_registry.consume_pending_update(sidecar_id, check) is True
             assert fleet_registry.consume_pending_update(sidecar_id, check) is False
+    engine.dispose()
+
+
+def test_delete_sidecar_endpoint_survives_commit_after_open_read_snapshot(tmp_path):
+    engine = _file_engine(tmp_path)
+    _seed_sidecar(engine, "legacy-host")
+
+    def override_session():
+        with Session(engine) as session:
+            # Hold an open read snapshot, then let another connection commit
+            # before the endpoint runs: it must end the snapshot and reserve
+            # the writer ahead of the delete.
+            session.execute(text("SELECT count(*) FROM sidecar_registry")).all()
+            with Session(engine) as other:
+                _commit_concurrent_write(other)
+            yield session
+
+    app.dependency_overrides[get_session] = override_session
+    client = TestClient(app)
+    try:
+        response = client.delete("/api/v1/fleet/sidecars/legacy-host")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200, response.text
+    with Session(engine) as check:
+        assert check.get(SidecarRegistry, "legacy-host") is None
     engine.dispose()

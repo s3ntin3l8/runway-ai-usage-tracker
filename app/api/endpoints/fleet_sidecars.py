@@ -230,6 +230,11 @@ def delete_sidecar(
     _auth: None = Depends(require_admin_key),
 ) -> dict[str, Any]:
     """Remove a sidecar from the registry."""
+    # End any open snapshot and take SQLite's writer before the delete reads
+    # the row: a WAL read snapshot cannot be upgraded once another writer has
+    # committed. Nothing is pending here, so the early commit is safe.
+    session.commit()
+    reserve_source_writes(session)
     deleted = fleet_registry.delete_sidecar(sidecar_id, session)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Sidecar '{sidecar_id}' not found")

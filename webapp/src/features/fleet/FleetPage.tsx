@@ -321,7 +321,7 @@ export function FleetPage() {
       >
         <p className="text-sm text-fg-muted">
           Queues the latest build for{' '}
-          {updatable.map((s) => s.custom_name || s.hostname || s.sidecar_id).join(', ')}. Each
+          {updatable.map((s) => sidecarDisplayName(s)).join(', ')}. Each
           downloads, verifies, and installs the update on its next check-in, then restarts itself.
           Collection resumes automatically.
         </p>
