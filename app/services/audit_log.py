@@ -121,7 +121,9 @@ def record_as(
             if not _is_stale_snapshot(exc):
                 raise
             # The caller read after its own commit and another connection has written
-            # since. Such a transaction holds no write, so ending it loses nothing.
+            # since. SQLite only refuses a transaction that wrote nothing yet, so ending
+            # it is safe. A caller's unflushed change fails before the savepoint instead:
+            # the session is then invalid, this commit raises, and the row is only logged.
             session.commit()
             _write()
     except Exception as exc:  # noqa: BLE001 — never let logging break the caller

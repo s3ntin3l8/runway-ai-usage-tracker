@@ -23,6 +23,15 @@ def reserve_source_writes(session: Session) -> None:
     session.execute(text("UPDATE sidecar_source_revision SET revision = revision WHERE id = 1"))
 
 
+def take_writer(session: Session) -> None:
+    """End any open read snapshot, then reserve the writer before the next read.
+
+    Commits what the session holds, so only for a session with nothing half-written.
+    """
+    session.commit()
+    reserve_source_writes(session)
+
+
 def state(session: Session, device_id: str, source_id: str) -> SidecarSourceState | None:
     return session.exec(
         select(SidecarSourceState)

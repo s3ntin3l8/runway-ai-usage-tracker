@@ -29,7 +29,7 @@ from app.services.account_identity import canonical_account_id
 from app.services.claude_cloud_events import session_digest
 from app.services.claude_verification import claude_get
 from app.services.collectors.anthropic_console import ConsoleAPIError
-from app.services.source_controls_rev import reserve_source_writes
+from app.services.source_controls_rev import take_writer
 
 # Mac-bound remote Cowork sessions are ``ccs``; ones started on the phone or the web run on the
 # cloud runner (``anthropic_cloud``). The list leaves out both; the product tag tells them apart
@@ -113,8 +113,7 @@ def _upsert(
         return 0, 0  # the usual heartbeat: nothing to write, so the writer is not taken
     # A read snapshot cannot upgrade to the writer once another connection committed:
     # end it, take the writer, and read again under it.
-    session.commit()
-    reserve_source_writes(session)
+    take_writer(session)
     existing = _stored()
     written = created = 0
     for digest, hint in by_digest.items():
