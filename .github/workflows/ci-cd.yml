@@ -213,7 +213,7 @@ jobs:
           # low-severity advisory would freeze the moving tag (#744). The weekly
           # npm-audit-weekly.yml is what keeps low findings visible.
           #
-          # There are no allowlist entries today; the former picomatch entry
+          # There are no webapp allowlist entries today; the former picomatch entry
           # (GHSA-fc5q-39xc-vjpf) was removed once npm stopped reporting it.
           # The deepmerge advisory (GHSA-gcqx-w48m-w2h4) was cleared differently:
           # webapp/package.json overrides it to a patched fork.
