@@ -105,9 +105,19 @@ def test_the_first_reported_name_moves_the_older_rows(session):
 
     projects = _ingest(session, [_push("new", ROOT, "repo", day=2)])
 
-    assert projects.pop("neighbour") == "folder-two"
+    neighbour = projects.pop("neighbour")
+    assert neighbour == "folder-two"
     assert set(projects.values()) == {"repo"}
     _assert_no_findings(session)
+
+
+def test_a_worktree_that_reports_first_takes_its_sessions_side_calls_along(session):
+    """No other directory is stale here, but the session's rows without one are."""
+    _ingest(session, [_push("tree", TREE), _push("otel|call", None, session_id="s-tree")])
+
+    projects = _ingest(session, [_push("new", TREE, "repo", day=2)])
+
+    assert set(projects.values()) == {"repo"}
 
 
 def test_a_name_first_reported_in_the_same_batch_applies_to_the_whole_batch(session):

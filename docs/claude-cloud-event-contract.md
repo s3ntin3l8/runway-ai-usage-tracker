@@ -197,8 +197,9 @@ ISO 8601 UTC.
 
 - `cwd`: the most recent `system` record's `cwd` before the message (init records carry it). It is
   only passed on when the event has a `project_ref` and a path segment of the `cwd` equals it: with
-  none, the ingestor would label the project with the last path segment, and a bare `/home/user`
-  would become the project `user`.
+  none, the ingestor would label the project with the repository that `cwd` reported before (every
+  cloud session shares the same paths, so that can be another session's), else with the last path
+  segment, and a bare `/home/user` would become the project `user`.
 - `project_ref`: a repository **name** (the last path segment of
   `config.outcomes[].git_info.repo`, else `config.sources[].url`; never a URL or owner). With exactly
   one repository named, every event of the session carries that name, whatever its `cwd` (a session
