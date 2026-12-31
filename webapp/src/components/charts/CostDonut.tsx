@@ -8,7 +8,7 @@ import { bucketCost } from '@/lib/cost';
 import { formatCost } from '@/lib/format';
 import { EChart } from './EChart';
 import { AccessibleSummary } from './accessibleSummary';
-import { baseTooltip, capChartSlices, useChartTokens } from './theme';
+import { baseTooltip, capChartSlices, otherSeriesLabel, useChartTokens } from './theme';
 
 export function CostDonut({
   data,
@@ -36,6 +36,7 @@ export function CostDonut({
   // add up to every entry's cost, so the total in the middle stays the true
   // one.
   const capped = useMemo(() => capChartSlices(slices), [slices]);
+  const otherName = capped.hiddenCount > 0 ? otherSeriesLabel(capped.hiddenCount) : null;
   const option = useMemo(() => {
     const total = capped.slices
       .filter((d) => selected[d.name] !== false)
@@ -46,8 +47,17 @@ export function CostDonut({
       color: [...t.series, t.fgMuted],
       tooltip: {
         ...baseTooltip(t),
-        formatter: (p: { name: string; value: number; percent: number }) =>
-          `${format.encodeHTML(p.name)}: ${formatCost(p.value)} (${p.percent}%)`,
+        formatter: (p: { name: string; value: number; percent: number; dataIndex?: number }) => {
+          const head = `${format.encodeHTML(p.name)}: ${formatCost(p.value)} (${p.percent}%)`;
+          if (!otherName || p.dataIndex !== capped.slices.length - 1) return head;
+          return [
+            head,
+            ...capped.hidden.map(
+              (h) =>
+                `<span style="opacity:.65">${format.encodeHTML(h.name)}: ${formatCost(h.value)}</span>`,
+            ),
+          ].join('<br/>');
+        },
       },
       legend: {
         bottom: 0,
@@ -78,7 +88,7 @@ export function CostDonut({
         },
       ],
     };
-  }, [capped, t, selected]);
+  }, [capped, t, selected, otherName]);
 
   return (
     <>
@@ -97,7 +107,14 @@ export function CostDonut({
           chart draws, so it cannot claim more entries than the chart shows. */}
       <AccessibleSummary
         caption="Cost by model"
-        entries={capped.slices.map((s) => ({ label: s.name, value: formatCost(s.value) }))}
+        entries={capped.slices.map((s) => ({
+          label: s.name,
+          value: formatCost(s.value),
+          details:
+            otherName === s.name
+              ? capped.hidden.map((h) => ({ label: h.name, value: formatCost(h.value) }))
+              : undefined,
+        }))}
       />
     </>
   );

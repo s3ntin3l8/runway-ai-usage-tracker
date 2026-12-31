@@ -7,7 +7,7 @@ import type { CumulativeModelBucket } from '@/api/types';
 import { formatTokens } from '@/lib/format';
 import { EChart } from './EChart';
 import { AccessibleSummary } from './accessibleSummary';
-import { baseTooltip, capChartSlices, useChartTokens } from './theme';
+import { baseTooltip, capChartSlices, otherSeriesLabel, useChartTokens } from './theme';
 
 function modelTokens(b: CumulativeModelBucket, excludeCache: boolean): number {
   return (
@@ -43,6 +43,7 @@ export function ModelDonut({
   // (N)" slice instead of repeating a colour. The slice values still add up
   // to every model's tokens, so the total below stays the true one.
   const capped = useMemo(() => capChartSlices(slices), [slices]);
+  const otherName = capped.hiddenCount > 0 ? otherSeriesLabel(capped.hiddenCount) : null;
   const option = useMemo(() => {
     const total = capped.slices
       .filter((d) => selected[d.name] !== false)
@@ -53,8 +54,17 @@ export function ModelDonut({
       color: [...t.series, t.fgMuted],
       tooltip: {
         ...baseTooltip(t),
-        formatter: (p: { name: string; value: number; percent: number }) =>
-          `${format.encodeHTML(p.name)}: ${formatTokens(p.value)} (${p.percent}%)`,
+        formatter: (p: { name: string; value: number; percent: number; dataIndex?: number }) => {
+          const head = `${format.encodeHTML(p.name)}: ${formatTokens(p.value)} (${p.percent}%)`;
+          if (!otherName || p.dataIndex !== capped.slices.length - 1) return head;
+          return [
+            head,
+            ...capped.hidden.map(
+              (h) =>
+                `<span style="opacity:.65">${format.encodeHTML(h.name)}: ${formatTokens(h.value)}</span>`,
+            ),
+          ].join('<br/>');
+        },
       },
       legend: {
         bottom: 0,
@@ -85,7 +95,7 @@ export function ModelDonut({
         },
       ],
     };
-  }, [capped, t, selected]);
+  }, [capped, t, selected, otherName]);
 
   return (
     <>
@@ -105,7 +115,14 @@ export function ModelDonut({
           chart shows. */}
       <AccessibleSummary
         caption="Tokens by model"
-        entries={capped.slices.map((s) => ({ label: s.name, value: formatTokens(s.value) }))}
+        entries={capped.slices.map((s) => ({
+          label: s.name,
+          value: formatTokens(s.value),
+          details:
+            otherName === s.name
+              ? capped.hidden.map((h) => ({ label: h.name, value: formatTokens(h.value) }))
+              : undefined,
+        }))}
       />
     </>
   );

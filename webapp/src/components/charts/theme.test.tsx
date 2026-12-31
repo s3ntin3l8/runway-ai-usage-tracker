@@ -113,6 +113,7 @@ describe('capChartSlices', () => {
     expect(capped.slices).toHaveLength(MAX_CHART_SERIES + 1);
     expect(capped.slices[6]).toEqual({ name: 'Other (2)', value: 10 });
     expect(capped.hiddenCount).toBe(2);
+    expect(capped.hidden).toEqual(slices.slice(6));
   });
 
   it('keeps the total of every slice, not just the drawn ones', () => {

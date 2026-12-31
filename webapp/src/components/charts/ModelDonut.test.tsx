@@ -110,11 +110,21 @@ describe('ModelDonut series cap', () => {
     expect(series[0].label.formatter()).toBe(formatTokens(360));
   });
 
-  it('summarises only the slices the chart draws', () => {
-    const { getByText, queryByText } = render(<ModelDonut byModel={byModel} />, { wrapper });
+  it('lists the aggregated models as details under Other', () => {
+    const { getByText } = render(<ModelDonut byModel={byModel} />, { wrapper });
     expect(getByText('Other (2): 30')).toBeInTheDocument();
-    expect(queryByText('m7: 20')).not.toBeInTheDocument();
-    expect(queryByText('m8: 10')).not.toBeInTheDocument();
+    expect(getByText('m7: 20')).toBeInTheDocument();
+    expect(getByText('m8: 10')).toBeInTheDocument();
+  });
+
+  it('splits Other back into its models in the tooltip', () => {
+    render(<ModelDonut byModel={byModel} />, { wrapper });
+    const tooltip = captured.option!.tooltip as {
+      formatter: (p: { name: string; value: number; percent: number; dataIndex: number }) => string;
+    };
+    const result = tooltip.formatter({ name: 'Other (2)', value: 30, percent: 8, dataIndex: 6 });
+    expect(result).toContain('m7: 20');
+    expect(result).toContain('m8: 10');
   });
 });
 

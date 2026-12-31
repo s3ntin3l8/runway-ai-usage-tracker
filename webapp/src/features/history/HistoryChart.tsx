@@ -2,6 +2,7 @@
 // token/cost buckets (metric=tokens|cost).
 
 import { useMemo } from 'react';
+import { format } from 'echarts/core';
 import type { HistoryChartResponse } from '@/api/types';
 import { EChart } from '@/components/charts/EChart';
 import {
@@ -37,11 +38,21 @@ export function HistoryChart({
   // mode keeps the first six curves and says how many it left out.
   const percentCap = useMemo(() => splitChartSeries(data.series ?? []), [data]);
   const barCap = useMemo(() => {
-    const labels = Array.from(
-      new Set((data.bars ?? []).flatMap((b) => b.segments.map((s) => s.label))),
-    );
+    // Rank by total so the largest models keep a colour of their own; first
+    // appearance order buried a large later model ("auto") in Other behind
+    // tiny earlier ones.
+    const totals = new Map<string, number>();
+    for (const b of data.bars ?? []) {
+      for (const s of b.segments) {
+        const value = excludeCache ? s.value - (s.value_cache ?? 0) : s.value;
+        totals.set(s.label, (totals.get(s.label) ?? 0) + value);
+      }
+    }
+    const labels = Array.from(totals.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([label]) => label);
     return splitChartSeries(labels);
-  }, [data]);
+  }, [data, excludeCache]);
 
   const option = useMemo(() => {
     if (metric === 'percent') {
@@ -113,12 +124,13 @@ export function HistoryChart({
       itemStyle: { color: t.series[i], borderRadius: [0, 0, 0, 0] },
       data: bars.map((b) => segmentValue(label, b)),
     }));
-    if (barCap.overflow.length > 0) {
+    const otherLabel = barCap.overflow.length > 0 ? otherSeriesLabel(barCap.hiddenCount) : null;
+    if (otherLabel) {
       // The labels past the palette size share one segment: it sums their
       // values per bucket, cache exclusion included, and the legend says how
       // many series it stands for.
       series.push({
-        name: otherSeriesLabel(barCap.hiddenCount),
+        name: otherLabel,
         type: 'bar' as const,
         stack: 'total',
         barMaxWidth: 18,
@@ -138,11 +150,53 @@ export function HistoryChart({
       tooltip: {
         trigger: 'axis' as const,
         ...baseTooltip(t),
-        // formatCost, not a hand-rolled `$${v.toFixed(2)}`: a bucket with no
-        // data is missing, not zero, and the shared helper says so. The
-        // percent branch above already distinguishes the two.
-        valueFormatter: (v: number | null) =>
-          metric === 'cost' ? formatCost(v) : formatTokens(v),
+        // formatCost, not a hand-rolled dollar format: a bucket with no data
+        // is missing, not zero, and the shared helper says so. The percent
+        // branch above already distinguishes the two.
+        formatter: (
+          params:
+            | {
+                seriesName?: string;
+                seriesIndex?: number;
+                value?: number | null;
+                dataIndex?: number;
+                marker?: string;
+              }[]
+            | {
+                seriesName?: string;
+                seriesIndex?: number;
+                value?: number | null;
+                dataIndex?: number;
+                marker?: string;
+              },
+        ) => {
+          const items = Array.isArray(params) ? params : [params];
+          if (items.length === 0) return '';
+          const fmt = (v: number | null | undefined) =>
+            metric === 'cost' ? formatCost(v ?? null) : formatTokens(v ?? null);
+          const bar = bars[items[0]?.dataIndex ?? -1];
+          const lines: string[] = [];
+          if (bar) lines.push(`<b>${format.encodeHTML(bucketLabel(bar.ts))}</b>`);
+          for (const item of items) {
+            const name = item.seriesName ?? '';
+            const valueText = item.value == null ? '—' : fmt(item.value);
+            lines.push(`${item.marker ?? ''}${format.encodeHTML(name)}: ${valueText}`);
+            // Split the Other segment back into its models for this bucket.
+            // The Other series is the one after the kept series, so match by
+            // identity rather than by display name.
+            if (otherLabel && item.seriesIndex === barCap.kept.length && bar) {
+              for (const label of barCap.overflow) {
+                const value = segmentValue(label, bar);
+                lines.push(
+                  `<span style="opacity:.65">&nbsp;&nbsp;${format.encodeHTML(label)}: ${
+                    value == null ? '—' : fmt(value)
+                  }</span>`,
+                );
+              }
+            }
+          }
+          return lines.join('<br/>');
+        },
       },
       legend: {
         bottom: 0,
