@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation } from '@tanstack/react-query';
-import { RefreshCw, Trash2 } from 'lucide-react';
+import { Bell, BellOff, RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   deleteCredentialSource,
@@ -16,6 +16,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Tooltip } from '@/components/ui/Tooltip';
+import { sourceNeedsAttention } from '@/lib/credentialAttention';
+import { credentialMuteKey, setCredentialMuted, useCredentialMutes } from '@/lib/credentialMute';
 import { timeAgo } from '@/lib/format';
 import { keepAliveState, useKeepAliveFleetDefault } from '@/lib/keepAlive';
 import { PROBE_LABEL, PROBE_VARIANT } from '@/lib/probeOutcome';
@@ -49,8 +51,8 @@ interface SourceRowProps {
 
 // Column templates live here as literals so Tailwind sees them; SourceList's header reuses them.
 const GRID_WITH_MACHINE =
-  'md:grid-cols-[6.5rem_minmax(0,1fr)_9.5rem_8.5rem_6rem_3.75rem]';
-const GRID_WITHOUT_MACHINE = 'md:grid-cols-[6.5rem_minmax(0,1fr)_8.5rem_6rem_3.75rem]';
+  'md:grid-cols-[6.5rem_minmax(0,1fr)_9.5rem_8.5rem_6rem_4.25rem]';
+const GRID_WITHOUT_MACHINE = 'md:grid-cols-[6.5rem_minmax(0,1fr)_8.5rem_6rem_4.25rem]';
 
 export const sourceGrid = (showMachine: boolean) =>
   showMachine ? GRID_WITH_MACHINE : GRID_WITHOUT_MACHINE;
@@ -65,6 +67,8 @@ export function SourceRow({
 }: SourceRowProps) {
   const invalidate = useInvalidateCredentialViews();
   const [confirming, setConfirming] = useState(false);
+  const muted = useCredentialMutes().has(credentialMuteKey(source));
+  const mutable = muted || sourceNeedsAttention(source);
 
   const refresh = useMutation({
     mutationFn: () =>
@@ -180,6 +184,11 @@ export function SourceRow({
           </Tooltip>
         ) : null}
         {!source.enabled ? <Badge variant="neutral">Disabled</Badge> : null}
+        {muted ? (
+          <Tooltip content="Hidden from Home attention on this browser.">
+            <Badge variant="neutral">Muted</Badge>
+          </Tooltip>
+        ) : null}
       </div>
       <div className="min-w-0">
         <Tooltip
@@ -287,7 +296,7 @@ export function SourceRow({
           'never'
         )}
       </div>
-      <div className="ml-auto flex shrink-0 items-center justify-end gap-1 md:ml-0">
+      <div className="ml-auto flex shrink-0 items-center justify-end gap-1 md:ml-0 md:flex-wrap">
         {source.can_refresh ? (
           <Button
             variant="ghost"
@@ -298,6 +307,28 @@ export function SourceRow({
           >
             <RefreshCw className="size-3.5" aria-hidden />
           </Button>
+        ) : null}
+        {mutable ? (
+          <Tooltip
+            content={
+              muted
+                ? "Show this credential's Home attention on this browser again."
+                : "Hide this credential's Home attention on this browser."
+            }
+          >
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`${muted ? 'Unmute' : 'Mute'} alerts for ${rowName}`}
+              onClick={() => setCredentialMuted(source, !muted)}
+            >
+              {muted ? (
+                <Bell className="size-3.5" aria-hidden />
+              ) : (
+                <BellOff className="size-3.5" aria-hidden />
+              )}
+            </Button>
+          </Tooltip>
         ) : null}
         {source.removable ? (
           <Button

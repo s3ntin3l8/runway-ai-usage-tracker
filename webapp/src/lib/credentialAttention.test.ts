@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { credentialsNeedingAttention } from './credentialAttention';
+import { credentialMuteKey } from './credentialMute';
 import { account, inventory, inventoryWith, source } from '@/features/settings/sections/credentials/testData';
 
 const inv = (sources: ReturnType<typeof source>[], accountId = 'alice@example.com', label: string | null = null) =>
@@ -50,6 +51,19 @@ describe('credentialsNeedingAttention', () => {
       expect(credentialsNeedingAttention(inventoryWith(dead, state))).toEqual([]);
     },
   );
+
+  it('skips muted sources and keeps the other unhealthy ones', () => {
+    const muted = source({ status: 'expired' });
+    const other = source({ source_id: 'sidecar:b', status: 'failing' });
+    const result = credentialsNeedingAttention(
+      inventoryWith([muted, other], {
+        provider_id: muted.provider_id,
+        account_id: muted.account_id,
+      }),
+      new Set([credentialMuteKey(muted)]),
+    );
+    expect(result.map((c) => c.sourceId)).toEqual(['sidecar:b']);
+  });
 
   it('flags an enabled account, also from a server that sends neither flag', () => {
     const dead = [source({ status: 'expired' })];
