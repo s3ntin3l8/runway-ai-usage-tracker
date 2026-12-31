@@ -105,6 +105,8 @@ class UsageEvent(SQLModel, table=True):  # type: ignore[call-arg]
         Index(
             "ix_usage_events_account_session_ts", "provider_id", "account_id", "session_id", "ts"
         ),
+        # The repository a directory reported most recently (KnownRepositories).
+        Index("ix_usage_events_sidecar_cwd_ref_ts", "sidecar_id", "cwd", "project_ref", "ts"),
     )
 
     id: int | None = Field(default=None, primary_key=True)

@@ -29,6 +29,7 @@ from app.services.account_merges import resolve_merged_account
 from app.services.cost_calculator import is_aggregate_event_id
 from app.services.credentials.tags import CredentialTagRepo, ParkedMapping
 from app.services.maintenance.event_cost import resolve_event_cost
+from app.services.maintenance.known_repositories import KnownRepositories
 from app.services.maintenance.reasoning_double_count import is_raw_release
 from app.services.maintenance.side_call_labels import (
     SIDE_CALL_PROVIDER,
@@ -37,7 +38,6 @@ from app.services.maintenance.side_call_labels import (
 )
 from app.services.model_normalization import normalize_ag_model
 from app.services.period_rollups import update_rollups_for_event
-from app.services.project_label import derive_project
 from app.services.worktree_patterns import get_worktree_patterns
 
 
@@ -429,7 +429,9 @@ class EventIngestor:
         connection commits.
 
         ``ingest`` commits the transaction on success (and rolls back on
-        error), which releases that reservation. Callers with further database
+        error), which releases that reservation. Older events of a directory that
+        reported a new repository name are then relabelled in commits of their
+        own (``KnownRepositories.relabel_history``). Callers with further database
         work afterwards must commit if needed and call
         ``reserve_source_writes`` again before their next read.
         """
@@ -446,8 +448,10 @@ class EventIngestor:
         native_accounts: dict[str, set[str]] = {}
         # One merge-record lookup per provider and account for the whole batch.
         merged: dict[tuple[str, str], str] = {}
-        # One read per batch: the same operator patterns label every event.
-        worktree_patterns = get_worktree_patterns(self.session)
+        # One read per batch: the patterns, and what this host reported before.
+        repositories = KnownRepositories(
+            self.session, sidecar_id or "local", pushes, get_worktree_patterns(self.session)
+        )
         console_cache: dict[str, opencode_console_coverage.Coverage] = {}
         xai_cache: dict[str, xai_cloud_coverage.Coverage] = {}
         # The Claude Code sessions this batch wrote to: a side call has no working
@@ -619,8 +623,9 @@ class EventIngestor:
                     # server never reads the client's filesystem. That name wins:
                     # two checkouts of one repository group together even when
                     # their folders are named differently. Without it, the
-                    # folder's own name is the label.
-                    project=push.project_ref or derive_project(push.cwd, worktree_patterns),
+                    # name the directory reported before is the label, else the
+                    # folder's own name (KnownRepositories.label).
+                    project=repositories.label(push),
                     project_ref=push.project_ref,
                     git_branch=push.git_branch,
                     tools_json=(json.dumps(push.tool_names) if push.tool_names else None),
@@ -672,8 +677,13 @@ class EventIngestor:
             self.session.rollback()
             raise
 
-        self.session.commit()
+        self._commit_batch(repositories)
         return result
+
+    def _commit_batch(self, repositories: KnownRepositories) -> None:
+        """Commit the batch, then move the older rows its new repository names apply to."""
+        self.session.commit()
+        repositories.relabel_history()
 
     def _billing_type(self, provider_id: str, account_id: str) -> str:
         config = self.session.exec(

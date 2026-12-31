@@ -212,7 +212,11 @@ until newer events separate them. OpenCode events also carry the gateway tag as
 1. **`project_ref`** — the git repository name the sidecar resolved for the
    `cwd`. The remote URL never leaves the client, because it can carry
    credentials. Two checkouts of one repository group together.
-2. **The `cwd` fallback** — the last path segment, in either separator form
+2. **The repository the directory reported before** — for an event without a
+   `project_ref` (a failed lookup, a worktree already deleted), the name its `cwd`,
+   or the main checkout of its worktree, reported most recently on the same host
+   (`KnownRepositories` in `app/services/maintenance/known_repositories.py`).
+3. **The `cwd` fallback** — the last path segment, in either separator form
    (a client path like `D:\Projects\repo` is labelled correctly on a Linux
    server). For a worktree whose repository can no longer be resolved, the path
    is cut at the first worktree directory, so `<repo>/.wt/<slug>/app` is
@@ -246,6 +250,12 @@ session that reported none takes the repository its root directory reported in a
 other session (same host) before falling back to the folder's name. That is the
 mapping `inconsistent_project_labels` uses, so the two repairs never undo each other.
 
+When a directory reports a repository for the first time, or a new name after a
+rename, the ingestor runs those two repairs for that directory right after the
+batch, in small commits of their own. Older rows that reported no repository move
+onto the new name; a row that reported one keeps it. The run is best-effort: what it
+misses stays a Data Health finding.
+
 **Claude Code side calls** (`otel|…` events: titles, summaries, suggestions) name a
 session but no `cwd`. At the end of each ingest batch they take the label their
 session carried at that time — the last labelled event at or before the call, else
@@ -278,7 +288,8 @@ Events that cannot get one:
 - **Events without a working directory**: Claude cowork sessions. The cloud
   collector sets its own `project_ref`.
 - **No `git` on the sidecar's PATH**, or a lookup that fails or exceeds 3 s.
-  These are not persisted, so the next cycle retries.
+  These are not persisted, so the next cycle retries. The server labels such an
+  event with the repository its directory reported before.
 
 ## Session names
 
