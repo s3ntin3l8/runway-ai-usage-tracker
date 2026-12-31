@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import {
   readDismissal,
   removeDismissal,
+  subscribeDismissals,
   useBannerDismissal,
   writeDismissal,
 } from './bannerDismissal';
@@ -48,5 +49,17 @@ describe('bannerDismissal', () => {
     expect(result.current.isDismissed('k')).toBe(false);
     act(() => result.current.dismiss('k'));
     expect(result.current.isDismissed('k')).toBe(true);
+  });
+
+  it('shows a refused write to every reader until it is removed', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(fail);
+    const listener = vi.fn();
+    const unsubscribe = subscribeDismissals(listener);
+    writeDismissal('refused', 'v');
+    expect(readDismissal('refused')).toBe('v');
+    removeDismissal('refused');
+    expect(readDismissal('refused')).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(2);
+    unsubscribe();
   });
 });

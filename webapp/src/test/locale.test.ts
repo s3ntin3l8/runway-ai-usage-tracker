@@ -41,7 +41,7 @@ const ALLOWED_FILES = new Set(['lib/tz.ts', 'lib/format.ts', 'test/setup.ts']);
 // The one sanctioned exception: a pinned YYYY-MM-DD key for a fingerprint,
 // not a value a user reads. It names its locale explicitly.
 const SANCTIONED = new Map<string, RegExp>([
-  ['features/home/Banners.tsx', /toLocaleDateString\('en-CA'\)/],
+  ['features/home/attention.ts', /toLocaleDateString\('en-CA'\)/],
 ]);
 
 function sourceFiles(dir: string, out: string[] = []): string[] {

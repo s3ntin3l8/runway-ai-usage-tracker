@@ -17,10 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
-  AnomalyEntry,
   BlockedSource,
-  CredentialInventory,
-  DataHealthReport,
   FleetEntry,
 } from '@/api/types';
 import { removeDismissal, useBannerDismissal } from '@/lib/bannerDismissal';
@@ -28,87 +25,21 @@ import { sidecarLabel } from '@/features/fleet/queries';
 import { timeAgo } from '@/lib/format';
 import { cardStale, failingReason, reasonMentionsKeepAlive } from '@/lib/quota';
 import { cn } from '@/lib/cn';
-import { credentialsNeedingAttention } from '@/lib/credentialAttention';
+import {
+  ATTENTION_TONES,
+  classifyAttention,
+  dismissalKey,
+  type AttentionInput,
+  type AttentionKind,
+} from './attention';
 
-const DISMISS_PREFIX = 'runway:banner-dismissed:';
-
-const fingerprintOf = (parts: string[]): string => [...parts].sort().join('|');
-
-interface BannersProps {
-  credentials: CredentialInventory | undefined;
-  anomalies: AnomalyEntry[] | undefined;
-  fleet?: FleetEntry[] | undefined;
-  dataHealth?: DataHealthReport | undefined;
-}
+type BannersProps = AttentionInput;
 
 export function Banners({ credentials, anomalies, fleet, dataHealth }: BannersProps) {
-  const unhealthy = credentialsNeedingAttention(credentials);
-  const blocked = credentials?.blocked_collection ?? [];
-  // A credential source a machine could not read only matters while its provider is
-  // dark: when another source covers the provider, the locked store is worth knowing
-  // about but not worth a banner.
-  const blockedSources = (credentials?.blocked_sources ?? []).filter((s) => !s.collecting);
+  // One classification drives both rendering and clearing so the two cannot drift apart.
+  const { kinds, failing, unhealthy, blocked, blockedSources, spikes, dataHealthErrors } =
+    classifyAttention({ credentials, anomalies, fleet, dataHealth });
   const machineNames = new Map((credentials?.machines ?? []).map((m) => [m.machine_id, m.name]));
-  const spikes = anomalies ?? [];
-  const failing = (fleet ?? []).filter((e) => {
-    const cards = [e.critical_gauge, ...(e.secondary_limits ?? [])];
-    return cards.some((c) => c != null && cardStale(c));
-  });
-  const dataHealthErrors = (dataHealth?.checks ?? []).filter(
-    (c) => c.severity === 'error' && c.total_count > 0,
-  );
-  // Not a repair, so it has its own banner (and its own link) instead of the generic one.
-  const noAlertChannel = (dataHealth?.checks ?? []).some(
-    (c) => c.check_id === 'alert_channels' && c.total_count > 0,
-  );
-
-  // Anomalies are per-day, so the date is part of the fingerprint: tomorrow's spike re-shows.
-  const today = new Date().toLocaleDateString('en-CA');
-  const fp = {
-    collection: fingerprintOf(failing.map((e) => `${e.provider_id}/${e.account_id}`)),
-    unmapped: fingerprintOf(
-      blocked.map((b) => `${b.sidecar_id}/${b.provider_id}/${b.credential_origin}`),
-    ),
-    // The reason is part of the fingerprint: a store that becomes readable and locks
-    // again is a new problem and should re-show a banner dismissed for the old state.
-    sourceBlocked: fingerprintOf(
-      blockedSources.map((s) => `${s.sidecar_id}/${s.provider_id}/${s.source_store}/${s.reason}`),
-    ),
-    // A dismissal sticks across status and label changes for the same set of sources.
-    credentials: fingerprintOf(
-      [...new Set(unhealthy.map((c) => `${c.provider}/${c.accountId}/${c.sourceId}`))],
-    ),
-    anomalies: `${today}:${fingerprintOf(
-      spikes.map((a) => `${a.provider_id}/${a.account_id}/${a.model_id}`),
-    )}`,
-    alertChannel: 'no-channel',
-    // A check can gain or lose findings while it still reports an error.
-    dataHealth: fingerprintOf(dataHealthErrors.map((c) => `${c.check_id}:${c.total_count}`)),
-  };
-
-  // One map drives both rendering and clearing so the two cannot drift apart. `loaded` guards
-  // the first render (data still undefined), which must not read as "problem resolved".
-  // Stale and unknown sources leave recovery unconfirmed.
-  const credentialsSettled =
-    credentials !== undefined &&
-    credentials.providers.every((provider) =>
-      provider.accounts.every((account) =>
-        account.sources.every((source) => source.status !== 'stale' && source.status !== 'unknown'),
-      ),
-    );
-  const healthLoaded = dataHealth !== undefined && !dataHealth.scanning;
-  const kinds: Record<string, { active: boolean; loaded: boolean }> = {
-    collection: { active: failing.length > 0, loaded: fleet !== undefined },
-    unmapped: { active: blocked.length > 0, loaded: credentials !== undefined },
-    'source-blocked': {
-      active: blockedSources.length > 0,
-      loaded: credentials !== undefined,
-    },
-    credentials: { active: unhealthy.length > 0, loaded: credentialsSettled },
-    anomalies: { active: spikes.length > 0, loaded: anomalies !== undefined },
-    'alert-channel': { active: noAlertChannel, loaded: healthLoaded },
-    'data-health': { active: dataHealthErrors.length > 0, loaded: healthLoaded },
-  };
   // A recovered problem forgets its dismissal, so a relapse with the same fingerprint
   // re-shows the banner instead of staying hidden forever.
   const resolvedKey = Object.entries(kinds)
@@ -116,8 +47,8 @@ export function Banners({ credentials, anomalies, fleet, dataHealth }: BannersPr
     .map(([kind]) => kind)
     .join(',');
   useEffect(() => {
-    for (const kind of resolvedKey ? resolvedKey.split(',') : []) {
-      removeDismissal(DISMISS_PREFIX + kind);
+    for (const kind of resolvedKey ? (resolvedKey.split(',') as AttentionKind[]) : []) {
+      removeDismissal(dismissalKey(kind));
     }
   }, [resolvedKey]);
 
@@ -153,10 +84,9 @@ export function Banners({ credentials, anomalies, fleet, dataHealth }: BannersPr
       <CredentialFileMigrationNotice inventory={credentials} />
       {kinds.collection.active ? (
         <Banner
-          tone="critical"
           icon={<TriangleAlert className="size-4 shrink-0" aria-hidden />}
           kind="collection"
-          fingerprint={fp.collection}
+          fingerprint={kinds.collection.fingerprint}
         >
           <span>
             {failing.length === 1
@@ -179,10 +109,9 @@ export function Banners({ credentials, anomalies, fleet, dataHealth }: BannersPr
       ) : null}
       {kinds.unmapped.active ? (
         <Banner
-          tone="critical"
           icon={<Unlink className="size-4 shrink-0" aria-hidden />}
           kind="unmapped"
-          fingerprint={fp.unmapped}
+          fingerprint={kinds.unmapped.fingerprint}
         >
           <span>
             {blocked.length === 1
@@ -214,10 +143,9 @@ export function Banners({ credentials, anomalies, fleet, dataHealth }: BannersPr
       ) : null}
       {kinds['source-blocked'].active ? (
         <Banner
-          tone="critical"
           icon={<Lock className="size-4 shrink-0" aria-hidden />}
           kind="source-blocked"
-          fingerprint={fp.sourceBlocked}
+          fingerprint={kinds['source-blocked'].fingerprint}
         >
           <span>
             {blockedSources.length === 1
@@ -236,10 +164,9 @@ export function Banners({ credentials, anomalies, fleet, dataHealth }: BannersPr
       ) : null}
       {kinds.credentials.active ? (
         <Banner
-          tone="critical"
           icon={<KeyRound className="size-4 shrink-0" aria-hidden />}
           kind="credentials"
-          fingerprint={fp.credentials}
+          fingerprint={kinds.credentials.fingerprint}
         >
           <span>
             {unhealthy.length === 1
@@ -259,10 +186,9 @@ export function Banners({ credentials, anomalies, fleet, dataHealth }: BannersPr
       ) : null}
       {kinds.anomalies.active ? (
         <Banner
-          tone="warning"
           icon={<TrendingUp className="size-4 shrink-0" aria-hidden />}
           kind="anomalies"
-          fingerprint={fp.anomalies}
+          fingerprint={kinds.anomalies.fingerprint}
         >
           <span>
             Unusual usage today:{' '}
@@ -276,10 +202,9 @@ export function Banners({ credentials, anomalies, fleet, dataHealth }: BannersPr
       ) : null}
       {kinds['alert-channel'].active ? (
         <Banner
-          tone="warning"
           icon={<BellOff className="size-4 shrink-0" aria-hidden />}
           kind="alert-channel"
-          fingerprint={fp.alertChannel}
+          fingerprint={kinds['alert-channel'].fingerprint}
         >
           <span>
             Credential alerts have no delivery channel — an expired or rejected credential won't
@@ -292,10 +217,9 @@ export function Banners({ credentials, anomalies, fleet, dataHealth }: BannersPr
       ) : null}
       {kinds['data-health'].active ? (
         <Banner
-          tone="warning"
           icon={<HeartPulse className="size-4 shrink-0" aria-hidden />}
           kind="data-health"
-          fingerprint={fp.dataHealth}
+          fingerprint={kinds['data-health'].fingerprint}
         >
           <span>
             {dataHealthErrors.length === 1
@@ -315,20 +239,19 @@ export function Banners({ credentials, anomalies, fleet, dataHealth }: BannersPr
 }
 
 function Banner({
-  tone,
   icon,
   kind,
   fingerprint,
   children,
 }: {
-  tone: 'critical' | 'warning';
   icon: React.ReactNode;
-  kind: string;
+  kind: AttentionKind;
   fingerprint: string;
   children: React.ReactNode;
 }) {
   const { isDismissed, dismiss } = useBannerDismissal();
-  const key = DISMISS_PREFIX + kind;
+  const key = dismissalKey(kind);
+  const tone = ATTENTION_TONES[kind];
   if (isDismissed(key, fingerprint)) return null;
 
   return (

@@ -1,12 +1,14 @@
 import { Link, useLocation } from 'react-router';
 import { cn } from '@/lib/cn';
 import { useFleetUpdateCount } from '@/features/fleet/queries';
+import { useAttentionBadge } from '@/features/home/useAttentionBadge';
 import { NAV_ITEMS, isNavItemActive } from './nav';
 import { prefetchRoute } from './routePrefetch';
 
 export function BottomNav() {
   // Reuses the shared ['fleet','sidecars'] cache — no extra request.
   const fleetUpdates = useFleetUpdateCount();
+  const { count: attention } = useAttentionBadge();
   const location = useLocation();
   return (
     <nav
@@ -32,6 +34,17 @@ export function BottomNav() {
             >
               <span className="relative">
                 <item.icon className="size-5" aria-hidden />
+                {item.to === '/' && attention > 0 ? (
+                  <>
+                    <span
+                      className="absolute -right-1.5 -top-1 size-2 rounded-full bg-warning ring-2 ring-surface-1"
+                      aria-hidden
+                    />
+                    <span className="sr-only">
+                      {attention} critical attention item{attention === 1 ? '' : 's'}
+                    </span>
+                  </>
+                ) : null}
                 {item.to === '/fleet' && fleetUpdates > 0 ? (
                   <>
                     <span
