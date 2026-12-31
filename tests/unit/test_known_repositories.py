@@ -14,7 +14,10 @@ from app.models.schemas import UsageEventPush
 from app.services.event_ingestor import EventIngestor
 from app.services.maintenance import known_repositories
 from app.services.maintenance.project_labels import (
+    apply_repo_relabels,
+    apply_session_relabels,
     plan_repo_relabels,
+    plan_session_relabels,
     plan_worktree_relabels,
     reported_repositories,
 )
@@ -205,3 +208,113 @@ def test_the_directory_lookup_uses_its_index_on_an_upgraded_database(session):
         )
     )
     assert "ix_usage_events_sidecar_cwd_ref_ts" in " ".join(str(r) for r in plan)
+
+
+def _relabelled(session, label: str, *event_ids: str) -> None:
+    """Give rows the label a session relabel once wrote."""
+    for event_id in event_ids:
+        row = session.exec(select(UsageEvent).where(UsageEvent.event_id == event_id)).one()
+        row.project = label
+        session.add(row)
+    session.commit()
+
+
+def test_subfolder_rows_with_the_folders_name_follow_the_folder(session):
+    _ingest(
+        session,
+        [
+            _push("web", f"{ROOT}/web"),
+            _push("deep", f"{ROOT}/web/src"),
+            _push("own", f"{ROOT}/web/docs"),
+            _push("two", f"{ROOT}-two/web"),
+        ],
+    )
+    _relabelled(session, "folder", "web", "deep")
+    _relabelled(session, "folder-two", "two")
+
+    projects = _ingest(session, [_push("new", ROOT, "repo", day=2)])
+
+    assert projects == {
+        "web": "repo",
+        "deep": "repo",
+        "own": "docs",  # its own folder's name says nothing about the parent
+        "two": "folder-two",
+        "new": "repo",
+    }
+    _assert_no_findings(session)
+
+
+def test_the_repair_finds_subfolder_rows_that_predate_it(session):
+    _ingest(session, [_push("root", ROOT, "repo"), _push("web", f"{ROOT}/web")])
+    _relabelled(session, "folder", "web")
+
+    plan = plan_repo_relabels(session)
+
+    assert [(r.cwd, r.project_ref, r.rows, r.stale_rows) for r in plan.relabels] == [
+        (f"{ROOT}/web", "repo", 1, 1)
+    ]
+    apply_repo_relabels(session, plan)
+    _assert_no_findings(session)
+
+
+def test_a_windows_subfolder_follows_its_folder(session):
+    _ingest(session, [_push("root", r"D:\x\folder", "repo"), _push("web", r"D:\x\folder\web")])
+    _relabelled(session, "folder", "web")
+    assert [r.project_ref for r in plan_repo_relabels(session).relabels] == ["repo"]
+
+
+@pytest.mark.parametrize(
+    ("reported", "cwd", "label"),
+    [
+        # The nearest folder of that name is another one, which reported nothing.
+        ({"/a/x": "repo"}, "/a/x/x/web", "x"),
+        # Its own folder's name, below a parent that happens to share it.
+        ({"/a/x": "repo"}, "/a/x/x", "x"),
+        # Already the name a parent reports: two folders named after each other's
+        # repository must not swap the row back and forth.
+        ({"/a/x": "y", "/a/x/y": "x"}, "/a/x/y/web", "x"),
+        # The directory reported a repository of its own.
+        ({"/a/x": "repo", "/a/x/web": "x"}, "/a/x/web", "x"),
+    ],
+)
+def test_subfolder_rows_that_stay(session, reported, cwd, label):
+    _ingest(session, [_push(f"r{i}", path, ref) for i, (path, ref) in enumerate(reported.items())])
+    _ingest(session, [_push("row", cwd, day=2)])
+    _relabelled(session, label, "row")
+    assert plan_repo_relabels(session).total == 0
+
+
+def test_another_hosts_folder_does_not_move_subfolder_rows(session):
+    _ingest(session, [_push("root", ROOT, "repo")], sidecar_id="laptop")
+    _ingest(session, [_push("web", f"{ROOT}/web")])
+    _relabelled(session, "folder", "web")
+    assert plan_repo_relabels(session).total == 0
+
+
+def test_the_session_relabel_does_not_undo_a_subfolder_move(session):
+    """The session's root is another folder `x`; the row's own `x` reported a name."""
+    _ingest(session, [_push("ref", "/a/b/x", "repo")])
+    _ingest(
+        session,
+        [
+            _push("root", "/x", session_id="s", day=2),
+            _push("row", "/a/b/x/web", session_id="s", day=2),
+        ],
+    )
+    apply_session_relabels(session, plan_session_relabels(session))
+    session.expire_all()
+
+    labels = {e.event_id: e.project for e in session.exec(select(UsageEvent)).all()}
+    assert (labels["root"], labels["row"]) == ("x", "repo")
+    assert plan_repo_relabels(session).total == 0
+    assert plan_session_relabels(session).label_map == []
+
+
+def test_a_subfolder_with_its_own_repository_follows_that_one(session):
+    _ingest(session, [_push("own", f"{ROOT}/web", "web-repo"), _push("old", f"{ROOT}/web")])
+    _relabelled(session, "folder", "old")
+
+    projects = _ingest(session, [_push("new", ROOT, "repo", day=2)])
+
+    assert projects["old"] == "web-repo"
+    _assert_no_findings(session)

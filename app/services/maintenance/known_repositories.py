@@ -37,7 +37,12 @@ from app.services.maintenance.project_labels import (
     reported_repositories,
     text_values,
 )
-from app.services.project_label import derive_project, normalize_cwd
+from app.services.project_label import (
+    derive_project,
+    folder_name,
+    normalize_cwd,
+    parent_directories,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -120,11 +125,9 @@ class KnownRepositories:
         stale = self._stale_directories(cwd, name)
         if not stale:
             return 0  # the usual case: a new directory without a history
-        moved = 0
-        if cwd in stale:
-            moved += apply_repo_relabels(
-                self._session, plan_repo_relabels(self._session, keys={(self._sidecar_id, cwd)})
-            ).relabeled
+        moved = apply_repo_relabels(
+            self._session, plan_repo_relabels(self._session, keys={(self._sidecar_id, cwd)})
+        ).relabeled
         sessions = self._session.exec(
             select(UsageEvent.session_id)
             .where(
@@ -138,14 +141,15 @@ class KnownRepositories:
         return moved + apply_session_relabels(self._session, plan).relabeled
 
     def _stale_directories(self, cwd: str, name: str) -> set[str]:
-        """`cwd` and the worktree directories below it that hold rows to move.
+        """`cwd`, its worktrees and its subfolders that hold rows to move.
 
         The candidates are every path that starts with `cwd`, a range the
         (host, directory) index answers; that also covers worktrees kept beside the
         repository (`repo-wt/...`). `normalize_cwd` then decides which belong to it.
+        A plain subfolder counts only where rows carry `cwd`'s folder name.
         """
         rows = self._session.exec(
-            select(UsageEvent.cwd)
+            select(UsageEvent.cwd, UsageEvent.project)
             .where(
                 col(UsageEvent.sidecar_id) == self._sidecar_id,
                 col(UsageEvent.cwd) >= cwd,
@@ -156,5 +160,11 @@ class KnownRepositories:
             .distinct()
         ).all()
         return {
-            path for path in rows if path and cwd in (path, normalize_cwd(path, self._patterns))
+            path
+            for path, label in rows
+            if path
+            and (
+                cwd in (path, normalize_cwd(path, self._patterns))
+                or (label == folder_name(cwd) and cwd in parent_directories(path))
+            )
         }
