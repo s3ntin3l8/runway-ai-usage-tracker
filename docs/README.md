@@ -32,6 +32,17 @@ run it. This index covers everything else.
 | [forward-auth.md](forward-auth.md) | SSO and forward-auth, with an Authentik + Traefik walkthrough. |
 | [security/README.md](security/README.md) | The release-image policy and its validation evidence. |
 
+## Decisions
+
+Product and UX decisions that shape the webapp, with the constraints and
+follow-up work recorded for each.
+
+| Decision | Outcome |
+|---|---|
+| [banner-surfacing-decision.md](banner-surfacing-decision.md) | Home attention banners stay on Home; critical kinds also drive a Home nav indicator. |
+| [credential-banner-mute-decision.md](credential-banner-mute-decision.md) | Per-source mute toggle in Settings → Credentials, stored in browser `localStorage`. |
+| [web-push-decision.md](web-push-decision.md) | Stay webhooks-only for now; Web Push stays open as a future option. |
+
 ## Reference
 
 | Document | What it covers |
