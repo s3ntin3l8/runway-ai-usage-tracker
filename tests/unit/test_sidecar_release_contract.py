@@ -86,7 +86,7 @@ class TestAssetNames:
     def test_workflow_publishes_edge_build_metadata_for_every_leg(self):
         # Every matrix leg runs in `build` and uploads `out/*` before `attest`
         # aggregates `sidecar-*` into `sidecar-release-assets`, and `sidecar-edge.yml`
-        # publishes `edge-dist/*` to the rolling edge release.
+        # publishes everything in `edge-dist` to the rolling edge release.
         build_job = BUILD_WF.split("\n  attest:", 1)[0]
         write_marker = "- name: Write edge build metadata"
         upload_marker = "- name: Upload build artifact"
@@ -104,7 +104,7 @@ class TestAssetNames:
         assert "path: out/*" in upload_step
 
         edge_wf = (WORKFLOWS / "sidecar-edge.yml").read_text(encoding="utf-8")
-        assert "files: edge-dist/*" in edge_wf
+        assert "scripts.publish_edge_assets edge-dist" in edge_wf
 
     def test_asset_names_cli_emits_build_metadata_only_for_edge(self, capsys):
         assert asset_names.main(["Linux-CLI", "edge"]) == 0

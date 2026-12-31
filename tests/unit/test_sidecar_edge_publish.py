@@ -86,7 +86,9 @@ def test_everything_downstream_uses_the_commit_the_guard_picked():
     assert jobs["build"]["with"]["ref"] == picked
     checkout = next(s for s in _publish()["steps"] if "actions/checkout" in s.get("uses", ""))
     assert checkout["with"]["ref"] == picked
-    assert picked in _step("Publish to rolling edge prerelease")["with"]["body"]
+    publish = _step("Publish to rolling edge prerelease")
+    assert publish["env"]["BUILT_SHA"] == picked
+    assert publish["run"].endswith('edge-dist "$BUILT_SHA"')
     assert "${{ github.sha }}" not in WORKFLOW.read_text(encoding="utf-8")
 
 
