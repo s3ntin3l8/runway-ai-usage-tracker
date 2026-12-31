@@ -67,14 +67,15 @@ pure function of the session's cwd set, so a second run changes nothing.
 
 from __future__ import annotations
 
+import json
 import re
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from sqlalchemy import ColumnElement, func, not_, or_, tuple_
+from sqlalchemy import ColumnElement, and_, false, func, not_, or_
 from sqlalchemy import select as sa_select
 from sqlmodel import Session, col, select
 
@@ -246,8 +247,55 @@ class RepoRelabelResult:
     directories: int = 0
 
 
-def reported_repositories(session: Session) -> dict[tuple[str, str], str]:
+def text_values(values: Iterable[str]) -> Any:
+    """`values` as a subquery for `IN`: one bound parameter, however many there are."""
+    listed = func.json_each(json.dumps(sorted(values))).table_valued("value")
+    return sa_select(listed.c.value)
+
+
+def _in_directories(keys: Iterable[tuple[str, str]]) -> ColumnElement[bool]:
+    """The rows of these (host, directory) pairs."""
+    by_host: dict[str, set[str]] = defaultdict(set)
+    for sidecar_id, cwd in keys:
+        by_host[sidecar_id].add(cwd)
+    return or_(
+        false(),
+        *(
+            and_(col(UsageEvent.sidecar_id) == host, col(UsageEvent.cwd).in_(text_values(cwds)))
+            for host, cwds in sorted(by_host.items())
+        ),
+    )
+
+
+def _in_sessions(session: Session, session_ids: Collection[str]) -> ColumnElement[bool]:
+    """The rows of these sessions, under whichever account they were stored.
+
+    No index leads with `session_id`, so each stored account is named: the
+    (provider, account, session) index then answers it without a table scan.
+    """
+    accounts = session.execute(
+        sa_select(col(UsageEvent.provider_id), col(UsageEvent.account_id)).distinct()
+    ).all()
+    wanted = text_values(session_ids)
+    return or_(
+        false(),
+        *(
+            and_(
+                col(UsageEvent.provider_id) == provider_id,
+                col(UsageEvent.account_id) == account_id,
+                col(UsageEvent.session_id).in_(wanted),
+            )
+            for provider_id, account_id in accounts
+        ),
+    )
+
+
+def reported_repositories(
+    session: Session, keys: Collection[tuple[str, str]] | None = None
+) -> dict[tuple[str, str], str]:
     """The repository each (host, working directory) reported most recently.
+
+    `keys` limits the answer to those directories; None reads the whole table.
 
     The one mapping every relabel follows for a row that reported no repository
     of its own. The session relabels and `plan_repo_relabels` must read the same
@@ -255,7 +303,9 @@ def reported_repositories(session: Session) -> dict[tuple[str, str], str]:
     write the folder's name back over the repository's, and the two repairs
     would undo each other forever.
     """
-    reported = session.execute(
+    if keys is not None and not keys:
+        return {}
+    stmt = (
         sa_select(
             col(UsageEvent.sidecar_id),
             col(UsageEvent.cwd),
@@ -265,7 +315,10 @@ def reported_repositories(session: Session) -> dict[tuple[str, str], str]:
         )
         .where(col(UsageEvent.project_ref).is_not(None))
         .group_by(col(UsageEvent.sidecar_id), col(UsageEvent.cwd), col(UsageEvent.project_ref))
-    ).all()
+    )
+    if keys is not None:
+        stmt = stmt.where(_in_directories(keys))
+    reported = session.execute(stmt).all()
     # One repository per (host, directory): the one the client reported *most
     # recently*, so a repository that was renamed is not pinned to the older
     # name. Counting the rows instead would let the name with the longest
@@ -432,6 +485,7 @@ def _plan(
     providers: list[str] | None,
     scope: Literal["all", "path_shaped", "worktree"],
     sample_size: int,
+    session_ids: Collection[str] | None = None,
 ) -> PathShapedProjectPlan:
     """The sessions to relabel, with the label each should carry.
 
@@ -442,6 +496,9 @@ def _plan(
     stmt = sa_select(*_label_row_columns()).where(col(UsageEvent.session_id).is_not(None))
     if providers is not None:
         stmt = stmt.where(col(UsageEvent.provider_id).in_(providers))
+    narrowed = None if session_ids is None else _in_sessions(session, session_ids)
+    if narrowed is not None:
+        stmt = stmt.where(narrowed)
 
     if scope != "all":
         # A subquery, not a list of session ids: the list grows with the number
@@ -454,6 +511,8 @@ def _plan(
         scoped_sessions = select(col(UsageEvent.session_id)).where(predicate).distinct()
         if providers is not None:
             scoped_sessions = scoped_sessions.where(col(UsageEvent.provider_id).in_(providers))
+        if narrowed is not None:
+            scoped_sessions = scoped_sessions.where(narrowed)
         rows = session.execute(stmt.where(col(UsageEvent.session_id).in_(scoped_sessions))).all()
     else:
         rows = session.execute(stmt).all()
@@ -461,7 +520,13 @@ def _plan(
     by_session: dict[str, list[_LabelRow]] = defaultdict(list)
     for row in (_LabelRow(*raw) for raw in rows):
         by_session[row.session_id].append(row)
-    repositories = reported_repositories(session) if by_session else {}
+    keys: set[tuple[str, str]] | None = None
+    if narrowed is not None:
+        # Every directory `_session_targets` can ask for: the rows' own and their roots.
+        places = {(r.sidecar_id, r.cwd) for rs in by_session.values() for r in rs if r.cwd}
+        roots = {(host, normalize_cwd(cwd, patterns)) for host, cwd in places}
+        keys = places | {(host, root) for host, root in roots if root}
+    repositories = reported_repositories(session, keys) if by_session else {}
 
     plan = PathShapedProjectPlan()
     label_counts: dict[tuple[str, str], int] = defaultdict(int)
@@ -556,18 +621,21 @@ def plan_worktree_relabels(
     *,
     providers: list[str] | None = None,
     sample_size: int = 20,
+    session_ids: Collection[str] | None = None,
 ) -> PathShapedProjectPlan:
     """The sessions that ran in a worktree directory, and the label they should carry.
 
     Only sessions with at least one cwd inside a worktree container
     (`WORKTREE_CONTAINERS`) are in scope. A session that merely drifted into a
     subfolder is the consolidation script's business, not this repair's.
+    `session_ids` narrows the plan to those sessions (the ingestor's relabel).
     """
     return _plan(
         session,
         providers=providers,
         scope="worktree",
         sample_size=sample_size,
+        session_ids=session_ids,
     )
 
 
@@ -623,7 +691,12 @@ def label_map_detail(plan: PathShapedProjectPlan) -> dict[str, Any]:
     }
 
 
-def plan_repo_relabels(session: Session, *, sample_size: int = 20) -> RepoRelabelPlan:
+def plan_repo_relabels(
+    session: Session,
+    *,
+    sample_size: int = 20,
+    keys: Collection[tuple[str, str]] | None = None,
+) -> RepoRelabelPlan:
     """The rows whose label should follow the repository the client reported.
 
     The client resolves the git repository of a working directory on its own
@@ -645,10 +718,11 @@ def plan_repo_relabels(session: Session, *, sample_size: int = 20) -> RepoRelabe
     rows of one host would then be relabelled onto the other host's repository,
     and each apply would undo the other.
 
-    Two queries, not one per directory: `usage_events.cwd` carries no index, so
-    a count per directory would scan the table once per directory.
+    `keys` narrows the plan to those directories (the ingestor's relabel).
+
+    Two queries, not one per directory.
     """
-    refs = reported_repositories(session)
+    refs = reported_repositories(session, keys)
     if not refs:
         return RepoRelabelPlan()
 
@@ -659,7 +733,7 @@ def plan_repo_relabels(session: Session, *, sample_size: int = 20) -> RepoRelabe
             col(UsageEvent.cwd),
             col(UsageEvent.project),
             col(UsageEvent.project_ref),
-        ).where(tuple_(col(UsageEvent.sidecar_id), col(UsageEvent.cwd)).in_(list(refs)))
+        ).where(_in_directories(refs))
     ).all()
 
     totals: dict[tuple[str, str], int] = defaultdict(int)
@@ -709,8 +783,8 @@ def apply_repo_relabels(session: Session, plan: RepoRelabelPlan) -> RepoRelabelR
     repository the client reported stay as they are, so the move is reversible
     and no total can move.
 
-    The rows are written by id, in batches: `usage_events.cwd` carries no
-    index, so a per-directory UPDATE would scan the table once per directory.
+    The rows are written by id, in batches, so no write transaction grows with
+    the history of a directory.
     """
     by_ref: dict[str, list[int]] = defaultdict(list)
     for relabel in plan.relabels:

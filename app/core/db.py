@@ -469,6 +469,13 @@ _DEFERRED_INDEXES: list[tuple[str, str, str]] = [
         "usage_events",
         "provider_id, account_id, session_id, ts",
     ),
+    # Covers "which repository did this directory report" (KnownRepositories, on
+    # every ingest batch); first build on a large table takes seconds.
+    (
+        "ix_usage_events_sidecar_cwd_ref_ts",
+        "usage_events",
+        "sidecar_id, cwd, project_ref, ts",
+    ),
 ]
 
 
