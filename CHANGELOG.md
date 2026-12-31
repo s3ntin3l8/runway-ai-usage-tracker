@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.5.0](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.4.0...v3.5.0) (2026-12-31)
+
+
+### Features
+
+* **collectors:** add Grok Bot quota card for unified xAI logins ([#1970](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1970)) ([a42379e](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/a42379e5e5daacd9ee7c1f201858035bef3e8fcd))
+* **webapp:** add a remind-me-later action to the update banner ([2237edf](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/2237edf0496923160ec01c1a246f0525a18d74e8))
+* **webapp:** mute attention per credential source ([2b0e2f3](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/2b0e2f38d6b58461e8fee8a4fe7a56212058ea95))
+* **webapp:** show critical attention on the Home nav item ([50da040](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/50da0403eb6616010c51675bcdc89664827cc457))
+* **web:** split chart Other bucket and rank series by size ([#1967](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1967)) ([aa020a0](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/aa020a0c0504eec6713e0f94c9bbe3ff4c2622b2))
+* **xai:** collect Grok cloud usage events and expand pricing ([#1958](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1958)) ([4456c52](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/4456c52504d98b8dd40b47d114f3ae5204267e1e))
+
+
+### Bug Fixes
+
+* **credentials:** stop attention banners for deactivated providers and archived accounts ([055ab19](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/055ab199b13962d2fa14f9743081170c75bcb9c6))
+* **data-health:** apply a newly reported repository name to older events ([#1973](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1973)) ([1491672](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/1491672b8d5dcad1d97a9af473cffaa0dd166ecf))
+* **data-health:** old rows in a repository's subfolders keep the folder's name ([#1977](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1977)) ([e30b4d4](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/e30b4d4c0cf5011c59fd639ba55ea5596590e882))
+* **fleet:** credentials, Cowork hints and audit rows fail with database is locked ([#1976](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1976)) ([e35cba4](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/e35cba43b69fb796d1257e60c825dc5f75093ccf))
+* **fleet:** don't offer account setup for unresolved Hermes usage ([5072ff5](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/5072ff5aa81e0c87145687e05d2076cc92e953a6))
+* **fleet:** sidecar updates and check-ins fail with database is locked ([5ea15ca](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/5ea15caa6344b6190a5600387661d4173b716f18))
+* **pricing:** backfill xai long tiers without requiring every column ([#1965](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1965)) ([b26386d](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/b26386def1669dc4686f01c71f2b54a756531fc7))
+* **sidecar:** attribute Hermes DeepSeek-Flash usage to MiniMax ([bd105df](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/bd105df23ceacfae340153888b562564253f3fba))
+* **sidecar:** resolve Hermes side-task usage from the same session's routed rows ([39981fb](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/39981fb112a7fcec1a64161c51e993db76b71557))
+* **webapp:** hide the Untagged banner while its counts load ([dc317b5](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/dc317b5ac7a3ae2b67a4fe7f5a609d13ca878089))
+* **webapp:** keep a dismissed credentials banner hidden across status churn ([bdae519](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/bdae5194b2cb6df5948e5b8110fb38690133502d))
+* **webapp:** re-show a dismissed data-health banner when findings grow ([d850ccd](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/d850ccdd4796ddfdf7bf3a323c2b70ca1bfb5436))
+
 ## [3.4.0](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.3.2...v3.4.0) (2026-12-29)
 
 
