@@ -35,7 +35,29 @@ ARCHITECTURES = ("amd64", "arm64")
 # (`apt-get upgrade -y`) before a new published image is recorded in
 # `published-release.json`. Keep this empty unless a point release lands
 # between releases on a package with an active `wont-fix` exception (#1647).
-CANDIDATE_POINT_RELEASE_EXCEPTIONS: frozenset[tuple[str, str, str, str, str]] = frozenset()
+CANDIDATE_POINT_RELEASE_EXCEPTIONS: frozenset[tuple[str, str, str, str, str]] = frozenset(
+    {
+        # OpenSSL CCM advisory of 2026-12-29, after the recorded scan (#1647).
+        ("CVE-2026-72896", "debian:distro:debian:13", "libssl3t64", "3.5.10-1~deb13u1", "amd64"),
+        ("CVE-2026-72896", "debian:distro:debian:13", "libssl3t64", "3.5.10-1~deb13u1", "arm64"),
+        ("CVE-2026-72896", "debian:distro:debian:13", "openssl", "3.5.10-1~deb13u1", "amd64"),
+        ("CVE-2026-72896", "debian:distro:debian:13", "openssl", "3.5.10-1~deb13u1", "arm64"),
+        (
+            "CVE-2026-72896",
+            "debian:distro:debian:13",
+            "openssl-provider-legacy",
+            "3.5.10-1~deb13u1",
+            "amd64",
+        ),
+        (
+            "CVE-2026-72896",
+            "debian:distro:debian:13",
+            "openssl-provider-legacy",
+            "3.5.10-1~deb13u1",
+            "arm64",
+        ),
+    }
+)
 
 
 def _scan() -> dict:
