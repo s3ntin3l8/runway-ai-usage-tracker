@@ -3,6 +3,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useExcludeCache } from '@/hooks/useExcludeCache';
+import { loadCredentialInventory } from '@/features/settings/sections/credentials/queries';
 import { queryKeys } from '@/lib/queryKeys';
 import {
   fetchAnomalies,
@@ -11,7 +12,6 @@ import {
   fetchFleetUsage,
   fetchForecast,
   fetchProviderConfigs,
-  fetchCredentialInventory,
   getDashboardLayout,
 } from '@/api/endpoints';
 
@@ -55,7 +55,7 @@ export const useCumulative = () =>
 export const useCredentialBanners = () =>
   useQuery({
     queryKey: queryKeys.system.credentials,
-    queryFn: fetchCredentialInventory,
+    queryFn: loadCredentialInventory,
     refetchInterval: 300_000,
     // Admin-gated: a locked-down remote instance may 403 — banner just hides.
     retry: false,

@@ -10,6 +10,7 @@ import type {
 } from '@/api/types';
 import { renderWithProviders } from '@/test/utils';
 import { Banners } from './Banners';
+import { setCredentialMuted } from '@/lib/credentialMute';
 import { inventoryWith, source } from '@/features/settings/sections/credentials/testData';
 
 const card = (o: Partial<LimitCard> = {}): LimitCard => ({
@@ -325,6 +326,30 @@ describe('Banners credential health', () => {
       expect(screen.queryByText(/credential/i)).not.toBeInTheDocument();
     },
   );
+
+  it('hides the banner when every unhealthy credential is muted', () => {
+    const creds = inventoryWith([attention()]);
+    setCredentialMuted(creds.providers[0].accounts[0].sources[0], true);
+    renderWithProviders(<Banners credentials={creds} anomalies={[]} />);
+    expect(screen.queryByText(/credential/i)).not.toBeInTheDocument();
+    localStorage.clear();
+  });
+
+  it('keeps the banner for the credential that is not muted', () => {
+    const muted = attention();
+    setCredentialMuted(muted, true);
+    renderWithProviders(
+      <Banners
+        credentials={inventoryWith([
+          muted,
+          attention({ source_id: 'sidecar:b', status: 'expiring' }),
+        ])}
+        anomalies={[]}
+      />,
+    );
+    expect(screen.getByText(/credential for zai .* is expiring/i)).toBeInTheDocument();
+    localStorage.clear();
+  });
 
   it('summarises several unhealthy credentials', () => {
     renderWithProviders(

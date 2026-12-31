@@ -25,6 +25,7 @@ import { sidecarLabel } from '@/features/fleet/queries';
 import { timeAgo } from '@/lib/format';
 import { cardStale, failingReason, reasonMentionsKeepAlive } from '@/lib/quota';
 import { cn } from '@/lib/cn';
+import { useCredentialMutes } from '@/lib/credentialMute';
 import {
   ATTENTION_TONES,
   classifyAttention,
@@ -36,9 +37,10 @@ import {
 type BannersProps = AttentionInput;
 
 export function Banners({ credentials, anomalies, fleet, dataHealth }: BannersProps) {
+  const mutedKeys = useCredentialMutes();
   // One classification drives both rendering and clearing so the two cannot drift apart.
   const { kinds, failing, unhealthy, blocked, blockedSources, spikes, dataHealthErrors } =
-    classifyAttention({ credentials, anomalies, fleet, dataHealth });
+    classifyAttention({ credentials, anomalies, fleet, dataHealth, mutedKeys });
   const machineNames = new Map((credentials?.machines ?? []).map((m) => [m.machine_id, m.name]));
   // A recovered problem forgets its dismissal, so a relapse with the same fingerprint
   // re-shows the banner instead of staying hidden forever.

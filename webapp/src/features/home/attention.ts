@@ -38,6 +38,8 @@ export interface AttentionInput {
   anomalies?: AnomalyEntry[] | undefined;
   fleet?: FleetEntry[] | undefined;
   dataHealth?: DataHealthReport | undefined;
+  /** Credential sources muted on this browser; read from storage when omitted. */
+  mutedKeys?: ReadonlySet<string> | undefined;
 }
 
 export interface AttentionState {
@@ -47,8 +49,14 @@ export interface AttentionState {
   fingerprint: string;
 }
 
-export function classifyAttention({ credentials, anomalies, fleet, dataHealth }: AttentionInput) {
-  const unhealthy = credentialsNeedingAttention(credentials);
+export function classifyAttention({
+  credentials,
+  anomalies,
+  fleet,
+  dataHealth,
+  mutedKeys,
+}: AttentionInput) {
+  const unhealthy = credentialsNeedingAttention(credentials, mutedKeys);
   const blocked = credentials?.blocked_collection ?? [];
   // A credential source a machine could not read only matters while its provider is
   // dark: when another source covers the provider, the locked store is worth knowing

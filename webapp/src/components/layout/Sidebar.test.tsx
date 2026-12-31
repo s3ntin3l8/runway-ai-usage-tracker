@@ -2,7 +2,9 @@ import { act, screen, within } from '@testing-library/react';
 import { makeQueryClient, renderWithProviders } from '@/test/utils';
 import { dismissalKey } from '@/features/home/attention';
 import { attentionClient } from '@/features/home/attentionTestData';
+import { inventoryWith, source } from '@/features/settings/sections/credentials/testData';
 import { removeDismissal, writeDismissal } from '@/lib/bannerDismissal';
+import { setCredentialMuted } from '@/lib/credentialMute';
 import { NAV_ITEMS } from './nav';
 import { Sidebar } from './Sidebar';
 
@@ -71,5 +73,15 @@ describe('Sidebar Home attention marker', () => {
     expect(home()).toHaveAccessibleName('Home');
     act(() => removeDismissal(dismissalKey('collection')));
     expect(home()).toHaveAccessibleName(/1\s*critical attention item/);
+  });
+
+  it('follows muting of the only unhealthy credential', () => {
+    const expired = source({ status: 'expired' });
+    renderWithProviders(<Sidebar />, {
+      client: attentionClient({ credentials: inventoryWith([expired]) }),
+    });
+    expect(home()).toHaveAccessibleName(/1\s*critical attention item/);
+    act(() => setCredentialMuted(expired, true));
+    expect(home()).toHaveAccessibleName('Home');
   });
 });

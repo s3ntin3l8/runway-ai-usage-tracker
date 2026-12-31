@@ -2,6 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import * as api from '@/api/endpoints';
+import type { CredentialSourceView } from '@/api/types';
+import { credentialMuteKey, readCredentialMutes, setCredentialMuted } from '@/lib/credentialMute';
 import { renderWithProviders } from '@/test/utils';
 import { SourceRow } from './SourceRow';
 import { source } from './testData';
@@ -17,7 +19,49 @@ const renderRow = (props: Parameters<typeof SourceRow>[0]) =>
   );
 
 describe('SourceRow', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  describe('mute', () => {
+    it('mutes and unmutes an unhealthy source', async () => {
+      renderRow({ source: source({ status: 'expired' }), providerName: 'Gemini' });
+      expect(screen.queryByText('Muted')).not.toBeInTheDocument();
+
+      await userEvent.click(
+        screen.getByRole('button', {
+          name: 'Mute alerts for oauth_creds.json on Workstation (Gemini)',
+        }),
+      );
+      expect(screen.getByText('Muted')).toBeInTheDocument();
+      expect(readCredentialMutes()).toEqual(new Set([credentialMuteKey(source())]));
+
+      await userEvent.click(
+        screen.getByRole('button', {
+          name: 'Unmute alerts for oauth_creds.json on Workstation (Gemini)',
+        }),
+      );
+      expect(screen.queryByText('Muted')).not.toBeInTheDocument();
+      expect(readCredentialMutes().size).toBe(0);
+    });
+
+    it('can be unmuted while the muted source is no longer in an attention status', () => {
+      setCredentialMuted(source(), true);
+      renderRow({ source: source({ status: 'stale' }) });
+      expect(screen.getByRole('button', { name: /^Unmute alerts for/ })).toBeInTheDocument();
+    });
+
+    it.each<[string, Partial<CredentialSourceView>]>([
+      ['healthy', {}],
+      ['disabled', { status: 'expired', enabled: false }],
+      ['unused', { status: 'expired', unused_reason: 'shadowed_by_config_key' }],
+      ['redundant', { status: 'expired', redundant: true }],
+    ])('is absent on a %s source', (_, overrides) => {
+      renderRow({ source: source(overrides) });
+      expect(screen.queryByRole('button', { name: /alerts for/ })).not.toBeInTheDocument();
+    });
+  });
 
   it('shows where it came from, why it maps to the account, and its status', () => {
     renderRow({
