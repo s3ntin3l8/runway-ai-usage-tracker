@@ -1,0 +1,1481 @@
+{
+  "total": 60,
+  "changed": 9,
+  "new": 0,
+  "removed": 0,
+  "same": 51,
+  "health": {
+    "ok": true,
+    "console": 0,
+    "axe": 0,
+    "entries": []
+  },
+  "entries": [
+    {
+      "file": "dashboard-used-up.desktop.dark.png",
+      "scene": "dashboard-used-up",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 468799,
+      "resized": true,
+      "size": {
+        "base": [
+          1440,
+          1169
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 91,
+        "width": 1440,
+        "height": 1078,
+        "share": 92.2
+      },
+      "text": {
+        "lines": [
+          "- region \"Providers needing attention\":",
+          "- heading \"Needs attention\" [level=2]",
+          "- paragraph: At or heading towards their limit",
+          "- button \"ChatGPT, 96% used\":",
+          "- paragraph: ChatGPT",
+          "- paragraph: dev@example.com",
+          "- text: limit in ~6h 96% ChatGPT · Weekly",
+          "- meter \"ChatGPT quota used\"",
+          "- timer: resets in 1d 4h",
+          "- button \"OpenCode, 100% used — $41.00 used (68.3%) · OpenCode Go API\":",
+          "- paragraph: OpenCode",
+          "- paragraph: dev@example.com"
+        ],
+        "more": 137
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard-used-up.desktop.light.png",
+      "scene": "dashboard-used-up",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 454344,
+      "resized": true,
+      "size": {
+        "base": [
+          1440,
+          1169
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 91,
+        "width": 1440,
+        "height": 1078,
+        "share": 92.2
+      },
+      "text": {
+        "lines": [
+          "- region \"Providers needing attention\":",
+          "- heading \"Needs attention\" [level=2]",
+          "- paragraph: At or heading towards their limit",
+          "- button \"ChatGPT, 96% used\":",
+          "- paragraph: ChatGPT",
+          "- paragraph: dev@example.com",
+          "- text: limit in ~6h 96% ChatGPT · Weekly",
+          "- meter \"ChatGPT quota used\"",
+          "- timer: resets in 1d 4h",
+          "- button \"OpenCode, 100% used — $41.00 used (68.3%) · OpenCode Go API\":",
+          "- paragraph: OpenCode",
+          "- paragraph: dev@example.com"
+        ],
+        "more": 137
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard-used-up.phone.dark.png",
+      "scene": "dashboard-used-up",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 380874,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          2519
+        ],
+        "head": [
+          390,
+          1675
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 75,
+        "width": 390,
+        "height": 2444,
+        "share": 97
+      },
+      "text": {
+        "lines": [
+          "- region \"Providers needing attention\":",
+          "- heading \"Needs attention\" [level=2]",
+          "- paragraph: At or heading towards their limit",
+          "- button \"ChatGPT, 96% used\":",
+          "- paragraph: ChatGPT",
+          "- paragraph: dev@example.com",
+          "- text: limit in ~6h 96% ChatGPT · Weekly",
+          "- meter \"ChatGPT quota used\"",
+          "- timer: resets in 1d 4h",
+          "- button \"OpenCode, 100% used — $41.00 used (68.3%) · OpenCode Go API\":",
+          "- paragraph: OpenCode",
+          "- paragraph: dev@example.com"
+        ],
+        "more": 137
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard-used-up.phone.light.png",
+      "scene": "dashboard-used-up",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 373880,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          2519
+        ],
+        "head": [
+          390,
+          1675
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 75,
+        "width": 390,
+        "height": 2444,
+        "share": 97
+      },
+      "text": {
+        "lines": [
+          "- region \"Providers needing attention\":",
+          "- heading \"Needs attention\" [level=2]",
+          "- paragraph: At or heading towards their limit",
+          "- button \"ChatGPT, 96% used\":",
+          "- paragraph: ChatGPT",
+          "- paragraph: dev@example.com",
+          "- text: limit in ~6h 96% ChatGPT · Weekly",
+          "- meter \"ChatGPT quota used\"",
+          "- timer: resets in 1d 4h",
+          "- button \"OpenCode, 100% used — $41.00 used (68.3%) · OpenCode Go API\":",
+          "- paragraph: OpenCode",
+          "- paragraph: dev@example.com"
+        ],
+        "more": 137
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.desktop.dark.png",
+      "scene": "dashboard",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 165891,
+      "resized": true,
+      "size": {
+        "base": [
+          1440,
+          961
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 91,
+        "width": 1440,
+        "height": 870,
+        "share": 90.5
+      },
+      "text": {
+        "lines": [
+          "- region \"Providers needing attention\":",
+          "- heading \"Needs attention\" [level=2]",
+          "- paragraph: At or heading towards their limit",
+          "- button \"ChatGPT, 96% used\":",
+          "- paragraph: ChatGPT",
+          "- paragraph: dev@example.com",
+          "- text: limit in ~6h 96% ChatGPT · Weekly",
+          "- meter \"ChatGPT quota used\"",
+          "- timer: resets in 1d 4h",
+          "- button \"OpenCode, 68% used — $41.00 used (68.3%) · OpenCode Go API\":",
+          "- paragraph: OpenCode",
+          "- paragraph: dev@example.com"
+        ],
+        "more": 111
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.desktop.light.png",
+      "scene": "dashboard",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 149626,
+      "resized": true,
+      "size": {
+        "base": [
+          1440,
+          961
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 91,
+        "width": 1440,
+        "height": 870,
+        "share": 90.5
+      },
+      "text": {
+        "lines": [
+          "- region \"Providers needing attention\":",
+          "- heading \"Needs attention\" [level=2]",
+          "- paragraph: At or heading towards their limit",
+          "- button \"ChatGPT, 96% used\":",
+          "- paragraph: ChatGPT",
+          "- paragraph: dev@example.com",
+          "- text: limit in ~6h 96% ChatGPT · Weekly",
+          "- meter \"ChatGPT quota used\"",
+          "- timer: resets in 1d 4h",
+          "- button \"OpenCode, 68% used — $41.00 used (68.3%) · OpenCode Go API\":",
+          "- paragraph: OpenCode",
+          "- paragraph: dev@example.com"
+        ],
+        "more": 111
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.phone.dark.png",
+      "scene": "dashboard",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 268338,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          2142
+        ],
+        "head": [
+          390,
+          1587
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 75,
+        "width": 390,
+        "height": 2067,
+        "share": 96.5
+      },
+      "text": {
+        "lines": [
+          "- region \"Providers needing attention\":",
+          "- heading \"Needs attention\" [level=2]",
+          "- paragraph: At or heading towards their limit",
+          "- button \"ChatGPT, 96% used\":",
+          "- paragraph: ChatGPT",
+          "- paragraph: dev@example.com",
+          "- text: limit in ~6h 96% ChatGPT · Weekly",
+          "- meter \"ChatGPT quota used\"",
+          "- timer: resets in 1d 4h",
+          "- button \"OpenCode, 68% used — $41.00 used (68.3%) · OpenCode Go API\":",
+          "- paragraph: OpenCode",
+          "- paragraph: dev@example.com"
+        ],
+        "more": 111
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.phone.light.png",
+      "scene": "dashboard",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 258961,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          2142
+        ],
+        "head": [
+          390,
+          1587
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 75,
+        "width": 390,
+        "height": 2067,
+        "share": 96.5
+      },
+      "text": {
+        "lines": [
+          "- region \"Providers needing attention\":",
+          "- heading \"Needs attention\" [level=2]",
+          "- paragraph: At or heading towards their limit",
+          "- button \"ChatGPT, 96% used\":",
+          "- paragraph: ChatGPT",
+          "- paragraph: dev@example.com",
+          "- text: limit in ~6h 96% ChatGPT · Weekly",
+          "- meter \"ChatGPT quota used\"",
+          "- timer: resets in 1d 4h",
+          "- button \"OpenCode, 68% used — $41.00 used (68.3%) · OpenCode Go API\":",
+          "- paragraph: OpenCode",
+          "- paragraph: dev@example.com"
+        ],
+        "more": 111
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "fleet-safari-access-stale.desktop.dark.png",
+      "scene": "fleet-safari-access-stale",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "fleet-safari-access-stale.desktop.light.png",
+      "scene": "fleet-safari-access-stale",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "fleet-safari-access-stale.phone.dark.png",
+      "scene": "fleet-safari-access-stale",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          844
+        ],
+        "head": [
+          390,
+          844
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "fleet-safari-access-stale.phone.light.png",
+      "scene": "fleet-safari-access-stale",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          844
+        ],
+        "head": [
+          390,
+          844
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "fleet-safari-access.desktop.dark.png",
+      "scene": "fleet-safari-access",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "fleet-safari-access.desktop.light.png",
+      "scene": "fleet-safari-access",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "fleet-safari-access.phone.dark.png",
+      "scene": "fleet-safari-access",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          844
+        ],
+        "head": [
+          390,
+          844
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "fleet-safari-access.phone.light.png",
+      "scene": "fleet-safari-access",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          844
+        ],
+        "head": [
+          390,
+          844
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "fleet.desktop.dark.png",
+      "scene": "fleet",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "fleet.desktop.light.png",
+      "scene": "fleet",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "fleet.phone.dark.png",
+      "scene": "fleet",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          844
+        ],
+        "head": [
+          390,
+          844
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "fleet.phone.light.png",
+      "scene": "fleet",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          844
+        ],
+        "head": [
+          390,
+          844
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.desktop.dark.png",
+      "scene": "history",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.desktop.light.png",
+      "scene": "history",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.phone.dark.png",
+      "scene": "history",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          999
+        ],
+        "head": [
+          390,
+          999
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.phone.light.png",
+      "scene": "history",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          999
+        ],
+        "head": [
+          390,
+          999
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "insights.desktop.dark.png",
+      "scene": "insights",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2030
+        ],
+        "head": [
+          1440,
+          2030
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "insights.desktop.light.png",
+      "scene": "insights",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2030
+        ],
+        "head": [
+          1440,
+          2030
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "insights.phone.dark.png",
+      "scene": "insights",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          3165
+        ],
+        "head": [
+          390,
+          3165
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "insights.phone.light.png",
+      "scene": "insights",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          3165
+        ],
+        "head": [
+          390,
+          3165
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-activity.desktop.dark.png",
+      "scene": "provider-activity",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2149
+        ],
+        "head": [
+          1440,
+          2149
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-activity.desktop.light.png",
+      "scene": "provider-activity",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2149
+        ],
+        "head": [
+          1440,
+          2149
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-activity.phone.dark.png",
+      "scene": "provider-activity",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          3006
+        ],
+        "head": [
+          390,
+          3006
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-activity.phone.light.png",
+      "scene": "provider-activity",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          3006
+        ],
+        "head": [
+          390,
+          3006
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-ollama.desktop.dark.png",
+      "scene": "provider-ollama",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 2965,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2023
+        ],
+        "head": [
+          1440,
+          2023
+        ]
+      },
+      "region": {
+        "x": 857,
+        "y": 472,
+        "width": 530,
+        "height": 167,
+        "share": 3
+      },
+      "element": {
+        "label": "img \"Quota usage trajectory chart\" (div.h-full)",
+        "x": 857,
+        "y": 468,
+        "width": 534,
+        "height": 176
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-ollama.desktop.light.png",
+      "scene": "provider-ollama",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2023
+        ],
+        "head": [
+          1440,
+          2023
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-ollama.phone.dark.png",
+      "scene": "provider-ollama",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2344
+        ],
+        "head": [
+          390,
+          2344
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider-ollama.phone.light.png",
+      "scene": "provider-ollama",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2344
+        ],
+        "head": [
+          390,
+          2344
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.desktop.dark.png",
+      "scene": "provider",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2057
+        ],
+        "head": [
+          1440,
+          2057
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.desktop.light.png",
+      "scene": "provider",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2057
+        ],
+        "head": [
+          1440,
+          2057
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.phone.dark.png",
+      "scene": "provider",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2473
+        ],
+        "head": [
+          390,
+          2473
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.phone.light.png",
+      "scene": "provider",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2473
+        ],
+        "head": [
+          390,
+          2473
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-api-keys-create.desktop.dark.png",
+      "scene": "settings-api-keys-create",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-api-keys-create.desktop.light.png",
+      "scene": "settings-api-keys-create",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-api-keys-create.phone.dark.png",
+      "scene": "settings-api-keys-create",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          844
+        ],
+        "head": [
+          390,
+          844
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-api-keys-create.phone.light.png",
+      "scene": "settings-api-keys-create",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          844
+        ],
+        "head": [
+          390,
+          844
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-api-keys.desktop.dark.png",
+      "scene": "settings-api-keys",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-api-keys.desktop.light.png",
+      "scene": "settings-api-keys",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-api-keys.phone.dark.png",
+      "scene": "settings-api-keys",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          844
+        ],
+        "head": [
+          390,
+          844
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-api-keys.phone.light.png",
+      "scene": "settings-api-keys",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          844
+        ],
+        "head": [
+          390,
+          844
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-claude-account-later.desktop.dark.png",
+      "scene": "settings-claude-account-later",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-claude-account-later.desktop.light.png",
+      "scene": "settings-claude-account-later",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-claude-account-later.phone.dark.png",
+      "scene": "settings-claude-account-later",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1344
+        ],
+        "head": [
+          390,
+          1344
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-claude-account-later.phone.light.png",
+      "scene": "settings-claude-account-later",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1344
+        ],
+        "head": [
+          390,
+          1344
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.desktop.dark.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.desktop.light.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.phone.dark.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1344
+        ],
+        "head": [
+          390,
+          1344
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.phone.light.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1344
+        ],
+        "head": [
+          390,
+          1344
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings.desktop.dark.png",
+      "scene": "settings",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings.desktop.light.png",
+      "scene": "settings",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings.phone.dark.png",
+      "scene": "settings",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          844
+        ],
+        "head": [
+          390,
+          844
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings.phone.light.png",
+      "scene": "settings",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          844
+        ],
+        "head": [
+          390,
+          844
+        ]
+      },
+      "health": [],
+      "gate": []
+    }
+  ]
+}

@@ -1,0 +1,655 @@
+{
+  "total": 20,
+  "changed": 8,
+  "new": 0,
+  "removed": 0,
+  "same": 12,
+  "health": {
+    "ok": true,
+    "console": 0,
+    "axe": 0,
+    "entries": []
+  },
+  "entries": [
+    {
+      "file": "dashboard-used-up.desktop.dark.png",
+      "scene": "dashboard-used-up",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 2203,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 273,
+        "y": 354,
+        "width": 1013,
+        "height": 32,
+        "share": 2.5
+      },
+      "text": {
+        "lines": [
+          "- text: $138.37",
+          "- paragraph: \"1–14 Oct: 5% below Sep\"",
+          "+ paragraph: $138.37 down 5%",
+          "+ paragraph: vs 1–14 Sep",
+          "- text: $297.40 16d left",
+          "- paragraph: \"September: $326.95\"",
+          "+ paragraph: $297.40 down 9%",
+          "+ paragraph: vs $326.95 in September · 16d left",
+          "- text: 170.60M 1,517 msgs",
+          "- paragraph: \"1–14 Oct: 1% below Sep\"",
+          "+ paragraph: 170.60M down 1%",
+          "+ paragraph: vs 1–14 Sep · 1,517 msgs"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "region \"Monthly aggregates\" (section.grid)",
+        "x": 256,
+        "y": 312,
+        "width": 1152,
+        "height": 90
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard-used-up.desktop.light.png",
+      "scene": "dashboard-used-up",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 2157,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 273,
+        "y": 354,
+        "width": 1013,
+        "height": 32,
+        "share": 2.5
+      },
+      "text": {
+        "lines": [
+          "- text: $138.37",
+          "- paragraph: \"1–14 Oct: 5% below Sep\"",
+          "+ paragraph: $138.37 down 5%",
+          "+ paragraph: vs 1–14 Sep",
+          "- text: $297.40 16d left",
+          "- paragraph: \"September: $326.95\"",
+          "+ paragraph: $297.40 down 9%",
+          "+ paragraph: vs $326.95 in September · 16d left",
+          "- text: 170.60M 1,517 msgs",
+          "- paragraph: \"1–14 Oct: 1% below Sep\"",
+          "+ paragraph: 170.60M down 1%",
+          "+ paragraph: vs 1–14 Sep · 1,517 msgs"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "region \"Monthly aggregates\" (section.grid)",
+        "x": 256,
+        "y": 312,
+        "width": 1152,
+        "height": 90
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard-used-up.phone.dark.png",
+      "scene": "dashboard-used-up",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 8512,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          2001
+        ],
+        "head": [
+          390,
+          1985
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 1724,
+        "width": 390,
+        "height": 277,
+        "share": 13.8
+      },
+      "text": {
+        "lines": [
+          "- text: $138.37",
+          "- paragraph: \"1–14 Oct: 5% below Sep\"",
+          "+ paragraph: $138.37 down 5%",
+          "+ paragraph: vs 1–14 Sep",
+          "- text: $297.40 16d left",
+          "- paragraph: \"September: $326.95\"",
+          "+ paragraph: $297.40 down 9%",
+          "+ paragraph: vs $326.95 in September · 16d left",
+          "- text: 170.60M 1,517 msgs",
+          "- paragraph: \"1–14 Oct: 1% below Sep\"",
+          "+ paragraph: 170.60M down 1%",
+          "+ paragraph: vs 1–14 Sep · 1,517 msgs"
+        ],
+        "more": 0
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard-used-up.phone.light.png",
+      "scene": "dashboard-used-up",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 8453,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          2001
+        ],
+        "head": [
+          390,
+          1985
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 1724,
+        "width": 390,
+        "height": 277,
+        "share": 13.8
+      },
+      "text": {
+        "lines": [
+          "- text: $138.37",
+          "- paragraph: \"1–14 Oct: 5% below Sep\"",
+          "+ paragraph: $138.37 down 5%",
+          "+ paragraph: vs 1–14 Sep",
+          "- text: $297.40 16d left",
+          "- paragraph: \"September: $326.95\"",
+          "+ paragraph: $297.40 down 9%",
+          "+ paragraph: vs $326.95 in September · 16d left",
+          "- text: 170.60M 1,517 msgs",
+          "- paragraph: \"1–14 Oct: 1% below Sep\"",
+          "+ paragraph: 170.60M down 1%",
+          "+ paragraph: vs 1–14 Sep · 1,517 msgs"
+        ],
+        "more": 0
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.desktop.dark.png",
+      "scene": "dashboard",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 2203,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 273,
+        "y": 221,
+        "width": 1013,
+        "height": 32,
+        "share": 2.5
+      },
+      "text": {
+        "lines": [
+          "- text: $138.37",
+          "- paragraph: \"1–14 Oct: 5% below Sep\"",
+          "+ paragraph: $138.37 down 5%",
+          "+ paragraph: vs 1–14 Sep",
+          "- text: $297.40 16d left",
+          "- paragraph: \"September: $326.95\"",
+          "+ paragraph: $297.40 down 9%",
+          "+ paragraph: vs $326.95 in September · 16d left",
+          "- text: 170.60M 1,517 msgs",
+          "- paragraph: \"1–14 Oct: 1% below Sep\"",
+          "+ paragraph: 170.60M down 1%",
+          "+ paragraph: vs 1–14 Sep · 1,517 msgs"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "region \"Monthly aggregates\" (section.grid)",
+        "x": 256,
+        "y": 180,
+        "width": 1152,
+        "height": 89
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.desktop.light.png",
+      "scene": "dashboard",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 2157,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "region": {
+        "x": 273,
+        "y": 221,
+        "width": 1013,
+        "height": 32,
+        "share": 2.5
+      },
+      "text": {
+        "lines": [
+          "- text: $138.37",
+          "- paragraph: \"1–14 Oct: 5% below Sep\"",
+          "+ paragraph: $138.37 down 5%",
+          "+ paragraph: vs 1–14 Sep",
+          "- text: $297.40 16d left",
+          "- paragraph: \"September: $326.95\"",
+          "+ paragraph: $297.40 down 9%",
+          "+ paragraph: vs $326.95 in September · 16d left",
+          "- text: 170.60M 1,517 msgs",
+          "- paragraph: \"1–14 Oct: 1% below Sep\"",
+          "+ paragraph: 170.60M down 1%",
+          "+ paragraph: vs 1–14 Sep · 1,517 msgs"
+        ],
+        "more": 0
+      },
+      "element": {
+        "label": "region \"Monthly aggregates\" (section.grid)",
+        "x": 256,
+        "y": 180,
+        "width": 1152,
+        "height": 89
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.phone.dark.png",
+      "scene": "dashboard",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "changed",
+      "pixels": 8512,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          1913
+        ],
+        "head": [
+          390,
+          1897
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 1636,
+        "width": 390,
+        "height": 277,
+        "share": 14.5
+      },
+      "text": {
+        "lines": [
+          "- text: $138.37",
+          "- paragraph: \"1–14 Oct: 5% below Sep\"",
+          "+ paragraph: $138.37 down 5%",
+          "+ paragraph: vs 1–14 Sep",
+          "- text: $297.40 16d left",
+          "- paragraph: \"September: $326.95\"",
+          "+ paragraph: $297.40 down 9%",
+          "+ paragraph: vs $326.95 in September · 16d left",
+          "- text: 170.60M 1,517 msgs",
+          "- paragraph: \"1–14 Oct: 1% below Sep\"",
+          "+ paragraph: 170.60M down 1%",
+          "+ paragraph: vs 1–14 Sep · 1,517 msgs"
+        ],
+        "more": 0
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "dashboard.phone.light.png",
+      "scene": "dashboard",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "changed",
+      "pixels": 8453,
+      "resized": true,
+      "size": {
+        "base": [
+          390,
+          1913
+        ],
+        "head": [
+          390,
+          1897
+        ]
+      },
+      "region": {
+        "x": 0,
+        "y": 1636,
+        "width": 390,
+        "height": 277,
+        "share": 14.5
+      },
+      "text": {
+        "lines": [
+          "- text: $138.37",
+          "- paragraph: \"1–14 Oct: 5% below Sep\"",
+          "+ paragraph: $138.37 down 5%",
+          "+ paragraph: vs 1–14 Sep",
+          "- text: $297.40 16d left",
+          "- paragraph: \"September: $326.95\"",
+          "+ paragraph: $297.40 down 9%",
+          "+ paragraph: vs $326.95 in September · 16d left",
+          "- text: 170.60M 1,517 msgs",
+          "- paragraph: \"1–14 Oct: 1% below Sep\"",
+          "+ paragraph: 170.60M down 1%",
+          "+ paragraph: vs 1–14 Sep · 1,517 msgs"
+        ],
+        "more": 0
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.desktop.dark.png",
+      "scene": "history",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.desktop.light.png",
+      "scene": "history",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          900
+        ],
+        "head": [
+          1440,
+          900
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.phone.dark.png",
+      "scene": "history",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          999
+        ],
+        "head": [
+          390,
+          999
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "history.phone.light.png",
+      "scene": "history",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          999
+        ],
+        "head": [
+          390,
+          999
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.desktop.dark.png",
+      "scene": "provider",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2057
+        ],
+        "head": [
+          1440,
+          2057
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.desktop.light.png",
+      "scene": "provider",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          2057
+        ],
+        "head": [
+          1440,
+          2057
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.phone.dark.png",
+      "scene": "provider",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2473
+        ],
+        "head": [
+          390,
+          2473
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "provider.phone.light.png",
+      "scene": "provider",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          2473
+        ],
+        "head": [
+          390,
+          2473
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.desktop.dark.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "desktop",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.desktop.light.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "desktop",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          1440,
+          1288
+        ],
+        "head": [
+          1440,
+          1288
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.phone.dark.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "phone",
+      "scheme": "dark",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1344
+        ],
+        "head": [
+          390,
+          1344
+        ]
+      },
+      "health": [],
+      "gate": []
+    },
+    {
+      "file": "settings-provider-account-menu.phone.light.png",
+      "scene": "settings-provider-account-menu",
+      "vp": "phone",
+      "scheme": "light",
+      "result": "same",
+      "pixels": 0,
+      "resized": false,
+      "size": {
+        "base": [
+          390,
+          1344
+        ],
+        "head": [
+          390,
+          1344
+        ]
+      },
+      "health": [],
+      "gate": []
+    }
+  ]
+}
