@@ -123,6 +123,28 @@ def test_batch_discount_is_modeled_only_for_the_listed_developer_models():
     assert composer is not None and composer.batch_multiplier is None
 
 
+def test_existing_xai_row_gets_its_long_tier_backfilled():
+    s = _session()
+    row = _row(s, "grok-4.7")
+    assert row is not None
+    row.long_prompt_threshold_tokens = None
+    row.long_input_per_mtok = None
+    row.long_output_per_mtok = None
+    row.long_cache_read_per_mtok = None
+    row.long_cache_create_per_mtok = None
+    s.add(row)
+    s.commit()
+
+    seed_pricing_table(s)
+    s.expire_all()
+
+    row = _row(s, "grok-4.7")
+    assert row is not None
+    assert row.long_prompt_threshold_tokens == 200_000
+    assert (row.long_input_per_mtok, row.long_output_per_mtok) == (4.0, 12.0)
+    assert row.long_cache_create_1h_per_mtok is None
+
+
 def test_short_prompt_uses_standard_rates():
     s = _session()
     cost = compute_event_cost(
