@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.6.0](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.5.0...v3.6.0) (2026-12-31)
+
+
+### Features
+
+* **sidecar:** collect Grok Build 2.x usage from agent-host usage.json ([#1975](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1975)) ([e53a6bb](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/e53a6bb402f19d27ab0cdc443bc6b9289f94d329))
+
+
+### Bug Fixes
+
+* **ci:** sidecar edge publish leaves the release half replaced ([#1978](https://github.com/s3ntin3l8/runway-ai-usage-tracker/issues/1978)) ([6cfc0f6](https://github.com/s3ntin3l8/runway-ai-usage-tracker/commit/6cfc0f62706fb87d7368da579adb417bca122c23))
+
 ## [3.5.0](https://github.com/s3ntin3l8/runway-ai-usage-tracker/compare/v3.4.0...v3.5.0) (2026-12-31)
 
 
