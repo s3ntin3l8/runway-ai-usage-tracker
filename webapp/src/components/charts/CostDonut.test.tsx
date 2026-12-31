@@ -122,11 +122,21 @@ describe('CostDonut series cap', () => {
     expect(series[0].label.formatter()).toBe(formatCost(36));
   });
 
-  it('summarises only the slices the chart draws', () => {
-    const { getByText, queryByText } = render(<CostDonut data={data} />, { wrapper });
+  it('lists the aggregated entries as details under Other', () => {
+    const { getByText } = render(<CostDonut data={data} />, { wrapper });
     expect(getByText(`Other (2): ${formatCost(3)}`)).toBeInTheDocument();
-    expect(queryByText(`m7: ${formatCost(2)}`)).not.toBeInTheDocument();
-    expect(queryByText(`m8: ${formatCost(1)}`)).not.toBeInTheDocument();
+    expect(getByText(`m7: ${formatCost(2)}`)).toBeInTheDocument();
+    expect(getByText(`m8: ${formatCost(1)}`)).toBeInTheDocument();
+  });
+
+  it('splits Other back into its entries in the tooltip', () => {
+    render(<CostDonut data={data} />, { wrapper });
+    const tooltip = captured.option!.tooltip as {
+      formatter: (p: { name: string; value: number; percent: number }) => string;
+    };
+    const result = tooltip.formatter({ name: 'Other (2)', value: 3, percent: 8 });
+    expect(result).toContain(`m7: ${formatCost(2)}`);
+    expect(result).toContain(`m8: ${formatCost(1)}`);
   });
 });
 

@@ -60,6 +60,8 @@ export interface ChartSlice {
 export interface CappedSlices {
   /** The slices the chart draws: the kept ones plus the "Other" bucket. */
   slices: ChartSlice[];
+  /** The slices aggregated into the "Other" bucket, in draw order. */
+  hidden: ChartSlice[];
   /** How many slices the "Other" bucket stands for. */
   hiddenCount: number;
   /** The sum of every slice, including the ones the bucket stands for. */
@@ -78,7 +80,7 @@ export function capChartSlices(
 ): CappedSlices {
   const { kept, overflow, hiddenCount } = splitChartSeries(slices, max);
   const total = slices.reduce((sum, s) => sum + s.value, 0);
-  if (overflow.length === 0) return { slices: kept, hiddenCount, total };
+  if (overflow.length === 0) return { slices: kept, hidden: [], hiddenCount, total };
   return {
     slices: [
       ...kept,
@@ -87,6 +89,7 @@ export function capChartSlices(
         value: overflow.reduce((sum, s) => sum + s.value, 0),
       },
     ],
+    hidden: overflow,
     hiddenCount,
     total,
   };

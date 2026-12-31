@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import type { HistoryChartResponse } from '@/api/types';
+import { formatTokens } from '@/lib/format';
 import { HistoryChart } from './HistoryChart';
 
 // Capture the option the chart builds so we can assert the branch logic
@@ -190,12 +191,24 @@ describe('HistoryChart', () => {
     // missing, so it must not be drawn as a zero-height bar — the chart has
     // to produce the null the formatter renders as a dash.
     expect(series[0].data).toEqual([3.5, null]);
-    const formatter = (
-      lastOption as { tooltip: { valueFormatter: (v: number | null) => string } }
-    ).tooltip.valueFormatter;
-    expect(formatter(null)).toBe('—');
-    expect(formatter(0)).toBe('$0.00');
-    expect(formatter(3.5)).toBe('$3.50');
+    const tooltip = (
+      lastOption as {
+        tooltip: {
+          formatter: (
+            params: { seriesName: string; value: number | null; dataIndex: number }[],
+          ) => string;
+        };
+      }
+    ).tooltip;
+    expect(tooltip.formatter([{ seriesName: 'opus', value: null, dataIndex: 1 }])).toContain(
+      'opus: —',
+    );
+    expect(tooltip.formatter([{ seriesName: 'opus', value: 0, dataIndex: 0 }])).toContain(
+      'opus: $0.00',
+    );
+    expect(tooltip.formatter([{ seriesName: 'opus', value: 3.5, dataIndex: 0 }])).toContain(
+      'opus: $3.50',
+    );
   });
 
   it('leaves a missing bucket out of the series rather than drawing it as zero', () => {
@@ -267,13 +280,13 @@ describe('HistoryChart series cap', () => {
     lastOption = null;
   });
 
-  it('gives the first six segments their own colour and aggregates the rest', () => {
+  it('gives the six largest segments their own colour and aggregates the rest', () => {
     render(<HistoryChart data={barData()} metric="tokens" />);
     const series = (lastOption as { series: BarSeries }).series;
     // Six coloured segments plus one "Other" segment, never seven coloured
     // ones (the old code repeated the first colour for the seventh).
     expect(series).toHaveLength(7);
-    expect(series.slice(0, 6).map((s) => s.name)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+    expect(series.slice(0, 6).map((s) => s.name)).toEqual(['h', 'g', 'f', 'e', 'd', 'c']);
     expect(series[6].name).toBe('Other (2)');
     const colours = series.slice(0, 6).map((s) => s.itemStyle.color);
     expect(new Set(colours).size).toBe(6);
@@ -282,17 +295,83 @@ describe('HistoryChart series cap', () => {
   it('sums the aggregated segments into the "Other" segment', () => {
     render(<HistoryChart data={barData()} metric="tokens" />);
     const series = (lastOption as { series: BarSeries }).series;
-    // 'g' (70) and 'h' (80) share the aggregate.
-    expect(series[6].data).toEqual([150]);
+    // 'a' (10) and 'b' (20) share the aggregate.
+    expect(series[6].data).toEqual([30]);
   });
 
   it('excludes the cache portion from the aggregate as well', () => {
-    render(<HistoryChart data={barData()} metric="tokens" excludeCache />);
+    const data: HistoryChartResponse = {
+      bars: [
+        {
+          date: '2026-06-10',
+          ts: '2026-06-10T00:00:00Z',
+          segments: [
+            { provider_id: 'claude', model_id: 'a', label: 'a', value: 100 },
+            { provider_id: 'claude', model_id: 'b', label: 'b', value: 90 },
+            { provider_id: 'claude', model_id: 'c', label: 'c', value: 80 },
+            { provider_id: 'claude', model_id: 'd', label: 'd', value: 70 },
+            { provider_id: 'claude', model_id: 'e', label: 'e', value: 60 },
+            { provider_id: 'claude', model_id: 'f', label: 'f', value: 50 },
+            { provider_id: 'claude', model_id: 'g', label: 'g', value: 40, value_cache: 20 },
+            { provider_id: 'claude', model_id: 'h', label: 'h', value: 30, value_cache: 10 },
+          ],
+        },
+      ],
+    };
+    render(<HistoryChart data={data} metric="tokens" excludeCache />);
     const series = (lastOption as { series: BarSeries }).series;
-    // 'g' (70 - 20) and 'h' (80 - 30).
-    expect(series[6].data).toEqual([100]);
+    // 'g' (40 - 20) and 'h' (30 - 10).
+    expect(series[6].data).toEqual([40]);
     // The drawn segments keep their own exclusion.
-    expect(series[0].data).toEqual([10]);
+    expect(series[0].data).toEqual([100]);
+  });
+
+  it('ranks segments by total so a large later model keeps its own colour', () => {
+    const data: HistoryChartResponse = {
+      bars: [
+        {
+          date: '2026-06-10',
+          ts: '2026-06-10T00:00:00Z',
+          segments: [
+            { provider_id: 'xai', model_id: 'tiny', label: 'xai · tiny', value: 1 },
+            ...['auto', 'big-2', 'big-3', 'big-4', 'big-5', 'big-6'].map((model, i) => ({
+              provider_id: 'xai',
+              model_id: model,
+              label: `xai · ${model}`,
+              value: 100 - i,
+            })),
+          ],
+        },
+      ],
+    };
+    render(<HistoryChart data={data} metric="tokens" />);
+    const series = (lastOption as { series: BarSeries }).series;
+    expect(series.map((s) => s.name)).toEqual([
+      'xai · auto',
+      'xai · big-2',
+      'xai · big-3',
+      'xai · big-4',
+      'xai · big-5',
+      'xai · big-6',
+      'Other (1)',
+    ]);
+    expect(series[6].data).toEqual([1]);
+  });
+
+  it('splits the Other segment back into its models in the tooltip', () => {
+    render(<HistoryChart data={barData()} metric="tokens" />);
+    const tooltip = (
+      lastOption as {
+        tooltip: {
+          formatter: (
+            params: { seriesName: string; value: number; dataIndex: number }[],
+          ) => string;
+        };
+      }
+    ).tooltip;
+    const result = tooltip.formatter([{ seriesName: 'Other (2)', value: 30, dataIndex: 0 }]);
+    expect(result).toContain(`a: ${formatTokens(10)}`);
+    expect(result).toContain(`b: ${formatTokens(20)}`);
   });
 
   it('caps the percent curves without aggregating them', () => {
