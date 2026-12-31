@@ -72,9 +72,12 @@ The usage page at `grok.com/dashboard/usage` is backed by Cursor's dashboard bil
 
 ## Usage events (sidecar)
 
-- **Source:** `~/.grok/sessions/<url-encoded-cwd>/<session-id>/updates.jsonl` (under `$GROK_HOME` when set). It is the only session file read: a session directory without it yields no events (see [Interactive sessions on Windows](#interactive-sessions-on-windows)). `signals.json` is ignored: its `totalTokensBeforeCompaction` is a cumulative context size, not session usage.
-- **Event id:** stable, from session, prompt and model. Replays overlap the watermark by one second so turns sharing a timestamp are kept; the server deduplicates on the id.
-- **Model resolution:** with `modelUsage` present, one event per model; otherwise the turn totals and the latest model selection in the update stream.
+- **Source:** two Grok session layouts are read under `$GROK_HOME` (default `~/.grok`):
+  - `sessions/<url-encoded-cwd>/<session-id>/updates.jsonl`: `turn_completed` updates from the interactive and headless CLI. `signals.json` is ignored: its `totalTokensBeforeCompaction` is a cumulative context size, not session usage. A directory without `updates.jsonl` yields no events (see [Interactive sessions on Windows](#interactive-sessions-on-windows)).
+  - `agent-host/sessions/<session-id>/usage.json`: completed Grok Build 2.x agent-host turns. A sibling `meta.json` supplies `workspacePaths[0]` as the event `cwd`; the session ID comes from the payload or `meta.json`, else the directory name. A turn without `endedAt`/`ended_at` is still in progress and is skipped.
+- **Event id:** stable, from session, turn/prompt and model: `xai|grok|<session>|<prompt-or-turn>|<model>`. `updates.jsonl` uses `prompt_id`; `usage.json` uses `turnId` (or `turn-<turnNumber>` when absent). Replays overlap the watermark by one second so turns sharing a timestamp are kept; the server deduplicates on the id.
+- **Watermark:** turns are selected by their `timestamp` (`updates.jsonl`) or `endedAt`/`ended_at` (`usage.json`) against the watermark, with the same one-second overlap.
+- **Model resolution:** with `modelUsage` present, one event per model; otherwise the turn totals with the latest model selection in the update stream (`updates.jsonl`), or the turn's `primaryModelId`/`modelId` (`usage.json`). Grok's placeholder `default` model ID is normalized to `auto` (matching its Auto option and the cloud ledger) in `model_id` and the event id.
 - **Tokens and cost:** input, cache-read, cache-create, output and reasoning are split so cached input and reasoning are not counted twice. Reported cost is included only when usage is complete and not marked partial.
 - **Bootstrap:** `SIDECAR_BOOTSTRAP_DAYS` (90 days by default).
 - OpenCode events with `providerID: "xai"` are retagged onto provider `xai`.

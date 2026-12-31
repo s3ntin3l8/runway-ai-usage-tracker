@@ -1,4 +1,4 @@
-"""Extract completed Grok CLI turn usage from ``updates.jsonl`` files."""
+"""Extract completed Grok CLI turn usage from ``updates.jsonl`` and agent-host ``usage.json`` files."""
 
 from __future__ import annotations
 
@@ -21,6 +21,13 @@ from app.models.schemas import UsageEventPush  # noqa: E402
 _MAX_COUNTER = 2**63 - 1
 
 logger = logging.getLogger("runway.sidecar.xai")
+
+_MODEL_ALIASES = {"default": "auto"}
+
+
+def _normalize_model_id(model: str) -> str:
+    normalized = model.strip()
+    return _MODEL_ALIASES.get(normalized.lower(), normalized)
 
 
 def _nonnegative_number(value: Any) -> bool:
@@ -83,6 +90,7 @@ def _usage_row(
     if not isinstance(raw, dict):
         return None
 
+    model = _normalize_model_id(model)
     input_full = _count(raw, "inputTokens", "input_tokens")
     headless_input = any(
         key in raw

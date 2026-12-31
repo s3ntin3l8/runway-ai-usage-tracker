@@ -1,4 +1,4 @@
-"""Tests for Grok CLI completed-turn usage extraction from updates.jsonl."""
+"""Tests for Grok CLI completed-turn usage extraction from updates.jsonl and usage.json."""
 
 import json
 import os
@@ -543,3 +543,40 @@ def test_agent_host_usage_json_watermark_and_malformed_files_degrade_cleanly(tmp
     assert len(events) == 1
     assert events[0].event_id == "xai|grok|ah-2|new-turn|grok-4"
     assert events[0].cwd is None
+
+
+def test_agent_host_default_model_alias_is_normalized_to_auto(tmp_path):
+    usage_path = _write_agent_host_session(
+        tmp_path,
+        session_id="ah-alias",
+        usage_payload=[
+            {
+                "turnId": "turn-model-usage",
+                "endedAt": "2026-09-25T12:00:00Z",
+                "inputTokens": 100,
+                "modelUsage": {"default": {"inputTokens": 100, "outputTokens": 10}},
+            },
+            {
+                "turnId": "turn-primary",
+                "endedAt": "2026-09-25T12:01:00Z",
+                "inputTokens": 40,
+                "outputTokens": 5,
+                "primaryModelId": "default",
+            },
+            {
+                "turnId": "turn-explicit-auto",
+                "endedAt": "2026-09-25T12:02:00Z",
+                "inputTokens": 20,
+                "outputTokens": 5,
+                "modelId": "auto",
+            },
+        ],
+    )
+
+    events = parse_xai_events([usage_path], account_id="alice@x.ai", since=SINCE)
+
+    assert [(e.event_id, e.model_id) for e in events] == [
+        ("xai|grok|ah-alias|turn-model-usage|auto", "auto"),
+        ("xai|grok|ah-alias|turn-primary|auto", "auto"),
+        ("xai|grok|ah-alias|turn-explicit-auto|auto", "auto"),
+    ]
