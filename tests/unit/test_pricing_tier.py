@@ -224,10 +224,16 @@ def test_every_multiplier_entry_has_a_seed_row():
 
 def test_seed_backfills_onto_existing_rows_and_keeps_hand_set_ones(session):
     astra = session.exec(
-        select(ProviderPricing).where(ProviderPricing.model_id == "gpt-6.3-astra")
+        select(ProviderPricing).where(
+            ProviderPricing.provider_id == "chatgpt",
+            ProviderPricing.model_id == "gpt-6.3-astra",
+        )
     ).one()
     sol = session.exec(
-        select(ProviderPricing).where(ProviderPricing.model_id == "gpt-6.2-sol")
+        select(ProviderPricing).where(
+            ProviderPricing.provider_id == "chatgpt",
+            ProviderPricing.model_id == "gpt-6.2-sol",
+        )
     ).one()
     assert (astra.fast_multiplier, astra.batch_multiplier) == (2.0, 0.5)
     # Rows seeded before the columns existed: NULL, and a hand-tuned value.

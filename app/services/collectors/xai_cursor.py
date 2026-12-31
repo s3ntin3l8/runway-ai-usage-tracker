@@ -10,6 +10,7 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -35,14 +36,40 @@ class Period:
     window_type: str  # from the cycle's length; GetPlanInfo overrides it
 
 
-def is_cursor_token(token: Any) -> bool:
-    """Whether an access JWT says Cursor issued it. Routing only; nothing trusts it."""
+def _cursor_claims(token: Any) -> dict[str, Any] | None:
     try:
         payload = str(token).split(".")[1]
         claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-        return str(claims["iss"]).rstrip("/") == CURSOR_ISSUER
     except (IndexError, ValueError, KeyError, TypeError):
-        return False
+        return None
+    return claims if isinstance(claims, dict) else None
+
+
+def is_cursor_token(token: Any) -> bool:
+    """Whether an access JWT says Cursor issued it. Routing only; nothing trusts it."""
+    claims = _cursor_claims(token)
+    return claims is not None and str(claims.get("iss", "")).rstrip("/") == CURSOR_ISSUER
+
+
+def cursor_subject(token: Any) -> str | None:
+    """The ``sub`` claim of a Cursor-issued JWT, else None."""
+    claims = _cursor_claims(token)
+    if claims is None or str(claims.get("iss", "")).rstrip("/") != CURSOR_ISSUER:
+        return None
+    subject = claims.get("sub")
+    return subject if isinstance(subject, str) and subject else None
+
+
+def session_cookie_header(token: Any) -> str | None:
+    """The ``Cookie`` header the dashboard accepts for a Cursor-issued access token.
+
+    The dashboard expects ``WorkosCursorSessionToken=<sub>::<key>``; the key itself is never
+    logged or stored. Returns None when the token is not a Cursor login.
+    """
+    subject = cursor_subject(token)
+    if subject is None or not isinstance(token, str) or not token:
+        return None
+    return "WorkosCursorSessionToken=" + quote(subject, safe="") + "%3A%3A" + quote(token, safe="")
 
 
 async def post(client: httpx.AsyncClient, url: str, access: str) -> httpx.Response:

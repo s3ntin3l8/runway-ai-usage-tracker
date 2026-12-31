@@ -237,6 +237,10 @@ class Settings(BaseSettings):
     # without console cookies. See app/services/opencode_console_events.py.
     OPENCODE_CONSOLE_EVENTS_ENABLED: bool = True
     OPENCODE_CONSOLE_EVENTS_INTERVAL_SECONDS: int = 300
+    # Usage events read from the Cursor dashboard for unified Grok (Cursor-issued) logins. A
+    # no-op for an account without one. See app/services/xai_cloud_events.py.
+    XAI_CLOUD_EVENTS_ENABLED: bool = True
+    XAI_CLOUD_EVENTS_INTERVAL_SECONDS: int = 300
 
     KEYCHAIN_PROMPT_MODE: str = "always"
 

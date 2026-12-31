@@ -199,6 +199,7 @@ Per-provider credentials and collection paths are in the [collectors index](coll
 | `TOKEN_AUTO_REFRESH_ENABLED` | optional | Background OAuth refresh of tokens the server holds (default on) |
 | `SIDECAR_VERSION_CHECK_ENABLED` | optional | Background GitHub release check for sidecar update badges (default on) |
 | `CLAUDE_CLOUD_COLLECTOR_ENABLED` | optional | Claude cloud-runner collector (default on); the Settings → Providers → Claude switch overrides it once set |
+| `XAI_CLOUD_EVENTS_ENABLED` | optional | Grok cloud usage-event collector for unified logins (default on) |
 | `RUNWAY_BUILD_SHA` | optional | Commit shown in Settings → About; the official image bakes it in |
 
 For local single-host development no variable is mandatory. `.env.example` ships `INGEST_API_KEY` empty: the server starts, but sidecar ingest is disabled.

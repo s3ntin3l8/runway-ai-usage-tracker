@@ -63,7 +63,7 @@ _RUNS: tuple[tuple[str, int], ...] = (
     ("minimax", 6),
     ("kimi_coding", 6),
     ("antigravity", 14),
-    ("xai", 12),
+    ("xai", 70),
     ("deepseek", 4),
     ("opencode", 7),
     ("ollama", 22),
@@ -115,6 +115,7 @@ _SCHEDULE_COLUMNS = ("rate_schedule", "rate_schedule_multiplier")
 _TIER_MULTIPLIERS: dict[tuple[str, str], tuple[float | None, float | None]] = {
     **chatgpt.TIER_MULTIPLIERS,
     **anthropic.TIER_MULTIPLIERS,
+    **xai.TIER_MULTIPLIERS,
 }
 
 _LONG_TIER_COLUMNS = (

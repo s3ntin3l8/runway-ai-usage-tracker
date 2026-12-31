@@ -11,10 +11,13 @@ const SOURCE_APP_LABELS: Record<string, string> = {
   claude_code: 'Claude Code',
   codex: 'Codex',
   gemini_cli: 'Gemini CLI',
+  grok_bot: 'Grok Bot',
+  grok_build: 'Grok Build',
   hermes: 'Hermes',
   minimax_code: 'MiniMax Code',
   opencode: 'OpenCode',
   xai_cli: 'Grok CLI',
+  xai_cloud: 'Grok Cloud',
 };
 
 export function sourceAppLabel(app: string): string {

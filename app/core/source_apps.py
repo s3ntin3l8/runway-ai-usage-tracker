@@ -23,7 +23,10 @@ GEMINI_CLI = "gemini_cli"
 HERMES = "hermes"
 MINIMAX_CODE = "minimax_code"
 OPENCODE = "opencode"
+GROK_BUILD = "grok_build"
+GROK_BOT = "grok_bot"
 XAI_CLI = "xai_cli"
+XAI_CLOUD = "xai_cloud"
 
 KNOWN_SOURCE_APPS: frozenset[str] = frozenset(
     {
@@ -34,6 +37,9 @@ KNOWN_SOURCE_APPS: frozenset[str] = frozenset(
         HERMES,
         MINIMAX_CODE,
         OPENCODE,
+        GROK_BUILD,
+        GROK_BOT,
         XAI_CLI,
+        XAI_CLOUD,
     }
 )
