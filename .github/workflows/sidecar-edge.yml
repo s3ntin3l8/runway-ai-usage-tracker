@@ -15,6 +15,7 @@ on:
       - 'scripts/build_windows_installer.py'
       - 'scripts/prepare_nsis.py'
       - 'scripts/sign_release_assets.py'
+      - 'scripts/publish_edge_assets.py'
       - 'sidecar_app/**'
       - 'package.json'
       # The manifest sidecar-build.yml installs the binary's dependencies from.
@@ -164,18 +165,17 @@ jobs:
 
       - name: Move rolling edge tag
         if: steps.assets.outputs.found == 'true'
-        # softprops/action-gh-release does not move an existing tag; force it to
-        # this commit so the auto-attached source archive matches the binaries.
+        # Publishing assets does not move an existing tag; force it to this commit
+        # so the auto-attached source archive matches the binaries.
         run: |
           git tag -f edge
           git push -f origin edge
 
       - name: Publish to rolling edge prerelease
         if: steps.assets.outputs.found == 'true'
-        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3
-        with:
-          tag_name: edge
-          prerelease: true
-          name: "Edge (rolling)"
-          body: "Rolling sidecar build from ${{ needs.guard.outputs.sha }}. Not a stable release."
-          files: edge-dist/*
+        # Replaces only what differs and repeats until the release matches the
+        # build; one unanswered delete used to leave it half replaced.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILT_SHA: ${{ needs.guard.outputs.sha }}
+        run: python3 -m scripts.publish_edge_assets edge-dist "$BUILT_SHA"
